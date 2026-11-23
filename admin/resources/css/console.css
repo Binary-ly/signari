@@ -1,10 +1,13 @@
 /*
- * Console styling, to the same idiom as the engine's sign-in pages.
+ * Console styling, to the same idiom as the engine's sign-in pages: the
+ * Signari identity, in ink and paper (night and night ink in dark), one red,
+ * IBM Plex Sans, a 4px radius on controls and square panels.
  *
  * Registered through FilamentAsset in AppServiceProvider, which publishes it
  * to public/css/ on `php artisan filament:assets`. That command already runs
  * on every `composer install` via filament:upgrade, so this needs no build
- * step and no deploy step of its own.
+ * step and no deploy step of its own. The published copy is committed beside
+ * it (public/css/app/signari-console.css) and must stay byte-identical.
  *
  * Plain CSS rather than a `make:filament-theme` Tailwind theme, which would
  * need node_modules, `npm run build` and a committed bundle. A theme buys the
@@ -14,20 +17,18 @@
  *
  * Everything below hangs off Filament's `fi-` hook classes, which are the
  * documented, supported surface for exactly this. What is deliberately NOT
- * here: anything reaching past a hook class into Filament's internal markup,
- * and anything restyling a control's shape, spacing or states. Filament's
- * components are close to this idiom already; the further an override reaches,
- * the more of it silently stops applying at the next upgrade.
+ * here: anything reaching past a hook class into Filament's internal markup.
+ * The further an override reaches, the more of it silently stops applying at
+ * the next upgrade.
  */
 
 /*
- * The one real deviation from stock Filament.
+ * The primary button: solid ink, not a tint.
  *
  * Filament v4 renders a primary button as a TINT: `fi-bg-color-400` behind
- * `fi-text-color-950`, so an indigo primary is a pale indigo button with dark
- * indigo text. Laravel's own products -- and the engine's sign-in pages, which
- * this console sits beside -- put the weight in a near-black button and keep
- * the accent for links, rings and active navigation.
+ * `fi-text-color-950`. The identity, and the engine's sign-in pages this
+ * console sits beside, put the weight in a solid ink button; the primary
+ * palette is ink as well, so links, rings and active navigation match.
  *
  * The utility classes are (0,1,0); these are (0,4,0), so they win without
  * !important. If a future Filament renames .fi-color-primary this stops
@@ -35,46 +36,70 @@
  * broken, which is the failure direction to prefer.
  */
 .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-link) {
-    background-color: #18181b;
+    background-color: #0e1013;
     color: #fff;
 }
 
 .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-link):hover {
-    background-color: #27272a;
+    background-color: #0e1013;
+    opacity: 0.88;
 }
 
 /*
- * Inverted in dark mode: near-black on a near-black ground is a button you
- * cannot see. The same move Laravel makes on its own dark screens.
+ * Inverted in dark mode: ink on a near-black ground is a button you cannot
+ * see. Night ink on night, as the sign-in pages do.
  *
  * Filament marks dark mode with a `dark` class on <html>.
  */
 .dark .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-link) {
-    background-color: #fafafa;
-    color: #18181b;
+    background-color: #f2f3f5;
+    color: #0b0c0e;
 }
 
 .dark .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-link):hover {
-    background-color: #e4e4e7;
+    background-color: #f2f3f5;
+    opacity: 0.88;
 }
 
 /*
  * Icons inside the button inherit the button's text colour, or they keep the
- * tinted button's accent and read as a misprint against near-black.
+ * tinted button's accent and read as a misprint against ink.
  */
 .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-link) > .fi-icon {
     color: currentColor;
 }
 
 /*
- * Headings tighten as they grow, which is the most recognisable single thing
- * about the Laravel product pages and the same value the engine's stylesheet
- * uses. Body text is left alone -- tracking that helps a 24px heading hurts a
- * 14px table cell.
+ * Corners, from the mark: controls get one small radius, panels none.
+ * `.fi-body` (on <body> in every panel layout) lifts these to (0,2,0), above
+ * the (0,1,0) of Filament's own component rules, without !important.
  */
+.fi-body .fi-btn,
+.fi-body .fi-input-wrp,
+.fi-body .fi-dropdown-panel {
+    border-radius: 4px;
+}
+
+.fi-body .fi-section,
+.fi-body .fi-ta-ctn,
+.fi-body .fi-modal-window,
+.fi-body .fi-simple-main {
+    border-radius: 0;
+}
+
+/*
+ * Headings: Plex at 700 for the page's own heading, tightening as they grow.
+ * Body text is left alone -- tracking that helps a 24px heading hurts a 14px
+ * table cell.
+ */
+.fi-header-heading,
+.fi-simple-header-heading {
+    font-weight: 700;
+}
+
 .fi-header-heading,
 .fi-modal-heading,
 .fi-section-header-heading,
 .fi-simple-header-heading {
-    letter-spacing: -0.022em;
+    letter-spacing: -0.02em;
 }

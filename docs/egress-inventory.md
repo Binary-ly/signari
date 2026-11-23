@@ -70,7 +70,7 @@ each provider needs, which is also the list of who is being let in.
 
 **Nothing else on any page is off-origin.** No fonts, no analytics, no CDN
 scripts, no remote images. The thirty-three engine pages use a system font stack.
-The console serves Instrument Sans from `admin/public/fonts/instrument-sans/`
+The console serves IBM Plex Sans from `admin/public/fonts/ibm-plex-sans/`
 specifically so that Filament's default font provider, which resolves to the Bunny
 Fonts CDN, is not used.
 

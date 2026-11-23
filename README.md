@@ -1,4 +1,10 @@
-# Signari
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/readme-banner-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/brand/readme-banner-light.png">
+    <img alt="Signari" src="docs/brand/readme-banner-light.png" width="640">
+  </picture>
+</h1>
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16996/badge)](https://www.bestpractices.dev/projects/16996)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Binary-ly/signari/badge)](https://scorecard.dev/viewer/?uri=github.com/Binary-ly/signari)

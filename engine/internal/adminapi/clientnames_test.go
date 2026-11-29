@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// A client's names in other languages through the Admin API (10.12): replaced by PATCH,
+// A client's names in other languages through the Admin API: replaced by PATCH,
 // read on the client's own record, refused when they cannot be stored, cleared by {}.
 func TestAClientIsNamedInOtherLanguagesThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

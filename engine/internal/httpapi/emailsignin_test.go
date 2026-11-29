@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An emailed code as the first factor (5.16).
+// An emailed code as the first factor.
 
 const emailOrPasswordFlow = `
 version: 1

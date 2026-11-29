@@ -22,7 +22,7 @@ import (
 // from a page that renders, validates and looks completely normal; what happens
 // is a black rectangle, which is the one symptom this viewer was written to
 // avoid ever showing without an explanation.
-// What the viewer asks of the vendored library is in the version vendored (8.28).
+// What the viewer asks of the vendored library is in the version vendored.
 // Whether the form works is a matter of looking at it, in the harness at /prompt;
 // this catches an upgrade that renames what the form depends on, which would leave a
 // connection holding no credentials with no way to be opened and nothing on screen.

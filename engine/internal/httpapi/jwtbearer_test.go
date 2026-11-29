@@ -321,7 +321,7 @@ func TestADeactivatedUserCannotBeImpersonated(t *testing.T) {
 }
 
 // A person who withdrew consent from a client on the account page is not minted
-// for by that client's next assertion (1.88). No prior consent is asked for --
+// for by that client's next assertion. No prior consent is asked for --
 // the grant serves workloads that never see a consent screen -- so the fixture
 // mints first with no consent at all.
 func TestAWithdrawnConsentIsHonouredByTheJWTBearerGrant(t *testing.T) {

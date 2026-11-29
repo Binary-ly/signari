@@ -16,8 +16,8 @@ import (
 	"signari.dev/engine/internal/oid4vci"
 )
 
-// What `signari credential` and the Admin API configure for OID4VCI issuance
-// (6.07): the credentials an organisation issues, the roots an x5c key proof
+// What `signari credential` and the Admin API configure for OID4VCI issuance:
+// the credentials an organisation issues, the roots an x5c key proof
 // may verify to, and the offers that start an issuance.
 
 // CredentialClaims are the claim names a credential may carry.
@@ -113,7 +113,7 @@ func (c CredentialSpec) Validate() error {
 // DefineCredential stores a validated configuration, replacing one of the
 // same identifier, and answers whether it requires an attested key. The
 // format is written rather than left to the column default, so redefining a
-// configuration as another format moves it (2.30).
+// configuration as another format moves it.
 func DefineCredential(ctx context.Context, q outpostDB, orgID string, c CredentialSpec) (bool, error) {
 	if err := c.Validate(); err != nil {
 		return false, err
@@ -148,7 +148,7 @@ func DefineCredential(ctx context.Context, q outpostDB, orgID string, c Credenti
 }
 
 // RemoveCredentialConfiguration stops a credential being issued, as a pruned
-// configuration file asks (6.25). A credential already issued is the
+// configuration file asks. A credential already issued is the
 // holder's, and stays as valid as its own expiry says.
 func RemoveCredentialConfiguration(ctx context.Context, q outpostDB, orgID, configID string) error {
 	_, err := q.Exec(ctx, `DELETE FROM core.credential_configurations WHERE org_id = $1::uuid AND config_id = $2`,

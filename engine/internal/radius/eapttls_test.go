@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// EAP-TTLS with PAP inside (7.08), end to end: a real crypto/tls client makes the
+// EAP-TTLS with PAP inside, end to end: a real crypto/tls client makes the
 // tunnel through EAP-TTLS framing, RADIUS and the challenge cycle, then sends a
 // name and a password as AVPs inside it, and the access point is handed the key
 // the client derives from RFC 5281 §8 itself.

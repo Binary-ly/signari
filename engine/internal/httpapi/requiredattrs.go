@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Required attributes a person has no value for, asked at sign-in (5.05).
+// Required attributes a person has no value for, asked at sign-in.
 //
 // Sign-up refuses an account without them, but an account made before an attribute
 // was required, by an administrator, by an import or by a directory never met that

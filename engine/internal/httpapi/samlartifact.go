@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The HTTP Artifact binding for responses (8.08). A provider whose assertion
+// The HTTP Artifact binding for responses. A provider whose assertion
 // consumer URL is registered for it is sent an artifact through the browser and
 // fetches the response itself, over SOAP, from the artifact resolution service:
 //
@@ -37,7 +37,7 @@ func (s *Server) deliverSAMLResponse(w http.ResponseWriter, r *http.Request, v *
 
 // redirectByArtifact sends a message to a provider by artifact: held here, and the
 // browser sent on with only a reference to it, which the provider resolves at the
-// artifact resolution service. A response, and since logout by artifact (8.08) a
+// artifact resolution service. A response, and since logout by artifact a
 // LogoutResponse too.
 func (s *Server) redirectByArtifact(w http.ResponseWriter, r *http.Request, p *saml.Provider, target, doc, relayState string) {
 	ctx := r.Context()

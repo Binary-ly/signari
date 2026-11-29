@@ -24,7 +24,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Remote access through the real endpoint (8.29): a place is taken before guacd is
+// Remote access through the real endpoint: a place is taken before guacd is
 // asked, so a connection with room for one never asks for a second, and a session past
 // the connection's maximum duration ends with that reason.
 

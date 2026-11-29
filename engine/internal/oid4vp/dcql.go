@@ -1,7 +1,7 @@
 // Package oid4vp is the verifier's half of OpenID for Verifiable Presentations
 // 1.0 (specs/oid4vp.txt): the query a wallet is asked, the request object that
 // carries it, and the checks a presentation must pass before anybody is signed
-// in by it (12.12).
+// in by it.
 //
 // One credential, of one format: an IETF SD-JWT VC, `dc+sd-jwt`
 // (specs/oid4vp.txt:3479-3481), always with key binding. A presentation without

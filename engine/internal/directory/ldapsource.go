@@ -74,14 +74,14 @@ type LDAPSource struct {
 	GroupAttribute string
 
 	// NestedGroups are the mapped groups whose members are resolved through
-	// nesting, Active Directory only (2.02). `memberOf` lists the groups an
+	// nesting, Active Directory only. `memberOf` lists the groups an
 	// account is in directly, so somebody in "Developers", itself a member of
 	// the mapped "Engineering", reads as outside Engineering. AD answers the
 	// transitive question with the LDAP_MATCHING_RULE_IN_CHAIN rule,
 	// 1.2.840.113556.1.4.1941: one search per mapped group.
 	NestedGroups []string
 
-	// AttributeMap is what else to read, LDAP name to local name (7.15). See
+	// AttributeMap is what else to read, LDAP name to local name. See
 	// attributes.go.
 	AttributeMap map[string]string
 

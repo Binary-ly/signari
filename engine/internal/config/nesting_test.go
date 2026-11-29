@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// member_of in a configuration file (11.09).
+// member_of in a configuration file.
 
 func edges(t *testing.T, ctx context.Context, tx pgx.Tx, org, prefix string) []string {
 	t.Helper()

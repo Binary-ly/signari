@@ -11,7 +11,7 @@ import (
 )
 
 // Which groups an application is told of is decided through the Admin API as
-// `signari group release` decides it (6.07), and is what the groups claim then
+// `signari group release` decides it, and is what the groups claim then
 // carries: nothing before, the named group after, nothing again once stopped.
 func TestAGroupReleaseDecidesWhatTheGroupsClaimCarries(t *testing.T) {
 	s, _ := newTestServer(t)

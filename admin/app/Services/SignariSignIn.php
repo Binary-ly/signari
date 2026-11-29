@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * Signing in to the console through Signari itself (6.06).
+ * Signing in to the console through Signari itself.
  *
  * The authorization code flow with PKCE against the issuer, for the console's
  * own client, asking for a second factor (acr_values=2) and the Admin API's

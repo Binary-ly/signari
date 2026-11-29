@@ -13,7 +13,7 @@ import (
 const EveryObject = "*"
 
 // RelationDelegation is what one organisation lets another hand out to its own
-// people (11.11). The relations stay in the owner's core.relations, so the owner's
+// people. The relations stay in the owner's core.relations, so the owner's
 // decisions read what they always read; only who may write them crosses.
 type RelationDelegation struct {
 	ID           string

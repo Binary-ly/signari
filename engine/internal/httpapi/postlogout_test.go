@@ -16,7 +16,7 @@ import (
 // RP-initiated logout returns the browser to a post_logout_redirect_uri the
 // client registered, with its state, and to nothing else. The table the URI is
 // checked against had a reader and no writer, so every relying party that
-// asked to be returned after sign-out was refused (2.11).
+// asked to be returned after sign-out was refused.
 func TestRPInitiatedLogoutReturnsToARegisteredURI(t *testing.T) {
 	f := newSignInFixture(t)
 	ctx := context.Background()

@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// What is told of group membership, in a configuration file (6.25): to an
+// What is told of group membership, in a configuration file: to an
 // OIDC client or a SAML service provider, and to a network device as a VLAN
 // or a filter. Membership is authorization data, so a release names its
 // groups or says all_groups, and the wider disclosure is never what a field

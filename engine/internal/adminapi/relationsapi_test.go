@@ -13,8 +13,8 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An application keeps its own relations with a token that can do that and nothing else
-// (11.01). It grants, and the next decision comes out the other way; it reads them back
+// An application keeps its own relations with a token that can do that and nothing else.
+// It grants, and the next decision comes out the other way; it reads them back
 // page by page while it goes on writing; and the token that does this reaches no other
 // setting of the organisation, where organizations:write was the only way in.
 func TestAnApplicationKeepsItsOwnRelations(t *testing.T) {

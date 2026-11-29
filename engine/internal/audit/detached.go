@@ -19,7 +19,7 @@ type DB interface {
 // its Write returns, as a transaction of its own would have it. The records that arrive
 // while one group is being appended wait for it, as they would have waited on the chain's
 // lock, and are then appended together: one transaction, one lock, one statement, one
-// commit (E.32).
+// commit.
 //
 // The chain's lock is held across the commit, so one record a transaction let through one
 // commit's worth at a time, whatever the number of writers: 2,190 a second at sixteen, on

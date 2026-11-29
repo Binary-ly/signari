@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Extension providers (6.07), as `signari provider` registers them: an
+// Extension providers, as `signari provider` registers them: an
 // operator's own service consulted at a named hook (ADR-011). A provider's
 // signing secret is shown once, when it is first registered or rotated, and
 // never read back.

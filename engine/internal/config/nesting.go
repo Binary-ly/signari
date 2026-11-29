@@ -11,7 +11,7 @@ import (
 )
 
 // applyNestings makes each group the file gives a member_of inside exactly those
-// groups (11.09), once every group the file declares exists. Every nesting taken
+// groups, once every group the file declares exists. Every nesting taken
 // away goes first and every one made after, so a file that turns two groups the
 // other way up -- a inside b becoming b inside a -- does not meet its own old
 // nesting as a loop half way through.

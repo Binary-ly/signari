@@ -192,7 +192,7 @@ jobs:
           done
           helm test "$RELEASE"
 
-      # A pod being deleted leaves the Service before it stops answering (2.10): on
+      # A pod being deleted leaves the Service before it stops answering: on
       # SIGTERM the engine reports unready for drainSeconds and keeps serving, and the
       # grace period covers that and the shutdown. A client inside the cluster asks the
       # Service for discovery every 50 ms throughout (discovery, not /readyz, which a
@@ -236,7 +236,7 @@ jobs:
           kubectl delete pod prober
           case "$result" in *" failed=0") ;; *) exit 1 ;; esac
 
-      # Prometheus scraping the engine through the chart's ServiceMonitor (3.24): the
+      # Prometheus scraping the engine through the chart's ServiceMonitor: the
       # operator from a pinned release, a Prometheus selecting ServiceMonitors by one
       # label, the chart given that label, and then Prometheus's own answer that every
       # replica is a target that is up and that the engine's series arrived.
@@ -310,7 +310,7 @@ jobs:
           echo "signari_ series in Prometheus: $n"
           test "$n" -gt 0
 
-      # The chart's backup (3.10), drilled as the runbook restores: the CronJob run once,
+      # The chart's backup, drilled as the runbook restores: the CronJob run once,
       # its newest dump restored into a fresh database on the same server (so the roles
       # are already there), and the engine image, given the root key and the key's label
       # that were written beside the dump, passing the runbook's three checks and then

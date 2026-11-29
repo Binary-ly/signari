@@ -81,8 +81,8 @@ func (s *Server) handleProtectedResourceMetadata(w http.ResponseWriter, r *http.
 	writeJSONBody(w, md)
 }
 
-// handleResourceMetadata serves the document of a resource an organisation registered
-// (12.15), so that an MCP server need only point its 401 here. Its `resource` is that
+// handleResourceMetadata serves the document of a resource an organisation registered,
+// so that an MCP server need only point its 401 here. Its `resource` is that
 // server's identifier and not ours, which is what a client compares with where it was
 // sent away from. Unauthenticated, as metadata is, under a handle that is the only way
 // to it.

@@ -36,8 +36,8 @@ func postTokenAdmin(t *testing.T, f *tokenFixture, path, addr string, form url.V
 	return rec.Code, body
 }
 
-// The token endpoint reads the failure counters with the client, in one round trip
-// (E.23); read there, they must bind there, as they do at /introspect below.
+// The token endpoint reads the failure counters with the client, in one round trip;
+// read there, they must bind there, as they do at /introspect below.
 func TestTheTokenEndpointSpendsTheClientAuthenticationBudget(t *testing.T) {
 	f := newTokenFixture(t)
 	clearOfWindowEdge(t, clientAuthPerPairWindow)

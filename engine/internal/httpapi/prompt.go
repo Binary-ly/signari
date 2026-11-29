@@ -157,7 +157,7 @@ func (s *Server) handlePromptPost(w http.ResponseWriter, r *http.Request) {
 			"Error": msg, "CSRF": csrf, "CSRFField": csrfFormField,
 		})
 	}
-	// The version the person was shown (5.13). Edited since, the answer would be
+	// The version the person was shown. Edited since, the answer would be
 	// to text they did not read, so the current text is shown instead.
 	shown, _ := strconv.Atoi(r.PostFormValue("version"))
 	if shown != p.Version {
@@ -191,7 +191,7 @@ func (s *Server) handlePromptPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Answers that are attributes (5.14), in the answer's transaction, so the
+	// Answers that are attributes, in the answer's transaction, so the
 	// two commit together and a claim mapper can release them from the next
 	// token on. A field left blank leaves its attribute as it was. The operator
 	// mapped the field, so this does not ask user_writable, which governs the

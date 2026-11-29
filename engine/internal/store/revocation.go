@@ -84,7 +84,7 @@ type RefreshTokenState struct {
 
 // TokenSessionLive reports whether a token minted under session sid may still
 // be used: the session is live, or the grant the token was minted from is an
-// offline grant within its own lifetime, of somebody still active (5.10).
+// offline grant within its own lifetime, of somebody still active.
 //
 // Every check of a token's session asks this rather than SessionLive, or an
 // offline grant would mint tokens that its own userinfo, introspection and

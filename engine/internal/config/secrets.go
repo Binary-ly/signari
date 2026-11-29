@@ -8,7 +8,7 @@ import (
 	"signari.dev/engine/internal/keys"
 )
 
-// Secrets in a configuration file (6.19).
+// Secrets in a configuration file.
 //
 // A file never holds one. A kind that needs one either has it minted by the
 // engine when it is created, shown once by the apply as the command that

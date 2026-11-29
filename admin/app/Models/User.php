@@ -87,7 +87,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
      * operator with no organisation assigned gets in and sees nothing, which is
      * the intended fail-closed shape.
      *
-     * Once Signari sign-in is configured (6.06), only two kinds of operator
+     * Once Signari sign-in is configured, only two kinds of operator
      * reach it: one signed in through Signari, whose sign-in
      * EnsureSignariSession confirms with the engine on every request, and a
      * break-glass account. A local account from before is neither, and a

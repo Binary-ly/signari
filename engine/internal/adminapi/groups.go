@@ -43,7 +43,7 @@ type groupSummary struct {
 	MayImpersonate bool   `json:"may_impersonate"`
 	CreatedAt      string `json:"created_at"`
 	PosixGID       int    `json:"posix_gid"`
-	// MemberOf is the ids of the groups this one is directly inside (11.09), so
+	// MemberOf is the ids of the groups this one is directly inside, so
 	// everybody in it is in those and every group above them.
 	MemberOf []string `json:"member_of"`
 }

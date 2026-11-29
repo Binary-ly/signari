@@ -59,7 +59,7 @@ func CanonicalUUID(s string) (string, bool) {
 // ExactUUID says whether s is a uuid as the database writes one, which is what
 // `id::text = $1` asked, and lets the question go to the column itself. Through
 // its text a uuid column can use no index, its primary key included, so every
-// such lookup read the whole table (0.53); cast instead, a malformed id is an
+// such lookup read the whole table; cast instead, a malformed id is an
 // error from the driver rather than nobody, and an upstream retries a 500
 // forever.
 //

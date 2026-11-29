@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/tokens"
 )
 
-// A token for the Admin API (6.01) is issued only to a client designated for
+// A token for the Admin API is issued only to a client designated for
 // it, only for that audience alone, and through the same check at every place
 // a resource is accepted.
 

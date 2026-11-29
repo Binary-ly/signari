@@ -104,7 +104,7 @@ func askForIdentityCredential(t *testing.T, f *tokenFixture, makeProof func(nonc
 }
 
 // A key attestation from an attester `signari attester add` registered gets a
-// credential (2.07). The proof code verified attestations against
+// credential. The proof code verified attestations against
 // ProofContext.TrustedAttesters, and the credential endpoint never filled it,
 // so every attested proof was refused while docs/oid4vci.md said to register an
 // attester.

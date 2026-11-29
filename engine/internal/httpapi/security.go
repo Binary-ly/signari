@@ -36,7 +36,7 @@ type securityState struct {
 	Duo                bool
 	HasSecondFactor    bool
 	// Password is whether one is set; OrgID is the organisation whose sign-in
-	// flow decides whether a passkey alone can sign them in (5.15).
+	// flow decides whether a passkey alone can sign them in.
 	Password bool
 	OrgID    string
 }
@@ -114,8 +114,8 @@ func (s *Server) renderSecurity(w http.ResponseWriter, r *http.Request, userID, 
 	})
 }
 
-// passwordRemovable reports whether the person may sign in without a password
-// (5.15): two passkeys, so losing one device is not the end of the account, and
+// passwordRemovable reports whether the person may sign in without a password:
+// two passkeys, so losing one device is not the end of the account, and
 // a sign-in flow that admits a passkey alone, or the password's removal would
 // leave them a way in that their organisation's flow refuses.
 func (s *Server) passwordRemovable(ctx context.Context, st securityState) bool {
@@ -127,7 +127,7 @@ func (s *Server) passwordRemovable(ctx context.Context, st securityState) bool {
 }
 
 // handlePasswordRemove takes the password away from somebody who signs in with
-// passkeys (5.15): behind a recent sign-in, never in an impersonation, through
+// passkeys: behind a recent sign-in, never in an impersonation, through
 // the guard every removal passes, audited, and told on every channel.
 func (s *Server) handlePasswordRemove(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()

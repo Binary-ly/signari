@@ -74,7 +74,7 @@ func TestRemovingAFactorEndsTheUsersSessions(t *testing.T) {
 	if liveSessionCount(t, s, userID) != 0 {
 		t.Error("a session survived the factor reset")
 	}
-	// The holder is told, by serve's outbox worker (4.14): queued with the change.
+	// The holder is told, by serve's outbox worker: queued with the change.
 	var queued int
 	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM core.outbox WHERE topic = 'account_notice'
 		AND payload->>'user_id' = $1 AND payload->>'notice' = 'factor_removed'

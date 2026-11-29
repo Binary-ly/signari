@@ -36,7 +36,7 @@ tests:
 `
 
 // A refusal says it can be cured by signing in again only when the rule asked for
-// nothing else (9.09), and names the acr that would cure it when one value can. A
+// nothing else, and names the acr that would cure it when one value can. A
 // rule that also asks for a group the person lacks, or denies outright, is not one a
 // stronger sign-in changes, and saying it was would send a client round in a loop.
 func TestARefusalSaysWhenAStrongerSignInWouldPassIt(t *testing.T) {

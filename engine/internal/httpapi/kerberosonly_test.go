@@ -26,7 +26,7 @@ flows:
 `
 
 // A flow a ticket is the only way into skips the sign-in page for the Negotiate
-// exchange, carrying the request, and the ticket comes back to it signed in (8.22). The
+// exchange, carrying the request, and the ticket comes back to it signed in. The
 // page stays for a flow with another way in, and for a host with no keytab for the
 // organisation, where the exchange would answer 404.
 func TestAFlowOfTicketsAloneGoesStraightToNegotiate(t *testing.T) {

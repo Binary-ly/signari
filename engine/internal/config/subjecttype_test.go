@@ -10,7 +10,7 @@ import (
 )
 
 // How a client names people is set by `apply`, its sector taken from the redirect URIs
-// the same file gives it, left alone when omitted and planned when changed (9.07).
+// the same file gives it, left alone when omitted and planned when changed.
 func TestApplySetsAClientsSubjectType(t *testing.T) {
 	ctx, pool, org := applyFixture(t)
 	tx, err := pool.Begin(ctx)

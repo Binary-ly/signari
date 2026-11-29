@@ -15,7 +15,7 @@ import (
 // digest to say what it is, and the digest is what is pulled.
 var pinnedImage = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 
-// Every image a tracked Dockerfile builds from is pinned by digest (3.29). A tag is
+// Every image a tracked Dockerfile builds from is pinned by digest. A tag is
 // whatever its registry says it is today, and can be pointed somewhere else after a
 // release was checked; a build from it is then not the build that was checked. A
 // stage of the same file and `scratch` name no registry and need no pin.
@@ -76,7 +76,7 @@ func TestEveryBaseImageIsPinnedByDigest(t *testing.T) {
 // numericUser is a USER Kubernetes' runAsNonRoot can check: a uid, and a gid if any.
 var numericUser = regexp.MustCompile(`^[0-9]+(:[0-9]+)?$`)
 
-// Every tracked Dockerfile names the user it runs as by number (2.09). The chart sets
+// Every tracked Dockerfile names the user it runs as by number. The chart sets
 // runAsNonRoot, which can only verify a number, and refuses to start a container whose
 // image names its user; the engine's said `nonroot:nonroot`, and no pod the chart made
 // ever started, the migration Job first.

@@ -13,7 +13,7 @@ import (
 )
 
 // The JSON report carries every finding with a lower-case severity and every
-// check that ran (3.26), so a script can alert on it without parsing prose.
+// check that ran, so a script can alert on it without parsing prose.
 func TestTheReportIsJSONForAScript(t *testing.T) {
 	r := &Report{}
 	r.ran("one")

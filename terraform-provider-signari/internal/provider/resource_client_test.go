@@ -202,7 +202,7 @@ func TestAConflictBecomesAnActionableDiagnostic(t *testing.T) {
 	}
 }
 
-// Destroy deletes (2.17). It disabled the client and warned, from before the
+// Destroy deletes. It disabled the client and warned, from before the
 // Admin API had a delete, so the row stayed and a replacement could not create
 // its successor under the same client id.
 func TestDeleteDeletesTheClient(t *testing.T) {
@@ -236,8 +236,8 @@ func TestDeleteDeletesTheClient(t *testing.T) {
 	}
 }
 
-// Update carries `enabled`, the name and the redirect URIs (6.03), so every
-// other attribute an operator can set must replace the client (2.17). Changing
+// Update carries `enabled`, the name and the redirect URIs, so every
+// other attribute an operator can set must replace the client. Changing
 // the redirect URIs was once an in-place
 // update that sent `enabled` alone and wrote the new URIs into state: the
 // apply reported success and the server kept the old ones. Derived from the
@@ -324,7 +324,7 @@ func TestEveryAttributeUpdateCannotSendRequiresReplacement(t *testing.T) {
 	}
 }
 
-// Every write is read back, so state holds what the server holds (2.17). The
+// Every write is read back, so state holds what the server holds. The
 // server creates a client enabled whatever the request says, and names it
 // after its id when no name is given; state used to record the plan instead.
 func TestCreateRecordsWhatTheServerHolds(t *testing.T) {
@@ -383,7 +383,7 @@ func TestCreateRecordsWhatTheServerHolds(t *testing.T) {
 
 // A read records the redirect URIs and whether the client is public, and keeps
 // the state's URIs when the server does not report them, since an absent list
-// is not an empty one (2.17).
+// is not an empty one.
 func TestReadRecordsTheRedirectURIsWhenTheServerReportsThem(t *testing.T) {
 	for _, tc := range []struct {
 		body string

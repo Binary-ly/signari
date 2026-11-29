@@ -8,7 +8,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Activating a self-sign-up that waits for approval approves it (5.19): the
+// Activating a self-sign-up that waits for approval approves it: the
 // account becomes active, the person is told, and the record says approved.
 // Reactivating a deactivated account tells nobody that it was approved.
 func TestActivatingAPendingAccountApprovesIt(t *testing.T) {

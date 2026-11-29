@@ -9,8 +9,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Export is an organisation's configuration as a file `signari apply` takes
-// (6.11): what plan and apply read, so the file applied to a deployment that
+// Export is an organisation's configuration as a file `signari apply` takes:
+// what plan and apply read, so the file applied to a deployment that
 // holds it already plans nothing, and applied to an empty one makes it so.
 //
 // Read through the same function BuildPlan diffs against, so an export cannot

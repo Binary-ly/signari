@@ -29,7 +29,7 @@ import (
 var knownWritesOnGET = map[string]string{}
 
 // activityColumns are left out of the fingerprint: every request a session's
-// cookie comes with is a use of it, which moves its idle deadline (5.09). That
+// cookie comes with is a use of it, which moves its idle deadline. That
 // is what the visit is for, and it changes nothing the person decided. The
 // sweep below makes each visit write them, so their absence from the
 // fingerprint is what lets it pass, not a session too young to touch.

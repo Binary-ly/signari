@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 )
 
-// gzip for the few long public documents (E.22): discovery, the key set and SAML
+// gzip for the few long public documents: discovery, the key set and SAML
 // metadata, which are fetched by every relying party. Nothing else: a page with a
 // secret and a guess in the same response is what compression must not touch, and
 // these have neither.

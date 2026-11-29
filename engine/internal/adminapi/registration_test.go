@@ -13,7 +13,7 @@ import (
 )
 
 // Dynamic registration and its initial access tokens are managed through the
-// Admin API as `signari registration` manages them (6.07), and what is written
+// Admin API as `signari registration` manages them, and what is written
 // is what /oauth2/register redeems: a minted token registers while the policy
 // is on, and not once it is revoked or registration is off.
 func TestRegistrationAndItsTokensAreManagedThroughTheAPI(t *testing.T) {

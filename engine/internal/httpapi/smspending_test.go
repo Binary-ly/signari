@@ -69,7 +69,7 @@ func TestAnotherNumberIsPendingUntilProved(t *testing.T) {
 	if c := state(); !c.Verified || c.Number != first {
 		t.Fatalf("the first number was not proved: %+v", c)
 	}
-	// The holder is told by email too, as for an app or an address (5.04).
+	// The holder is told by email too, as for an app or an address.
 	enrolMails := 0
 	for _, m := range mailer.messages() {
 		if m.To == f.email && m.Subject == "Sign-in codes will now be sent by text message" {

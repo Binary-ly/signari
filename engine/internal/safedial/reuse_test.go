@@ -14,7 +14,7 @@ import (
 // hook's call, a delivery), so the connection one call makes must be the next call's, and
 // one left idle must be closed in time. Each client had a transport of its own: fifty calls
 // were fifty connections, every one left open, and a provider that never closes them ran
-// the ports out under load (E.21).
+// the ports out under load.
 func TestClientsBuiltPerCallShareTheirConnections(t *testing.T) {
 	var opened atomic.Int64
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

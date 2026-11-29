@@ -2,7 +2,7 @@ package flow
 
 import "testing"
 
-// The invitation and redirect stages, and the rules they are held to (5.24).
+// The invitation and redirect stages, and the rules they are held to.
 
 func enrolment(stages, tests string) string {
 	return `

@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/passwords"
 )
 
-// Two instances served by one process (6.12), each its own issuer behind its
+// Two instances served by one process, each its own issuer behind its
 // own host with its own keys, refuse each other: a token, a client, a session
 // and an account of one are nothing at the other, and a name both hold signs in
 // to each at its own host.
@@ -133,7 +133,7 @@ func TestTwoInstancesOnOneProcessRefuseEachOther(t *testing.T) {
 		t.Errorf("another instance's client was answered %d %q at /authorize", rec.Code, rec.Header().Get("Location"))
 	}
 	// At the token endpoint too, where the client is read with its failure counters in one
-	// round trip (E.23): unknown at the other host, before any secret is weighed, where its
+	// round trip: unknown at the other host, before any secret is weighed, where its
 	// own host gets as far as weighing the wrong one.
 	tokenAt := func(host string) string {
 		t.Helper()

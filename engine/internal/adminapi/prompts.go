@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Interstitial prompts (6.07), as `signari prompt` manages them: terms and
+// Interstitial prompts, as `signari prompt` manages them: terms and
 // notices asked between authentication and the session. A prompt is changed,
 // enabled and disabled, never deleted here: its answers are the record of
 // what people agreed to, and the command keeps them too.

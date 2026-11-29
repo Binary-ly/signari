@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// A sign-in started here is declared like the rest of a provider (8.02): off when the
+// A sign-in started here is declared like the rest of a provider: off when the
 // file says nothing, left alone by a file that stops naming it, and exported so a file
 // made from one organisation does the same in another.
 func TestASignInStartedHereIsDeclared(t *testing.T) {

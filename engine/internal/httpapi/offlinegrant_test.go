@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A grant of offline_access outlives the session it was given in (5.10), within
+// A grant of offline_access outlives the session it was given in, within
 // its own lifetime, and ends with every session the person has.
 
 // endSessionHoursAgo moves the fixture's session back so it expired hours ago,

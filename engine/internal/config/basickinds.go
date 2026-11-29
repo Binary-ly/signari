@@ -13,7 +13,7 @@ import (
 )
 
 // Scopes, attributes, resource servers and the sign-up rule in a configuration
-// file (6.19), each written through the function the Admin API's route for it
+// file, each written through the function the Admin API's route for it
 // uses, so a file declares a thing exactly as the route would.
 
 // Scope is a scope the organisation declares beyond the standard ones.

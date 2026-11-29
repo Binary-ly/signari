@@ -12,7 +12,7 @@ import (
 )
 
 // The client PATCH sets how a client names people through the writer `client
-// set-subject-type` and `apply` use, and answers what it stored (9.07).
+// set-subject-type` and `apply` use, and answers what it stored.
 func TestAClientPATCHSetsTheSubjectType(t *testing.T) {
 	s, _ := newTestServer(t)
 	org := anyOrgID(t, s)

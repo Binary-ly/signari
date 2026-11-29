@@ -8,7 +8,7 @@ import (
 	"signari.dev/engine/internal/ssf"
 )
 
-// A stream's status changes as SSF 1.0 §8.1.2.1 and §8.1.5 require (2.29):
+// A stream's status changes as SSF 1.0 §8.1.2.1 and §8.1.5 require:
 // the receiver is told when the stream leaves or returns to enabled, a paused
 // stream holds what it would have sent, and a disabled one holds nothing. No
 // command could change the status at all before.

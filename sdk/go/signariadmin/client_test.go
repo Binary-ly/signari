@@ -55,7 +55,7 @@ func TestARefusedPreconditionIsAConflict(t *testing.T) {
 	}
 }
 
-// The client against a REAL Admin API (6.18):
+// The client against a REAL Admin API:
 //
 //	SIGNARI_E2E_ENDPOINT=http://127.0.0.1:18081 SIGNARI_E2E_TOKEN=sgnadm_... \
 //	SIGNARI_E2E_ORG_ID=<uuid> go test ./...

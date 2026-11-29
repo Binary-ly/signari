@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// A sign-in's proving stage is matched to the proof presented (2.49): a
+// A sign-in's proving stage is matched to the proof presented: a
 // `passkey, session` flow refuses a password, and the built-in flow still
 // admits every way in it admitted before. The walker passed the password and
 // passkey stages whatever amr held, so "passkeys only" admitted a password,

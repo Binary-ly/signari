@@ -20,7 +20,7 @@ func signedInBy(rec *httptest.ResponseRecorder) bool {
 	return false
 }
 
-// A flow's two branches, decided by the operator's service (10.02): told who and how, asked
+// A flow's two branches, decided by the operator's service: told who and how, asked
 // once however often the walk asks, and with no answer from a service registered
 // fail_closed the sign-in is refused rather than guessed at.
 func TestAFlowBranchesOnTheOperatorsService(t *testing.T) {

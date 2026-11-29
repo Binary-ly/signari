@@ -18,7 +18,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's sign-in and session policy (6.07): what the `signari
+// An organisation's sign-in and session policy: what the `signari
 // instance` commands for one organisation set, read and changed together. Each
 // field present in a PATCH goes through the setter its command uses, with the
 // same bounds, and is recorded with the same event, so the trail reads alike

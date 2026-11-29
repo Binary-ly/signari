@@ -11,7 +11,7 @@ import (
 )
 
 // A directory source, the Duo integration and the migration source in a
-// configuration file (6.25): each one's secret named by reference, needed to
+// configuration file: each one's secret named by reference, needed to
 // make it and again to point it somewhere new; switched off rather than
 // deleted where its records are what undoes it; carried by an export without
 // its secret.

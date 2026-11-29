@@ -77,7 +77,7 @@ type UserinfoClaims struct {
 }
 
 // ClaimAt finds a claim by name, or by a dotted path into nested objects, as a
-// provider that groups its claims needs (8.13). The whole name is tried first,
+// provider that groups its claims needs. The whole name is tried first,
 // since many claim names hold dots of their own: a URL, or a SAML attribute's OID.
 func ClaimAt(claims map[string]any, name string) any {
 	if v, ok := claims[name]; ok {

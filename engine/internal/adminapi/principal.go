@@ -35,8 +35,8 @@ const (
 	// decision from being able to reset a password.
 	ScopeGroupsRead  = "groups:read"
 	ScopeGroupsWrite = "groups:write"
-	// Relations get a pair of their own for the application that keeps them
-	// (11.01): something enforcing access writes who owns what as people do
+	// Relations get a pair of their own for the application that keeps them:
+	// something enforcing access writes who owns what as people do
 	// things, and has no business with the organisation's settings, which is
 	// what organizations:write was the only way to reach them. It still reaches
 	// them, so no token issued before this lost anything.
@@ -90,7 +90,7 @@ var KnownScopes = []string{ScopeUsersWrite, ScopeClientsWrite, ScopeConfigRead,
 	ScopeAuditRead, ScopePrivilegedUsersWrite, ScopeTokensRead, ScopeTokensWrite}
 
 // ScopeTokensWrite mints, rotates and revokes admin tokens over the API, and
-// only tokens no wider than the caller (6.04): a token that could mint a wider
+// only tokens no wider than the caller: a token that could mint a wider
 // one would be every scope it can name. ScopeTokensRead lists them.
 const (
 	ScopeTokensRead  = "tokens:read"
@@ -142,8 +142,8 @@ type Principal struct {
 	AttributeNames []string
 
 	// UserGroups narrows a scope to the members of named groups, for a
-	// principal whose only binding granting it is a delegated user-manager
-	// (6.01): users:write -> the groups whose members it may change. A scope
+	// principal whose only binding granting it is a delegated user-manager:
+	// users:write -> the groups whose members it may change. A scope
 	// absent is unrestricted, and only a role principal has any; enforced by
 	// auth for a route addressing a person and by the handlers that find
 	// theirs another way (requireReach, reachFilter).
@@ -154,7 +154,7 @@ type Principal struct {
 	UserID string
 
 	// ExpiresAt is when the token stops working, nil for never: a token may not
-	// mint one that outlives it (6.04).
+	// mint one that outlives it.
 	ExpiresAt *time.Time
 }
 
@@ -306,7 +306,7 @@ func (s *Server) resolveToken(ctx context.Context, presented string) (*Principal
 		return nil, errTokenRejected
 	}
 	// A suspended organisation's own tokens are refused, so its automation stops
-	// with the rest of it (6.09); a deployment-wide token still reaches it, which
+	// with the rest of it; a deployment-wide token still reaches it, which
 	// is how it is reactivated. Told apart from a bad token, since the holder of
 	// a good one is owed the reason.
 	if !serving {
@@ -323,7 +323,7 @@ func (s *Server) resolveToken(ctx context.Context, presented string) (*Principal
 var errOrgSuspended = errors.New("organisation suspended")
 
 // OperatorHeader names the person a caller acts for, recorded with its token
-// on every audit record the request makes (6.05). The console sends its own
+// on every audit record the request makes. The console sends its own
 // user's reference; the token is still the authenticated party.
 const OperatorHeader = "Signari-Operator"
 
@@ -368,7 +368,7 @@ func (e outsideObjects) Error() string        { return e.msg }
 func (e outsideObjects) Is(target error) bool { return target == errCrossOrg }
 
 // errUnknownOrg and errMalformedOrg are an organisation the caller named that
-// does not exist, or an id that is not one (0.23). Both are the caller's
+// does not exist, or an id that is not one. Both are the caller's
 // mistake; before them each reached the database and came back as a foreign
 // key or a cast failure answered 500, or for a token, 400 with PostgreSQL's
 // own message.
@@ -446,7 +446,7 @@ func requireNamedOrg(ctx context.Context, tx pgx.Tx, orgID string) error {
 }
 
 // requireReach refuses a person a role delegated over groups does not reach
-// for scope (6.01): one who is a member of none of its groups. auth applies it
+// for scope: one who is a member of none of its groups. auth applies it
 // to every route that names a person in its path; a handler that finds its
 // person another way calls it itself. A person who does not exist is refused
 // alike, so a delegate cannot tell the two apart.
@@ -457,7 +457,7 @@ func requireReach(ctx context.Context, q interface {
 	if !narrowed {
 		return nil
 	}
-	// In one of its groups or a group inside one (11.09): the role was delegated
+	// In one of its groups or a group inside one: the role was delegated
 	// over the group, and whoever is in it by nesting is in it. Only an
 	// organisation-wide caller can nest, so no delegate widens its own reach.
 	var member bool

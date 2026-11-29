@@ -11,13 +11,12 @@ import (
 	"testing"
 )
 
-// Every loop over a query's rows asks the rows for their error afterwards
-// (0.31).
+// Every loop over a query's rows asks the rows for their error afterwards.
 //
 // pgx reports a query that failed, or failed partway, through rows.Err()
 // after the loop, not from Query: the loop simply ends early. A function that
 // never asks takes a failed read for an empty or a short one. The deployment
-// read behind `plan` and `export org` did exactly that (0.30): a plan diffed
+// read behind `plan` and `export org` did exactly that: a plan diffed
 // against part of the state, an export would have written part of an
 // organisation. Ten more were found when this looked: among them the sign-in
 // flows a tenant configured, which a failed read would have replaced with the

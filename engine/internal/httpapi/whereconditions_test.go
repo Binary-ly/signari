@@ -81,7 +81,7 @@ tests:
 	}
 }
 
-// A rule on where somebody is, asked from the address a request really came from (11.09).
+// A rule on where somebody is, asked from the address a request really came from.
 // The file's own tests prove the rule; this proves the engine hands it a country and a
 // record, and reads neither for a policy that asks about neither.
 func TestARuleIsToldWhereARequestCameFrom(t *testing.T) {

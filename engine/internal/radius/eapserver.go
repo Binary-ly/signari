@@ -78,7 +78,7 @@ func (s *Server) handleEAP(ctx context.Context, conn net.PacketConn, addr net.Ad
 		state, ok := p.Attr(AttrState)
 		if !ok || p.Count(AttrState) > 1 {
 			// One conversation per request: with two States, which session it
-			// continued was the parser's choice (7.17).
+			// continued was the parser's choice.
 			s.rejectEAP(conn, addr, p, secret, eap.Identifier)
 			return
 		}
@@ -200,7 +200,7 @@ func (s *Server) acceptEAP(ctx context.Context, conn net.PacketConn, addr net.Ad
 	}
 	attrs = append(attrs, keys...)
 
-	// The VLAN and the rest, for the person the certificate named (7.06). A
+	// The VLAN and the rest, for the person the certificate named. A
 	// certificate on the same switch port got none of what a password did, so
 	// moving people onto EAP-TLS moved them off their VLAN. Advisory, as it is
 	// for a password: see accept.

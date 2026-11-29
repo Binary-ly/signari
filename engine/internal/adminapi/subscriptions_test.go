@@ -12,7 +12,7 @@ import (
 )
 
 // An event subscription is made, rotated, re-enabled, tested and removed
-// through the Admin API as `signari events` does it (6.07): its secret shown
+// through the Admin API as `signari events` does it: its secret shown
 // once and never read back, a destination and an event type checked first.
 func TestAnEventSubscriptionIsManagedThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

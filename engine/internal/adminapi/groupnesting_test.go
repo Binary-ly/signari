@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Groups inside groups through the Admin API (11.09).
+// Groups inside groups through the Admin API.
 
 func nestingPath(parent, child string) string {
 	return "/admin/groups/" + parent + "/member-groups/" + child

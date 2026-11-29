@@ -11,7 +11,7 @@ import (
 )
 
 // The Relying Party identity an instance's passkeys are bound to, behind
-// `signari instance webauthn|related-origins` and the Admin API (6.07).
+// `signari instance webauthn|related-origins` and the Admin API.
 
 // ErrInvalidRPID is a Relying Party ID a browser would refuse a ceremony for.
 var ErrInvalidRPID = errors.New("invalid WebAuthn RP ID")

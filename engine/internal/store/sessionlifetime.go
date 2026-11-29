@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// How long a session lasts, per organisation, and how long unused (5.09).
+// How long a session lasts, per organisation, and how long unused.
 //
 // Migration 0180 gives every session two deadlines: absolute_not_after, fixed
 // at sign-in, and not_after, which every liveness check reads and which use
@@ -65,7 +65,7 @@ type SessionTokenFacts struct {
 const SessionTokenFactsStatement = `SELECT impersonator_id::text, auth_time, acr, amr FROM core.sessions WHERE sid = $1`
 
 // TouchSessionReading is TouchSession, and the session's SessionTokenFacts read in the
-// same statement (E.04): a refresh touched the session and then asked for it again, a
+// same statement: a refresh touched the session and then asked for it again, a
 // round trip each. The read sees the row as it stood before the touch, which moves
 // neither when it was signed in nor how. pgx.ErrNoRows is a session that is not there.
 func TouchSessionReading(ctx context.Context, q interface {
@@ -82,13 +82,13 @@ func TouchSessionReading(ctx context.Context, q interface {
 }
 
 // SessionLifetimes are an organisation's limits. Idle 0 is none; Offline 0
-// ends a grant of offline_access with its session (5.10).
+// ends a grant of offline_access with its session.
 type SessionLifetimes struct {
 	Lifetime time.Duration
 	Idle     time.Duration
 	Offline  time.Duration
 	// Persistent is whether the sign-in page offers "stay signed in on this
-	// device", a session cookie that outlasts the browser (5.11).
+	// device", a session cookie that outlasts the browser.
 	Persistent bool
 }
 

@@ -9,7 +9,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A passkey that stops being backed up is told to its holder (5.23), once per
+// A passkey that stops being backed up is told to its holder, once per
 // transition, with the way to their other factors.
 func TestAPasskeyThatLosesItsBackupIsToldOnce(t *testing.T) {
 	j := newPasskeyJourney(t)

@@ -19,7 +19,7 @@ import (
 	"signari.dev/engine/internal/safedial"
 )
 
-// The Admin API from the command line (6.16). `signari api` sends one request
+// The Admin API from the command line. `signari api` sends one request
 // to any route, and the commands with an endpoint mode make their change
 // through the API when given -admin-url. Either way the change is the API's: a
 // token it audits under its own id, refused what its scopes and roles do not

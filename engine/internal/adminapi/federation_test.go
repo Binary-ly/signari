@@ -14,7 +14,7 @@ import (
 
 // An instance joins a federation, issues and revokes a Trust Mark, publishes
 // one granted to it and delegates a type through the Admin API, as the
-// federation and trust-mark commands do (6.07): every mark signed with the
+// federation and trust-mark commands do: every mark signed with the
 // federation key and never the OIDC one, and only by a deployment-wide token.
 func TestFederationAndTrustMarksAreManagedThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

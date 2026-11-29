@@ -79,7 +79,7 @@ func idCursor(w http.ResponseWriter, cursor string) bool {
 // A page is a seek and a stop. So the cursor is compared as the key and not as its
 // text, or each page walks from the start, and the order names its table, or `id`
 // in `SELECT id::text ... ORDER BY id` is that text, which no index holds, and every
-// page sorts the whole of the organisation to find its hundred rows (0.83).
+// page sorts the whole of the organisation to find its hundred rows.
 type listing struct {
 	where []string
 	args  []any
@@ -189,7 +189,7 @@ func (s *Server) getClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The whole configuration (6.03): every column but the two secret hashes,
+	// The whole configuration: every column but the two secret hashes,
 	// with the redirect URIs sorted as the set they are, so a caller holding a
 	// desired configuration can compare all of it with the server's. This
 	// returned six fields, and the Terraform provider once reported a
@@ -250,7 +250,7 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 	if !idCursor(w, cursor) {
 		return
 	}
-	// Filters (6.08), each in the WHERE clause beside the organisation, and
+	// Filters, each in the WHERE clause beside the organisation, and
 	// each served by an index (0199): ?email= exactly, ?q= a prefix of the
 	// address or the user name, ?status= one of the statuses. Case does not
 	// matter, as it does not at sign-in. A support desk paged through every
@@ -314,7 +314,7 @@ func userListQuery(cursor string, org *string, limit int, email, prefix, status 
 	}
 	if prefix != "" {
 		// A range rather than LIKE, whose function is not leakproof, so under
-		// row security it could use no index (0.52). The end is past anything
+		// row security it could use no index. The end is past anything
 		// the prefix can be followed by.
 		l.add("((email_fold ~>=~ lower($?) AND email_fold ~<~ (lower($?) || chr(1114111))) OR "+
 			"(username_fold ~>=~ lower($?) AND username_fold ~<~ (lower($?) || chr(1114111))))", prefix)
@@ -322,7 +322,7 @@ func userListQuery(cursor string, org *string, limit int, email, prefix, status 
 	if status != "" {
 		l.add("status = $?", status)
 	}
-	// A role delegated over groups lists their members only (6.01), through the
+	// A role delegated over groups lists their members only, through the
 	// groups inside them too, as requireReach decides one.
 	if reach != nil {
 		l.add("EXISTS (SELECT 1 FROM core.groups_of(core.users.id) gm WHERE gm.group_id = ANY($?::uuid[]))", reach)
@@ -334,7 +334,7 @@ func userListQuery(cursor string, org *string, limit int, email, prefix, status 
 }
 
 // userDetail is one user read: the summary and every field PATCH sets or
-// clears (6.08). The read returned the summary alone, so a caller that set a
+// clears. The read returned the summary alone, so a caller that set a
 // person's name, or asked for a new password at the next sign-in, could not
 // read back what it wrote, and an address change that cleared the
 // verification could not be seen to have.
@@ -397,7 +397,7 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) {
 // of friction that ends with people not using the precondition.
 //
 // auth tags every GET before its handler reads, which is the order that makes
-// the tag safe (0.20); this reads the version itself only for a read that came
+// the tag safe; this reads the version itself only for a read that came
 // some other way, and then the tag can be newer than the rows.
 func (s *Server) writeList(w http.ResponseWriter, r *http.Request, body any) {
 	if w.Header().Get("ETag") == "" {

@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// External factors (10.03), as `signari external-factor` registers them: the
+// External factors, as `signari external-factor` registers them: the
 // services an external_factor stage may ask. Read back with their keys counted
 // rather than shown, as attesters are.
 

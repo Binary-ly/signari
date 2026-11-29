@@ -20,7 +20,7 @@ type Finalized struct {
 }
 
 // FinalizeRestore ends every session and refresh family a restored database
-// brought back (3.10). A backup holds sessions as they were when it was taken:
+// brought back. A backup holds sessions as they were when it was taken:
 // one ended since -- a logout, a revocation, a deactivated person's -- is live
 // again after the restore, and nothing in the database can say which. So every
 // one created before now is ended, through TerminateSessions, so each

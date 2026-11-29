@@ -410,7 +410,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 			// Through the writer's check as well as the insert: a registrant's
 			// back-channel URI was stored unchecked, so plaintext or a
 			// fragment was accepted for the endpoint logout tokens are posted
-			// to (6.03).
+			// to.
 			BackchannelURI: &req.LogoutURI,
 		},
 	})

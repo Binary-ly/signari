@@ -220,7 +220,7 @@ func TestAnOrganisationsMetadataNamesItsOwnEndpoints(t *testing.T) {
 	for _, e := range doc.FindElements("//SingleSignOnService") {
 		want := base + "/sso"
 		if e.SelectAttrValue("Binding", "") == "urn:oasis:names:tc:SAML:2.0:bindings:SOAP" {
-			want = base + "/ecp" // ECP (8.08)
+			want = base + "/ecp" // ECP
 		}
 		if e.SelectAttrValue("Location", "") != want {
 			t.Errorf("sign-in goes to %q", e.SelectAttrValue("Location", ""))

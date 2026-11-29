@@ -22,7 +22,7 @@ import (
 )
 
 // The objects the Admin API writes with one PUT, made or replaced alike, and
-// removes with a DELETE (6.17): an application's group release, a declared
+// removes with a DELETE: an application's group release, a declared
 // scope, a protected host. Each is read back from the server after a write.
 
 // importPair sets two attributes from an import id `<a>/<b>`.

@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Administrative roles (6.01). A role is a named set of the scopes a stored
+// Administrative roles. A role is a named set of the scopes a stored
 // token names, so it grants nothing a token could not already be given, and
 // every check in this package applies to it unchanged. A binding (0191) gives
 // one to a person or an application in one organisation, and is read on each

@@ -16,8 +16,8 @@ type signer struct {
 	issuer string
 }
 
-// AddInstance names an instance this process serves and what it signs with
-// (6.12). A logout token or a security event goes out as the issuer of the
+// AddInstance names an instance this process serves and what it signs with.
+// A logout token or a security event goes out as the issuer of the
 // instance its client belongs to: a relying party verifies it against that
 // issuer's keys, and one signed by another instance's would be refused there
 // and recorded here as delivered.

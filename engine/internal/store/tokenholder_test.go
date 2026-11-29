@@ -11,7 +11,7 @@ import (
 )
 
 // TokenStandingOf is the ADR-007 read for an access token's client and
-// subject (2.50). Each row is one way a token outlived its holder before.
+// subject. Each row is one way a token outlived its holder before.
 func TestATokenIsOnlyAsLiveAsItsClientAndSubject(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {

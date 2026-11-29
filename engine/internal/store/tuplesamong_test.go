@@ -17,7 +17,7 @@ func (s *sentQuerier) Query(_ context.Context, _ string, args ...any) (pgx.Rows,
 }
 
 // A batch names its subject once per question, and each mention would find all
-// their relations again for DISTINCT to throw away (E.17). The lists sent are
+// their relations again for DISTINCT to throw away. The lists sent are
 // the distinct ones, by pair: a type and an id are one name between them.
 func TestABatchNamesEachThingToTheDatabaseOnce(t *testing.T) {
 	var subjects, objects [][2]string

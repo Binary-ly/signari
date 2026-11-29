@@ -25,7 +25,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Signing in with a credential from a wallet (12.12): this server as an OpenID4VP
+// Signing in with a credential from a wallet: this server as an OpenID4VP
 // verifier, on the same device. The browser is sent to the wallet with a request, the
 // wallet posts its presentation to the response URI (direct_post, specs/oid4vp.txt:1341-
 // 1446), and the browser comes back with a response code the wallet was handed, which is

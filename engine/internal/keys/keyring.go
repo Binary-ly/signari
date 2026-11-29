@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Online root-key rotation (3.13).
+// Online root-key rotation.
 //
 // # What went wrong without it
 //

@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Event subscriptions (6.07), as `signari events` manages them: where an
+// Event subscriptions, as `signari events` manages them: where an
 // organisation's recorded events are delivered, signed. A subscription's
 // secret is shown once, when it is made or rotated, and never read back.
 

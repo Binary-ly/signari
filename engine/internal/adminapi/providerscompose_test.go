@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Several providers on one hook through the API (10.06): each by name, and a change that
+// Several providers on one hook through the API: each by name, and a change that
 // could mean either is sent back rather than guessed at.
 func TestSeveralProvidersOnAHookAreToldApartByName(t *testing.T) {
 	s, _ := newTestServer(t)

@@ -231,7 +231,7 @@ func (s *Server) beginRecoveryFor(ctx context.Context, userID, orgID, correlatio
 
 	// No waiver here: this path is reached by someone who proved only that they
 	// can read an address. A proven second factor may waive the delay, and no
-	// path proves one before recovery yet (5.12), so this is the only caller and
+	// path proves one before recovery yet, so this is the only caller and
 	// every reset waits it out.
 	req, err := store.CreateRecoveryRequest(ctx, tx, userID, orgID,
 		tokenHash, cancelHash, "", time.Now())
@@ -376,7 +376,7 @@ func (s *Server) recoveryResetPlan(ctx context.Context, orgID string) ([]flow.St
 	return s.recoveryPlan(ctx, orgID, flow.State{string(flow.CondCaptchaRequired): false}, recoveryResetFallback)
 }
 
-// renderReset shows what the link leads to now (5.12): the wait, with a second
+// renderReset shows what the link leads to now: the wait, with a second
 // factor offered to skip it; a second factor the flow's mfa stage requires; or
 // the new-password form.
 //
@@ -412,7 +412,7 @@ func (s *Server) renderReset(w http.ResponseWriter, r *http.Request, req *store.
 	s.renderPage(w, r, "reset", data)
 }
 
-// handleResetFactor takes a second factor from whoever holds the link (5.12):
+// handleResetFactor takes a second factor from whoever holds the link:
 // a waiver of the delay, and the proof an mfa stage before the reset needs.
 // The second-factor budget applies, keyed by the account, as at sign-in: the
 // link holder is the one guessing.
@@ -591,7 +591,7 @@ func (s *Server) handleResetPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
 		return
 	}
-	// The flow's mfa stage, before the reset (5.12): a second factor proven on
+	// The flow's mfa stage, before the reset: a second factor proven on
 	// the link's page, or nothing is changed.
 	if planHasStage(plan, flow.StageMFA) && req.WaivedBy == "" {
 		s.renderReset(w, r, req, r.PostForm.Get("token"), csrf, false, plan, s.tr(r).Text("error.reset.factorfirst"), "")
@@ -683,7 +683,7 @@ func (s *Server) handleResetPost(w http.ResponseWriter, r *http.Request) {
 		trChanged.Text("mail.password.changed.body"),
 		trChanged.Text("sms.password.changed"))
 
-	// Ending signed in, where the flow says `session` (5.12). After the reset
+	// Ending signed in, where the flow says `session`. After the reset
 	// has committed and in a transaction of its own, because completeSignIn
 	// abandons its transaction when a prompt is owed, and the new password
 	// must not go with it. It is the organisation's sign-in from here, so a
@@ -704,7 +704,7 @@ func (s *Server) handleResetPost(w http.ResponseWriter, r *http.Request) {
 		s.completeSignIn(w, r, stx, req.UserID, req.OrgID, amr, "")
 		return
 	}
-	// Or to the operator's page (5.24), where the flow ends in a redirect.
+	// Or to the operator's page, where the flow ends in a redirect.
 	if planHasStage(plan, flow.StageRedirect) {
 		if target := s.flowFor(ctx, s.db, req.OrgID, flow.Recovery).RedirectTarget(); target != "" {
 			http.Redirect(w, r, target, http.StatusSeeOther)

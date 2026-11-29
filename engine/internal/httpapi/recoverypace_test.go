@@ -82,7 +82,7 @@ func (m *stallingMailer) Send(ctx context.Context, msg mail.Message) error {
 	return m.captureMailer.Send(ctx, msg)
 }
 
-// The page says the same whatever is typed, and it did not take the same time (0.13):
+// The page says the same whatever is typed, and it did not take the same time:
 // an account's answer waited on SMTP, a stranger's did not, and how long the page took
 // said which was which. The request queues, and what is sent goes out after it.
 func TestARecoveryRequestAnswersBeforeAnythingIsSent(t *testing.T) {

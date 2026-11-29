@@ -115,7 +115,7 @@ func judge(t *testing.T, conn *pgx.Conn) *ChainState {
 }
 
 // An archive verifies with nothing but its file, the trail left verifies from
-// it, and a later archive chains to it (3.18). The trail only grew, and the
+// it, and a later archive chains to it. The trail only grew, and the
 // one way to shrink it broke the chain for good.
 func TestAnArchiveVerifiesAloneAndTheRestFromIt(t *testing.T) {
 	conn := scratchChain(t)

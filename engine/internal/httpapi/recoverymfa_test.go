@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A second factor in recovery (5.12): proven on the link's page it waives the
+// A second factor in recovery: proven on the link's page it waives the
 // delay; a flow's mfa stage before the reset requires it; a flow may end signed
 // in. Email never counts: it is what the link came by.
 

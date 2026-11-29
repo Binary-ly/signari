@@ -19,7 +19,7 @@ import (
 // SAML metadata publishes the certificate of every RS256 key that is not
 // retired: the active one, the next one so a provider pins it before it signs,
 // and the passive one. Only the active one's was published, against
-// docs/saml.md, so every rotation broke every provider that pins (2.40).
+// docs/saml.md, so every rotation broke every provider that pins.
 func TestSAMLMetadataPublishesTheNextAndPassiveCertificates(t *testing.T) {
 	f := newTokenFixture(t)
 	ctx := context.Background()

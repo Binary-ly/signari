@@ -11,7 +11,7 @@ import (
 
 // FIPSRefusals lists what is configured that can only run through an algorithm
 // Go's FIPS module refuses, when enforced is true (GODEBUG=fips140=only), each
-// with what to do about it (3.11). serve refuses to start on any of them and
+// with what to do about it. serve refuses to start on any of them and
 // doctor reports them as critical: each failed by panicking a request at the
 // moment somebody used it.
 //

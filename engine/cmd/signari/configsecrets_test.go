@@ -9,7 +9,7 @@ import (
 	"signari.dev/engine/internal/config"
 )
 
-// The command line reads a secret a configuration file names (6.19): from the
+// The command line reads a secret a configuration file names: from the
 // environment, or a file beside the configuration with its last newline
 // dropped, and never from a file the engine reads a setting from, under
 // whatever name the reference gives it.

@@ -415,7 +415,7 @@ type replacingKey struct{}
 
 // replacing is a rotation's token being replaced: its hash, which the successor's own
 // statement links to it, and, for a client with a retry grace, the token itself, which
-// seals the successor for a retry to be given (E.04).
+// seals the successor for a retry to be given.
 type replacing struct {
 	oldHash   []byte
 	oldToken  string
@@ -434,7 +434,7 @@ func replacingFrom(ctx context.Context) (replacing, bool) {
 type sessionFactsKey struct{}
 
 // carriedSessionFacts is a session's token facts already read in this request, by the
-// statement that touched it, so the mint does not ask again (E.04).
+// statement that touched it, so the mint does not ask again.
 type carriedSessionFacts struct {
 	sid   string
 	facts store.SessionTokenFacts

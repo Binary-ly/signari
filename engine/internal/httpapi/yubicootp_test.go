@@ -56,7 +56,7 @@ func assignYubico(t *testing.T, f *signInFixture, publicID string, counter int64
 }
 
 // A YubiKey's Yubico OTP signs a person in through the same second-factor step as any
-// authenticator, once each (4.27). Only an OTP with the token's public ID is a guess at it.
+// authenticator, once each. Only an OTP with the token's public ID is a guess at it.
 func TestAYubicoOTPSignsInOnce(t *testing.T) {
 	f, _ := enrolFixture(t)
 	clearSignInBucket(t, f.pool)

@@ -7,7 +7,7 @@ import (
 )
 
 // The sign-in guard is half again what this machine can hash, and never less than the
-// 100 a second it was (E.28): fixed at 100, it refused a load four cores could serve, which
+// 100 a second it was: fixed at 100, it refused a load four cores could serve, which
 // its own comment and docs/high-availability.md say a real deployment never sees.
 func TestTheSignInGuardIsSizedFromTheMachine(t *testing.T) {
 	for _, c := range []struct {

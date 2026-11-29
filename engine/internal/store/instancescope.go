@@ -7,7 +7,7 @@ import (
 )
 
 // InInstance is the SQL condition that the organisation the column `col` names
-// belongs to the instance the text parameter `param` names (6.12).
+// belongs to the instance the text parameter `param` names.
 //
 // One process serves several instances, each its own issuer behind its own
 // host, so everything a request is admitted by -- a client, a session, an

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Auth;
 
 /**
  * The panel's required second factor (AdminPanelProvider), for each kind of
- * operator (6.06).
+ * operator.
  *
  * An operator signed in through Signari proved theirs there: the sign-in asked
  * for acr 2, and the engine refuses their token at the Admin API, on every

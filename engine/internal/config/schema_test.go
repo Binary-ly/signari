@@ -12,7 +12,7 @@ import (
 var schemaOut = flag.String("config-schema-out", "", "write the generated schema here, to copy over "+
 	"docs/config.schema.json")
 
-// The published schema is the one the types draw (6.19). Regenerate it with
+// The published schema is the one the types draw. Regenerate it with
 // `go test ./internal/config -run TestTheConfigurationSchemaIsCurrent
 // -config-schema-out <file>` and copy the file over docs/config.schema.json.
 func TestTheConfigurationSchemaIsCurrent(t *testing.T) {

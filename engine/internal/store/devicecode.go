@@ -141,7 +141,7 @@ var ErrDeviceCodeWrongClient = errors.New("device code belongs to another client
 // confusion, and the fix is one WHERE clause rather than an argument about
 // whether it matters.
 //
-// Every answer but an approval is one statement (E.24): a device waiting on a person polls
+// Every answer but an approval is one statement: a device waiting on a person polls
 // every few seconds for minutes, and each poll was a transaction of four round trips. The
 // statement asks in the order the transaction did (whose code, then expiry and redemption,
 // then the interval, then the status), moves nothing for the first two, and for an approval

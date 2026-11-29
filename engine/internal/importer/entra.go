@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Importing from Microsoft Entra ID (6.26).
+// Importing from Microsoft Entra ID.
 //
 // Two files are read. The admin center's "Download users" CSV, whose columns are
 // the attributes it lists (specs/exports/entra-users-bulk-download.txt:59-84, read

@@ -8,7 +8,7 @@ import (
 // A list filter is RFC 7644 Figure 1's grammar. The value is JSON, so a trailing
 // expression is an expression: it was folded into the value, and
 // `userName eq "a" or userName eq "b"` searched for one person with an odd name,
-// found nobody and invited a duplicate create (2.42).
+// found nobody and invited a duplicate create.
 func TestAListFilterIsTheGrammar(t *testing.T) {
 	for in, want := range map[string]*Filter{
 		`userName eq "bjensen"`:    {Op: "eq", Attr: "username", Value: "bjensen"},

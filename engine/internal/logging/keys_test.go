@@ -16,7 +16,7 @@ import (
 // bannedKeys name a person in a way somebody would recognise. The diagnostic
 // log is collected, shipped and kept by whoever runs it, outside anything
 // erasure reaches, so a line that must say whose request it was says so with
-// the subject id, and the audit trail says the rest (3.07). LDAP binds and
+// the subject id, and the audit trail says the rest. LDAP binds and
 // RADIUS logins logged the username they were given, valid or not.
 var bannedKeys = map[string]bool{
 	"username": true, "user_name": true, "uid": true, "email": true, "mail": true, "upn": true,

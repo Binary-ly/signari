@@ -234,7 +234,7 @@ type clientAuthBudget struct {
 }
 
 // lookupClientToAuthenticate is lookupClient for an endpoint about to authenticate the
-// client, with that authentication's failure counters read in the same round trip (E.23):
+// client, with that authentication's failure counters read in the same round trip:
 // the client and the counters were two, one after the other, on every client-authenticated
 // request. Every refusal lookupClient makes is made here alike, and the counters are read
 // on this request, as before, so a guess is still counted the moment it is made.
@@ -267,7 +267,7 @@ func (s *Server) lookupClientToAuthenticate(ctx context.Context, r *http.Request
 }
 
 // alsoInBatchKey carries a read that depends on the request alone, for the round trip that
-// finds the client to ask it too (E.23). It must change nothing: the client has not
+// finds the client to ask it too. It must change nothing: the client has not
 // authenticated when it is asked, and its answer is used only once the client has.
 type alsoInBatchKey struct{}
 

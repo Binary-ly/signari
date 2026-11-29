@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/authzen"
 )
 
-// Relations held through other things (11.02). A relation on an object can come from
+// Relations held through other things. A relation on an object can come from
 // somewhere other than a row naming the subject: `parent->viewer` in the model has it
 // come from whatever is the object's parent, and a subject written `team:eng#member`
 // is everybody who holds member on team:eng. Following those is a walk over the
@@ -115,7 +115,7 @@ func WalkRelations(ctx context.Context, q Querier, orgID string, model *authzen.
 }
 
 // WalkMemo is what one request's walks have settled, so that the questions of a batch
-// or a search that meet the same nodes walk them once (11.02, E.17): a hundred documents
+// or a search that meet the same nodes walk them once: a hundred documents
 // in one folder walked the nine folders above it a hundred times, a statement a folder a
 // document. For one set of subjects it holds whether a relation on an object is held by
 // any of them: held for each node on the path a walk found, not held for each node a walk
@@ -343,7 +343,7 @@ type WalkRoot struct {
 // nothing behind: no row naming one of the subjects, no set of subjects holding it, and
 // no row of anything a rewrite of it goes through. Its own walk would have looked at such
 // a relation once and stopped, and a batch of a hundred documents with a rewrite, half of
-// them held by nobody asking, spent a statement on each of that half (E.17). A relation
+// them held by nobody asking, spent a statement on each of that half. A relation
 // the step does find something behind is left to its walk, which takes its first level
 // from the rows the step read, node by node, and asks only what lies beyond: a hundred
 // documents in one deep folder asked their own first step each before, and paid for the

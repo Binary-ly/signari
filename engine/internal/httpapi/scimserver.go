@@ -42,7 +42,7 @@ func (s *Server) scimAuth(r *http.Request) (*store.SCIMSource, error) {
 		return nil, err
 	}
 	// Another instance's source provisions that instance's directory, at its
-	// own host (6.12).
+	// own host.
 	if !s.ownedBy(r.Context(), s.db, src.OrgID, "scim source") {
 		return nil, errors.New("the token belongs to another instance")
 	}

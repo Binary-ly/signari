@@ -2212,7 +2212,7 @@ func orgWithDriftAttribute(t *testing.T, s *Server) string {
 func newDriftMapper(t *testing.T, s *Server, orgID string) string {
 	t.Helper()
 	// An attribute of its own: one every-client mapper per attribute and
-	// destination is all there may be (0.39), and fixtures sharing the drift
+	// destination is all there may be, and fixtures sharing the drift
 	// attribute would collide.
 	attr := fmt.Sprintf("drift_mapped_%d", time.Now().UnixNano())
 	var id string
@@ -2418,8 +2418,8 @@ func TestEveryMutatingRouteHonoursPreconditions(t *testing.T) {
 			// The version is global, and other packages' tests move it while
 			// this runs, so one move proves nothing about this route. A
 			// refused write that commits moves it every time; up to eight
-			// tries, and a move on every one is the failure (4.19). Three
-			// were once all moved by other packages in a parallel run (0.22).
+			// tries, and a move on every one is the failure. Three
+			// were once all moved by other packages in a parallel run.
 			const tries = 8
 			moved := 0
 			var before, got int64

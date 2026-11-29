@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * Signing in to the console through Signari (6.06).
+ * Signing in to the console through Signari.
  *
  * The console asks Signari for a second factor and the Admin API's audience,
  * then asks the engine who the token is for, and asks again on every request:

@@ -15,7 +15,7 @@ import (
 )
 
 // A reload of the sign-in flows whose read fails partway keeps the flows
-// already loaded (0.31). It replaced them with what it had read, so every
+// already loaded. It replaced them with what it had read, so every
 // organisation whose row went unread was served the built-in journey, the one
 // its operator had replaced, perhaps to require a second factor.
 

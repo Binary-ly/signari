@@ -22,7 +22,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An authentik dump imports as each part can (6.20): groups with their
+// An authentik dump imports as each part can: groups with their
 // members, through usergroup records and through the older ak_groups list,
 // and the members of a nested group made members of the groups above it; a
 // TOTP device; a passkey under the handle authentik registered it with; a

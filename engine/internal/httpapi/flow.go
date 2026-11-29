@@ -193,7 +193,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// A client held to `state` (9.13): redirected, the redirect_uri being valid, so
+	// A client held to `state`: redirected, the redirect_uri being valid, so
 	// the relying party hears of it rather than a person seeing a dead end.
 	if c != nil && c.RequireState && req.State == "" {
 		s.writeAuthzError(w, r, req, c, &oauth.AuthzError{Code: "invalid_request",
@@ -421,7 +421,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			// A flow a ticket is the only way into goes to the Negotiate exchange, which
-			// comes back here with the request it is given (8.22).
+			// comes back here with the request it is given.
 			if herr == nil && s.ticketIsTheOnlyWayIn(r, c.OrgID) {
 				http.Redirect(w, r, kerberosStart(r.URL.RawQuery), http.StatusSeeOther)
 				return
@@ -928,7 +928,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The client and, in the same round trip, the failure counters its authentication
-	// below consults (E.23).
+	// below consults.
 	ctx, c, lookupErr := s.lookupClientToAuthenticate(ctx, r, req.ClientID)
 	if lookupErr != nil || c == nil {
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_client",
@@ -990,7 +990,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The client's organisation's token budget (6.10), charged once the client
+	// The client's organisation's token budget, charged once the client
 	// is known to be its: a stranger naming somebody's client id spends
 	// nothing of theirs.
 	if spent, err := s.tokenBudgetSpent(ctx, w, c); err != nil || spent {
@@ -1056,7 +1056,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	// same record it consumes, and asks again inside if it is not.
 	//
 	// Read only where there is a provider to ask. Without one nothing is asked here,
-	// and the read was a round trip on every redemption for nothing (E.04): a code
+	// and the read was a round trip on every redemption for nothing: a code
 	// that validates is its client's, client_id being the clients' key, so it is in
 	// the client's organisation, and the transaction's own check below asks a
 	// provider of any other.
@@ -1347,7 +1347,7 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	var amr []string
 	var accessAuthTime int64
 	if sid != "" {
-		// Carried from the statement that touched the session, on a refresh (E.04);
+		// Carried from the statement that touched the session, on a refresh;
 		// asked here otherwise.
 		f, carried := sessionFactsFrom(ctx, sid)
 		if !carried {
@@ -1555,7 +1555,7 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	ttl := time.Duration(c.RefreshTokenTTLSeconds()) * time.Second
 	if rep, rotating := replacingFrom(ctx); rotating {
 		// A rotation: the token replaced is linked to this one in the statement that
-		// writes it (E.04).
+		// writes it.
 		var sealed []byte
 		if rep.sealRetry {
 			var serr error
@@ -1763,8 +1763,8 @@ func (s *Server) handleClientCredentialsGrant(w http.ResponseWriter, r *http.Req
 		return
 	}
 	// RFC 8707, as every other grant: the resources asked for are the audience, each
-	// registered, or the Admin API's alone for a client the deployment designated
-	// (6.01). Unread here until 0.27, so a service asking for the billing API got a
+	// registered, or the Admin API's alone for a client the deployment designated.
+	// Unread here until 0.27, so a service asking for the billing API got a
 	// token audienced to itself and valid wherever that was accepted.
 	audience := []string{c.ClientID}
 	if len(req.Resources) > 0 {
@@ -1875,7 +1875,7 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 	// The operator's token provider, about a refresh this engine would grant,
 	// read without spending the token and asked before the transaction holds a
 	// connection. A veto refused the authorization code and was then ignored
-	// by every refresh after it (2.03); now it is refused here, and the token
+	// by every refresh after it; now it is refused here, and the token
 	// is not rotated, so a provider that relents later is not met by a spent one.
 	if peek, perr := store.LookupRefreshToken(ctx, s.db, oldHash); perr == nil &&
 		peek.Active && peek.ClientID == c.ClientID {
@@ -1972,7 +1972,7 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 	// application is not idle. In this transaction, so a refresh refused below
 	// moves nothing.
 	//
-	// And what the tokens say of the session read in the same statement (E.04), for the
+	// And what the tokens say of the session read in the same statement, for the
 	// mint to use rather than ask again. A session that is not there touches nothing and
 	// carries nothing; the mint asks, and refuses as it did.
 	if grant.SessionID != "" {
@@ -2140,7 +2140,7 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 	}
 
 	// A plain rotation links the token it replaces in the statement that writes the
-	// successor (E.04). Not a retry, which answers with the successor already written,
+	// successor. Not a retry, which answers with the successor already written,
 	// nor a kept token, which nothing replaces.
 	if retried == nil && !kept {
 		ctx = withReplacing(ctx, replacing{oldHash: oldHash, oldToken: req.RefreshToken,
@@ -2189,7 +2189,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	identifier := r.PostForm.Get("username")
 	password := r.PostForm.Get("password")
 
-	// The single sign-on button (8.20): before any credential is looked up, since
+	// The single sign-on button: before any credential is looked up, since
 	// none was offered. An address no provider signs in is told so.
 	if r.PostForm.Get("sso") != "" {
 		if !s.routeByAddress(w, r, s.loginOrg(ctx, authzQuery), identifier, authzQuery) {
@@ -2241,7 +2241,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	}
 	userID, orgID, stored := cred.userID, cred.orgID, cred.hash
 
-	// The organisation's sign-in budget (6.10), before any password is
+	// The organisation's sign-in budget, before any password is
 	// hashed: the page's organisation, or the account's on a bare page. An
 	// address nobody has, on a bare page, names none and spends nothing.
 	if budgetOrg := pageOrg; budgetOrg != "" || orgID != "" {
@@ -2543,10 +2543,10 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 	// rather than by each lookup remembering. A provider's sign-in found its
 	// account by the link alone and came here for a deactivated one, which
 	// wrote a session and a login.succeeded that the per-request check then
-	// treated as nobody (ADR-007). A self-sign-up waiting for approval (5.19)
+	// treated as nobody (ADR-007). A self-sign-up waiting for approval
 	// has proved its own credential, so it is told why. An account of a
-	// suspended organisation is refused the same way (6.09), recorded as such.
-	// And an account of another instance (6.12), which no way in should have
+	// suspended organisation is refused the same way, recorded as such.
+	// And an account of another instance, which no way in should have
 	// found here; this is where one that did is stopped.
 	var status, locale string
 	if err := tx.QueryRow(ctx, `
@@ -2759,7 +2759,7 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 	}
 
 	// What this sign-in showed, kept with it: a decision made later has only a relying
-	// party's request to go on, with no browser behind it (11.07). Read before this
+	// party's request to go on, with no browser behind it. Read before this
 	// session's own location is recorded, or it would be its own history.
 	device := s.posture.Evaluate(r)
 	riskNow := s.riskScore(ctx, tx, userID, clientIP(r))
@@ -2805,7 +2805,7 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 
 	s.clearPending(w)
 	// A browser-session cookie, unless this sign-in asked to stay signed in
-	// on this device and the organisation offers that (5.11). Read only then,
+	// on this device and the organisation offers that. Read only then,
 	// so an ordinary sign-in pays nothing for it.
 	maxAge := 0
 	if rememberAsked(r) {
@@ -2867,9 +2867,9 @@ func (s *Server) lookupCredentials(ctx context.Context, identifier, orgID string
 	// The status check is in the query: a deactivated user must not be able to
 	// sign in, and doing it here means there is no window where a caller forgets.
 	// A pending one is found, and refused by completeSignIn once its password
-	// is right, with the reason (5.19); recovery passes over it. So is one of a
-	// suspended organisation (6.09), its status read as org_suspended.
-	// "Every organisation" is this instance's (6.12): a name held in another
+	// is right, with the reason; recovery passes over it. So is one of a
+	// suspended organisation, its status read as org_suspended.
+	// "Every organisation" is this instance's: a name held in another
 	// is neither found nor counted against the one held here.
 	rows, err := s.db.Query(ctx, `
 		SELECT u.id::text, u.org_id::text, pc.hash,
@@ -2973,7 +2973,7 @@ func (s *Server) usableClient(ctx context.Context, c *clients.Client) (*clients.
 			"correlation_id", correlationID(ctx))
 		return nil, clients.ErrDisabled
 	}
-	// And a client of a suspended organisation, the same way (6.09).
+	// And a client of a suspended organisation, the same way.
 	if c.OrgSuspended {
 		s.log.InfoContext(ctx, "a client of a suspended organisation was refused", "client_id", clientID,
 			"org_id", c.OrgID, "correlation_id", correlationID(ctx))
@@ -2997,7 +2997,7 @@ func (s *Server) lookupClientAnyState(ctx context.Context, clientID string) (*cl
 	return s.ourClient(ctx, c)
 }
 
-// ourClient refuses another instance's client: it is not one this issuer has (6.12). It
+// ourClient refuses another instance's client: it is not one this issuer has. It
 // was registered with the other issuer, and its relying parties verify that issuer's
 // tokens. Answered as unknown, so nobody learns it exists there.
 func (s *Server) ourClient(ctx context.Context, c *clients.Client) (*clients.Client, error) {
@@ -3176,7 +3176,7 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request, registered s
 		if clientID == "" {
 			clientID = s.clientFromIDTokenHint(r.Context(), q.Get("id_token_hint"))
 		}
-		// And a client of this instance (6.12), as a client_id names here.
+		// And a client of this instance, as a client_id names here.
 		var ok bool
 		if err := s.db.QueryRow(ctx, `
 			SELECT true FROM core.client_post_logout_redirect_uris p
@@ -3942,7 +3942,7 @@ func (s *Server) subjectTokenIsForeign(ctx context.Context, ex oauth.ExchangeReq
 	return err == nil && !slices.Contains(s.acceptedIssuers(ctx), issuer)
 }
 
-// foreignSubject reads a subject token from a registered issuer (8.32), as the jwt-bearer
+// foreignSubject reads a subject token from a registered issuer, as the jwt-bearer
 // grant reads an assertion: the same pairing of client and issuer, the same claims, the same
 // one sentence for every refusal. What it speaks for is the local account it is linked to,
 // and its ceiling is the calling client's registered scope: a `scope` it carries means

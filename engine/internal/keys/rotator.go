@@ -16,7 +16,7 @@ import (
 // node.
 const rotationLock int64 = 0x7369676e726f7461 // "signrota"
 
-// Rotator advances signing-key rotation unattended (3.16): it publishes a
+// Rotator advances signing-key rotation unattended: it publishes a
 // `next` key once the active one is older than Every, promotes it once it has
 // been published for MinPublishBeforeActive, and retires a passive key once
 // nothing can still be verifying against it. The same three steps

@@ -47,7 +47,7 @@ const (
 	// ordinary group grants nothing that groups:write does not already decide.
 	targetGroup
 	// targetClient is the client named by {clientID}, privileged when it is
-	// designated for the Admin API (6.01): its redirect URIs and secret decide
+	// designated for the Admin API: its redirect URIs and secret decide
 	// who receives an administrator's sign-in, so clients:write alone could
 	// take an owner's role by pointing them elsewhere.
 	targetClient

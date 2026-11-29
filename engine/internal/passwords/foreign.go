@@ -112,7 +112,7 @@ func verifyDrupal7(stored, password string) error {
 // crypt(3) on real vectors. Two faults, found against OpenSSL's and PHP's
 // vectors (shacrypt_test.go): the alternate sum was left out for a password
 // whose length is a multiple of the digest size, and every group of three
-// bytes was encoded in reverse order. Now wired in (4.09).
+// bytes was encoded in reverse order. Now wired in.
 //
 // Implemented rather than shelled out to crypt(3) because the C library's
 // behaviour varies by platform, and an authentication decision must not depend
@@ -279,7 +279,7 @@ func VerifyKeycloak(credentialDataJSON, secretDataJSON, password string) error {
 	}
 
 	// The standard library's, which returns an error where x/crypto's panics:
-	// fips140=only refuses SHA-1 and a short salt (3.11).
+	// fips140=only refuses SHA-1 and a short salt.
 	got, err := stdpbkdf2.Key(newHash, password, salt, cd.Iterations, len(want))
 	if err != nil {
 		return fmt.Errorf("%w: %v; reset the password", ErrMismatch, err)

@@ -10,7 +10,7 @@ import (
 )
 
 // A hook's provider is registered, bounded, rotated and removed through the
-// Admin API as `signari provider` does it (6.07): no default failure mode, its
+// Admin API as `signari provider` does it: no default failure mode, its
 // secret shown once and kept across a replacement, and no protocol claim in
 // what a token hook may add.
 func TestAProviderIsManagedThroughTheAPI(t *testing.T) {

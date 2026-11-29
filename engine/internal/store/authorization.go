@@ -118,7 +118,7 @@ type Tuple struct {
 // (type, id) pair, for a batch of questions to answer from one statement. A batch
 // names one subject once per question, and the join finds each of their relations
 // once per mention, so the lists are made distinct here rather than by DISTINCT
-// afterwards: a hundred questions cost twelve times what ten did (E.17).
+// afterwards: a hundred questions cost twelve times what ten did.
 func TuplesAmong(ctx context.Context, q Querier, orgID string, subjects, objects [][2]string,
 	relations []string) (map[Tuple]bool, error) {
 
@@ -446,7 +446,7 @@ func SubjectsWith(ctx context.Context, q Querier, orgID string, relations []stri
 			UNION
 			-- Group grants expand to their members: the question is about
 			-- people, and answering "group:finance" is true and useless. Members
-			-- of the groups inside it hold it too (11.09).
+			-- of the groups inside it hold it too.
 			SELECT m.user_id::text FROM direct d
 			  JOIN core.groups g ON g.name = d.subject_id AND g.org_id = $1::uuid
 			  CROSS JOIN LATERAL core.groups_below(g.id) b

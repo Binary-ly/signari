@@ -63,7 +63,7 @@ flows:
 		}
 	}
 
-	// It loads, and it refuses a way in the organisation uses (2.49): only a
+	// It loads, and it refuses a way in the organisation uses: only a
 	// password is admitted, and a provider is enabled.
 	if _, err := tx.Exec(ctx, `INSERT INTO core.identity_providers (org_id, slug, display_name, kind, client_id)
 		VALUES ($1::uuid, 'flows-probe-idp', 'probe', 'oidc', 'x')`, orgID); err != nil {

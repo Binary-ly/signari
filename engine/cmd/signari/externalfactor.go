@@ -13,8 +13,8 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// `signari external-factor`: the services an external_factor stage may ask
-// (10.03), through the writers the Admin API and `apply` share.
+// `signari external-factor`: the services an external_factor stage may ask,
+// through the writers the Admin API and `apply` share.
 
 func externalFactorAdd(ctx context.Context, conn *pgx.Conn, orgID, name, target, issuer, jwksPath, amr string) error {
 	if orgID == "" || name == "" || target == "" || issuer == "" || jwksPath == "" || amr == "" {

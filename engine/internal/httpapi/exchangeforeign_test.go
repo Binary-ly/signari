@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A token issued elsewhere, exchanged for one here (8.32), and what RFC 8693 §2.2.2 says a
+// A token issued elsewhere, exchanged for one here, and what RFC 8693 §2.2.2 says a
 // refusal of any subject or actor token is called.
 
 const foreignAudience = "https://api.example.test"

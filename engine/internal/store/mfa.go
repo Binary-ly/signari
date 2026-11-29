@@ -287,7 +287,7 @@ func AssignOTPToken(ctx context.Context, tx pgx.Tx, userID, orgID string, secret
 var ErrYubicoTokenHeld = errors.New("store: that Yubico OTP token is another person's authenticator; remove it there first")
 
 // AssignYubicoToken makes a YubiKey's Yubico OTP the person's authenticator, as
-// AssignOTPToken does for an OATH token (4.27). counter is that of the OTP that proved
+// AssignOTPToken does for an OATH token. counter is that of the OTP that proved
 // the key, so it cannot be replayed. The one writer of kind 'yubico'.
 func AssignYubicoToken(ctx context.Context, tx pgx.Tx, userID, orgID, publicID string, key, privateID []byte,
 	counter int64, root *keys.RootKey) (replaced bool, err error) {
@@ -686,7 +686,7 @@ func HasFactorOtherThanDuo(ctx context.Context, db interface {
 }
 
 // HasFactorOtherThanEmail is HasSecondFactor for a sign-in an emailed code
-// made (5.16). The mailbox is already the first factor there, so a second code
+// made. The mailbox is already the first factor there, so a second code
 // sent to it is the same factor twice: counted, an `email_otp, mfa` flow asked
 // a person whose only second factor is email for a second email and recorded
 // the session as multi-factor. TestEveryFactorTableIsChecked holds it to
@@ -716,8 +716,8 @@ const otherThanEmailStatement = `
 		)`
 
 // QueueSecondFactor asks HasSecondFactor's question, or HasFactorOtherThanEmail's when
-// the mailbox was the first factor, as one more statement in a batch the caller sends
-// (E.37): the sign-in's walk asks its facts in one round trip. The same statements, so
+// the mailbox was the first factor, as one more statement in a batch the caller sends:
+// the sign-in's walk asks its facts in one round trip. The same statements, so
 // the guard that holds them to every factor table holds this too.
 func QueueSecondFactor(b *pgx.Batch, userID string, otherThanEmail bool) func() (bool, error) {
 	statement, what := secondFactorStatement, "checking for a second factor"

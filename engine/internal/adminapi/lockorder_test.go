@@ -18,7 +18,7 @@ import (
 )
 
 // A CLI write and an unconditional write through this API, at once, both
-// commit (4.25). The CLI takes the configuration version's row before its
+// commit. The CLI takes the configuration version's row before its
 // first statement does anything (migration 0307's trigger runs before the
 // statement) and the audit chain's lock after; this API took the chain lock
 // inside fn and the row at the end, and the two deadlocked -- seen as a 500 in

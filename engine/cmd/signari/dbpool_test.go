@@ -58,7 +58,7 @@ func TestThePoolIsSizedByTheEnvironment(t *testing.T) {
 }
 
 // The background workers' pool is sized by its own variable, not by the
-// request pool's, and keeps no idle connections (3.06).
+// request pool's, and keeps no idle connections.
 func TestTheWorkersPoolIsSizedApart(t *testing.T) {
 	const dsn = "postgres://u@localhost/db?pool_max_conns=9&pool_min_conns=2"
 	cfg, err := workerPoolConfig(dsn, envOf(map[string]string{

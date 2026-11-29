@@ -172,7 +172,7 @@ func (v *Verifier) askRealm(ctx context.Context, s Source, username, password st
 }
 
 // exchange is the token endpoint's verification, answering the step it
-// stopped at, as a test names it (7.18).
+// stopped at, as a test names it.
 func (v *Verifier) exchange(ctx context.Context, s Source, username, password string) (string, error) {
 	u, err := url.Parse(s.TokenEndpoint)
 	if err != nil || u.Scheme != "https" {
@@ -250,7 +250,7 @@ func (v *Verifier) exchange(ctx context.Context, s Source, username, password st
 	}
 }
 
-// Result is what a test of a source found (7.18).
+// Result is what a test of a source found.
 type Result struct {
 	// OK is a credential the source accepted.
 	OK bool

@@ -19,7 +19,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A message a service provider sends by artifact (8.08): the browser brings SAMLart,
+// A message a service provider sends by artifact: the browser brings SAMLart,
 // and this deployment fetches the message from the provider's artifact resolution
 // service over SOAP, "temporarily reversing roles" (saml-bindings-2.0-os lines
 // 1121-1126).

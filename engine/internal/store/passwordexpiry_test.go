@@ -12,7 +12,7 @@ import (
 // passwords periodically." (quoted in passwords' TestNoCompositionRulesAreImposed,
 // with its twin about composition). Compliance is by absence, and absence is
 // what a well-meant change removes: an expiry column, or a setting for one,
-// reads like tightening security. The decision is D-composition (4.16), and
+// reads like tightening security. The decision is D-composition, and
 // docs/password-policy.md says why.
 func TestNoPasswordExpiresOnASchedule(t *testing.T) {
 	conn := connect(t)

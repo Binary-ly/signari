@@ -17,7 +17,7 @@
 //
 //     This said the chain covered CIPHERTEXT, with personal detail in a
 //     `detail_enc` column encrypted under the subject's key. Nothing ever wrote
-//     or read that column, and migration 0165 dropped it (3.23). Nothing in this
+//     or read that column, and migration 0165 dropped it. Nothing in this
 //     table is encrypted, so anything personal written into `detail` would
 //     survive a shred, and the safety of shredding rests on rule 1: enforced by
 //     TestNoAuditRowNamesAPerson over the code that writes, and by
@@ -55,7 +55,7 @@ import (
 //
 // Not here, deliberately: an event per code issued or redeemed, per refresh,
 // per client-credentials token. Constants for those were declared and written
-// by nothing (2.52), and writing them would put the chain's advisory lock on
+// by nothing, and writing them would put the chain's advisory lock on
 // the issuance of every token. What a token's life records is the decisions:
 // sign-in, consent, a reused code or refresh token, a revocation.
 const (
@@ -122,8 +122,8 @@ type Event struct {
 // by the token's holder, never an address, and never authenticated here -- the
 // token is the authenticated party, and its id is recorded beside this.
 //
-// Principal and UserID are a caller acting through an administrative role
-// (6.01), which has no token row: Principal names it (user:<id>, client:<id>)
+// Principal and UserID are a caller acting through an administrative role,
+// which has no token row: Principal names it (user:<id>, client:<id>)
 // in detail.admin_principal, and UserID, a person's, is the record's actor_id.
 // Both come from a verified token and the holder's live session, not from the
 // caller's say.
@@ -207,7 +207,7 @@ func prepare(ctx context.Context, e Event) (Event, error) {
 	if e.Detail == nil {
 		e.Detail = map[string]any{}
 	}
-	// Who an administrative change was made by, beyond the token (6.05), from
+	// Who an administrative change was made by, beyond the token, from
 	// the request: written onto every record the request makes, so no write
 	// can forget it. On a copy, since the caller owns its map.
 	if a, ok := ctx.Value(actorKey{}).(Actor); ok && (a.BreakGlass || a.Operator != "" || a.Principal != "") {
@@ -227,7 +227,7 @@ func prepare(ctx context.Context, e Event) (Event, error) {
 		e.Detail = detail
 	}
 	// A person acting through their role is the record's actor, unless the
-	// write named one itself (6.01).
+	// write named one itself.
 	if a, ok := ctx.Value(actorKey{}).(Actor); ok && a.UserID != "" && e.ActorID == "" {
 		e.ActorID = a.UserID
 	}
@@ -525,7 +525,7 @@ func hashParts(version int, e Event, detail string) (body, tail []byte) {
 // that only deters attackers who have not thought about it. Returns the id of
 // the first broken entry, or 0 when the chain is intact.
 //
-// After an archive (3.18) the trail starts where the latest one ended: the
+// After an archive the trail starts where the latest one ended: the
 // first entry left must link to the last one archived, and no entry the
 // archive removed may still be here.
 func Verify(ctx context.Context, tx pgx.Tx) (brokenAt int64, checked int, err error) {

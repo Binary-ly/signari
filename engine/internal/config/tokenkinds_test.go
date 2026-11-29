@@ -11,7 +11,7 @@ import (
 )
 
 // Outposts, inbound SCIM sources, Shared Signals and the authorization model
-// in a configuration file (6.25): the tokens the engine generates minted and
+// in a configuration file: the tokens the engine generates minted and
 // shown once and never chosen, a stream moved only with its receiver's token,
 // a source a file says nothing about left switched off, and what a pruned
 // file leaves out switched off where deleting it would take its record.

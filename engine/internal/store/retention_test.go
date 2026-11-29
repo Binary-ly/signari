@@ -13,7 +13,7 @@ import (
 )
 
 // A pass deletes what the retention says nothing reads any more, and keeps
-// what something still does (3.17): a live session and a recently ended one,
+// what something still does: a live session and a recently ended one,
 // a live refresh family and its rotated tokens, whose presentation is how a
 // stolen token is caught, each person's newest location, the password hashes
 // the reuse check reads. Against a database of its own, so the rows it counts

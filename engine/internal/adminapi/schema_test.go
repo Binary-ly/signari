@@ -16,7 +16,7 @@ import (
 
 // The OpenAPI schemas are the contract a generated client is built from, so a
 // handler that answers differently from its schema breaks every such client
-// silently (6.02). These hold the two together.
+// silently. These hold the two together.
 
 // Every registered operation has a schema, and every schema an operation.
 func TestEveryOperationHasASchema(t *testing.T) {

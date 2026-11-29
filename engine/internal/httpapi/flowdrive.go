@@ -184,7 +184,7 @@ func (s *Server) reloadFlowsFrom(ctx context.Context, q dbReader) {
 	}
 	// A read that failed partway is not the set of flows: taken for it, every
 	// organisation whose row went unread was served the built-in journey, the
-	// one its operator replaced, perhaps to require a second factor (0.31).
+	// one its operator replaced, perhaps to require a second factor.
 	// The flows already loaded are kept, and the next reload tries again.
 	if err := rows.Err(); err != nil {
 		s.log.ErrorContext(ctx, "loading sign-in flows; keeping the flows already loaded", "err", err)
@@ -448,7 +448,7 @@ func (f *signInFacts) setPrompts(ps []prompts.Prompt, missing []store.Attribute)
 		return flow.Marked(f.amr, flow.StagePrompt, p.Slug)
 	})
 	// After the operator's own, the required attributes the person may write and
-	// has no value for (5.05).
+	// has no value for.
 	if len(missing) > 0 && !flow.Marked(f.amr, flow.StagePrompt, prompts.RequiredAttributesSlug) {
 		f.prompts = append(f.prompts, requiredAttributesPrompt(missing))
 	}
@@ -456,7 +456,7 @@ func (f *signInFacts) setPrompts(ps []prompts.Prompt, missing []store.Attribute)
 }
 
 // prefetch asks, in one batch through the walk's own transaction, the facts a
-// statement answers that this flow reads (E.37): an account's obligations, a second
+// statement answers that this flow reads: an account's obligations, a second
 // factor and pending prompts, wherever a condition branches on one or a stage reads
 // one. Asked as the walk reached each, the built-in flow's password sign-in waited on
 // three round trips for them, one after another.
@@ -615,7 +615,7 @@ func (s *Server) advanceSignIn(w http.ResponseWriter, r *http.Request, tx pgx.Tx
 	// Settled at the sign-in form, before the flow is walked, which is why
 	// Parse lets it guard nothing but the captcha stage.
 	facts.setKnown(flow.CondCaptchaRequired, false)
-	// What the walk will read, in one round trip rather than one each (E.37).
+	// What the walk will read, in one round trip rather than one each.
 	facts.prefetch(fl, tx)
 
 	// Whether Duo already failed open for this sign-in -- on the password path,
@@ -814,7 +814,7 @@ func (s *Server) advanceSignIn(w http.ResponseWriter, r *http.Request, tx pgx.Tx
 
 		default:
 			if _, settled := signInSettledStages[stage]; settled {
-				// A proving stage is passed only by the proof it names (2.49).
+				// A proving stage is passed only by the proof it names.
 				// The walker passed every settled stage whatever amr held, so
 				// `passkey, session` admitted a password and a one_of branch
 				// chosen for a passkey holder let them in on a password.
@@ -937,7 +937,7 @@ var routeMarkers = []struct {
 	{flow.StagePasskey, []string{oauth.AMRUserPresence, oauth.AMRHardwareKey, "swk"}},
 	// Last: `otp` is also what an authenticator app adds as a second factor, so
 	// it names the route only when nothing before it does -- a sign-in by an
-	// emailed code alone (5.16).
+	// emailed code alone.
 	{flow.StageEmailOTP, []string{oauth.AMROTP}},
 }
 

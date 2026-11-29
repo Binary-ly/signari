@@ -214,7 +214,7 @@ func clientSetClaimsRedirects(ctx context.Context, conn *pgx.Conn, clientID, uri
 		return fmt.Errorf("-client-id is required")
 	}
 	// The rules, and the empty-not-NULL clear, are store.SetClientClaimsRedirects',
-	// which the Admin API shares (6.03).
+	// which the Admin API shares.
 	list := splitList(uris)
 	if err := store.SetClientClaimsRedirects(ctx, conn, clientID, list); err != nil {
 		if errors.Is(err, store.ErrClientNotFound) {

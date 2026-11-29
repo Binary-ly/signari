@@ -208,7 +208,7 @@ class ConfigurationScreensTest extends TestCase
 
     /**
      * A user manager delegated over a group sees the members of the groups inside it
-     * too (11.09), as the Admin API lets the role act on them, and nobody else.
+     * too, as the Admin API lets the role act on them, and nobody else.
      */
     public function test_a_delegated_user_manager_sees_the_members_of_groups_inside_theirs(): void
     {

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// Every change to how a person signs in is told to them (5.04).
+// Every change to how a person signs in is told to them.
 //
 // A credential added, removed or replaced is the event the account's holder
 // must hear about on a channel the person who made it may not control: a

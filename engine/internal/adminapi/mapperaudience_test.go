@@ -7,7 +7,7 @@ import (
 )
 
 // A mapper releasing an attribute to every client is one mapper, as a mapper
-// for one client is (0.39). 0113's UNIQUE took a NULL client id as distinct
+// for one client is. 0113's UNIQUE took a NULL client id as distinct
 // from every other, so declaring the all-clients mapper again under a new claim
 // name added a second one: the attribute went on being released under the
 // name an operator meant to retire, beside the new one.

@@ -8,7 +8,7 @@ import (
 )
 
 // Every command that changes the configuration has an Admin API route that
-// makes the same change, or a stated reason it does not (6.07). The console,
+// makes the same change, or a stated reason it does not. The console,
 // the Terraform provider and any automation can do only what the Admin API
 // does, and a write that exists only as a command is one they cannot make:
 // about 115 of them once did, which left most of the product manageable only

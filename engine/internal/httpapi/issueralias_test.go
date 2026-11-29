@@ -30,8 +30,8 @@ func tokenIssuer(t *testing.T, tok string) string {
 
 // A token minted under a registered alias verifies at userinfo, and once the
 // alias is retired it does not, and the pinned client is minted under the
-// deployment's own issuer. Aliases could not be registered (2.25), nor a
-// client pinned to one (2.23), and the set was read once at startup.
+// deployment's own issuer. Aliases could not be registered, nor a
+// client pinned to one, and the set was read once at startup.
 func TestATokenMintedUnderAnAliasVerifiesUntilTheAliasRetires(t *testing.T) {
 	f := newTokenFixture(t)
 	ctx := context.Background()

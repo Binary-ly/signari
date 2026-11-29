@@ -24,7 +24,7 @@ import (
 )
 
 // What a transmitter says about an account, and pulling what it says rather than waiting
-// to be sent it (12.04). The queue here behaves as RFC 8936's does: what is not
+// to be sent it. The queue here behaves as RFC 8936's does: what is not
 // acknowledged or reported comes back.
 
 var ssfPollSeq atomic.Int64

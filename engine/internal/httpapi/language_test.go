@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// A person chooses their language on the account page (5.20): it is saved on
+// A person chooses their language on the account page: it is saved on
 // the account and in the browser, pages speak it whatever the browser asks for,
 // an application's ui_locales still comes first, and signing in on another
 // browser brings it along.

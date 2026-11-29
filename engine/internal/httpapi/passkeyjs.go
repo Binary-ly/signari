@@ -276,7 +276,7 @@ window.signariSignInWithPasskey = function () {
 // <script> -- they would need 'unsafe-inline', which is the thing this file
 // exists to avoid. An onclick would have left a button that silently does
 // nothing, with the reason visible only in the browser console.
-// "Stay signed in on this device" (5.11) is a field of the password form, which
+// "Stay signed in on this device" is a field of the password form, which
 // needs no JavaScript. A passkey and a provider's link leave the page without
 // submitting it, so the choice rides on their request: the finish URL above,
 // and each provider link, kept in step as the box is ticked.

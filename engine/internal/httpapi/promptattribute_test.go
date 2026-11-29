@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A prompt's answer written to an attribute (5.14), and released by a claim
+// A prompt's answer written to an attribute, and released by a claim
 // mapper from the next token on.
 func TestAPromptAnswerBecomesAnAttributeAndAMappedClaim(t *testing.T) {
 	f := newSignInFixture(t)

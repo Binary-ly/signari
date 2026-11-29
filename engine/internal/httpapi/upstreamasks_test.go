@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// What a sign-in passes on to a provider (8.36): nothing until it is opted in, then only
+// What a sign-in passes on to a provider: nothing until it is opted in, then only
 // what was named. An acr means something only here, so the provider is asked in its own
 // values, and a second factor it says it did is judged when it comes back, as ever
 // (TestAnUpstreamsTrustedMFASatisfiesTheMFAStage).

@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Shared Signals (6.07), as `signari ssf` configures it: the streams that
+// Shared Signals, as `signari ssf` configures it: the streams that
 // carry security events to a relying party's receiver, and the transmitters
 // whose events this engine acts on. A receiver's bearer token is sealed and
 // never read back.

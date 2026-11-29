@@ -13,11 +13,11 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// SAML service providers (6.07), as `signari saml` registers and configures
+// SAML service providers, as `signari saml` registers and configures
 // them. A provider is addressed by its id: its entity id is usually a URL.
 
 // artifactResolutionService is one place a provider resolves its artifacts, by the
-// index an artifact names (8.08).
+// index an artifact names.
 type artifactResolutionService struct {
 	Index int    `json:"index"`
 	URL   string `json:"url"`
@@ -78,7 +78,7 @@ type addSAMLProviderRequest struct {
 	Name     string `json:"name"`
 	ACSURL   string `json:"acs_url"`
 	// ArtifactACSURLs take the response by artifact, and ECPACSURLs are PAOS
-	// endpoints for ECP sign-ins, beside acs_url (8.08).
+	// endpoints for ECP sign-ins, beside acs_url.
 	ArtifactACSURLs    []string `json:"artifact_acs_urls"`
 	ECPACSURLs         []string `json:"ecp_acs_urls"`
 	NameIDFormat       string   `json:"name_id_format"`
@@ -98,7 +98,7 @@ type addSAMLProviderRequest struct {
 	// MetadataEncrypt encrypts assertions to the key the metadata offers.
 	MetadataEncrypt bool `json:"metadata_encrypt"`
 	// ArtifactResolution is where it resolves the artifacts it issues, by the index an
-	// artifact names: having one is how it sends requests by artifact (8.08).
+	// artifact names: having one is how it sends requests by artifact.
 	ArtifactResolution []artifactResolutionService `json:"artifact_resolution"`
 }
 

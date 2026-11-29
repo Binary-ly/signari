@@ -16,7 +16,7 @@ import (
 )
 
 // `signari audit verify` says the chain verifies, and names the entry and
-// exits non-zero once a row has been altered (3.21). It needed the Go
+// exits non-zero once a row has been altered. It needed the Go
 // toolchain and the test suite. Against a database of its own, because the
 // test alters a row.
 func TestAuditVerifyNamesTheEntryARowWasAlteredAt(t *testing.T) {

@@ -76,7 +76,7 @@ func PreviousAuthLocation(ctx context.Context, db interface {
 
 // CountrySeen reports whether userID has signed in from country before, and
 // whether there is any located history to ask. A person with no history has
-// no "new" country: the first sign-in is not a risk signal (4.10).
+// no "new" country: the first sign-in is not a risk signal.
 func CountrySeen(ctx context.Context, db interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, userID, country string) (seen, history bool, err error) {

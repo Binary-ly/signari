@@ -17,7 +17,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A SAML partner registered from its metadata, and asked again (8.01).
+// A SAML partner registered from its metadata, and asked again.
 
 // metadataFlags name a document and how far to believe it.
 type metadataFlags struct {

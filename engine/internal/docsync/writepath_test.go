@@ -79,7 +79,7 @@ var knownUnwritable = map[string]string{
 	// suspension switch that suspends nothing is worse than an absent one,
 	// because an operator would believe the issuer was out of service. Closing
 	// this means enforcement first, then the command, as organizations.status
-	// did in October 2026 (6.09).
+	// did in October 2026.
 	"instances.status": "a suspended issuer is still served; nothing on the request path reads it",
 }
 

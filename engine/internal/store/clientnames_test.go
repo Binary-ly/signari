@@ -16,7 +16,7 @@ var (
 	popDirectionalIsol  = string(rune(0x2069))
 )
 
-// A client's names in other languages are checked before they are stored (10.12): tags
+// A client's names in other languages are checked before they are stored: tags
 // BCP 47 and one per tag whatever its case, names cleaned and not empty, and a bound.
 func TestClientNamesAreCheckedBeforeTheyAreStored(t *testing.T) {
 	got, err := NormaliseClientNames(map[string]string{"ja-Jpan-JP": "  クライアント名 ", "en-us": "My Client"})

@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// # Several instances in one process (6.12)
+// # Several instances in one process
 //
 // An instance is an issuer: its own URL, its own signing keys, its own
 // organisations. One process serves several by building one Server for each,
@@ -74,8 +74,8 @@ func (s *Server) loadIdentityProvider(ctx context.Context, slug string) (*federa
 		return nil, store.ErrProviderUnknown
 	}
 	if p != nil {
-		// Its ID tokens' keys through the cache the server keeps for remote issuers' keys
-		// (E.30), fetched again for a kid it has not seen. p is this request's own copy.
+		// Its ID tokens' keys through the cache the server keeps for remote issuers' keys,
+		// fetched again for a kid it has not seen. p is this request's own copy.
 		p.Keys = &s.assertionKeys
 	}
 	return p, err

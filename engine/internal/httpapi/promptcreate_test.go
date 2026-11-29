@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/oauth"
 )
 
-// prompt=create (5.17) and the list of prompt values discovery advertises.
+// prompt=create and the list of prompt values discovery advertises.
 
 // regexpSignIn is the finished sign-up page's sign-in link for a request.
 var regexpSignIn = regexp.MustCompile(`href="(/login\?authz=[^"]+)"`)

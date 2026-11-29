@@ -7,7 +7,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The settings an organisation has one of (6.25): dynamic registration turned
+// The settings an organisation has one of: dynamic registration turned
 // off rather than deleted, a WebAuthn policy compared as stored so an AAGUID
 // typed in capitals is not a change on every plan, UMA's intervention, a brand,
 // and all four carried by an export to another organisation.

@@ -13,7 +13,7 @@ import (
 )
 
 // md5-crypt, apr1 and the LDAP schemes against vectors other implementations
-// made (4.09): `openssl passwd -1|-apr1 -salt <s> <pw>` (OpenSSL 3.6.3, with
+// made: `openssl passwd -1|-apr1 -salt <s> <pw>` (OpenSSL 3.6.3, with
 // PHP 8.4.18's crypt() giving the same $1$ answers) and OpenLDAP's
 // `/usr/sbin/slappasswd -s <pw> -h <scheme>`, whose salts are random, so each
 // vector is one it made. {CRYPT} wraps the OpenSSL ones; slappasswd's own

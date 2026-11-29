@@ -8,7 +8,7 @@ import (
 )
 
 // A person's sessions are listed page by page, every one once, rather than the
-// first 200 and nothing after (6.08).
+// first 200 and nothing after.
 func TestEverySessionIsListedOncePageByPage(t *testing.T) {
 	s, _ := newTestServer(t)
 	user := newDriftUser(t, s)

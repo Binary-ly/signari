@@ -110,7 +110,7 @@ func (f *tokenFixture) userinfoSub(t *testing.T, token string) (int, any) {
 	return rec.Code, out["sub"]
 }
 
-// A client set to pairwise, through a person's life with it (9.07): two sectors cannot
+// A client set to pairwise, through a person's life with it: two sectors cannot
 // compare notes, a sector's clients can, everything that names the person to the client
 // agrees, and inside the engine the token still means the person.
 func TestPairwiseSubjectsThroughTheirLife(t *testing.T) {

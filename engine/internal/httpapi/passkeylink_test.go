@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An emailed link registers a passkey with no session (4.24), through the
+// An emailed link registers a passkey with no session, through the
 // routes a browser calls: the link is issued as the Admin API and the CLI
 // issue it, its token reaches the person only in the email, the page it opens
 // begins a ceremony, and the passkey it registers signs in.

@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Inbound SCIM sources (6.07), as `signari scim-source` registers them: an
+// Inbound SCIM sources, as `signari scim-source` registers them: an
 // upstream directory that provisions people into the organisation through
 // /scim/v2 with a bearer token. The token is shown once and stored hashed.
 

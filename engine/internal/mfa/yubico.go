@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Yubico OTP (4.27): the characters a YubiKey types when it is touched, checked here
+// Yubico OTP: the characters a YubiKey types when it is touched, checked here
 // against the token's own AES key, so no validation service is asked and none has to
 // be trusted or reachable. The layout is specs/yubico-otps-explained.txt:71-116.
 //

@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// RFC 9396 authorization details types an organisation accepts (6.07), as
+// RFC 9396 authorization details types an organisation accepts, as
 // `signari rar register` records them. Which clients may ask for each is the
 // client's own `authorization_detail_types`, set by PATCH /admin/clients. A
 // type is named in the body, or the query for a DELETE, since it is often a

@@ -434,7 +434,7 @@ func (s *Server) allowSecondFactorAttempt(ctx context.Context, w http.ResponseWr
 }
 
 // BindCodeOK checks a code that came with a bind or a RADIUS request, as the
-// sign-in form checks one (7.05): a replay refused, a wrong code charged to the
+// sign-in form checks one: a replay refused, a wrong code charged to the
 // factor it was a guess at and to the person's budget, and a factor it switched
 // off told to them. Not an emailed or a texted code: nothing here could have
 // sent one, so one that arrives was sent for another sign-in (codeattempt.go).
@@ -575,7 +575,7 @@ func guessedAt(cred *store.TOTPCredential, code string) bool {
 }
 
 // verifyCode is verifySecondFactor with the email code optional. A recovery
-// leaves it out (5.12): the link already proved the mailbox, so a code sent to
+// leaves it out: the link already proved the mailbox, so a code sent to
 // a mailbox is no second factor there.
 //
 // attempt is the sign-in the caller is finishing, which an emailed or texted
@@ -601,7 +601,7 @@ func (s *Server) verifyCode(ctx context.Context, tx pgx.Tx, userID, code string,
 		var verr error
 		switch cred.Kind {
 		case "yubico":
-			// A YubiKey's OTP, decrypted under its own key (4.27).
+			// A YubiKey's OTP, decrypted under its own key.
 			key, privateID, kerr := cred.YubicoKey()
 			if kerr != nil {
 				return res, kerr

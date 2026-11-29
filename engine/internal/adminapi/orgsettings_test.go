@@ -10,7 +10,7 @@ import (
 )
 
 // An organisation's settings are read and changed through the Admin API as
-// the `instance` commands change them (6.07): every field the request takes is
+// the `instance` commands change them: every field the request takes is
 // applied, a value out of bounds changes nothing, and each change is recorded.
 
 // settingChoices are two valid values of each setting, so one differs from

@@ -11,7 +11,7 @@ import (
 
 // compatibleMarker, on a line of a migration's leading comment, declares that
 // a binary built for the version before it can run against the database it
-// leaves (3.03). The ledger records the declaration, because that earlier
+// leaves. The ledger records the declaration, because that earlier
 // binary has never seen the file. Every database used to need the exact
 // version its binary was built for, so during a rolling upgrade a pod of the
 // previous release that restarted crash-looped, and the only rollback was a

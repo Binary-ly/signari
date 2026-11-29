@@ -8,7 +8,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Two providers on a hook in a file (10.06). Keyed by the hook alone, the second would have
+// Two providers on a hook in a file. Keyed by the hook alone, the second would have
 // been read as the first, an export would have lost one, and a prune would have taken both.
 func TestAFileHoldsSeveralProvidersOnAHook(t *testing.T) {
 	ctx, pool, org := applyFixture(t)

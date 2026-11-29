@@ -68,7 +68,7 @@ func profileFixture(t *testing.T) (ctx context.Context, orgID, userID string) {
 }
 
 // A prompt field may write only an attribute the organisation declared, and
-// only if every answer it can give fits the attribute's type (5.14).
+// only if every answer it can give fits the attribute's type.
 func TestAPromptFieldMayWriteOnlyADeclaredAttributeItsAnswersFit(t *testing.T) {
 	ctx, orgID, _ := profileFixture(t)
 	conn := connect(t)

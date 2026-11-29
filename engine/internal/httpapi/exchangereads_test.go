@@ -10,7 +10,7 @@ import (
 )
 
 // An exchange in an organisation with no access policy reads neither the policy nor the
-// session's factors it would be judged with (E.25): the client's lookup on this request says
+// session's factors it would be judged with: the client's lookup on this request says
 // there is none, as the authorization endpoint already asks it. Both were read on every
 // exchange, jwt-bearer and pre-authorized grant. Where there is a policy it is still read and
 // still applies: TestAnExchangeIsRefusedWhenThePolicyDeniesTheClient and its neighbours.

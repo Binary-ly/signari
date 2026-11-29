@@ -240,7 +240,7 @@ func (p *Packet) withZeroedMessageAuthenticator() []byte {
 func (p *Packet) DecodePassword(secret []byte) (string, error) {
 	// One password, as one user name: with two, the first was checked and the
 	// second ignored, so what a request asserted depended on which a reader
-	// took (7.17).
+	// took.
 	if p.Count(AttrUserPassword) > 1 {
 		return "", fmt.Errorf("more than one User-Password attribute")
 	}

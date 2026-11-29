@@ -14,8 +14,7 @@ import (
 	"signari.dev/engine/internal/keys"
 )
 
-// Remote-access connections as `signari rac` and the Admin API write them
-// (6.07).
+// Remote-access connections as `signari rac` and the Admin API write them.
 
 var (
 	// ErrRACProtocol is a protocol guacd is not asked to speak here.
@@ -97,7 +96,7 @@ func AddRACConnection(ctx context.Context, q outpostDB, root *keys.RootKey, orgI
 	return id, nil
 }
 
-// SetRACEnabled takes a connection out of service, or puts it back (2.29).
+// SetRACEnabled takes a connection out of service, or puts it back.
 // Disabled, it is neither listed nor connectable from the next request; a
 // session already open runs until it closes.
 func SetRACEnabled(ctx context.Context, q Execer, orgID, slug string, enabled bool) error {
@@ -112,7 +111,7 @@ func SetRACEnabled(ctx context.Context, q Execer, orgID, slug string, enabled bo
 	return nil
 }
 
-// SetRACParameters replaces a connection's guacd parameters (2.29); empty
+// SetRACParameters replaces a connection's guacd parameters; empty
 // clears them, and guacd's defaults apply. guacd refuses a name it does not
 // take for the protocol at the next connect, by name, which is where the
 // protocol's own list is known.
@@ -260,7 +259,7 @@ type RACChange struct {
 }
 
 // UpdateRACConnection changes a registered connection as a configuration file
-// declares it (6.19).
+// declares it.
 func UpdateRACConnection(ctx context.Context, q outpostDB, root *keys.RootKey, orgID, slug string, c RACChange) error {
 	var host, protocol string
 	var port int

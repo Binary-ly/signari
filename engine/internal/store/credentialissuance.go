@@ -129,7 +129,7 @@ func CredentialSubject(ctx context.Context, db *pgxpool.Pool, userID string) (ma
 // ISSUER. Scoping it would mean the unauthenticated metadata endpoint guessing
 // which tenant is asking, and a wallet reading a document that describes only
 // some of what the issuer offers. So it is scoped to the issuer's instance,
-// instanceID, and no further (6.12).
+// instanceID, and no further.
 func AllCredentialConfigurations(ctx context.Context, db Querier, instanceID string) (map[string]oid4vci.Configuration, error) {
 	rows, err := db.Query(ctx, `
 		SELECT DISTINCT ON (config_id)

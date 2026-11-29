@@ -12,8 +12,8 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// idpAddVP registers a wallet sign-in: this deployment as an OpenID4VP verifier
-// (12.12). It believes no issuer until `idp vp-issuer` names one.
+// idpAddVP registers a wallet sign-in: this deployment as an OpenID4VP verifier.
+// It believes no issuer until `idp vp-issuer` names one.
 func idpAddVP(ctx context.Context, conn *pgx.Conn, orgID, slug, name string, allowSignup, allowLinking,
 	trustEmail bool, vp store.VPSpec, keyFile, chainFile, iacaFile string) error {
 	switch {

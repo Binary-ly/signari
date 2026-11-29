@@ -224,7 +224,7 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 }
 
 // A command refuses a flag it does not read, help shows its own flags and no
-// others, and what went wrong is told apart by the exit code (6.15).
+// others, and what went wrong is told apart by the exit code.
 func TestACommandTakesOnlyItsOwnFlags(t *testing.T) {
 	err := run([]string{"idp", "list", "-org", "x"})
 	if err == nil || exitCode(err) != 2 || !strings.Contains(err.Error(), "-org") {
@@ -272,8 +272,8 @@ func TestACommandTakesOnlyItsOwnFlags(t *testing.T) {
 }
 
 // Every `signari …` written down for somebody to run, in the documentation's
-// code and the repository's scripts, gives the command only flags it takes
-// (6.15). With one set of every flag an example naming a flag the command
+// code and the repository's scripts, gives the command only flags it takes.
+// With one set of every flag an example naming a flag the command
 // ignores still ran and did less than it said; now it is refused.
 func TestEveryWrittenInvocationUsesFlagsTheCommandTakes(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
@@ -370,7 +370,7 @@ func TestEveryWrittenInvocationUsesFlagsTheCommandTakes(t *testing.T) {
 }
 
 // A listing prints its rows as a JSON array with -o json, for a script, and its
-// text as before without it (6.15).
+// text as before without it.
 func TestListingsPrintJSON(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {
@@ -425,7 +425,7 @@ func TestListingsPrintJSON(t *testing.T) {
 }
 
 // Every command says in a line what it does, in `signari help` and at the head
-// of its own help (6.15); before, about 150 of them had none.
+// of its own help; before, about 150 of them had none.
 func TestEveryCommandHasASummary(t *testing.T) {
 	summaries := commandSummaries()
 	var missing []string
@@ -446,7 +446,7 @@ func TestEveryCommandHasASummary(t *testing.T) {
 }
 
 // `signari plan` exits 3 when the deployment differs from the file, so a
-// pipeline can tell drift from a failure (6.15), and 0 when it does not.
+// pipeline can tell drift from a failure, and 0 when it does not.
 func TestPlanExitsThreeOnDrift(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {
@@ -485,7 +485,7 @@ func TestPlanExitsThreeOnDrift(t *testing.T) {
 }
 
 // The flags each command parses are the ones its branch of the dispatch
-// reads, plus those every command reads (6.15). Before, one FlagSet of every
+// reads, plus those every command reads. Before, one FlagSet of every
 // flag served every command, so `signari idp list -org x` accepted a flag the
 // command ignores, and -h listed all of them.
 func TestEachCommandParsesOnlyTheFlagsItReads(t *testing.T) {

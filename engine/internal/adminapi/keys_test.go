@@ -17,7 +17,7 @@ import (
 )
 
 // An instance's signing keys are rotated through the Admin API as `signari keys
-// rotate|retire` rotates them (6.07): one safe step at a time, a promotion
+// rotate|retire` rotates them: one safe step at a time, a promotion
 // before the publication wait only when forced, the outgoing key kept
 // published, nothing retired early, and no private half read back.
 func TestAnInstancesKeysAreRotatedThroughTheAPI(t *testing.T) {

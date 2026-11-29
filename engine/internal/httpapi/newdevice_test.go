@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A sign-in from a new device is told to the person (5.21).
+// A sign-in from a new device is told to the person.
 
 const (
 	uaFirefoxWindows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0"

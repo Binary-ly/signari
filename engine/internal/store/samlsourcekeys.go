@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/saml"
 )
 
-// A deployment's own keys toward one upstream SAML identity provider (8.04).
+// A deployment's own keys toward one upstream SAML identity provider.
 
 const sealContextSAMLSourceKey = "saml_source_key"
 

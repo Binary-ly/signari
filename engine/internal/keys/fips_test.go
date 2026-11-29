@@ -51,7 +51,7 @@ func oldGCMOpen(t *testing.T, secret, sealed, ad []byte) ([]byte, error) {
 }
 
 // The nonce-owning AEAD reads what the caller-nonce one wrote and writes what
-// it reads (3.11): the stored format did not change, so no row needs rewriting.
+// it reads: the stored format did not change, so no row needs rewriting.
 func TestSealedBlobsKeepTheirFormat(t *testing.T) {
 	secret := make([]byte, 32)
 	_, _ = rand.Read(secret)
@@ -89,7 +89,7 @@ func TestSealedBlobsKeepTheirFormat(t *testing.T) {
 	}
 }
 
-// Under GODEBUG=fips140=only the root and subject keys seal and open (3.11).
+// Under GODEBUG=fips140=only the root and subject keys seal and open.
 // They gave GCM a nonce of their own, which the module refuses, so serve died
 // at startup unwrapping its first signing key.
 func TestKeysSealUnderFIPSOnly(t *testing.T) {

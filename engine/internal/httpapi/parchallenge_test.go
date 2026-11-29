@@ -26,7 +26,7 @@ import (
 // and the sweep that suggested otherwise was searching function-scoped while the
 // header is set in a different function — a false positive that the test caught
 // before it became a redundant change.
-// A pushed request is bounded (2.58): maxPARBody was declared and applied to
+// A pushed request is bounded: maxPARBody was declared and applied to
 // nothing, so a push parsed up to net/http's 10 MB form ceiling.
 func TestAnOversizedPushIsRefused(t *testing.T) {
 	f := newTokenFixture(t)

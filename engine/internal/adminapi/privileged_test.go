@@ -249,7 +249,7 @@ func TestEveryWriteOnAUserOrGroupGuardsPrivilegedTargets(t *testing.T) {
 		key := op.method + " " + op.path
 		onGroup := strings.Contains(op.path, "{groupID}")
 		onUser := strings.Contains(op.path, "{userID}") || strings.Contains(op.path, "{subjectID}")
-		// A client designated for the Admin API (6.01): where administrators
+		// A client designated for the Admin API: where administrators
 		// sign in, so its redirect URIs and secret are an owner's role.
 		onClient := strings.Contains(op.path, "{clientID}") && !onUser && !onGroup
 		if op.method == "get" || (!onGroup && !onUser && !onClient) {

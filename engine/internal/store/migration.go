@@ -44,10 +44,10 @@ type PendingMigration struct {
 // attempted only where it was explicitly configured.
 //
 // Scoped to orgID, the sign-in page's organisation, as the local credential
-// lookup is (1.13b). Empty means the page belongs to no organisation in
+// lookup is. Empty means the page belongs to no organisation in
 // particular, and then the identifier must name exactly one candidate: two
 // would mean sending this password to whichever tenant's old provider the
-// database returned first. Every organisation is instanceID's (6.12).
+// database returned first. Every organisation is instanceID's.
 func LookupMigrationCandidate(ctx context.Context, db *pgxpool.Pool, orgID, instanceID, identifier string,
 	root *keys.RootKey) (*PendingMigration, bool, error) {
 
@@ -126,7 +126,7 @@ func sourceRealm(ctx context.Context, q rowQuerier, root *keys.RootKey, orgID st
 }
 
 // MigrationSourceConfig is an organisation's old provider as an operator sets
-// it (2.01): `signari migration-source add` and the Admin API's PUT both write
+// it: `signari migration-source add` and the Admin API's PUT both write
 // through SetMigrationSource. Nothing could create one before, so delegated
 // verification, built and tested, could not be switched on.
 type MigrationSourceConfig struct {
@@ -420,7 +420,7 @@ func MigrationSourceOf(ctx context.Context, q interface {
 }
 
 // MigrationSourceToTest is the organisation's source as sign-in would ask
-// it, enabled or not, its secret opened (7.18): a source is tested before
+// it, enabled or not, its secret opened: a source is tested before
 // it is switched on.
 func MigrationSourceToTest(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row

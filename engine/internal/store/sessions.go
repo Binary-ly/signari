@@ -41,7 +41,7 @@ const (
 	// because the session being ended is usually not the one making the request.
 	ReasonUserRevoke TerminationReason = "user_revoke"
 	// ReasonRestored: the database was restored from a backup, which brought
-	// back sessions ended after it was taken (3.10).
+	// back sessions ended after it was taken.
 	ReasonRestored TerminationReason = "restored"
 )
 
@@ -265,7 +265,7 @@ func terminate(ctx context.Context, tx pgx.Tx, sids []string, userID string, rea
 		return nil, fmt.Errorf("revoking sessions: %w", err)
 	}
 
-	// Refresh families follow their session, except an offline grant (5.10),
+	// Refresh families follow their session, except an offline grant,
 	// which outlives the one session it was given in -- that is what offline
 	// means -- and ends with all of them: ending every session somebody has is
 	// what is done when the account may be in the wrong hands (a password
@@ -373,7 +373,7 @@ type BrowserSession struct {
 }
 
 // ResolveBrowserSession finds the session a browser's cookie names, among the
-// sessions of instanceID's organisations (6.12): another instance's session is
+// sessions of instanceID's organisations: another instance's session is
 // no session here, as its cookie is never sent here by a browser that was not
 // handed it by someone else. No such session is the zero value and no error.
 func ResolveBrowserSession(ctx context.Context, q interface {

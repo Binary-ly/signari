@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// What a resource's metadata offers is declared with it (12.15), and a file that does
+// What a resource's metadata offers is declared with it, and a file that does
 // not mention it leaves it alone.
 func TestAResourcesScopesAreDeclaredAndLeftAloneWhenAbsent(t *testing.T) {
 	ctx, pool, org := applyFixture(t)

@@ -13,7 +13,7 @@ import (
 // `profile` releases the names an account holds, in the ID token and at
 // userinfo, and nothing without it. They were never released: the code said
 // no display name was stored anywhere, which stopped being true with
-// migration 0105 (2.15).
+// migration 0105.
 func TestProfileReleasesTheNamesAnAccountHolds(t *testing.T) {
 	f := newTokenFixture(t)
 	if _, err := f.pool.Exec(context.Background(), `UPDATE core.users

@@ -14,7 +14,7 @@ import (
 )
 
 // Federation membership and Trust Marks as `signari federation enable`,
-// `signari trust-mark` and the Admin API write them (6.07). An instance is the
+// `signari trust-mark` and the Admin API write them. An instance is the
 // federation entity; its Entity Identifier is its issuer.
 
 // ErrFederationRefused is a federation request the specification or this

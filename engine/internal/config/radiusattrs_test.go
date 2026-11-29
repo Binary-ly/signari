@@ -9,7 +9,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Every attribute a group can be given round-trips through a file (7.06): set,
+// Every attribute a group can be given round-trips through a file: set,
 // read back, and a second apply of the same file plans nothing. A field left out
 // of the comparison would show as a change on every apply, or, worse, of the
 // write, and a file would silently take a device's Session-Timeout away.

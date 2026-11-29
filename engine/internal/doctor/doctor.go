@@ -89,7 +89,7 @@ func (r *Report) add(sev Severity, area, summary, fix string) {
 	r.Findings = append(r.Findings, Finding{sev, area, summary, fix})
 }
 
-// JSON is the report for a script (3.26): a monitoring job that wants to
+// JSON is the report for a script: a monitoring job that wants to
 // alert on a critical finding parsed the text, which changes whenever a
 // finding's wording does. Severities are lower case; every check that ran is
 // listed, as in the text, so an empty findings list is evidence.
@@ -266,7 +266,7 @@ func checkRootKey(r *Report) {
 	// it while `serve` refused to start without the key itself.
 	// Through the loader serve uses, so a key file serve would refuse -- one
 	// its group or others may read, or set beside the variable -- is refused
-	// here too (3.12).
+	// here too.
 	if os.Getenv("SIGNARI_ROOT_KEY") == "" && os.Getenv("SIGNARI_ROOT_KEY_FILE") == "" {
 		r.add(Critical, "root key", "no root key is configured",
 			"set SIGNARI_ROOT_KEY to base64 of 32 random bytes, or SIGNARI_ROOT_KEY_FILE to a "+
@@ -1028,7 +1028,7 @@ func checkSignInFlows(ctx context.Context, conn interface {
 		return err
 	}
 
-	// A flow that loads and refuses a way in the organisation uses (2.49). A
+	// A flow that loads and refuses a way in the organisation uses. A
 	// sign-in's proving stage must be the proof presented, so a flow naming
 	// only password, written when the walker passed every such stage, now
 	// refuses everybody who signs in with a passkey or through a provider.
@@ -1542,7 +1542,7 @@ func checkSchemaPin(r *Report) {
 }
 
 // checkTenantIsolation names every organisation-scoped table without row-level
-// security, or with it and not forced on its owner (3.26). The views the
+// security, or with it and not forced on its owner. The views the
 // console reads run as that owner, so a table that is not forced returns every
 // organisation's rows to every console request.
 func checkTenantIsolation(ctx context.Context, conn *pgx.Conn, r *Report) error {
@@ -1572,8 +1572,8 @@ func checkTenantIsolation(ctx context.Context, conn *pgx.Conn, r *Report) error 
 	return nil
 }
 
-// checkJanitorBacklog reports work the janitor should have done and has not
-// (3.26). It sweeps every minute; sessions past their end by more than an
+// checkJanitorBacklog reports work the janitor should have done and has not.
+// It sweeps every minute; sessions past their end by more than an
 // hour, or codes kept a day past their retention, mean no node has run it.
 // Read from the database, because the janitor runs in `serve` and doctor is
 // another process.
@@ -1598,7 +1598,7 @@ func checkJanitorBacklog(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	return nil
 }
 
-// checkGrowth names the largest tables (3.26), so a table growing without
+// checkGrowth names the largest tables, so a table growing without
 // bound is seen before the disk is full. The audit trail grows by design
 // until it can be archived; the others should not.
 func checkGrowth(ctx context.Context, conn *pgx.Conn, r *Report) error {
@@ -1623,7 +1623,7 @@ func checkGrowth(ctx context.Context, conn *pgx.Conn, r *Report) error {
 }
 
 // checkServerVersion says when PostgreSQL is a major this release was not
-// tested on (3.28). One older than it runs on is refused by `verify` and
+// tested on. One older than it runs on is refused by `verify` and
 // `migrate` before this is reached.
 func checkServerVersion(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	r.ran("PostgreSQL version")
@@ -1753,7 +1753,7 @@ func reportServingRole(r *Report, session, current Role) {
 }
 
 // checkAuditChain says whether the audit trail verifies, judged as an export
-// judges it (3.21). Nothing reported a broken chain until somebody exported
+// judges it. Nothing reported a broken chain until somebody exported
 // the trail, which is when it is already needed as evidence.
 func checkAuditChain(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	r.ran("audit chain")
@@ -1787,7 +1787,7 @@ func checkAuditChain(ctx context.Context, conn *pgx.Conn, r *Report) error {
 				s.Checkpoint.SkippedEntries), "")
 	}
 
-	// Heads that stopped appearing (3.20). Removing every head and recomputing
+	// Heads that stopped appearing. Removing every head and recomputing
 	// the chain leaves nothing to compare in the database; it leaves this.
 	interval, err := audit.HeadInterval(os.Getenv)
 	if err != nil {
@@ -1815,8 +1815,8 @@ func checkAuditChain(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	return nil
 }
 
-// checkQueryExecMode refuses the two query modes the engine does not work in
-// (3.06). They are the ones pgx's own documentation suggests for a proxy such
+// checkQueryExecMode refuses the two query modes the engine does not work in.
+// They are the ones pgx's own documentation suggests for a proxy such
 // as PgBouncer, and they send parameters without the types the server
 // expects: run with either, the test suites fail on JSON written as bytes
 // ("invalid input syntax for type json") and on an empty identifier sent for

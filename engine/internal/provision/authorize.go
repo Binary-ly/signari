@@ -17,7 +17,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Authorizing a target that takes the authorization code grant (7.14), as
+// Authorizing a target that takes the authorization code grant, as
 // `signari scim authorize` and the Admin API's authorization routes do: one copy,
 // so the two cannot come to mean different things by "authorized".
 //

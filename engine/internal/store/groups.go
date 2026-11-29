@@ -44,7 +44,7 @@ func GroupsForUser(ctx context.Context, db interface {
 		return nil, fmt.Errorf("reading the group release policy: %w", err)
 	}
 
-	// Every group the person is in, through groups inside groups too (11.09): an
+	// Every group the person is in, through groups inside groups too: an
 	// application told of `engineering` is told of whoever is in it by way of
 	// `oncall`. A release naming only `engineering` releases that name alone.
 	rows, err := db.Query(ctx, `
@@ -147,8 +147,8 @@ func GroupIDNamed(ctx context.Context, q interface {
 }
 
 // GroupMayImpersonate reports whether the organisation's group of that name
-// lets its members impersonate others, by its own flag or a group it is inside
-// (11.09); false for no such group.
+// lets its members impersonate others, by its own flag or a group it is inside;
+// false for no such group.
 func GroupMayImpersonate(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, orgID, name string) (bool, error) {
@@ -226,7 +226,7 @@ var ErrReleaseGroupUnknown = errors.New("no group of that name in the organisati
 // only those groups, or of every group when only is empty. conn is the
 // command's connection or the Admin API's transaction.
 //
-// The client must be the organisation's, and each group too (0.42). The row is
+// The client must be the organisation's, and each group too. The row is
 // keyed by client id alone, so the command, given another organisation's
 // client, wrote that client's release under this organisation's id.
 func ReleaseGroupsToClient(ctx context.Context, conn outpostDB, orgID, clientID string, only []string) error {

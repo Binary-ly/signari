@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Importing from Auth0 (6.26).
+// Importing from Auth0.
 //
 // The file is its bulk user export in the JSON-compatible format, which is
 // NDJSON, one person to a line (Bulk Export User Data,

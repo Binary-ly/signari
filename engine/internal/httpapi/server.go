@@ -59,7 +59,7 @@ type Server struct {
 	ssfKeys *ssf.KeyFetcher
 	// assertionKeys caches trusted issuers' signing keys for the RFC 7523
 	// jwt-bearer grant, a provider's logout tokens, and the ID tokens of a sign-in
-	// through a provider (E.30). On the Server rather than per-request because a cache
+	// through a provider. On the Server rather than per-request because a cache
 	// rebuilt per request is not a cache: it would put an outbound HTTP fetch on
 	// the token endpoint for every single grant.
 	assertionKeys federation.JWKSCache
@@ -83,12 +83,12 @@ type Server struct {
 	discoveryKeys    string
 
 	login *ratelimit.Bucket
-	// tokenCharges counts each organisation's tokens against its budget (6.10), the
-	// tokens waiting on one organisation's statement counted by the next together
-	// (E.23). It holds nothing once an organisation has nothing in flight.
+	// tokenCharges counts each organisation's tokens against its budget, the
+	// tokens waiting on one organisation's statement counted by the next together.
+	// It holds nothing once an organisation has nothing in flight.
 	tokenCharges *store.RateCombiner
 	// detachedAudit appends the records written in transactions of their own, those
-	// arriving while one group is written appended by the next together (E.32). It
+	// arriving while one group is written appended by the next together. It
 	// holds nothing once nothing is in flight.
 	detachedAudit *audit.Detached
 	// captcha is nil-safe: every method tolerates a nil receiver, so a
@@ -513,7 +513,7 @@ func (s *Server) Routes() http.Handler {
 	if s.accessLog {
 		outer = s.withAccessLog(outer)
 	}
-	// Tracing outside everything, so a request's span covers all of it (3.09).
+	// Tracing outside everything, so a request's span covers all of it.
 	return tracing.Middleware(s.withClientIP(s.withCorrelation(outer)))
 }
 
@@ -923,7 +923,7 @@ func (s *Server) rateLimitedLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// "Stay signed in", kept for a second factor that completes the sign-in
-	// in a later request (5.11).
+	// in a later request.
 	s.noteRemember(w, r)
 	s.handleLoginPost(w, r)
 }
@@ -1077,7 +1077,7 @@ func (s *Server) renderLoginStatus(w http.ResponseWriter, r *http.Request, authz
 	// One answer to whose page this is for the whole render, as the login page's own
 	// handlers have had. The authorization endpoint renders the page too, with no
 	// answer kept, and its render asked six times over, a read of the client each: 8 of
-	// the 18 statements an authorization request without a session made (E.34).
+	// the 18 statements an authorization request without a session made.
 	if _, kept := r.Context().Value(loginOrgKey{}).(*loginOrgMemo); !kept {
 		r = r.WithContext(withLoginOrgMemo(r.Context()))
 	}
@@ -1165,7 +1165,7 @@ func (s *Server) renderLoginStatus(w http.ResponseWriter, r *http.Request, authz
 		// The passkey button and the ceremony behind it, where they can work.
 		"Passkeys": page.passkeys,
 		// A Kerberos ticket, where this host has a keytab for the organisation and its
-		// flow admits one. Nothing else linked the Negotiate exchange (8.22).
+		// flow admits one. Nothing else linked the Negotiate exchange.
 		"Kerberos": page.kerberos,
 		// Only when this request actually needs one. In adaptive mode a person
 		// signing in normally never sees a widget at all.

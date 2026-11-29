@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// POST /admin/batch (6.08): up to a hundred writes in one transaction, all or
+// POST /admin/batch: up to a hundred writes in one transaction, all or
 // none, with one configuration bump. A provisioning run that made a hundred
 // users in a hundred requests left the first forty if the forty-first was
 // refused, and moved the version a hundred times, refusing every conditional

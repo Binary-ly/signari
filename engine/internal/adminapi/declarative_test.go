@@ -12,7 +12,7 @@ import (
 )
 
 // An access policy and a sign-in flow file are put in force through the Admin
-// API as the apply commands do (6.07): parsed and their own tests run first,
+// API as the apply commands do: parsed and their own tests run first,
 // so one that will not load never reaches the table the engine reads.
 func TestPolicyAndFlowDocumentsAreAppliedThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

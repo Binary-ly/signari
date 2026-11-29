@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A suspended organisation is refused at every entry point (6.09): a sign-in,
+// A suspended organisation is refused at every entry point: a sign-in,
 // a session it already has, the authorization endpoint, every token grant,
 // userinfo and introspection, a directory bind, SCIM and the outposts. And it
 // resumes when reactivated, since suspension refuses and ends nothing.

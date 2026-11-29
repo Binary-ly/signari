@@ -28,7 +28,7 @@ class EngineUserResource extends Resource
 {
     protected static ?string $model = EngineUser::class;
 
-    /** What an operator signed in through Signari needs to see this screen (6.06). */
+    /** What an operator signed in through Signari needs to see this screen. */
     public static function canViewAny(): bool
     {
         return SignariSignIn::may('users:read');
@@ -36,7 +36,7 @@ class EngineUserResource extends Resource
 
     /**
      * A user manager delegated over groups sees those groups' members and nobody else:
-     * the people in them and in every group inside them (11.09), as the Admin API
+     * the people in them and in every group inside them, as the Admin API
      * reaches them, so the screen lists who the role may act on.
      */
     public static function getEloquentQuery(): Builder

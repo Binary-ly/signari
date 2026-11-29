@@ -17,7 +17,7 @@ import (
 	"signari.dev/engine/internal/safedial"
 )
 
-// A directory's answer is classified (2.01): a wrong password is ErrRejected,
+// A directory's answer is classified: a wrong password is ErrRejected,
 // charged to the person; a directory that cannot be reached or trusted is
 // ErrUnavailable, charged to nobody. Every error was bare, so the sign-in
 // path counted an outage at the old directory against the user and told them

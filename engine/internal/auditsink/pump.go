@@ -61,7 +61,7 @@ func (p *Pump) Run(ctx context.Context, interval time.Duration) {
 // streamLock is the transaction-scoped advisory lock one pass holds.
 const streamLock int64 = 0x7369676e73747265 // "signstre"
 
-// once takes one pass, if no other node is taking one (3.22). Every node runs
+// once takes one pass, if no other node is taking one. Every node runs
 // a pump, and each read the same cursor and sent the same batch, so with N
 // replicas a collector received every event N times. The lock is held for the
 // pass, the send included, so a second node finds it taken and waits for its

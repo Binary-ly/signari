@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/keys"
 )
 
-// Everything kept about one person, for them (5.08).
+// Everything kept about one person, for them.
 //
 // The right of access and the right to portability ask for the same thing: what
 // is held about a person, in a form a machine can read. Nothing produced it, so

@@ -1,4 +1,4 @@
-# The demo applications' clients (6.21), applied by docker-compose.yml's `demo-client`
+# The demo applications' clients, applied by docker-compose.yml's `demo-client`
 # to the organisation bootstrap made: the only one there is, so the file names none.
 # Applied again, it plans nothing. Each is public, PKCE its only proof, so there is no
 # secret to hand an application; each redirect URI is its application's own port.

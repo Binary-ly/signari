@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// A code for RADIUS PAP (7.05). A client that can show a prompt is answered a
+// A code for RADIUS PAP. A client that can show a prompt is answered a
 // right password with Access-Challenge, and the person's code comes back in the
 // next request where the password was, with the State this sent. One that
 // cannot prompt sends `password;123456`, which the authenticator reads.

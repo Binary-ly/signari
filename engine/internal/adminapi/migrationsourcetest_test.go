@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/safedial"
 )
 
-// A migration source can be tested before it is enabled (7.18): the step that
+// A migration source can be tested before it is enabled: the step that
 // failed is named, with the directory's result code, so a wrong template is
 // seen by the operator who chose the account and not by the first person to
 // sign in. The test changes nothing about the source, and its record holds

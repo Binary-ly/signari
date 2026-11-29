@@ -27,7 +27,7 @@ import (
 // /introspect is a free oracle for validating stolen tokens and /revoke is a
 // denial-of-service primitive against anyone whose token you can guess.
 //
-// alsoAsk, when given, queues a read on the round trip that finds the client (E.23). It
+// alsoAsk, when given, queues a read on the round trip that finds the client. It
 // is called only once the form has been read under its cap and found whole, and the
 // request parsed: a hook that read the form itself read it past the cap, and the
 // refusal was lost.
@@ -64,7 +64,7 @@ func (s *Server) authenticateTokenEndpointClient(w http.ResponseWriter, r *http.
 		return nil, false
 	}
 
-	// With the failure counters, in one round trip (E.23).
+	// With the failure counters, in one round trip.
 	if alsoAsk != nil {
 		form := r.PostForm
 		ctx = withAlsoInBatch(ctx, func(b *pgx.Batch) { alsoAsk(form, b) })
@@ -134,7 +134,7 @@ func (s *Server) handleRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The client's own access token, minted under this instance's issuer, is the common
-	// case, and the one statement that puts its jti on the denylist revokes it (E.23). It
+	// case, and the one statement that puts its jti on the denylist revokes it. It
 	// was a transaction of five round trips behind a read of the issuer aliases, the first
 	// asking whether a signed token of ours was a refresh token. Anything else goes the
 	// whole way below, the aliases read only for a token naming an issuer not ours.
@@ -370,7 +370,7 @@ func (s *Server) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 	if asJWT {
 		w = unauthenticatedIs400{w}
 	}
-	// The token's standing is asked in the round trip that finds the client (E.23): what
+	// The token's standing is asked in the round trip that finds the client: what
 	// it asks depends on the token alone, it changes nothing, and nothing is answered
 	// until the client has authenticated. Before then the token costs no round trip of its
 	// own: it is verified against the keys in memory with a reader that refuses, so an
@@ -560,7 +560,7 @@ func (s *Server) introspectAccessToken(ctx context.Context, c *clients.Client, r
 }
 
 // prefetchedStanding is a token's claims, verified before its introspection's client
-// authenticated, and its standing, read in the client's round trip (E.23).
+// authenticated, and its standing, read in the client's round trip.
 type prefetchedStanding struct {
 	raw    string
 	claims *tokens.AccessTokenClaims

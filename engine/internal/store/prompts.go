@@ -32,7 +32,7 @@ var ErrPromptChanged = errors.New("the prompt changed while it was being answere
 // trips, and the second list used to cost one more.
 //
 // Ordered, and filtered by what they have already answered. A prompt marked
-// `once` disappears once its CURRENT version is answered (5.13), so editing
+// `once` disappears once its CURRENT version is answered, so editing
 // the terms asks everybody again; one that is not once is asked every time,
 // which is right for a notice and wrong for terms acceptance.
 func PendingPrompts(ctx context.Context, db Querier, orgID, userID string) (
@@ -47,7 +47,7 @@ func PendingPrompts(ctx context.Context, db Querier, orgID, userID string) (
 }
 
 // QueuePendingPrompts asks PendingPrompts' question as one more statement in a batch
-// the caller sends (E.37).
+// the caller sends.
 func QueuePendingPrompts(b *pgx.Batch, orgID, userID string) func() ([]prompts.Prompt, []Attribute, error) {
 	var out []prompts.Prompt
 	var missing []Attribute
@@ -122,7 +122,7 @@ func LoadPrompt(ctx context.Context, db *pgxpool.Pool, orgID, slug string) (
 }
 
 // RecordAnswer stores a submission to the version of the prompt the person
-// was shown, as a new row (5.13): earlier answers are kept, and an answer to a
+// was shown, as a new row: earlier answers are kept, and an answer to a
 // version since replaced is refused with ErrPromptChanged rather than filed
 // against text the person never saw. The row carries the prompt's content hash
 // as it stood, the evidence of exactly what was agreed.

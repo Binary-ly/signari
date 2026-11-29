@@ -49,7 +49,7 @@ func fakeIssuer(t *testing.T, s *Server, lying *bool) *httptest.Server {
 }
 
 // An upstream provider of each sort is registered through the Admin API as
-// `signari idp add` and `idp add-issuer` register it (6.07): a generic one
+// `signari idp add` and `idp add-issuer` register it: a generic one
 // discovered before anything is stored, its secret sealed, a SAML upstream
 // with its certificate, an assertion issuer with its keys read and its
 // assertions not yet accepted.

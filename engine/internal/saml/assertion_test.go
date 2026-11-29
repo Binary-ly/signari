@@ -271,7 +271,7 @@ func signatureValue(t *testing.T, doc string) []byte {
 	return raw
 }
 
-// An assertion signed with a P-256 key verifies in xmlsec1 (3.15), with its
+// An assertion signed with a P-256 key verifies in xmlsec1, with its
 // signature as the 64-byte r||s xmlsec1 itself writes. Every ECDSA key used to
 // be refused, and goxmldsig on its own emits DER, which its own validator
 // accepts and xmlsec1 does not.

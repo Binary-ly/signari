@@ -17,9 +17,32 @@ var notesOut = flag.String("schema-notes-out", "", "write the schema version not
 // fileLine is a header's first line naming the file, which says nothing new.
 var fileLine = regexp.MustCompile(`^\d{4}_[a-z0-9_]+\.sql$`)
 
+// A number such as "(6.01)" in a header names the item of the work plan the
+// migration was written for. The plan is not published, so the notes leave the
+// number out; the migrations keep it, because a released migration's bytes do not
+// change.
+const planItem = `(?:E|\d{1,2})\.\d{2}[a-z]?`
+
+var (
+	planItems     = regexp.MustCompile(` \(` + planItem + `(?:, ` + planItem + `)*\)`)
+	planItemFirst = regexp.MustCompile(`\(` + planItem + `[,;] `)
+	planItemLast  = regexp.MustCompile(`[,;] ` + planItem + `\)`)
+)
+
+func withoutPlanItems(s string) string {
+	s = planItems.ReplaceAllString(s, "")
+	s = planItemFirst.ReplaceAllString(s, "(")
+	return planItemLast.ReplaceAllString(s, ")")
+}
+
 // summary is a migration's own description: the first paragraph of its
-// leading comment that is not its file name or a heading, joined into one.
+// leading comment that is not its file name or a heading, joined into one,
+// without the work plan's item numbers.
 func summary(sql string) string {
+	return withoutPlanItems(firstParagraph(sql))
+}
+
+func firstParagraph(sql string) string {
 	var para []string
 	for _, line := range strings.Split(sql, "\n") {
 		t := strings.TrimSpace(line)
@@ -63,7 +86,7 @@ func escapeAngles(s string) string {
 	return b.String()
 }
 
-// notes renders what each schema version did (6.22).
+// notes renders what each schema version did.
 func notes(all []Migration) []byte {
 	var b strings.Builder
 	// The link names the page by its title, as docs/writing-docs.md asks of
@@ -95,7 +118,7 @@ func notes(all []Migration) []byte {
 	return []byte(strings.TrimRight(b.String(), "\n") + "\n")
 }
 
-// The published notes are the ones the embedded migrations make (6.22).
+// The published notes are the ones the embedded migrations make.
 // Regenerate them with `go test ./internal/migrate -run
 // TheSchemaVersionNotesAreCurrent -schema-notes-out <file>`.
 func TestTheSchemaVersionNotesAreCurrent(t *testing.T) {
@@ -126,6 +149,8 @@ func TestASummaryIsTheHeadersFirstParagraph(t *testing.T) {
 		"\nCREATE TABLE x ();": "",
 		"-- signari:compatible-with-previous\n--\n-- Adds a column.\nALTER":                                           "Adds a column.",
 		"-- signari:no-transaction\n-- signari:compatible-with-previous\n--\n-- 0196_x.sql\n--\n-- An index.\nCREATE": "An index.",
+		"-- Roles (6.01). A grant (0191, 6.01) and\n-- a lock (8.04; the other way).\nALTER":                          "Roles. A grant (0191) and a lock (the other way).",
+		"-- Version 2 (hash version 2, 3.19), TLS (1.3) and 0.25 (of 1).\nALTER":                                      "Version 2 (hash version 2), TLS (1.3) and 0.25 (of 1).",
 	} {
 		if got := summary(sql); got != want {
 			t.Errorf("summary(%q) = %q, want %q", sql, got, want)

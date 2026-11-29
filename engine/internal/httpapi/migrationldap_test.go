@@ -50,7 +50,7 @@ func passwordSignIn(t *testing.T, srv *Server, addr, username, password string) 
 
 // A person still on the old directory signs in once against it, through a
 // source configured the way an operator configures one, and leaves a local
-// hash (2.01). Nothing could configure an LDAP source, and a directory that
+// hash. Nothing could configure an LDAP source, and a directory that
 // could not be reached was taken for a wrong password.
 func TestAPersonMigratesFromTheOldDirectoryOnTheirFirstSignIn(t *testing.T) {
 	f := newSignInFixture(t)

@@ -19,7 +19,7 @@ import (
 	"github.com/beevik/etree"
 )
 
-// Reading a partner's metadata instead of typing it (8.01).
+// Reading a partner's metadata instead of typing it.
 //
 // A metadata document names where assertions are delivered and which keys are
 // believed, so it is a security decision in a file, and the shape of the code is

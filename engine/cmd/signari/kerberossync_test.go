@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store/storetest"
 )
 
-// What `kerberos sync` does with the people a realm lists (8.11), from a list as kadmin
+// What `kerberos sync` does with the people a realm lists, from a list as kadmin
 // would give it: each one nobody here holds is created pending, with no password; a dry
 // run changes nothing; and somebody already here is left alone unless -adopt-existing,
 // which marks pending only a person with no password here and a migration never begun.

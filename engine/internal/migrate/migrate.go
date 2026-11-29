@@ -53,8 +53,8 @@ type Migration struct {
 	SQL     string
 }
 
-// noTransactionMarker, as a file's first line, runs it outside a transaction
-// (3.01). Every file used to run in one, and CREATE INDEX CONCURRENTLY
+// noTransactionMarker, as a file's first line, runs it outside a transaction.
+// Every file used to run in one, and CREATE INDEX CONCURRENTLY
 // refuses to, so an index on a large table could only be built by locking it
 // against writes for as long as the build took. Such a file may hold only
 // concurrent index builds and drops, written to be run again: a failure part
@@ -119,7 +119,7 @@ type Options struct {
 
 // migrationLock is the session advisory lock Up holds, so that two
 // deployments migrating at once take turns rather than racing for the same
-// version (3.01). It was taken by nothing.
+// version. It was taken by nothing.
 const migrationLock int64 = 0x7369676e6d696772 // "signmigr"
 
 // Tier reports which role this migration must be applied as.
@@ -488,7 +488,7 @@ func verifyFor(ctx context.Context, conn *pgx.Conn, want int) error {
 			current, want)
 	}
 	// A database ahead of the binary is served when every migration since was
-	// declared compatible with the version before it (3.03): the previous
+	// declared compatible with the version before it: the previous
 	// release during a rolling upgrade, and the rollback afterwards.
 	if current > want {
 		if err := aheadIsCompatible(ctx, conn, want, current); err != nil {

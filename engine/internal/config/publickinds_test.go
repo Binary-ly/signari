@@ -54,7 +54,7 @@ func testCA(t *testing.T) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-// The kinds whose material is public (6.25): authorization details types and
+// The kinds whose material is public: authorization details types and
 // the clients that may ask for them, a client's other grants kept, another
 // organisation's client refused; attesters by their public keys, a private
 // one refused; credentials and proof roots; all carried by an export.

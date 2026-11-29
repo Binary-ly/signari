@@ -11,7 +11,7 @@ import (
 )
 
 // The writes behind `signari rar` and the Admin API's authorization details
-// routes (6.07), one implementation for both.
+// routes, one implementation for both.
 
 // RARCommonFields are RFC 9396 §2.2's common data fields, the only ones a
 // type may use: a field outside them cannot be validated, and this server
@@ -157,7 +157,7 @@ func SetClientDetailTypes(ctx context.Context, tx interface {
 // AllowClientDetailType lets a client ask for one more type, which its own
 // organisation registered. It found the type in whichever organisation came
 // back first, so a type two organisations registered was refused for one of
-// them as belonging to another (0.32).
+// them as belonging to another.
 func AllowClientDetailType(ctx context.Context, tx interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 	Execer

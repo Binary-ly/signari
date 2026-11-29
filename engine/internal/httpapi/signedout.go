@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Where a sign-out ends when nobody asked to be sent anywhere after it (0.93). A person's
+// Where a sign-out ends when nobody asked to be sent anywhere after it. A person's
 // browser was answered {"status":"signed out"}, from the end-session endpoint, an
 // upstream's logout, a SAML upstream's and the SAML chain's report, and a sign-out that
 // failed with the JSON of an API error. A browser is shown the signedout page now; a

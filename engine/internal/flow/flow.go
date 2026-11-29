@@ -65,7 +65,7 @@ const (
 //	authentication  the sign-in journey, driven since the package existed
 //	enrolment       /signup walks the flow (9q option 2)
 //	recovery        /recover and /recover/reset walk it (9q option 3)
-//	unenrolment     /account/delete walks it (5.07): a person deleting their
+//	unenrolment     /account/delete walks it: a person deleting their
 //	                own account, proved by the sign-in that reached the page
 //
 // Until 5.07 unenrolment had no journey at all -- deletion was `signari erase

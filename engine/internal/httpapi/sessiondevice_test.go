@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/keys"
 )
 
-// A session records the browser that opened it (2.28). Both columns existed
+// A session records the browser that opened it. Both columns existed
 // from the start and nothing wrote either, so a person with two browsers was
 // shown two identical rows and could not tell which to end, and the admin list
 // reported no address for anybody.

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// A person's attribute value is cleared through the Admin API (6.07), which
+// A person's attribute value is cleared through the Admin API, which
 // before could set one and never take one away; a required attribute is
 // replaced rather than cleared, as the person's own profile refuses.
 func TestAnAttributeValueIsClearedThroughTheAPI(t *testing.T) {

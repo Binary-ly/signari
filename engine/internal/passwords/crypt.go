@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-// The Unix and LDAP hash families a directory being migrated off holds (4.09):
+// The Unix and LDAP hash families a directory being migrated off holds:
 // md5-crypt (`$1$`, and Apache's `$apr1$`), and the LDAP userPassword schemes
 // `{SSHA}`, `{SHA}`, `{SMD5}`, `{MD5}`, their SHA-2 forms, and `{CRYPT}`, which
 // wraps any crypt(3) hash. glibc SHA-crypt (`$5$`, `$6$`) is in foreign.go.

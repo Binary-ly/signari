@@ -142,8 +142,8 @@ func TestWideningAConstraintChangesTheFingerprint(t *testing.T) {
 	}
 }
 
-// Every hand change that opens one tenant's rows to another moves the digest
-// (3.04). The fingerprint covered columns and constraints, so each of these
+// Every hand change that opens one tenant's rows to another moves the digest.
+// The fingerprint covered columns and constraints, so each of these
 // left it identical. Each runs in a savepoint of a transaction that is always
 // rolled back, as the superuser, which the role and owner changes need.
 func TestEveryChangeToTheTenantBoundaryMovesTheFingerprint(t *testing.T) {
@@ -209,7 +209,7 @@ func TestEveryChangeToTheTenantBoundaryMovesTheFingerprint(t *testing.T) {
 
 // The privilege PostgreSQL 17 added and lists among an owner's is not a line, so
 // a schema fingerprints the same on 16 and 17 and a release pinned on one runs on
-// the other (3.28). On 17 every table the engine owns held one.
+// the other. On 17 every table the engine owns held one.
 func TestAnOwnersMaintainIsNotFingerprinted(t *testing.T) {
 	conn, ctx := fpConn(t)
 	tx, err := conn.Begin(ctx)
@@ -266,7 +266,7 @@ func TestTheFingerprintDoesNotDependOnTheSearchPath(t *testing.T) {
 	}
 }
 
-// An unpinned binary compares the live schema with the ledger (3.04). It used
+// An unpinned binary compares the live schema with the ledger. It used
 // to compare nothing, and every shipped build is unpinned. Against a database
 // migrated from empty: the ledger matches; each hand change is refused and
 // accepted again once undone; a row recorded under another PostgreSQL major is

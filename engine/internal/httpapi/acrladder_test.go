@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The rungs above multi-factor (4.15), at the authorization endpoint and in
+// The rungs above multi-factor, at the authorization endpoint and in
 // the ID token: "3" needs a passkey or security key, "4" one bound to its
 // device. Without one the requirement is refused, not looped; with one the
 // form says which sign-in it wants; and the ID token reports the rung a

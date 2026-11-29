@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's own appearance (10.09), worn over its instance's: what it
+// An organisation's own appearance, worn over its instance's: what it
 // leaves out falls through, and the four colours fall through together. Unlike the
 // instance's brand, this is a tenant's to change, as nobody else's pages wear it.
 

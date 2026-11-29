@@ -108,7 +108,7 @@ func (w *Worker) deliverSSF(ctx context.Context, p ssfPending) error {
 		}
 	}
 
-	// As the issuer of the stream's client's instance (6.12).
+	// As the issuer of the stream's client's instance.
 	as, err := w.signerFor(ctx, p.ClientID)
 	if err != nil {
 		return err

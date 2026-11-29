@@ -17,7 +17,7 @@ import (
 )
 
 // An upstream identity provider's settings as `signari idp` and the Admin API
-// change them (6.07). A provider's slug is unique across the deployment,
+// change them. A provider's slug is unique across the deployment,
 // since /login/with/<slug> names no organisation.
 
 // ErrIdPInvalid is a setting the rules refuse; its message says which.
@@ -213,7 +213,7 @@ func RoutesByDomain(ctx context.Context, q rowQuerier, orgID string) (bool, erro
 }
 
 // QueueRoutesByDomain is RoutesByDomain as one more statement in a batch the caller
-// sends; the answer is read once the batch is closed (E.36).
+// sends; the answer is read once the batch is closed.
 func QueueRoutesByDomain(b *pgx.Batch, orgID string) func() (bool, error) {
 	var any bool
 	err := errors.New("the batch asking whether a domain routes was not sent")

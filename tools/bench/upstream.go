@@ -220,7 +220,7 @@ func (u *upstream) routes() http.Handler {
 	mux.HandleFunc("PATCH /scim/v2/Users/{id}", u.replaceUser)
 	mux.HandleFunc("DELETE /scim/v2/Users/{id}", u.deleteUser)
 	// Groups, as a real target keeps them: a client that provisions groups beside people
-	// stops at the first group a target cannot take (E.21).
+	// stops at the first group a target cannot take.
 	mux.HandleFunc("GET /scim/v2/Groups", u.groups.list)
 	mux.HandleFunc("POST /scim/v2/Groups", u.groups.create)
 	mux.HandleFunc("GET /scim/v2/Groups/{id}", u.groups.get)
@@ -286,7 +286,7 @@ func (u *upstream) token(w http.ResponseWriter, r *http.Request) {
 		"exp": now.Add(5 * time.Minute).Unix(), "nonce": nonce,
 		"email": "upstream-" + person + "@" + benchDomain, "email_verified": true,
 		// The profile scope's names, which a provider that creates people from an
-		// upstream on their first sign-in needs to make one (E.21).
+		// upstream on their first sign-in needs to make one.
 		"given_name": "Upstream", "family_name": "Person " + person,
 		"preferred_username": "upstream-" + person,
 	})
@@ -437,7 +437,7 @@ func signES256(key *ecdsa.PrivateKey, claims map[string]any) (string, error) {
 }
 
 // signES256As is the same under the key id kid: a provider that registers an assertion's
-// key itself names it, and finds it by that name (E.21).
+// key itself names it, and finds it by that name.
 func signES256As(key *ecdsa.PrivateKey, kid string, claims map[string]any) (string, error) {
 	head, err := json.Marshal(map[string]string{"alg": "ES256", "typ": "JWT", "kid": kid})
 	if err != nil {

@@ -30,7 +30,7 @@ var accountWritesExempt = map[string]string{
 }
 
 // Every route under /account that is not a GET calls credentialChangeRefused
-// in its handler (4.04). Read from the router, so a new route is covered the
+// in its handler. Read from the router, so a new route is covered the
 // day it is added: the password, ending sessions and revoking an
 // application were open to any live session while the sign-in methods were
 // held to a recent sign-in.

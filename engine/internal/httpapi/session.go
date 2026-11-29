@@ -116,7 +116,7 @@ func newSID() (string, error) {
 // matter.
 //
 // maxAge 0 is a browser-session cookie, gone when the browser closes. A
-// positive one is "stay signed in on this device" (5.11): the cookie outlasts
+// positive one is "stay signed in on this device": the cookie outlasts
 // a restart, for at most what the session itself has left.
 func (s *Server) setSessionCookie(w http.ResponseWriter, sid string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
@@ -133,7 +133,7 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, sid string, maxAge int)
 
 // RememberCookieName carries "stay signed in on this device" from the page it
 // was ticked on to the request that completes the sign-in, which after a
-// second factor or a provider's round trip is a later one (5.11). It names
+// second factor or a provider's round trip is a later one. It names
 // nobody and grants nothing: it can only make the session cookie outlast the
 // browser, and only where the organisation offers that.
 const RememberCookieName = "__Host-signari_remember"

@@ -71,7 +71,7 @@ func (s *Server) checkResources(ctx context.Context, q interface {
 // challengeReuseWindow is how long a code challenge is remembered per client.
 const challengeReuseWindow = 24 * time.Hour
 
-// noteChallengeReuse records a client sending a challenge it sent before (9.14). A
+// noteChallengeReuse records a client sending a challenge it sent before. A
 // challenge is meant to be new each time, and one that is not protects nothing: whoever
 // saw the verifier once can redeem any later code, so a client hard-coding a pair has
 // PKCE in name only. A signal and not a refusal, since a person reloading a page can

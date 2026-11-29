@@ -16,7 +16,7 @@ import (
 )
 
 // servedInstance is one instance `serve` serves: its issuer, chosen by the
-// host a request names, and the keys it signs with (6.12).
+// host a request names, and the keys it signs with.
 type servedInstance struct {
 	id, issuer string
 	keys       *keys.Set

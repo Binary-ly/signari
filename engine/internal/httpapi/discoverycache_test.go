@@ -15,7 +15,7 @@ import (
 
 // The discovery document costs one read of the version once it is built, answers a
 // conditional request with nothing, and follows what it says on the next request: a change
-// to the configuration, and a key this process comes to hold (E.07).
+// to the configuration, and a key this process comes to hold.
 func TestDiscoveryIsBuiltOnlyWhenWhatItSaysChanges(t *testing.T) {
 	f := newTokenFixture(t)
 	ctx := context.Background()

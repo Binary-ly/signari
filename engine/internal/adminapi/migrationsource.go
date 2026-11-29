@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's migration source (2.01): the provider whose password grant,
+// An organisation's migration source: the provider whose password grant,
 // or the directory whose bind, verifies a migrating person at their first
 // sign-in. Configured here and by `signari migration-source`, both through
 // store.SetMigrationSource. Nothing could create one before.
@@ -135,7 +135,7 @@ func (s *Server) hookClient(timeout time.Duration) *http.Client {
 
 // testMigrationSource asks the organisation's source whether a credential is
 // correct, as a pending person's first sign-in does, and answers the step that
-// failed (7.18): a wrong CA, template or client is seen before somebody's
+// failed: a wrong CA, template or client is seen before somebody's
 // sign-in meets it. It changes nothing but the record that it ran: the
 // outcome, never the username. The source is asked before the transaction
 // opens, so a slow directory does not hold the version lock.

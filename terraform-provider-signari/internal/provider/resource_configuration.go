@@ -18,7 +18,7 @@ import (
 
 // signari_organization_configuration applies an organisation's configuration
 // file through the Admin API (POST /admin/organizations/{id}/config), the
-// writer `signari plan` and `apply` use (6.17). It declares everything the
+// writer `signari plan` and `apply` use. It declares everything the
 // file format does -- attributes, claim mappers, identity providers, SAML
 // providers, the access policy, the sign-in flow and the rest, each checked by
 // its own writer's rules -- without a resource of its own for each.

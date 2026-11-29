@@ -299,7 +299,7 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 
 		if req.Active != nil {
 			// Activating a self-sign-up that waits for approval approves it,
-			// and tells the person, as the sign-up page said it would (5.19).
+			// and tells the person, as the sign-up page said it would.
 			if *req.Active {
 				var err error
 				if approved, err = store.ApproveUser(ctx, tx, userID); err != nil {
@@ -377,7 +377,7 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 			// Moved, compared as the unique index compares addresses. The
 			// address sent back as it is moves nothing, and once cleared the
 			// mark here, so whatever wrote a whole user back -- a form, an
-			// apply -- unverified a confirmed address (0.46).
+			// apply -- unverified a confirmed address.
 			moved = !strings.EqualFold(oldEmail, strings.TrimSpace(*req.Email))
 		}
 		if req.Email != nil || req.Username != nil {

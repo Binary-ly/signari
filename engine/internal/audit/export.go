@@ -64,7 +64,7 @@ type ExportResult struct {
 	// checkpoint is not asserted, and a reader has to be told so.
 	Checkpoint *Checkpoint
 
-	// HeadsChecked and HeadFailure are JudgeChain's (3.20). LatestHead is the
+	// HeadsChecked and HeadFailure are JudgeChain's. LatestHead is the
 	// newest signed head, carried so the export can be checked later against
 	// the chain as it is then, and LatestHeadAt when it was signed.
 	HeadsChecked int
@@ -104,15 +104,15 @@ type ChainState struct {
 	// any. A caller that reports Verified without it claims more than the data
 	// supports.
 	Checkpoint *Checkpoint
-	// HeadsChecked is how many signed heads were checked against the chain
-	// (3.20); HeadFailure says why one did not match, and BrokenAt is then the
+	// HeadsChecked is how many signed heads were checked against the chain;
+	// HeadFailure says why one did not match, and BrokenAt is then the
 	// head's entry. A chain recomputed after a rewrite verifies by its hashes
 	// and fails here.
 	HeadsChecked int
 	HeadFailure  string
 }
 
-// JudgeChain verifies the chain the way every reader of it does (3.21): the
+// JudgeChain verifies the chain the way every reader of it does: the
 // whole of it, or, when that fails, everything from the latest declared
 // checkpoint provided the break is before it. The export, `signari audit
 // verify` and doctor all ask through this, so they cannot disagree. It must
@@ -183,7 +183,7 @@ func JudgeChain(ctx context.Context, tx pgx.Tx) (*ChainState, error) {
 	}
 
 	// The hashes agree with each other; the signed heads say whether they
-	// still agree with what was signed (3.20).
+	// still agree with what was signed.
 	if res.Verified {
 		var from int64
 		if res.Checkpoint != nil {

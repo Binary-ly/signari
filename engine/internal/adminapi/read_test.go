@@ -69,7 +69,7 @@ func TestAClientCanBeReadAndThenConditionallyWrittenFromTheResponseAlone(t *test
 	}
 }
 
-// A client read gives its redirect URIs, sorted (2.17). It gave none, so a
+// A client read gives its redirect URIs, sorted. It gave none, so a
 // caller holding a desired list had nothing to compare it with, and the
 // Terraform provider reported a change to them as applied while sending nothing.
 func TestAClientReadGivesItsRedirectURIs(t *testing.T) {
@@ -131,7 +131,7 @@ func TestAClientReadNeverReturnsCredentialMaterial(t *testing.T) {
 		}
 		// And no field for one, at any depth. The words may appear in a value
 		// that names a method (client_secret_post) and holds nothing; since the
-		// whole configuration is returned (6.03), a body that merely never says
+		// whole configuration is returned, a body that merely never says
 		// "secret" is no longer the property.
 		var decoded any
 		if err := json.Unmarshal(rec.Body.Bytes(), &decoded); err != nil {
@@ -163,7 +163,7 @@ func TestAClientReadNeverReturnsCredentialMaterial(t *testing.T) {
 //
 // A planted password and the hash stored for it must appear nowhere, and no
 // field may be named for a credential unless it is a flag about one: since the
-// read shows what PATCH sets (6.08), it says require_password_change, so a
+// read shows what PATCH sets, it says require_password_change, so a
 // body that never says "password" is no longer the property.
 func TestAUserReadNeverReturnsCredentialMaterial(t *testing.T) {
 	s, _ := newTestServer(t)

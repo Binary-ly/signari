@@ -10,7 +10,7 @@ import (
 )
 
 // The two query modes the engine fails in are critical, and the three it
-// works in say nothing (3.06). Read from the connection the DSN opened, which
+// works in say nothing. Read from the connection the DSN opened, which
 // is where the setting takes effect.
 func TestAQueryModeTheEngineFailsInIsCritical(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

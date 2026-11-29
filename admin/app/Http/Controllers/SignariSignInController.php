@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 /**
- * The two ends of signing in through Signari (6.06): the redirect out, and the
+ * The two ends of signing in through Signari: the redirect out, and the
  * callback that finishes it. See SignariSignIn.
  */
 class SignariSignInController

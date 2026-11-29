@@ -109,7 +109,7 @@ func TestAServiceProvidersMetadataIsRead(t *testing.T) {
 	}
 	sp := got.SP
 	// The default first, whatever order the file has them in, the artifact
-	// endpoint apart (8.08), and what cannot carry an assertion left out and said so.
+	// endpoint apart, and what cannot carry an assertion left out and said so.
 	if len(sp.ACSURLs) != 2 || sp.ACSURLs[0] != "https://sp.example.test/acs" || sp.ACSURLs[1] != "https://sp.example.test/two" {
 		t.Errorf("ACS URLs %v", sp.ACSURLs)
 	}

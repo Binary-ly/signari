@@ -1423,7 +1423,7 @@ func run(args []string) (err error) {
 	}
 
 	// An audit archive is checked from the file alone, on whatever machine
-	// holds it, which is the point of writing one (3.18).
+	// holds it, which is the point of writing one.
 	if cmd == "audit verify" {
 		if *file != "" {
 			return auditVerifyFile(*file)
@@ -1942,7 +1942,7 @@ func run(args []string) (err error) {
 		return proxyRelease(ctx, conn, *orgID, *racHost, *inviteGroups, *signedIdentity, groupsGiven)
 	case "admin-token create":
 		// Whether -expires-in was given, since unset is ninety days and an
-		// explicit 0 is never (6.04); the flag is shared with registration
+		// explicit 0 is never; the flag is shared with registration
 		// tokens, whose default it is not.
 		expiresGiven := false
 		fs.Visit(func(f *flag.Flag) { expiresGiven = expiresGiven || f.Name == "expires-in" })
@@ -2470,7 +2470,7 @@ func loadInstanceKeys(ctx context.Context, conn *pgx.Conn) (instanceID string, s
 	}
 	// The instance SIGNARI_ISSUER names, or the only one, as `serve` chooses.
 	// This took the oldest whatever was named, so with two instances `keys
-	// rotate` rotated another issuer's keys (0.33).
+	// rotate` rotated another issuer's keys.
 	instanceID, _, err = selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return "", nil, nil, err
@@ -2617,7 +2617,7 @@ func keysRotate(ctx context.Context, conn *pgx.Conn, only string, rsaBits int, p
 // which is the designed outcome, not a bug: `LoadSet` compares `key_ref` against
 // the configured key and says so, rather than failing later inside a signature.
 //
-// # Online, with the deployment running (3.13)
+// # Online, with the deployment running
 //
 // When the nodes already seal with the new key and accept the old one
 // (SIGNARI_ROOT_KEY=new, SIGNARI_ACCEPTED_ROOT_KEY=old; keys/keyring.go), this
@@ -2808,7 +2808,7 @@ func keysRetire(ctx context.Context, conn *pgx.Conn, dryRun bool) error {
 // required rather than defaulted: a generated-on-boot root key would silently
 // make every restart invalidate every stored signing key.
 //
-// With the key it also accepts during an online rotation (3.13), when one is
+// With the key it also accepts during an online rotation, when one is
 // configured.
 func rootKey() (*keys.RootKey, error) {
 	return keys.LoadRootKeyring(os.Getenv)
@@ -2933,7 +2933,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 	if err != nil {
 		return err
 	}
-	// Spans to a collector, when one is named (3.09). Before the servers are
+	// Spans to a collector, when one is named. Before the servers are
 	// built, because the middleware is only installed while tracing is on, and
 	// stopped last, so the spans of the final requests are sent.
 	stopTracing, err := tracing.Setup(os.Getenv, version, safedial.Roots(), log)
@@ -2959,7 +2959,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 		}
 	}
 	// And under GODEBUG=fips140=only, nothing configured that the module would
-	// refuse by panicking a request (3.11).
+	// refuse by panicking a request.
 	if err := fipsPreflight(ctx, conn, os.Getenv, fips140.Enforced()); err != nil {
 		return err
 	}
@@ -2987,7 +2987,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 		return err
 	}
 	// And any others named to be served beside it, each its own issuer behind
-	// its own host, with its own keys (6.12). The first is the primary: it
+	// its own host, with its own keys. The first is the primary: it
 	// answers a host no issuer names, and signs what belongs to no instance.
 	extra, err := additionalInstances(ctx, conn, os.Getenv("SIGNARI_ADDITIONAL_ISSUERS"), issuer)
 	if err != nil {
@@ -3002,7 +3002,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 	set := served[0].keys
 
 	// Both pools say which root key this node seals with, so a rotation can
-	// see every running node (3.13).
+	// see every running node.
 	pool, err := openPool(ctx, conn, root.PoolTag())
 	if err != nil {
 		return fmt.Errorf("creating connection pool: %w", err)
@@ -3023,7 +3023,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 	// connection a failover killed; the startup connection never came back.
 	// One for each instance served, as each has its own keys.
 	//
-	// Unattended rotation, when a period is given (3.16). Off by default: a
+	// Unattended rotation, when a period is given. Off by default: a
 	// deployment that has never rotated should choose to start, not find new
 	// keys in its JWKS after an upgrade.
 	rotateEvery, err := keyRotationPeriod(os.Getenv("SIGNARI_KEY_ROTATION_PERIOD"))
@@ -3133,7 +3133,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 	}
 
 	// One server for each instance, configured alike but for its issuer, its
-	// keys and its id (6.12); HostRouter below chooses between them.
+	// keys and its id; HostRouter below chooses between them.
 	servers := make([]*httpapi.Server, 0, len(served))
 	byInstance := map[string]*httpapi.Server{}
 	for _, inst := range served {
@@ -3202,7 +3202,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 
 	worker := outbox.New(workerPool, set, issuer, root, log)
 	// Each message signed as its client's instance, and one for an instance
-	// this process does not serve left for a process that does (6.12).
+	// this process does not serve left for a process that does.
 	for _, inst := range served {
 		worker.AddInstance(inst.id, inst.keys, inst.issuer)
 	}
@@ -3221,7 +3221,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 		return err
 	}
 	janitor.SetRetention(keep)
-	// The janitor also signs the audit chain's head (3.20): the chain alone is
+	// The janitor also signs the audit chain's head: the chain alone is
 	// unkeyed, and anyone who can write it can recompute it.
 	headInterval, err := audit.HeadInterval(os.Getenv)
 	if err != nil {
@@ -3307,9 +3307,9 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 		// they are not registered at all.
 		adminSrv.SetRootKey(root)
 		// This deployment's own access tokens for the Admin API's audience,
-		// from a designated application, act with their holder's roles (6.01),
+		// from a designated application, act with their holder's roles,
 		// verified against the key set of the instance that signed them, the
-		// one its protocol endpoints use (6.12).
+		// one its protocol endpoints use.
 		for _, inst := range served {
 			adminSrv.AcceptAccessTokens(inst.id, inst.keys, inst.issuer)
 		}
@@ -3664,8 +3664,8 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 	}
 
 	// Read, write, header and idle timeouts: see httpapi.NewPublicServer.
-	// Each request to the server of the instance whose issuer names its host
-	// (6.12); with one instance, that one's routes as they always were.
+	// Each request to the server of the instance whose issuer names its host;
+	// with one instance, that one's routes as they always were.
 	handlers := make([]http.Handler, len(servers))
 	for i, s := range servers {
 		handlers[i] = s.Routes()
@@ -4327,7 +4327,7 @@ func importKeycloak(ctx context.Context, conn *pgx.Conn, path, orgID string, dry
 // settles on one plan after a few uses, which here is while the table is at its
 // smallest, and nothing replaces that plan before the commit. On a new deployment
 // that table has no statistics and the plan reads the whole organisation for each
-// person, so each doubling of an import took near four times as long (0.70).
+// person, so each doubling of an import took near four times as long.
 // Planned every time, a statement sees the table as it has grown.
 //
 // And the version's row first (beginEdit): an import sets people's attributes
@@ -4379,7 +4379,7 @@ func selectInstance(ctx context.Context, conn *pgx.Conn, want string) (id, issue
 		found = append(found, i)
 	}
 	// A read that failed after one row would look like a deployment with one
-	// instance, and the command would act on it whichever was meant (0.31).
+	// instance, and the command would act on it whichever was meant.
 	if err := rows.Err(); err != nil {
 		return "", "", err
 	}
@@ -4991,7 +4991,7 @@ func clientSetAssertionIssuers(ctx context.Context, conn *pgx.Conn, clientID, li
 
 	// Each slug checked against the providers of the client's organisation, and
 	// the list stored empty rather than NULL when cleared, by
-	// store.SetClientAssertionIssuers, which the Admin API shares (6.03).
+	// store.SetClientAssertionIssuers, which the Admin API shares.
 	slugs := splitList(list)
 	notes, err := store.SetClientAssertionIssuers(ctx, conn, clientID, slugs)
 	if errors.Is(err, store.ErrClientNotFound) {
@@ -5468,7 +5468,7 @@ func groupMember(ctx context.Context, conn *pgx.Conn, orgID, name, email string,
 	return nil
 }
 
-// clientLocalizedName gives a client its name in one language (10.12), RFC 7591's
+// clientLocalizedName gives a client its name in one language, RFC 7591's
 // client_name#<locale>, shown to a person who asks for that language; with remove it takes
 // that one away. Its other names are kept.
 func clientLocalizedName(ctx context.Context, conn *pgx.Conn, clientID, locale, name string, remove bool) error {
@@ -5518,7 +5518,7 @@ func clientLocalizedName(ctx context.Context, conn *pgx.Conn, clientID, locale, 
 }
 
 // groupNest puts the group named name inside the one named in, so everybody in it is in
-// that one and every group above it (11.09), or with remove takes it out. A loop is
+// that one and every group above it, or with remove takes it out. A loop is
 // refused by the database, whoever writes it.
 func groupNest(ctx context.Context, conn *pgx.Conn, orgID, name, in string, remove bool) error {
 	if orgID == "" || name == "" || in == "" {
@@ -5609,7 +5609,7 @@ func groupRelease(ctx context.Context, conn *pgx.Conn, orgID, clientID, only str
 }
 
 // groupList shows groups, their sizes, and the groups each is inside. members is
-// everybody in the group, through the groups inside it too (11.09), and
+// everybody in the group, through the groups inside it too, and
 // direct_members those put in it by name.
 func groupList(ctx context.Context, conn *pgx.Conn, format string) error {
 	out, err := newOutput(format)
@@ -5665,8 +5665,8 @@ func clientSetKeys(ctx context.Context, conn *pgx.Conn, clientID, jwksPath strin
 		return fmt.Errorf("reading %s: %w", jwksPath, err)
 	}
 
-	// Parsed and checked by store.SetClientKeys, which the Admin API shares
-	// (6.03), rather than at first use: a key set that turns out to be unusable
+	// Parsed and checked by store.SetClientKeys, which the Admin API shares,
+	// rather than at first use: a key set that turns out to be unusable
 	// at somebody's first token request is a much worse discovery.
 	set := store.SetClientKeys
 	if keepAuth {
@@ -6456,7 +6456,7 @@ func printImportReport(res *importer.Result, builtIns string) {
 	}
 }
 
-// importHostedService imports the people of Auth0, Okta or Entra ID (6.26). None
+// importHostedService imports the people of Auth0, Okta or Entra ID. None
 // of them gives out passwords, so a person comes across with a link, to a provider
 // the export names or to the service itself as -via; see internal/importer/hosted.go.
 func importHostedService(ctx context.Context, conn *pgx.Conn, service, path, orgID, via string, dryRun bool) error {
@@ -6521,7 +6521,7 @@ func importHostedService(ctx context.Context, conn *pgx.Conn, service, path, org
 	return nil
 }
 
-// importZitadel imports one organisation of a Zitadel export (6.20).
+// importZitadel imports one organisation of a Zitadel export.
 func importZitadel(ctx context.Context, conn *pgx.Conn, path, orgID string, dryRun bool) error {
 	if path == "" || orgID == "" {
 		return fmt.Errorf("-file and -org are both required.\n\n" +
@@ -6633,7 +6633,7 @@ func importAuthentik(ctx context.Context, conn *pgx.Conn, path, orgID, installID
 	return nil
 }
 
-// importShadow imports the accounts of an /etc/shadow file (4.09). A preview
+// importShadow imports the accounts of an /etc/shadow file. A preview
 // unless -apply.
 func importShadow(ctx context.Context, conn *pgx.Conn, path, orgID, domain string, dryRun bool) error {
 	if path == "" || orgID == "" {
@@ -6706,7 +6706,7 @@ func registrationEnable(ctx context.Context, conn *pgx.Conn, orgID string, open 
 
 	// The whole policy is written each time, as the other settings are, so
 	// confidential registration is off again unless the flag is repeated: the
-	// safe direction for a setting that hands out secrets (2.30).
+	// safe direction for a setting that hands out secrets.
 	if err := store.SetRegistrationPolicy(ctx, conn, orgID, store.RegistrationPolicy{Open: open,
 		MaxClients: maxClients, AllowedScopes: list, AllowConfidential: confidential}); err != nil {
 		return err
@@ -6856,7 +6856,7 @@ func exportAudit(ctx context.Context, conn *pgx.Conn, orgID, from, to, out strin
 		return fmt.Errorf("the audit chain did not verify")
 	}
 	// The newest signed head, so this export can later be held against the
-	// chain as it is then (3.20): `signari audit verify -head <it>`.
+	// chain as it is then: `signari audit verify -head <it>`.
 	if res.LatestHead != "" {
 		fmt.Fprintf(os.Stderr, "\n  %d signed head(s) checked. The newest, signed %s:\n  %s\n",
 			res.HeadsChecked, res.LatestHeadAt.UTC().Format(time.RFC3339), res.LatestHead)
@@ -6930,7 +6930,7 @@ func clientSetTLS(ctx context.Context, conn *pgx.Conn, clientID, subjectDN, sanD
 	}
 
 	// The rule, exactly one, is store.SetClientTLS's, which the Admin API
-	// shares (6.03).
+	// shares.
 	if err := store.SetClientTLS(ctx, conn, clientID, store.ClientTLS{SubjectDN: subjectDN, SANDNS: sanDNS,
 		SANURI: sanURI, SANIP: sanIP, SANEmail: sanEmail, Thumbprint: thumb, BoundTokens: boundTokens}); err != nil {
 		if errors.Is(err, store.ErrClientNotFound) {
@@ -7521,7 +7521,7 @@ func duoShow(ctx context.Context, conn *pgx.Conn) error {
 }
 
 // eapTunnelsFromEnv turns on EAP-TTLS with PAP inside and PEAP with EAP-GTC inside,
-// each when SIGNARI_EAP_TUNNELS names it (7.08), with the server certificate EAP-TLS
+// each when SIGNARI_EAP_TUNNELS names it, with the server certificate EAP-TLS
 // uses. Off unless named: they are password methods, and a supplicant that does not
 // check this certificate sends the password to whoever answers.
 func eapTunnelsFromEnv() (*radius.EAPTunnelConfig, error) {
@@ -8551,7 +8551,7 @@ func clientSetHybrid(ctx context.Context, conn *pgx.Conn, clientID, reviewBy str
 			"with no date on it is a permanent one that nobody decided to make")
 	}
 	// response_types is updated alongside the flag rather than left to disagree
-	// with it, by store.SetClientHybrid, which the Admin API shares (6.03).
+	// with it, by store.SetClientHybrid, which the Admin API shares.
 	if err := store.SetClientHybrid(ctx, conn, clientID, true, reviewBy); err != nil {
 		if errors.Is(err, store.ErrClientNotFound) {
 			return fmt.Errorf("no client %q", clientID)
@@ -9027,7 +9027,7 @@ func promptList(ctx context.Context, conn *pgx.Conn, orgID, format string) error
 	if orgID == "" {
 		return fmt.Errorf("give -org")
 	}
-	// People, not rows: answers are kept per version (5.13), so a person who
+	// People, not rows: answers are kept per version, so a person who
 	// answered three versions has three rows and is one person.
 	rows, err := conn.Query(ctx, `
 		SELECT p.slug, p.title, p.once, p.enabled, p.version,
@@ -9096,7 +9096,7 @@ func kerberosPrincipals(ctx context.Context, realm, adminPrincipal, keytabPath s
 //
 // Somebody already here is left alone unless adopt: then a person with no password
 // here and a migration never begun is marked pending too, so the realm password signs
-// them in as a ticket for the same principal already does (8.11). A local password
+// them in as a ticket for the same principal already does. A local password
 // is never sent to the realm, so its holder is not adopted, and a finished migration
 // stays finished.
 func kerberosSync(ctx context.Context, conn *pgx.Conn, orgID, realm,
@@ -9790,7 +9790,7 @@ func ssfAddSource(ctx context.Context, conn *pgx.Conn, orgID, name, issuer,
 	return nil
 }
 
-// ssfPollSource pulls a source's events from its transmitter (12.04), or with -remove
+// ssfPollSource pulls a source's events from its transmitter, or with -remove
 // stops. The credential comes on standard input, so it is not in a process list.
 func ssfPollSource(ctx context.Context, conn *pgx.Conn, orgID, issuer, url, clientID string, remove bool) error {
 	switch {
@@ -9895,7 +9895,7 @@ func ssfReceived(ctx context.Context, conn *pgx.Conn, orgID, format string) erro
 //
 // federationEnable makes this instance a federation entity. anchors, contacts
 // and lifetime are nil when their flag was not given, which keeps what is set:
-// they were readable and published and nothing could write them (2.30), and a
+// they were readable and published and nothing could write them, and a
 // re-run to change the homepage must not wipe them.
 func federationEnable(ctx context.Context, conn *pgx.Conn, hints, orgName, homepage string,
 	anchors, contacts *string, lifetime *time.Duration) error {
@@ -9959,7 +9959,7 @@ func federationEnable(ctx context.Context, conn *pgx.Conn, hints, orgName, homep
 	return nil
 }
 
-// federationAddSubordinate speaks for an entity (12.11). Its keys come from a file and not
+// federationAddSubordinate speaks for an entity. Its keys come from a file and not
 // from asking it: a Subordinate Statement is worth what the operator checked out of band.
 func federationAddSubordinate(ctx context.Context, conn *pgx.Conn, entityID, jwksFile, policyFile string,
 	maxPath *int, intermediate bool) error {
@@ -10307,7 +10307,7 @@ func clientSetGrants(ctx context.Context, conn *pgx.Conn, clientID, grants strin
 		return fmt.Errorf("give -client-id")
 	}
 	wanted := splitList(grants)
-	// The rules are store.SetClientGrants', which the Admin API shares (6.03).
+	// The rules are store.SetClientGrants', which the Admin API shares.
 	if err := store.SetClientGrants(ctx, conn, clientID, wanted); err != nil {
 		if errors.Is(err, store.ErrClientNotFound) {
 			return fmt.Errorf("no client %q", clientID)
@@ -10368,7 +10368,7 @@ func rarAllow(ctx context.Context, conn *pgx.Conn, clientID, typ string) error {
 	if clientID == "" || typ == "" {
 		return fmt.Errorf("give -client-id and -type")
 	}
-	// The type is looked for in the client's own organisation (0.32).
+	// The type is looked for in the client's own organisation.
 	err := store.AllowClientDetailType(ctx, conn, clientID, typ)
 	switch {
 	case errors.Is(err, store.ErrClientNotFound):
@@ -10394,7 +10394,7 @@ func rarList(ctx context.Context, conn *pgx.Conn, format string) error {
 		       COALESCE(array_agg(c.client_id) FILTER (WHERE c.client_id IS NOT NULL), '{}')
 		FROM core.authorization_detail_types t
 		-- The organisation's own clients only: another's that allow a type of
-		-- the same name are not this type's (0.32).
+		-- the same name are not this type's.
 		LEFT JOIN core.client_authorization_detail_types c ON c.org_id = t.org_id AND c.type = t.type
 		GROUP BY t.org_id, t.type, t.fields, t.required, t.description
 		ORDER BY t.type`)
@@ -10802,7 +10802,7 @@ func attesterAdd(ctx context.Context, conn *pgx.Conn, orgID, name, jwksPath, des
 	// Parsed before storing, and checked for private keys, by the writer the
 	// Admin API shares. The description is for whoever reads `attester list`
 	// later, which is where an operator decides whether an attester still
-	// belongs (2.30); re-registering without one keeps the old.
+	// belongs; re-registering without one keeps the old.
 	n, err := store.SetAttester(ctx, conn, orgID, name, blob, description)
 	if err != nil {
 		return fmt.Errorf("registering the client attester: %w", err)

@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-// A signed AuthnRequest is answered once (2.41). The table said it recorded
+// A signed AuthnRequest is answered once. The table said it recorded
 // signed AuthnRequests and nothing wrote one, so a captured request drew a
 // fresh assertion every time it was replayed into a signed-in browser.
 func TestASignedAuthnRequestIsAnsweredOnce(t *testing.T) {

@@ -34,7 +34,7 @@ func signedBy(t *testing.T, key *rsa.PrivateKey, kid string, claims map[string]a
 	return s
 }
 
-// A sign-in's ID token is verified against the provider's keys through the cache (E.30):
+// A sign-in's ID token is verified against the provider's keys through the cache:
 // many sign-ins are one fetch of the provider's key set, a token signed with a key the cache
 // has not seen fetches it again and is believed, and with no cache every token fetches it, as
 // every sign-in did. Each sign-in had waited on a round trip to the provider, and a provider

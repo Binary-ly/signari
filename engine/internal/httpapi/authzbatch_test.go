@@ -136,8 +136,8 @@ func TestAHundredEvaluationsAskTheDatabaseOnce(t *testing.T) {
 	}
 }
 
-// The same hundred under a model where a document is also viewable through its folder
-// (E.17). Every question not held directly is then walked, and half of them have
+// The same hundred under a model where a document is also viewable through its folder.
+// Every question not held directly is then walked, and half of them have
 // nothing behind them at all: each was a statement of its own, 49 here, which put a
 // batch of a hundred at 12 ms. Their first steps are taken together now, and only the
 // one held through its folder walks further. The answers are the ones each would have

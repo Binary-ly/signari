@@ -135,7 +135,7 @@ func SCIMDesiredState(ctx context.Context, conn Querier, target scim.Target) ([]
 		       -- somebody who lost access — the precise failure that
 		       -- reconciling from desired state is supposed to make impossible.
 		       --
-		       -- In a scope group or a group inside one (11.09).
+		       -- In a scope group or a group inside one.
 		       u.status = 'active' AND (cardinality($3::uuid[]) = 0 OR EXISTS (
 		           SELECT 1 FROM core.groups_of(u.id) gm
 		           WHERE gm.group_id = ANY($3::uuid[]))),

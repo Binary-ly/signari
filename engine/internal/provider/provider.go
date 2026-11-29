@@ -395,7 +395,7 @@ func (p Provider) Call(ctx context.Context, client *http.Client, req, out any) e
 }
 
 // observer, when set, is told each call's outcome and each failure's
-// decision (3.08). A provider failing open is a control quietly not applied,
+// decision. A provider failing open is a control quietly not applied,
 // and a log line per call was the only sign of it.
 var observer atomic.Pointer[func(hook Hook, outcome string)]
 

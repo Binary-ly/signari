@@ -47,7 +47,7 @@ import (
 	"signari.dev/engine/internal/safedial"
 )
 
-// VersionHeader is how a call says which release made it (8.31).
+// VersionHeader is how a call says which release made it.
 const VersionHeader = "Signari-Outpost-Version"
 
 // Client asks a core to verify credentials.

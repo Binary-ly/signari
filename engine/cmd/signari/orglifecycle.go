@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's export and its deletion (6.11).
+// An organisation's export and its deletion.
 
 // exportOrgCmd writes an organisation's configuration as the file `signari
 // apply` takes: applied to an empty deployment it recreates it, and applied

@@ -30,7 +30,7 @@ import (
 //
 // The correct shape is `audit.Write` inside a transaction, and no cleanup: an
 // append-only trail is append-only for tests too. A fixture that needs an
-// older row writes it with `Event.OccurredAt`: since hash version 2 (3.19)
+// older row writes it with `Event.OccurredAt`: since hash version 2
 // occurred_at is in the hash, so moving it afterwards breaks the chain too.
 //
 // An UPDATE of any chain column is therefore a broken link as well.

@@ -113,7 +113,7 @@ var schema = []attrDef{
 	{Name: "member", Writable: false},
 	{Name: "ou", Writable: false},
 
-	// POSIX (7.03), and none of it writable here: a number is allocated, and a
+	// POSIX, and none of it writable here: a number is allocated, and a
 	// directory-shaped write to one would hand a person somebody else's files.
 	{Name: "uidNumber", Single: true, Writable: false},
 	{Name: "gidNumber", Single: true, Writable: false},

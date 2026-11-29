@@ -19,7 +19,7 @@ var nameKeys = map[string]bool{
 }
 
 // No audit event in the engine carries a person's name or address in its
-// detail; it names them by SubjectID and ActorID (3.35). The LDAP writer's
+// detail; it names them by SubjectID and ActorID. The LDAP writer's
 // events carried the bound account's username and the entry's. Read from
 // the source, every package, so a new event cannot opt out.
 func TestNoAuditRowNamesAPerson(t *testing.T) {

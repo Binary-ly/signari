@@ -61,7 +61,7 @@ func TestAnLDAPDeleteSignsThePersonOutEverywhere(t *testing.T) {
 			"was signed in to, want 1", notices)
 	}
 
-	// Recorded by subject, without the entry's name or the actor's (3.35):
+	// Recorded by subject, without the entry's name or the actor's:
 	// the row carried both in plaintext detail, where erasure cannot reach.
 	var detail string
 	if err := f.pool.QueryRow(ctx, `

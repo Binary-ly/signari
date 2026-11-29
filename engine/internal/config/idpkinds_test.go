@@ -34,7 +34,7 @@ func testCertificate(t *testing.T) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-// Upstream identity providers in a configuration file (6.19), each kind: made
+// Upstream identity providers in a configuration file, each kind: made
 // as `signari idp add` makes them, a generic provider's endpoints as written,
 // the client secret named by reference and followed, a client id changed only
 // with the secret for it, the slug refused when another organisation has it,

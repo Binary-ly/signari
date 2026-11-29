@@ -17,7 +17,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Provisioning targets (6.07), as `signari scim` and `signari provision`
+// Provisioning targets, as `signari scim` and `signari provision`
 // manage them: a SCIM server, Google Workspace or Entra ID that this
 // deployment writes its people out to. A target's token or credentials are
 // sealed and never read back.

@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/keys"
 )
 
-// An upstream identity provider as a configuration file declares it (6.19):
+// An upstream identity provider as a configuration file declares it:
 // what IdentityProviders lists, plus the client id, the endpoints and a SAML
 // upstream's settings, which a plan compares and an export writes.
 
@@ -106,7 +106,7 @@ type IdentityProviderUpdate struct {
 }
 
 // UpdateIdentityProvider changes a registered provider as a configuration
-// file declares it (6.19), the result checked as IdentityProviderSpec checks a
+// file declares it, the result checked as IdentityProviderSpec checks a
 // new one.
 func UpdateIdentityProvider(ctx context.Context, q outpostDB, root *keys.RootKey, orgID, slug string,
 	u IdentityProviderUpdate) error {

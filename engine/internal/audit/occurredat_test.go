@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/migrate"
 )
 
-// A row's time is part of its hash from version 2 (3.19): moving occurred_at,
+// A row's time is part of its hash from version 2: moving occurred_at,
 // or claiming the row was written under version 1 to drop it from the hash,
 // breaks the chain at that row, while rows written as version 1 keep
 // verifying. occurred_at defaulted to the database's clock outside the hash.

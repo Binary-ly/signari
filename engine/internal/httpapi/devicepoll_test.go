@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A device waiting on a person is answered in one statement a poll (E.24): pending, polled
+// A device waiting on a person is answered in one statement a poll: pending, polled
 // too soon, refused for another client, expired. Each was a transaction of four round trips,
 // every few seconds of every device for minutes. What each answer records is what it was:
 // a poll too soon grows the interval by five seconds, and another client's poll and an

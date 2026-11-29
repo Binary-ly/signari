@@ -13,12 +13,12 @@ import (
 )
 
 // auditVerify says whether the audit chain verifies, the way an export would
-// say it, and exits non-zero when it does not (3.21). Verifying the chain
+// say it, and exits non-zero when it does not. Verifying the chain
 // needed the Go toolchain and the test suite, which a restored database on a
 // production host does not have.
 //
 // With -head it also holds the chain against a signed head kept outside the
-// database (3.20): one the audit stream delivered, or an export carried. A
+// database: one the audit stream delivered, or an export carried. A
 // rewrite recomputed to verify, with every head in the database removed, still
 // fails against a head kept elsewhere.
 func auditVerify(ctx context.Context, conn *pgx.Conn, head string) error {

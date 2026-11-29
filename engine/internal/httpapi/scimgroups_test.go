@@ -370,7 +370,7 @@ func TestGroupFiltering(t *testing.T) {
 		t.Errorf("an unrecognised filter gave %d; ignoring it returns everything "+
 			"and the upstream matches the wrong group", status)
 	}
-	// RFC 7644 Table 9 names the case (2.42).
+	// RFC 7644 Table 9 names the case.
 	if body["scimType"] != "invalidFilter" {
 		t.Errorf("an unsupported filter answered scimType %v, want invalidFilter", body["scimType"])
 	}

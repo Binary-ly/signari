@@ -38,7 +38,7 @@ func UserinfoPersonOf(ctx context.Context, q interface {
 }
 
 // QueueUserinfoPersonOf is UserinfoPersonOf as one more statement in a batch the caller
-// sends: userinfo asks it in the round trip that asks the token's standing (E.06), since
+// sends: userinfo asks it in the round trip that asks the token's standing, since
 // what it asks depends on the token alone. The answer is read once the batch is closed.
 func QueueUserinfoPersonOf(b *pgx.Batch, userID, clientID string) func() (UserinfoPerson, error) {
 	var p UserinfoPerson

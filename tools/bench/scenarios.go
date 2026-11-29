@@ -815,7 +815,7 @@ var nextPerson, nextWorker atomic.Int64
 // startDevice starts a device authorization and answers its device code.
 func startDevice(ctx context.Context, hc *http.Client, e *env) (string, error) {
 	// client_id is sent even when the client authenticates, which RFC 8628 §3.1 allows and
-	// most device clients do; one provider refuses a start without it (E.21).
+	// most device clients do; one provider refuses a start without it.
 	body, err := postForm(ctx, hc, e.md.DeviceEndpoint, e.cfg, url.Values{"scope": {"openid"},
 		"client_id": {e.cfg.ClientID}})
 	if err != nil {

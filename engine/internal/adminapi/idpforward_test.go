@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// What a sign-in passes on to a provider is opted in here (8.36). A name nothing would
+// What a sign-in passes on to a provider is opted in here. A name nothing would
 // pass on, or a provider with no authorization request to carry one, is refused: a list
 // that reads as set and does nothing has the operator believing the provider is asked.
 func TestWhatAProviderIsToldIsSetThroughTheAPI(t *testing.T) {

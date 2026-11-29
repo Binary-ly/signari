@@ -16,8 +16,8 @@ import (
 
 const browserAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 
-// A sign-out that has nowhere to send the browser ends on a page that says it is done
-// (0.93). It ended on {"status":"signed out"}, read as raw JSON by a person in a
+// A sign-out that has nowhere to send the browser ends on a page that says it is done.
+// It ended on {"status":"signed out"}, read as raw JSON by a person in a
 // browser. Anything that does not ask for HTML is still answered that JSON, so no
 // script reading it is broken.
 func TestASignOutEndsOnAPageForABrowserAndJSONForAnythingElse(t *testing.T) {

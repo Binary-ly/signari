@@ -19,7 +19,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An emailed code as the first factor (5.16).
+// An emailed code as the first factor.
 //
 // Identifier-first: the sign-in form's "Email me a code" sends what was typed
 // to /login/email, which answers with the same page whether or not an account
@@ -186,7 +186,7 @@ func (s *Server) handleEmailSignInStart(w http.ResponseWriter, r *http.Request) 
 
 // emailSignInAccount is the one account a name holds whose organisation's flow
 // takes an emailed code: in orgID, or in every organisation of this instance
-// when it is empty (6.12). A name held in several is nobody's here, as on the
+// when it is empty. A name held in several is nobody's here, as on the
 // password form (lookupCredential): the page cannot say which is meant.
 func (s *Server) emailSignInAccount(ctx context.Context, identifier, orgID string) (userID, userOrg string, ok bool) {
 	rows, err := s.db.Query(ctx, `

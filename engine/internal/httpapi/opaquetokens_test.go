@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A client set to opaque, through the life of a token (9.16): what it gets tells whoever
+// A client set to opaque, through the life of a token: what it gets tells whoever
 // holds it nothing, every path that takes a token takes this one, revoking it ends it, and
 // a read of the table gives nobody a working token. A client left alone is untouched.
 func TestAnOpaqueAccessTokenThroughItsLife(t *testing.T) {

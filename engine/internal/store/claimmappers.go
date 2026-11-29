@@ -12,7 +12,7 @@ import (
 )
 
 // A user attribute released as a claim (0113), as the Admin API and a
-// configuration file declare it (6.19), one implementation for both. Creating
+// configuration file declare it, one implementation for both. Creating
 // one is a disclosure decision: it decides that one relying party, or every
 // one, receives a fact about every person who has it.
 

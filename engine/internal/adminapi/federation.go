@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// OpenID Federation (6.07), as `signari federation enable` and `signari
+// OpenID Federation, as `signari federation enable` and `signari
 // trust-mark` act: an instance's membership of a federation, the Trust Marks
 // it issues and revokes as an accreditation authority, and the ones others
 // granted it, which its Entity Configuration publishes. An instance spans

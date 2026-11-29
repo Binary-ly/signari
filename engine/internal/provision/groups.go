@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/scim"
 )
 
-// Group provisioning (7.09). The reconciliation in admin.go is the same for every
+// Group provisioning. The reconciliation in admin.go is the same for every
 // kind of target: a group this deployment created, its members compared with who
 // here has an account there. What differs is the wire, and that is this interface.
 

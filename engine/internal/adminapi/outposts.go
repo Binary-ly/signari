@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Outposts (6.07), as `signari outpost` registers them: a remote LDAP, RADIUS,
+// Outposts, as `signari outpost` registers them: a remote LDAP, RADIUS,
 // proxy, desktop or decision server holding a token bound to its protocol
 // and no database credentials. The token is shown once, when the outpost is
 // made, and is stored hashed.

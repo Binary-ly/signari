@@ -18,7 +18,7 @@ import (
 
 func (s *Server) handleUserinfo(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	// The person is asked in the round trip that asks the token's standing (E.06): asked
+	// The person is asked in the round trip that asks the token's standing: asked
 	// after it, a userinfo waited on two round trips one after the other, where a provider
 	// that caches both waits on none. Read before the standing is known, and used only once
 	// it is good.

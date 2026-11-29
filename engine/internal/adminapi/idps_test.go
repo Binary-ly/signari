@@ -103,7 +103,7 @@ func testCertificates(t *testing.T) (root, leaf string) {
 }
 
 // A wallet sign-in is made and told whom to believe through the Admin API, as `idp
-// add -kind oid4vp` and `idp vp-issuer` do (12.12).
+// add -kind oid4vp` and `idp vp-issuer` do.
 func TestAWalletSignInIsConfiguredThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	org := newDriftMigrationOrg(t, s, false)
@@ -254,7 +254,7 @@ func TestAWalletSignInIsConfiguredThroughTheAPI(t *testing.T) {
 
 // An upstream provider is taken out of service, allowed its assertions,
 // trusted for multi-factor and given an attribute mapping through the Admin
-// API as `signari idp` does it (6.07).
+// API as `signari idp` does it.
 func TestAnIdentityProviderIsConfiguredThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	ctx := context.Background()

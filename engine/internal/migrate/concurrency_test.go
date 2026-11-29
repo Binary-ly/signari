@@ -14,7 +14,7 @@ import (
 )
 
 // A no-transaction migration may hold only concurrent, repeatable index
-// builds and drops (3.01): a plain split on ";" is what runs it, and a failure
+// builds and drops: a plain split on ";" is what runs it, and a failure
 // part way must be safe to run again.
 func TestANoTransactionMigrationHoldsOnlyRepeatableIndexWork(t *testing.T) {
 	set := func(body string) fstest.MapFS {
@@ -101,7 +101,7 @@ func scratchDBAt(t *testing.T) (func() *pgx.Conn, string) {
 	}, name
 }
 
-// Two `migrate up` runs at once take turns (3.01): one applies every
+// Two `migrate up` runs at once take turns: one applies every
 // migration, the other waits for it and finds nothing left. Nothing
 // serialised them, so both read the same version and raced to apply the next.
 func TestTwoMigrationRunsAtOnceTakeTurns(t *testing.T) {

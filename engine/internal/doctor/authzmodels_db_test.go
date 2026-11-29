@@ -62,7 +62,7 @@ func TestAStoredModelThatDoesNotLoadIsCritical(t *testing.T) {
 		return nil
 	}
 
-	// Device posture and risk are facts a session carries now (11.07), so a model set
+	// Device posture and risk are facts a session carries now, so a model set
 	// when doctor called them critical is an ordinary model.
 	store(`{"types":{"doc":{"relations":{"owner":[]},"permissions":{"read":["owner"]},"require":{"read":{"max_risk":30}}}}}`)
 	if f := probe(); f != nil {

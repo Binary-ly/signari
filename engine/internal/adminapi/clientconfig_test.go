@@ -9,7 +9,7 @@ import (
 )
 
 // The settings the CLI's verbs write are written by PATCH through the same
-// store writers, and read back whole by GET (6.03).
+// store writers, and read back whole by GET.
 
 func readClient(t *testing.T, s *Server, clientID string) map[string]any {
 	t.Helper()

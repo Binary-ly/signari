@@ -76,7 +76,7 @@ func testCertPEM(t *testing.T, ca bool) (certPEM, keyPEM string) {
 
 // A credential is defined, a key proof root trusted and withdrawn, and an
 // offer minted for a person through the Admin API as `signari credential`
-// does it (6.07), the offer redeemable for that person by the client chosen.
+// does it, the offer redeemable for that person by the client chosen.
 func TestCredentialIssuanceIsConfiguredThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	ctx := context.Background()

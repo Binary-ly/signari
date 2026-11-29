@@ -12,7 +12,7 @@ import (
 )
 
 // The writes behind `signari registration` and the Admin API's registration
-// routes (6.07), one implementation for both.
+// routes, one implementation for both.
 
 // DefaultRegistrationScopes are what a registered client may ask for when the
 // policy names none.

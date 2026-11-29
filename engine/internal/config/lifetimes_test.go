@@ -11,7 +11,7 @@ import (
 
 // A client's token lifetimes are set by `apply`, read from the file as Go
 // durations, left alone when omitted, and refused by `plan` when out of
-// bounds (2.23).
+// bounds.
 func TestApplySetsTokenLifetimes(t *testing.T) {
 	ctx, pool, org := applyFixture(t)
 	tx, err := pool.Begin(ctx)

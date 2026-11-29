@@ -102,7 +102,7 @@ func TestAGrantIsAskedForOnceAndKept(t *testing.T) {
 }
 
 // client_secret_post puts the id and the secret in the form and nothing in a
-// header, since a client uses one method a request (7.14); the secret arrives as
+// header, since a client uses one method a request; the secret arrives as
 // registered, odd characters and all.
 func TestASecretIsSentInTheFormWhenTheTargetTakesItThere(t *testing.T) {
 	f := newOAuthTarget(t)

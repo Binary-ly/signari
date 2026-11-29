@@ -11,7 +11,7 @@ import (
 )
 
 // A write naming an organisation that does not exist is the caller's mistake,
-// and must be answered as one (0.23). Creating a user, client, group or
+// and must be answered as one. Creating a user, client, group or
 // invitation, or declaring a scope, a protected host or a WebAuthn policy, in
 // an unknown organisation answered 500 server_error from the foreign key the
 // insert tripped, and a body org_id that was not a uuid did the same from the

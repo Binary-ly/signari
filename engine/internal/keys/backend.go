@@ -10,7 +10,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 )
 
-// Signing keys a module holds (3.14).
+// Signing keys a module holds.
 //
 // A key made by a Backend never exists in this process. The module generates
 // it, keeps it and signs with it, and what is here is a crypto.Signer that asks

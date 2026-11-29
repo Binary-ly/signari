@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// exportSubject returns everything kept about one person (5.08): the document a
+// exportSubject returns everything kept about one person: the document a
 // person downloads from /account/export, for an operator answering their
 // request for it. A read, so it moves no configuration version, but recorded:
 // who was handed a person's data is what an inquiry into a disclosure asks.

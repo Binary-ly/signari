@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's own words on its pages and in its mail (10.09). A tenant's
+// An organisation's own words on its pages and in its mail. A tenant's
 // to change, as nobody else reads them: they are plain text, escaped on the way
 // to a page, so a token that may set them still cannot put markup on one.
 

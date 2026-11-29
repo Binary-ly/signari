@@ -224,7 +224,7 @@ func (s *Server) writeAttestationError(w http.ResponseWriter, r *http.Request,
 }
 
 // defaultOrgID resolves the organisation a challenge belongs to: this
-// instance's oldest (6.12), not the deployment's.
+// instance's oldest, not the deployment's.
 func (s *Server) defaultOrgID(ctx context.Context) (string, error) {
 	var id string
 	err := s.db.QueryRow(ctx,

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// PEAPv0 with EAP-GTC inside (7.08), end to end against a real crypto/tls client:
+// PEAPv0 with EAP-GTC inside, end to end against a real crypto/tls client:
 // the server asks for an identity and a password inside the tunnel, says the result
 // in a Result TLV, and on the peer's own Result answers EAP-Success with the keys of
 // MS-PEAP §3.1.5.7 for a conversation without cryptobinding.

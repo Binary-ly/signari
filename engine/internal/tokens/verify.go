@@ -343,7 +343,7 @@ func verifiedPayload(set *keys.Set, raw, wantTyp string) ([]byte, error) {
 // userinfo endpoint asks for both, which is what RFC 8707 §2 means by allowing
 // multiple `resource` parameters -- rather than getting the second for free
 // because nobody checked.
-// AdminAudience is the audience of a token for the Admin API (6.01): the
+// AdminAudience is the audience of a token for the Admin API: the
 // issuer with /admin, an identifier whether or not anything is served there.
 // Asked for alone, by a client the deployment designated, and accepted by the
 // Admin API only from such a client, read per request: an application's own

@@ -13,7 +13,7 @@ import (
 
 // `idp trust-mfa` writes the lists a federated sign-in is read against, clears
 // them when given neither, and refuses a provider that sends no ID token, where
-// the setting would govern nothing (2.13).
+// the setting would govern nothing.
 func TestIdPTrustMFAWritesWhatTheSignInReads(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {

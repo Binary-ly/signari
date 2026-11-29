@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Several accounts in one browser, and choosing between them (5.17).
+// Several accounts in one browser, and choosing between them.
 //
 // The session cookie holds the account in use. Signing in as somebody else
 // used to overwrite it, so a person with a work and a personal account signed

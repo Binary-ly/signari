@@ -30,11 +30,11 @@ func TestAStageTheJourneyCannotRunIsRefused(t *testing.T) {
 	}{
 		{Authentication, "[delegated, session]", "delegated"},
 		{Authentication, "[certificate, session]", "certificate"},
-		// email_otp became a sign-in proof (5.16).
+		// email_otp became a sign-in proof.
 		{Authentication, "[sms_otp, session]", "sms_otp"},
 		{Enrolment, "[enrol_mfa, create_user, done]", "enrol_mfa"},
 		{Enrolment, "[identify, create_user, done]", "identify"},
-		// mfa and session became drivable in recovery (5.12); these stay refused.
+		// mfa and session became drivable in recovery; these stay refused.
 		{Recovery, "[identify, email_otp, passkey, password_change, done]", "passkey"},
 		{Recovery, "[identify, sms_otp, password_change, done]", "sms_otp"},
 		{Recovery, "[identify, email_otp, prompt, password_change, session]", "prompt"},
@@ -52,8 +52,8 @@ func TestAStageTheJourneyCannotRunIsRefused(t *testing.T) {
 }
 
 // A sign-in presents one proof, so a journey asking for two of them could only
-// refuse whoever walks it, and is refused when the file is parsed, naming both
-// (2.49). `password, kerberos, session` was once a password sign-in that
+// refuse whoever walks it, and is refused when the file is parsed, naming both.
+// `password, kerberos, session` was once a password sign-in that
 // walked past kerberos; then, with the proof matched, it would have refused
 // everybody. Alternatives are what one_of is for, and an impossible
 // combination -- two proved_by conditions at once -- is not a journey.
@@ -93,7 +93,7 @@ flows:
 }
 
 // Which ways in a flow admits, for doctor to name the ones it refuses that an
-// organisation uses (2.49).
+// organisation uses.
 func TestAFlowSaysWhichSignInProofsItAdmits(t *testing.T) {
 	builtin, err := Default()
 	if err != nil {

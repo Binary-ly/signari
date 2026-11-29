@@ -14,7 +14,7 @@ import (
 )
 
 // What a connection signs in with reaches the command in a file and never on its
-// command line (8.28), which anybody on the machine can read while it runs. Through
+// command line, which anybody on the machine can read while it runs. Through
 // run(), so a flag that is not there is refused as an operator would see it.
 func TestRACAddReadsItsSecretsFromFiles(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

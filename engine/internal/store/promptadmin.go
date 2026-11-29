@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/prompts"
 )
 
-// The writes behind `signari prompt` and the Admin API's prompt routes (6.07),
+// The writes behind `signari prompt` and the Admin API's prompt routes,
 // one implementation for both.
 
 // PromptDefinition is a prompt as an operator writes it.
@@ -34,7 +34,7 @@ func (e ErrInvalidPrompt) Unwrap() error { return e.Err }
 // SavePrompt validates and stores a prompt, returning its version and how many
 // people who answered an earlier version will be asked again. The version
 // moves when what a person reads and answers changes -- the title, the body,
-// the fields -- and not for the order or `once` (5.13), which migration 0183's
+// the fields -- and not for the order or `once`, which migration 0183's
 // trigger decides for this writer and any other.
 func SavePrompt(ctx context.Context, tx interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
@@ -44,7 +44,7 @@ func SavePrompt(ctx context.Context, tx interface {
 		return 0, 0, ErrInvalidPrompt{err}
 	}
 	// A field that writes an attribute must name one the organisation
-	// declared, of a type its answers fit (5.14).
+	// declared, of a type its answers fit.
 	for _, f := range d.Fields {
 		if f.Attribute == "" {
 			continue

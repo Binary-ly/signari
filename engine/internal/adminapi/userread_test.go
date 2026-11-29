@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// What PATCH /admin/users/{id} writes, GET /admin/users/{id} reads back
-// (6.08). The read returned six fields, so a name set through the API, a
+// What PATCH /admin/users/{id} writes, GET /admin/users/{id} reads back.
+// The read returned six fields, so a name set through the API, a
 // password change asked for, or an address change clearing the verification
 // could be written and never seen.
 func TestAUserReadShowsWhatAPatchWrote(t *testing.T) {
@@ -78,7 +78,7 @@ func TestAUserReadShowsWhatAPatchWrote(t *testing.T) {
 		t.Errorf("after an address change the read was %+v; the verification belonged to the old address", u)
 	}
 
-	// The language, as `signari user locale` sets it (6.07): set, refused when
+	// The language, as `signari user locale` sets it: set, refused when
 	// it is not a tag, and cleared to the deployment's.
 	if rec := call(t, s, http.MethodPatch, "/admin/users/"+created.ID, testToken,
 		map[string]any{"locale": "pt-BR"}); rec.Code != http.StatusOK {

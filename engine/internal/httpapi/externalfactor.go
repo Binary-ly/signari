@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/tokens"
 )
 
-// The external_factor stage (10.03): the browser leaves for a service the
+// The external_factor stage: the browser leaves for a service the
 // operator registered and comes back with an answer that service signed.
 // internal/extfactor is the contract; this is the two ends of the journey.
 //

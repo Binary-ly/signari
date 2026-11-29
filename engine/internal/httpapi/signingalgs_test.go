@@ -37,7 +37,7 @@ func joseHeader(t *testing.T, raw string) string {
 
 // A client on ES384, with access tokens on RS512, gets tokens a relying party can check from
 // the published keys alone: right alg in each header, an at_hash the length of the ID token's
-// own hash, and discovery listing what is active and nothing else (9.04).
+// own hash, and discovery listing what is active and nothing else.
 func TestAClientGetsTokensSignedAsItWasSet(t *testing.T) {
 	f := newTokenFixture(t)
 	ctx := context.Background()

@@ -18,7 +18,7 @@ import (
 	"signari.dev/engine/internal/store/storetest"
 )
 
-// A process serving several instances (6.12) signs each logout token as the
+// A process serving several instances signs each logout token as the
 // instance of the client it is for, and leaves one for an instance it does not
 // serve for a process that does. Signed with the one set it had, a token for
 // another instance's client was refused by the relying party, which verifies

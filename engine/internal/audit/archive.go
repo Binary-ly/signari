@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Archiving the oldest of the trail (3.18).
+// Archiving the oldest of the trail.
 //
 // # What was wrong
 //

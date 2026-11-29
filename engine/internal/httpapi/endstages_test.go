@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The invitation and redirect stages, through the routes (5.24).
+// The invitation and redirect stages, through the routes.
 
 // signUpFlow puts an enrolment flow in force for the journey's organisation,
 // the one sign-up runs under.

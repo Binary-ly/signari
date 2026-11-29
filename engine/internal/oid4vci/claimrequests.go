@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/rar"
 )
 
-// What a wallet asks to have in a credential (12.06): `claims` in an
+// What a wallet asks to have in a credential: `claims` in an
 // openid_credential detail (specs/oid4vci.txt:1262), each a claims description object
 // (:4070-4090). It was accepted and then lost, since nothing decoded it, so a wallet
 // that marked a claim mandatory was given a credential without it and nothing said so.

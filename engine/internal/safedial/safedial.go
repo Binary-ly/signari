@@ -409,7 +409,7 @@ func transportWith(extra []netip.Prefix) *http.Transport {
 		// A connection is kept for the next call to the same host and closed once idle
 		// this long. With no limit, one left idle in a transport nobody called again
 		// stayed open until the far side closed it, holding a port, a descriptor and two
-		// goroutines; a provider that never closes them ran the ports out (E.21).
+		// goroutines; a provider that never closes them ran the ports out.
 		IdleConnTimeout: 90 * time.Second,
 		// Enough that the calls to one busy host in flight at once go back to the pool,
 		// rather than all but two being closed and dialled again.
@@ -494,7 +494,7 @@ func ClientAllowing(timeout time.Duration, extra ...netip.Prefix) *http.Client {
 // sharedTransport is the one transport every client for these allowances and these roots
 // is built on, so a connection made for one call is there for the next. Each call to Client
 // built a transport of its own: every federated sign-in, hook call and delivery dialled
-// and shook hands afresh, and left its connection open behind it (E.21). A connection is
+// and shook hands afresh, and left its connection open behind it. A connection is
 // reused only to the address it was dialled to, which the dialler checked then, so sharing
 // opens nothing the guard refuses. Callers that change a transport clone it first, as one
 // shared must be.
@@ -511,7 +511,7 @@ func sharedTransport(extra []netip.Prefix) *http.Transport {
 // client was built is trusted by the next one.
 var sharedTransports sync.Map
 
-// client wraps t in a span per request (3.09), which is why a caller wanting the
+// client wraps t in a span per request, which is why a caller wanting the
 // *http.Transport underneath asks Underneath rather than asserting the type.
 func client(timeout time.Duration, t *http.Transport) *http.Client {
 	if timeout <= 0 {

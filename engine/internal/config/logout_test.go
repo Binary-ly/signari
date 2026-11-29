@@ -9,7 +9,7 @@ import (
 )
 
 // A client's sign-out registration is set by `apply`, left alone when the file
-// omits it, and cleared by an empty list (2.11).
+// omits it, and cleared by an empty list.
 func TestApplyRegistersSignOut(t *testing.T) {
 	ctx, pool, org := applyFixture(t)
 	tx, err := pool.Begin(ctx)

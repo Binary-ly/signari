@@ -14,7 +14,7 @@ import (
 )
 
 // An account made before an attribute was required is asked for it at sign-in, before
-// any session (5.05): only the required ones the person may write, refused in the
+// any session: only the required ones the person may write, refused in the
 // reader's language when left blank, written as their profile writes them, and not
 // asked again once given.
 func TestARequiredAttributeAPersonLacksIsAskedAtSignIn(t *testing.T) {

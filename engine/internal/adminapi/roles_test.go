@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Administrative roles (6.01).
+// Administrative roles.
 
 // The roles the API grants, the ones the store writes and the ones the schema
 // accepts are one set: a role one side knows and another does not is

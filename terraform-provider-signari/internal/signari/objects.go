@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// The objects beyond clients (6.17): organisations, groups and their members,
+// The objects beyond clients: organisations, groups and their members,
 // users. Each read answers the version it was observed at, and each write
 // takes the If-Match to send and answers the version it produced, exactly as
 // the client's do.

@@ -90,7 +90,7 @@ flows:
 	}
 }
 
-// Every desktop refusal costs a hash (1.90). An unknown person, an empty
+// Every desktop refusal costs a hash. An unknown person, an empty
 // password and a person with no password credential were answered before any
 // hashing, a wrong password after Argon2, so the time of the one answer the
 // outpost gives said which it was. Timed, so the bound is loose: each must take
@@ -151,7 +151,7 @@ func TestEveryDesktopRefusalCostsAHash(t *testing.T) {
 	}
 }
 
-// A replayed authenticator code is refused and charged to nothing (2.54). It was
+// A replayed authenticator code is refused and charged to nothing. It was
 // charged as a failed guess -- to the factor's consecutive-failure count, which
 // disables it, and to the account's attempt budget -- so a person who submitted
 // twice, or anyone replaying a code they watched being typed, spent the factor
@@ -237,7 +237,7 @@ func desktopOutpost(t *testing.T, f *signInFixture) string {
 }
 
 // The desktop draws on the account's sign-in failure budget, the form's and
-// LDAP's (1.91). It charged nothing, so an outpost token could spend its whole
+// LDAP's. It charged nothing, so an outpost token could spend its whole
 // allowance of calls guessing one person's password. A right password costs
 // nothing; the guess past the budget is refused without a hash; and the form
 // then refuses too, since the two doors share one budget.

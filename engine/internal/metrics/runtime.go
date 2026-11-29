@@ -9,7 +9,7 @@ import (
 // processStart is when this process began, as near as the package can tell.
 var processStart = time.Now()
 
-// RegisterRuntime adds the Go runtime's own series (3.08): goroutines, heap
+// RegisterRuntime adds the Go runtime's own series: goroutines, heap
 // and total memory, garbage collections, and when the process started. A leak
 // of goroutines or memory showed only as the process being killed, and a
 // restart only as a gap.

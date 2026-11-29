@@ -395,7 +395,7 @@ func TestTheTrustAnchorClaimsAreRefusedFromASubordinate(t *testing.T) {
 		}
 	})
 	// An anchor is where they belong, and an anchor is refused outright until
-	// this engine serves the fetch endpoint every Trust Anchor MUST (2.37).
+	// this engine serves the fetch endpoint every Trust Anchor MUST.
 	t.Run("and from an anchor, refused as an anchor for now", func(t *testing.T) {
 		p := base
 		p.AuthorityHints = nil

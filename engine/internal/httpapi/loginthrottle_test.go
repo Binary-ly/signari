@@ -114,7 +114,7 @@ func TestAGuessIsChargedUpFrontAndARightOneRefunded(t *testing.T) {
 	}
 }
 
-// The sign-in delay is the organisation's (4.06): how many wrong passwords
+// The sign-in delay is the organisation's: how many wrong passwords
 // are free, and how long the delay grows to. They were constants.
 func TestTheSignInDelayIsTheOrganisations(t *testing.T) {
 	f := newSignInFixture(t)

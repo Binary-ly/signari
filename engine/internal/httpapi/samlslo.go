@@ -60,7 +60,7 @@ func (s *Server) handleSAMLSLO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// By artifact (8.08): fetched from the provider, then handled as the message it is.
+	// By artifact: fetched from the provider, then handled as the message it is.
 	if art := params.Get("SAMLart"); art != "" && params.Get("SAMLRequest") == "" && params.Get("SAMLResponse") == "" {
 		s.handleSAMLLogoutArtifact(w, r, art, params.Get("RelayState"))
 		return

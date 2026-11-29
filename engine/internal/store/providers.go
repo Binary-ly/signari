@@ -242,7 +242,7 @@ var ErrHookAddsNothing = errors.New("this hook adds nothing, so it has no list o
 // SetProviderClaims replaces the claims a token hook may add; empty lets it
 // add none. The allow-list is the hook's whole security model: without it a
 // service returning {"admin": true} would put that in a token this engine
-// signed. Behind `signari provider claims` and the Admin API (6.07). A claim has one
+// signed. Behind `signari provider claims` and the Admin API. A claim has one
 // source on a hook, so that what a token says never depends on who was asked last.
 func SetProviderClaims(ctx context.Context, tx providerWriter, orgID string, hook provider.Hook, name string, claims []string) error {
 	if claims == nil {

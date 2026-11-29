@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An administrator emails a person a link to register a passkey (4.24). The
+// An administrator emails a person a link to register a passkey. The
 // answer names the link, never its token; the email the outbox sends is the
 // only place the token exists. A link nobody could receive or use is refused
 // rather than reported issued.

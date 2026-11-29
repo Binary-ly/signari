@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// A person moves their own account to another address (5.06): the account
+// A person moves their own account to another address: the account
 // keeps its address until a code sent to the new one comes back, the new one is
 // verified by that proof, and the old address is told.
 

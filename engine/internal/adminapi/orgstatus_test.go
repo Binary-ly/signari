@@ -8,7 +8,7 @@ import (
 )
 
 // Suspension is set by a deployment-wide token alone, refuses the suspended
-// organisation's own tokens with the reason, and is read back (6.09).
+// organisation's own tokens with the reason, and is read back.
 func TestOnlyADeploymentWideTokenSuspendsAndTheTenantsOwnStopWorking(t *testing.T) {
 	s, _ := newTestServer(t)
 	org := newDriftMigrationOrg(t, s, false)

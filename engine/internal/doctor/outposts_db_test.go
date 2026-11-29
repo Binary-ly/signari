@@ -12,7 +12,7 @@ import (
 )
 
 // An outpost that has stopped calling is an outage nobody is told about otherwise, so
-// doctor names it (8.31). The kinds that are not a running process, and an outpost taken
+// doctor names it. The kinds that are not a running process, and an outpost taken
 // out of service on purpose, are silent without anything being wrong.
 func TestAnOutpostThatStoppedCallingIsReported(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

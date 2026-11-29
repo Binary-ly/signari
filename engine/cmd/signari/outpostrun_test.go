@@ -9,7 +9,7 @@ import (
 
 // `outpost run` starts what the token was issued for and nothing else, and says what to do
 // about a kind nothing runs. A token is bound to one protocol: the check was in the
-// answer to the hello all along and nothing read it (8.31).
+// answer to the hello all along and nothing read it.
 func TestAnOutpostRunsWhatItsTokenWasIssuedFor(t *testing.T) {
 	kind := "ldap"
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

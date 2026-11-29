@@ -11,7 +11,7 @@ import (
 )
 
 // RADIUS clients and group authorisation as `signari radius` and the Admin
-// API write them (6.07). The listener reads both per minute, so neither needs
+// API write them. The listener reads both per minute, so neither needs
 // a restart.
 
 // SealContextRADIUSSecret binds a sealed RADIUS shared secret to its column.

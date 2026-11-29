@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A retry of a refresh whose answer was lost (9.17). The phone that loses signal between
+// A retry of a refresh whose answer was lost. The phone that loses signal between
 // the server answering and the application hearing it presents the same token again, and
 // reuse ending the whole lineage signs that person out. A client that opts in gets one
 // retry, in a short window, of the same answer; everything that makes reuse a theft

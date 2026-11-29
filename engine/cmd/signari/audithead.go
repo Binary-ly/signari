@@ -13,7 +13,7 @@ import (
 )
 
 // auditHeadSigner signs the audit chain's head with the instance's active
-// signing key when one is due (3.20), for the janitor to run on the node that
+// signing key when one is due, for the janitor to run on the node that
 // holds its lock. The key set is the live one the refresher keeps current, so
 // a rotated key signs the next head.
 func auditHeadSigner(set *keys.Set, issuer string, interval time.Duration) func(context.Context, pgx.Tx) (bool, error) {

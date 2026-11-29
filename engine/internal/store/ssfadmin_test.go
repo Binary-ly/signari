@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// A stream is registered only for a client of its own organisation (0.35).
+// A stream is registered only for a client of its own organisation.
 // Events go to a stream by its client, so one registered under organisation A
 // for organisation B's client sent B's people's session events to a receiver
 // A chose; `ssf add-stream` checked neither, and stored A's org_id beside B's

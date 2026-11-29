@@ -16,7 +16,7 @@ import (
 )
 
 // `user remove-factor` removes a method, as the Admin API does, and queues the
-// holder's notice with it (4.14). A kind that is not one, or a passkey not
+// holder's notice with it. A kind that is not one, or a passkey not
 // named when the person might hold several, is refused before anything moves.
 func TestRemoveFactorRemovesAndTellsTheHolder(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

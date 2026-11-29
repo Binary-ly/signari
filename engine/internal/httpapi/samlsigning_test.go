@@ -45,7 +45,7 @@ func (rf *realmFixture) samlResponse(t *testing.T) string {
 	return string(xml)
 }
 
-// What `signari saml signing` set is what the provider receives (2.05). The
+// What `signari saml signing` set is what the provider receives. The
 // two flags were loaded and read by nothing, so every response signed the
 // assertion only, and a provider requiring a signed Response refused them all.
 func TestAProviderIsSentTheSignaturesItWasSetTo(t *testing.T) {

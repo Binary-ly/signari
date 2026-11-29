@@ -183,7 +183,7 @@ func TestAWalletAsksForACredentialAndTheHolderApprovesIt(t *testing.T) {
 	}
 }
 
-// What a wallet asks to have in its credential is held to (12.06): refused at the
+// What a wallet asks to have in its credential is held to: refused at the
 // authorization endpoint when it contradicts itself or names, as mandatory, a claim
 // the configuration does not carry, and at the credential endpoint when the person's
 // record has no value for one it carries. Until then `claims` was decoded by nothing.

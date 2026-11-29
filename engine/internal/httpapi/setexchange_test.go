@@ -14,7 +14,7 @@ import (
 // Token exchange is granted and withdrawn by store.SetClientExchange, the one
 // writer behind `client set-exchange`, the Admin API's client PATCH and
 // `signari apply`. Discovery advertised the grant while nothing could set the
-// permission it checks, so no client could ever be given it (2.12).
+// permission it checks, so no client could ever be given it.
 func TestTokenExchangeIsGrantedAndWithdrawnByItsWriter(t *testing.T) {
 	f := newTokenFixture(t)
 	ctx := context.Background()

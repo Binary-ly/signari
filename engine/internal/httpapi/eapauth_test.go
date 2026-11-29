@@ -18,7 +18,7 @@ import (
 )
 
 // A write refused to an account outside the write group is audited by the
-// account's subject, with the operation and without the username (3.33).
+// account's subject, with the operation and without the username.
 func TestARefusedLDAPWriteIsAuditedBySubject(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {
@@ -60,9 +60,9 @@ func TestARefusedLDAPWriteIsAuditedBySubject(t *testing.T) {
 }
 
 // A certificate sign-in is audited by subject, succeeded or failed, and
-// names the certificate by its serial (3.33). Nothing recorded one: the
+// names the certificate by its serial. Nothing recorded one: the
 // listener logged the username, and since that was taken out of the log
-// (3.07) there was no record at all of who had joined the network.
+// there was no record at all of who had joined the network.
 func TestACertificateSignInIsAuditedBySubject(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {

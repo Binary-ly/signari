@@ -17,7 +17,7 @@ import (
 
 // A client set to require PAR refuses a plain authorization request and
 // accepts a pushed one. The column had a reader and no writer, so no client
-// could be made to require it (2.23), and nothing tested the refusal.
+// could be made to require it, and nothing tested the refusal.
 func TestAPARRequiredClientRefusesAPlainRequest(t *testing.T) {
 	f := newTokenFixture(t)
 	sum := sha256.Sum256([]byte("verifier-par-required-aaaaaaaaaaaaaaaaaaaaaaaa"))
@@ -68,7 +68,7 @@ func TestAPARRequiredClientRefusesAPlainRequest(t *testing.T) {
 }
 
 // A client set first-party skips the consent screen, and setting it back
-// shows it again. The column had a reader and no writer (2.23).
+// shows it again. The column had a reader and no writer.
 func TestAFirstPartyClientSkipsConsentOnceSet(t *testing.T) {
 	f := newTokenFixture(t)
 	r := httptest.NewRequest(http.MethodGet, "/oauth2/authorize", nil)

@@ -17,7 +17,7 @@ import (
 )
 
 // An organisation's configuration file through Terraform against a REAL
-// Admin API (6.17): the plan lists the engine's own plan; the apply makes it
+// Admin API: the plan lists the engine's own plan; the apply makes it
 // so; a refresh finds a change made outside Terraform as drift and the next
 // plan puts it back; a deployment that moved after the plan is refused, not
 // overwritten; and a destroy leaves what the file declared in place.

@@ -34,7 +34,7 @@ type Field struct {
 	Help     string    `json:"help,omitempty" yaml:"help,omitempty"`
 	Required bool      `json:"required,omitempty" yaml:"required,omitempty"`
 	Options  []string  `json:"options,omitempty" yaml:"options,omitempty"`
-	// Attribute names the user attribute the answer is written to (5.14), from
+	// Attribute names the user attribute the answer is written to, from
 	// which a claim mapper can release it. A field left blank leaves it as it was.
 	Attribute string `json:"attribute,omitempty" yaml:"attribute,omitempty"`
 }
@@ -59,14 +59,14 @@ type Prompt struct {
 	Body  string
 	Once  bool
 	// Version moves when the title, body or fields are edited; an answer is to
-	// one version (5.13).
+	// one version.
 	Version int
 
 	Fields []Field
 }
 
 // RequiredAttributesSlug names the prompt sign-in makes for itself: the required
-// attributes a person may write and has no value for (5.05). No operator's prompt may
+// attributes a person may write and has no value for. No operator's prompt may
 // take it, or its answers would be read as that one's.
 const RequiredAttributesSlug = "signari.required-attributes"
 

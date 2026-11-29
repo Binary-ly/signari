@@ -15,7 +15,7 @@ import (
 )
 
 // `idp link` makes the link the jwt-bearer grant resolves an assertion's `sub`
-// against, for an issuer that is never a sign-in option (2.60); `idp unlink`
+// against, for an issuer that is never a sign-in option; `idp unlink`
 // undoes it. The grant's own lookup is what is asserted, not the row.
 func TestIdPLinkMakesTheLinkTheAssertionGrantResolves(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

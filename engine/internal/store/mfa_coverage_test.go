@@ -128,7 +128,7 @@ func TestEveryFactorTableIsChecked(t *testing.T) {
 	// would not gate a sign-in.
 	body := factorQuestion(t, src, "HasSecondFactor")
 
-	// The sign-in's walk asks the same question in a batch (E.37). Asked in words of
+	// The sign-in's walk asks the same question in a batch. Asked in words of
 	// its own, it could leave out a table this test holds HasSecondFactor to, and the
 	// walk is where the answer gates a session.
 	queued := regexp.MustCompile(`(?s)func QueueSecondFactor\(.*?(\n}\n\n|\z)`).Find(src)
@@ -205,7 +205,7 @@ func TestEveryFactorTableIsChecked(t *testing.T) {
 
 // factorQuestion is what a factor check asks: its body, and the text of every
 // constant it names that ends in Statement, where the query lives so that a batch can
-// ask the same words (E.37).
+// ask the same words.
 //
 // The body is matched to the next top-level func rather than to the first "\n}": the
 // signature contains an inline interface literal, so the first closing brace is the

@@ -22,7 +22,7 @@ func TestMain(m *testing.M) {
 }
 
 // Under fips140=only, checking a SHA-1 code is refused with ErrFIPS rather
-// than panicking the request (3.11): HMAC-SHA1 is refused by the module, and a
+// than panicking the request: HMAC-SHA1 is refused by the module, and a
 // person who had enrolled TOTP had their sign-in crash. A SHA-256 code is
 // checked, which is what lets a FIPS deployment have authenticator apps; a
 // token seed under 112 bits is refused, as the module would panic on it.

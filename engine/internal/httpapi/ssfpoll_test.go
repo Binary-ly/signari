@@ -183,7 +183,7 @@ func TestPollRequiresClientAuthentication(t *testing.T) {
 }
 
 // A paused poll stream hands over the stream-updated notice that says so and
-// holds everything else until it is enabled (2.29). A paused stream used to
+// holds everything else until it is enabled. A paused stream used to
 // answer 404, so a receiver could never collect the notice SSF 1.0 §8.1.5
 // requires be sent before the stream stops.
 func TestAPausedPollStreamHandsOverOnlyItsStatusNotice(t *testing.T) {

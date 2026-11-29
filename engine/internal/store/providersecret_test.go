@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/provider"
 )
 
-// A provider's signing secret (2.04): minted at registration, sealed rather than
+// A provider's signing secret: minted at registration, sealed rather than
 // stored, kept by a re-registration, replaced by a rotation, opened on load.
 // The column had existed since the table did and the load selected NULL in its
 // place, so no call to a provider could ever be authenticated.

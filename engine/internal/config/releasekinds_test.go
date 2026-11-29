@@ -11,7 +11,7 @@ import (
 )
 
 // What a client, a SAML provider and a network device are told of group
-// membership (6.25): each release names its groups or says all_groups, is the
+// membership: each release names its groups or says all_groups, is the
 // organisation's own application's, and a pruned group is not released.
 func TestGroupReleasesAndRADIUSAuthorizationsAreDeclared(t *testing.T) {
 	ctx, pool, _ := applyFixture(t)

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// /admin/v1/ serves the same routes as /admin/, reads and writes (6.08).
+// /admin/v1/ serves the same routes as /admin/, reads and writes.
 func TestTheV1PathServesTheSameAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	plain := call(t, s, http.MethodGet, "/admin/config-version", testToken, nil)

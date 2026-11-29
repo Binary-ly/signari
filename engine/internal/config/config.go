@@ -52,7 +52,7 @@ type File struct {
 	RADIUSClients []RADIUSClient `yaml:"radius_clients"`
 	ProxyHosts    []ProxyHost    `yaml:"proxy_hosts"`
 
-	// The kinds in sections.go (6.19).
+	// The kinds in sections.go.
 	Scopes     []Scope     `yaml:"scopes,omitempty"`
 	Attributes []Attribute `yaml:"attributes,omitempty"`
 	Resources  []Resource  `yaml:"resources,omitempty"`
@@ -124,7 +124,7 @@ type Group struct {
 	Name        string `yaml:"name"`
 	DisplayName string `yaml:"display_name"`
 	Description string `yaml:"description"`
-	// MemberOf is the groups this one is inside (11.09), the file's or the
+	// MemberOf is the groups this one is inside, the file's or the
 	// organisation's, so everybody in it is in those and every group above them.
 	// Left out, what the group is inside is left as it is; empty takes it out of
 	// all of them. A loop among them is refused.
@@ -211,7 +211,7 @@ func (g Group) memberOf() []string {
 }
 
 // shownAs is the group's display name, its name when the file gives none, as
-// `signari group create` names one (0.34).
+// `signari group create` names one.
 func (g Group) shownAs() string {
 	if g.DisplayName == "" {
 		return g.Name
@@ -230,7 +230,7 @@ type Client struct {
 	LogoURL      string   `yaml:"logo_url"`
 	PortalHidden bool     `yaml:"portal_hidden"`
 	Enabled      *bool    `yaml:"enabled"`
-	// LocalizedNames is the client's name in other languages by BCP 47 tag (10.12),
+	// LocalizedNames is the client's name in other languages by BCP 47 tag,
 	// RFC 7591's client_name#<tag>, shown to a person who asks for that language;
 	// name is shown to everybody else. Absent leaves them; {} takes them all away.
 	LocalizedNames *map[string]string `yaml:"localized_names,omitempty"`

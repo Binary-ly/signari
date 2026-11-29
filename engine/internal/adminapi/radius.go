@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// RADIUS (6.07), as `signari radius` configures it: the network devices that
+// RADIUS, as `signari radius` configures it: the network devices that
 // may send Access-Requests, and the VLAN or Filter-Id a group's members are
 // given. A device's shared secret is sealed and never read back. Running
 // listeners pick either change up within a minute.

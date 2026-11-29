@@ -10,7 +10,7 @@ import (
 )
 
 // An administrator setting a password or changing an address is told to the
-// holder (5.04): queued in the change's transaction, the address change for the
+// holder: queued in the change's transaction, the address change for the
 // old address as well, and nothing for a change that is not one.
 func TestAnAdministratorsChangeIsToldToTheHolder(t *testing.T) {
 	s, _ := newTestServer(t)

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// The hash's cost and pepper (4.08): set, bounded, named in each hash, and a
+// The hash's cost and pepper: set, bounded, named in each hash, and a
 // change reaches a stored password at its next sign-in.
 
 func env(m map[string]string) func(string) string {

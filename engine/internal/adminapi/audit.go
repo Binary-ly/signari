@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// SetReadReplica points the audit read at a replica (E.18).
+// SetReadReplica points the audit read at a replica.
 //
 // The audit trail and nothing else, and the reason is in what every other read is
 // for. A list answered from a replica that has not caught up would carry an ETag the
@@ -208,7 +208,7 @@ func (s *Server) listAuditEvents(w http.ResponseWriter, r *http.Request) {
 		   AND ($7::timestamptz IS NULL OR occurred_at >= $7::timestamptz)
 		   AND ($8::timestamptz IS NULL OR occurred_at <= $8::timestamptz)
 		   -- What one admin token did, which an investigation of a leaked one
-		   -- starts from (6.05).
+		   -- starts from.
 		   AND ($13 = '' OR admin_token_id = $15::uuid)
 		   -- A token restricted to named clients or groups reads only the
 		   -- events about them: reads are narrowed as writes are

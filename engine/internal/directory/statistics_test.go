@@ -26,7 +26,7 @@ func seedLinked(t *testing.T, pool *pgxpool.Pool, orgID, sourceID string, n int)
 }
 
 // A sync started right after a large one reads what it has linked in time that grows with the
-// directory, not with its square (E.27). As one join it was planned on statistics from before
+// directory, not with its square. As one join it was planned on statistics from before
 // the large sync: 531 people and 2 links were expected, a nested loop chosen, and a second sync
 // of 100,000 with nothing to do took 566 seconds where the first took 14. Seeded here as the
 // first sync leaves them, with no ANALYZE between.
@@ -58,7 +58,7 @@ func TestASyncRightAfterALargeOneReadsWhatItLinkedInLinearTime(t *testing.T) {
 }
 
 // A sync that brings in or changes many people has the tables it wrote analysed before it
-// returns (E.27), so the next sync, and everything else, is planned for the directory as it
+// returns, so the next sync, and everything else, is planned for the directory as it
 // now is and not as it was. PostgreSQL 17's documentation, 14.4.8: after bulk loading,
 // running ANALYZE "is strongly recommended".
 func TestALargeSyncLeavesWhatItWroteAnalysed(t *testing.T) {

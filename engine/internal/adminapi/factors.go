@@ -145,7 +145,7 @@ func (s *Server) listUserFactors(w http.ResponseWriter, r *http.Request) {
 	}
 	// A support desk decides from this whether a person still has a passkey;
 	// one listed without theirs, because the read failed, is told they have
-	// none (0.31). A failed read is the server's, as anywhere else.
+	// none. A failed read is the server's, as anywhere else.
 	if err := rows.Err(); err != nil {
 		s.log.Error("listing webauthn credentials", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})

@@ -15,7 +15,7 @@ import (
 
 // A rotation over the Admin API replaces what the core compares, the new token is shown
 // the once, and the record of it holds the name and not the token. A removal takes the
-// row, and a name that is not there is a 404 rather than a success (8.31).
+// row, and a name that is not there is a 404 rather than a success.
 func TestAnOutpostIsRotatedAndRemovedOverTheAdminAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	ctx := context.Background()

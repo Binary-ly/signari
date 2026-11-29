@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Administrative roles from the command line (6.01): how the first owner of an
+// Administrative roles from the command line: how the first owner of an
 // organisation is made, by an operator with the database, before anybody can
 // grant one through the Admin API. The binding is the same row the API writes,
 // through the same store function; the CLI's own trail records the command.

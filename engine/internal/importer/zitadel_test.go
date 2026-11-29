@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A Zitadel export's organisation imports as each part can (6.20): people
+// A Zitadel export's organisation imports as each part can: people
 // with their bcrypt hash, names and verified address; project roles as
 // groups, with the grants of them; the TOTP secret; links to an IdP whose
 // name is a provider's slug here; metadata an attribute is declared for.

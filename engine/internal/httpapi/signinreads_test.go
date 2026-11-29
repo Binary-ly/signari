@@ -25,7 +25,7 @@ func clientReads(seen []string) int {
 // whose page it is several times over. It reads its client twice: once to
 // authorize the request, once to know the page's organisation. Rendered with no
 // answer kept, the page read it seven times, 8 of the request's 18 statements;
-// the login page's own handlers already kept one (E.34).
+// the login page's own handlers already kept one.
 func TestAnAuthorizationRenderingTheSignInPageReadsItsClientTwice(t *testing.T) {
 	f := newSignInFixture(t)
 	spent := traced(t, f.srv)
@@ -42,7 +42,7 @@ func TestAnAuthorizationRenderingTheSignInPageReadsItsClientTwice(t *testing.T) 
 // What the sign-in page decides from (its brands, provider buttons, sign-up rule, "stay
 // signed in", single sign-on by address and passkeys, and the first organisation) is
 // asked in one round trip, a batch, and none of it on its own. It was a statement each,
-// in turn, ten of a render's dozen (E.36).
+// in turn, ten of a render's dozen.
 func TestTheSignInPageReadsItsSettingsInOneRoundTrip(t *testing.T) {
 	f := newSignInFixture(t)
 	trips := countRoundTripsOf(t, f.srv)
@@ -96,7 +96,7 @@ func firstOrgReads(seen []string) int {
 
 // The sign-in page's recovery link and its sign-up link are each decided under the
 // instance's first organisation, and each asked which that is: a statement each, in
-// every render (E.35). The page asks once.
+// every render. The page asks once.
 func TestTheSignInPageAsksTheFirstOrganisationOnce(t *testing.T) {
 	f := newSignInFixture(t)
 	spent := traced(t, f.srv)
@@ -119,8 +119,8 @@ func TestTheSignInPageAsksTheFirstOrganisationOnce(t *testing.T) {
 }
 
 // A password sign-in's walk through the built-in flow asks what it decides from, the
-// account's obligations, a second factor and the prompts pending, in one round trip
-// (E.37). Asked as the walk reached each, they were three, one after another, inside the
+// account's obligations, a second factor and the prompts pending, in one round trip.
+// Asked as the walk reached each, they were three, one after another, inside the
 // sign-in's transaction. The second factor is also asked once on its own before that
 // transaction, to know whether to challenge at all, and stays so: the answer read inside
 // the transaction is the one the session is issued on.

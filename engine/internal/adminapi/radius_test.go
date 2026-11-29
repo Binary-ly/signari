@@ -13,8 +13,8 @@ import (
 )
 
 // A RADIUS device is registered, revoked and restored, and a group placed on
-// a VLAN and taken off it, through the Admin API as `signari radius` does it
-// (6.07): the secret sealed and never read back, a range covering every
+// a VLAN and taken off it, through the Admin API as `signari radius` does it:
+// the secret sealed and never read back, a range covering every
 // address refused in any spelling, and the VLAN bounded as RFC 3580 bounds it.
 func TestRADIUSIsConfiguredThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)
@@ -125,7 +125,7 @@ func TestRADIUSIsConfiguredThroughTheAPI(t *testing.T) {
 // its own authorisation; another group is not its to change.
 // Everything a group can be given is set and read back through the API, alone
 // or together, and what could not be sent is refused here rather than dropped
-// at Access-Accept (7.06).
+// at Access-Accept.
 func TestAGroupIsGivenAnyRADIUSAttribute(t *testing.T) {
 	s, _ := newTestServer(t)
 	ctx := context.Background()

@@ -12,7 +12,7 @@ import (
 )
 
 // An instance's passkey identity and its legacy issuers are set through the
-// Admin API as the instance commands set them (6.07), and a change of RP ID,
+// Admin API as the instance commands set them, and a change of RP ID,
 // which makes every passkey registered under the old unusable, is refused
 // unless meant.
 func TestAnInstancesPasskeyIdentityAndAliasesAreSetThroughTheAPI(t *testing.T) {

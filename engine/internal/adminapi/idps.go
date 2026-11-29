@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Upstream identity providers (6.07), as `signari idp` configures them: the
+// Upstream identity providers, as `signari idp` configures them: the
 // providers people sign in through, and the issuers whose assertions the
 // jwt-bearer grant accepts. A provider is addressed by its slug, which is
 // unique across the deployment because /login/with/<slug> names no

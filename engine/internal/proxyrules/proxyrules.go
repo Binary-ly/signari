@@ -1,7 +1,7 @@
 // Package proxyrules says what forward authentication does with one path of a
 // protected application, where the host alone does not say enough: a health check
 // that must answer anybody, a console that no outside address should reach, an
-// admin section held to more than the rest (8.26).
+// admin section held to more than the rest.
 //
 // # The rule is only as good as the path it is compared with
 //
@@ -169,7 +169,7 @@ func Canonical(uri string) (string, error) {
 // refusing: a deny is taken to cover it, and one that would let it through is not.
 //
 // Case the same way. An application that ignores it serves `/ADMIN` as `/admin`, and a
-// rule compared with its case let that spelling past `deny /admin/**` (8.26). So a rule
+// rule compared with its case let that spelling past `deny /admin/**`. So a rule
 // that refuses or holds a path to more, deny and auth, meets every spelling of it, and a
 // public one only its own: no spelling gets more than the rules give the one they
 // wrote, and an application that minds case has a spelling it never serves refused.

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// The user list filters (6.08): exact address, a prefix of the address or
+// The user list filters: exact address, a prefix of the address or
 // name, and status, each in the query and each served by an index.
 
 func TestTheUserListFilters(t *testing.T) {

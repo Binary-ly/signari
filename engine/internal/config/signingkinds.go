@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Extension providers and event subscriptions in a configuration file (6.19):
+// Extension providers and event subscriptions in a configuration file:
 // the two kinds holding a signing secret, which the engine mints when one is
 // created unless the file names one the receiver already holds.
 

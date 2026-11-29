@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// /account/resources: user-managed access (11.12). A person sees what resource servers
+// /account/resources: user-managed access. A person sees what resource servers
 // registered as theirs, with a PAT they granted, and shares each with somebody by
 // address, as one of the relations the organisation's authorization model gives its
 // type, or stops sharing it. A share is a relation on the resource's object, so the

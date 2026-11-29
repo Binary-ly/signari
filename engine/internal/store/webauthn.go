@@ -253,7 +253,7 @@ func HasWebAuthnKey(ctx context.Context, db interface {
 var ErrPasswordNeeded = errors.New("the password is needed: fewer than two passkeys would be left to sign in with")
 
 // RemovePassword removes a person's password, which every path that removes
-// one goes through (5.15): only while they hold MinCredentialsForPasswordless
+// one goes through: only while they hold MinCredentialsForPasswordless
 // passkeys, counted with the passkeys locked, so a removal racing this one
 // counts after it. Reports whether there was a password to remove.
 func RemovePassword(ctx context.Context, tx pgx.Tx, userID, initiator string) (bool, error) {
@@ -289,7 +289,7 @@ func CanGoPasswordless(ctx context.Context, tx pgx.Tx, userID string) (bool, err
 }
 
 // SignInMethodsBesides counts the ways a person could still sign in once one is
-// removed (2.56): every password credential -- an imported hash not yet
+// removed: every password credential -- an imported hash not yet
 // rehashed signs in as well as a current one -- every passkey but exceptPasskey
 // and every linked provider but exceptProvider. It is the one count every
 // removal path asks, taken under a lock on the person, so two removals at once

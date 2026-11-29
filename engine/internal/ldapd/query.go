@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Query asks for a page of the people a subtree search could reach (7.01). The
+// Query asks for a page of the people a subtree search could reach. The
 // directory used to read the first 500 people and filter those in memory, so
 // nobody past them could be found by any filter.
 //

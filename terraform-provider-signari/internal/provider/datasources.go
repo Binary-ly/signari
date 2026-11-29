@@ -14,7 +14,7 @@ import (
 	"signari.dev/terraform-provider-signari/internal/signari"
 )
 
-// The data sources (6.17): an organisation, a group and a user, each found by
+// The data sources: an organisation, a group and a user, each found by
 // its id or by what people call it, so a configuration can refer to objects
 // it does not manage.
 

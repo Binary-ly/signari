@@ -105,7 +105,7 @@ func (s *Server) handleSignupGet(w http.ResponseWriter, r *http.Request) {
 }
 
 // signupFields are the attributes a new account may set for itself, the
-// required ones marked (5.05). A failure to read them shows none: the account
+// required ones marked. A failure to read them shows none: the account
 // can still be made, and a required one is then refused at submission with its
 // name, rather than the form refusing to load.
 func (s *Server) signupFields(ctx context.Context, orgID string, posted map[string]string) []profileField {
@@ -209,7 +209,7 @@ func (s *Server) handleSignupPost(w http.ResponseWriter, r *http.Request) {
 
 	// done is the finished page create_user leaves for the terminal to show;
 	// nil until an account is made. The terminal writes the response, so a
-	// flow can end a sign-up somewhere other than that page (5.24).
+	// flow can end a sign-up somewhere other than that page.
 	var done map[string]any
 	for _, stage := range plan {
 		switch stage {
@@ -225,7 +225,7 @@ func (s *Server) handleSignupPost(w http.ResponseWriter, r *http.Request) {
 			// the walk visited the stage and found nothing outstanding.
 			continue
 		case flow.StageInvitation:
-			// Sign-up by invitation only (5.24): a good invitation, or no further.
+			// Sign-up by invitation only: a good invitation, or no further.
 			// What the stage reads is what enrolmentFacts answered `invited` from.
 			if !state.Holds(string(flow.CondInvited)) {
 				csrf, _ := s.csrfToken(w, r)
@@ -319,8 +319,8 @@ func (s *Server) enrolCaptcha(w http.ResponseWriter, r *http.Request) bool {
 
 // enrolCreateUser runs the create_user stage: it validates the submission,
 // resolves the invitation or signup rule, and creates the account. Made, it
-// returns the finished page's data for the flow's terminal to show or go past
-// (5.24); refused, it has written the form back with why, and ok is false.
+// returns the finished page's data for the flow's terminal to show or go past;
+// refused, it has written the form back with why, and ok is false.
 func (s *Server) enrolCreateUser(w http.ResponseWriter, r *http.Request) (done map[string]any, ok bool) {
 	ctx := r.Context()
 	email := strings.ToLower(strings.TrimSpace(r.PostFormValue("email")))
@@ -369,11 +369,11 @@ func (s *Server) enrolCreateUser(w http.ResponseWriter, r *http.Request) (done m
 	// meant nothing.
 	var verify bool
 	// And under a rule that wants an administrator to look first, pending:
-	// made, and signing nobody in until activated (5.19).
+	// made, and signing nobody in until activated.
 	var pending bool
 
 	if token != "" {
-		// Another instance's invitation is refused before it is spent (6.12).
+		// Another instance's invitation is refused before it is spent.
 		_, err := s.peekInvitation(ctx, token)
 		var inv *store.Invitation
 		if err == nil {
@@ -412,7 +412,7 @@ func (s *Server) enrolCreateUser(w http.ResponseWriter, r *http.Request) (done m
 		orgID, groups, verify, pending = rule.OrgID, rule.DefaultGroups, rule.RequireVerify, rule.RequireApproval
 	}
 
-	// Nobody joins a suspended organisation (6.09), by invitation or rule.
+	// Nobody joins a suspended organisation, by invitation or rule.
 	if serving, err := store.OrgServing(ctx, s.db, orgID); err != nil || !serving {
 		if invitationID != "" {
 			_ = store.ReleaseInvitation(ctx, s.db, invitationID)
@@ -496,7 +496,7 @@ func (s *Server) enrolCreateUser(w http.ResponseWriter, r *http.Request) (done m
 // An invitation names one person and comes from the operator, so it is left to
 // the operator. verify records that the address must be proved before the
 // account is signed in (store.RequireEmailVerification). pending makes it wait
-// for an administrator to activate it (5.19). attrs are the attributes the
+// for an administrator to activate it. attrs are the attributes the
 // person set on the form (store.SetOwnAttributes).
 func (s *Server) createAccount(ctx context.Context, orgID, email, password string,
 	groups []string, selfSignup, verify, pending bool, attrs map[string]string) (string, []string, error) {
@@ -559,7 +559,7 @@ func (s *Server) createAccount(ctx context.Context, orgID, email, password strin
 		// written against.
 		var groupID string
 		var mayImpersonate bool
-		// Impersonation by its own flag or a group above it (11.09): a sign-up
+		// Impersonation by its own flag or a group above it: a sign-up
 		// default inside a group that may impersonate would grant it to strangers.
 		err := tx.QueryRow(ctx,
 			`SELECT id::text, core.group_may_impersonate(id) FROM core.groups WHERE org_id = $1::uuid AND name = $2`,

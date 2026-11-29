@@ -78,7 +78,7 @@ func (u *upstreamFixture) read(t *testing.T, token, slug string) (int, map[strin
 
 // An application reads a person's upstream token with a scope naming that provider, gets
 // the token and nothing it could keep going with, and the reading is on the record. What
-// is stored opens for nobody without the root key (8.17).
+// is stored opens for nobody without the root key.
 func TestAnApplicationReadsAPersonsUpstreamToken(t *testing.T) {
 	u := newUpstreamFixture(t)
 	ctx := context.Background()

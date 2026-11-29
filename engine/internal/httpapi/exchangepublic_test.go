@@ -70,7 +70,7 @@ func TestExchangeAudienceMatchIsOptionalAndEnforcedWhenOn(t *testing.T) {
 
 	// A subject token addressed to somebody else entirely, from another client.
 	// That client exists: a token naming a client this server does not have is
-	// refused before the audience rule is reached (2.50).
+	// refused before the audience rule is reached.
 	subjectForAnother := func(t *testing.T, f *tokenFixture) string {
 		t.Helper()
 		other := f.clientID + "-other"

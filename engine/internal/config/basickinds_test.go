@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// What a file may not say about scopes, attributes and the sign-up rule
-// (6.19), refused before anything is written: by Validate where the file alone
+// What a file may not say about scopes, attributes and the sign-up rule,
+// refused before anything is written: by Validate where the file alone
 // shows it, by the plan where only the deployment does. In an organisation of
 // its own, since it prunes.
 func TestTheNewKindsRefuseWhatTheDeploymentCannotHonour(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Typed request and response schemas for every operation (6.02).
+// Typed request and response schemas for every operation.
 //
 // Requests are derived from the Go type each handler decodes into, so the
 // document cannot describe a field the handler does not read. Responses are
@@ -68,15 +68,15 @@ func object(required []string, props map[string]jsonSchema) jsonSchema {
 }
 
 // with adds config_version, which every write answers with, to props.
-// budgetsProps is an organisation's budgets as read and as set (6.10), fresh
+// budgetsProps is an organisation's budgets as read and as set, fresh
 // each call because withVersion adds to the map it is given.
 func budgetsProps() map[string]jsonSchema {
 	return map[string]jsonSchema{"org_id": uuidStr(), "tokens_per_minute": integer(),
 		"sign_ins_per_minute": integer(), "tokens_default": boolean(), "sign_ins_default": boolean()}
 }
 
-// orgSettingsProps is an organisation's settings as read and as changed
-// (6.07), fresh each call for the same reason.
+// orgSettingsProps is an organisation's settings as read and as changed,
+// fresh each call for the same reason.
 func orgSettingsProps() map[string]jsonSchema {
 	return map[string]jsonSchema{"org_id": uuidStr(), "max_concurrent_sessions": integer(),
 		"session_limit_behaviour": str(), "password_only_binds": str(), "remember_device_days": integer(),
@@ -87,18 +87,18 @@ func orgSettingsProps() map[string]jsonSchema {
 		"mail_from_name": str(), "approvals_required": arrayOf(str())}
 }
 
-// signupProps is an organisation's self-sign-up rule as read and set (6.07).
+// signupProps is an organisation's self-sign-up rule as read and set.
 func signupProps() map[string]jsonSchema {
 	return map[string]jsonSchema{"org_id": uuidStr(), "enabled": boolean(), "allowed_domains": arrayOf(str()),
 		"any_domain": boolean(), "default_groups": arrayOf(str()), "require_verified_email": boolean(),
 		"require_approval": boolean()}
 }
 
-// umaDecisionSchema is a UMA request approved or denied (6.07).
+// umaDecisionSchema is a UMA request approved or denied.
 var umaDecisionSchema = object([]string{"id", "state", "config_version"},
 	withVersion(map[string]jsonSchema{"id": uuidStr(), "state": str()}))
 
-// webauthnProps is an instance's Relying Party identity (6.07).
+// webauthnProps is an instance's Relying Party identity.
 func webauthnProps() map[string]jsonSchema {
 	return map[string]jsonSchema{"instance_id": uuidStr(), "rp_id": str(), "rp_display_name": str(),
 		"related_origins": arrayOf(str())}
@@ -110,7 +110,7 @@ func withProp(props map[string]jsonSchema, name string, s jsonSchema) map[string
 	return props
 }
 
-// brandProps is an instance's appearance (6.07).
+// brandProps is an instance's appearance.
 func brandProps() map[string]jsonSchema {
 	return map[string]jsonSchema{"instance_id": uuidStr(), "branded": boolean(), "product_name": str(),
 		"logo_url": str(), "support_url": str(), "colour_primary": str(), "colour_on_primary": str(),
@@ -120,7 +120,7 @@ func brandProps() map[string]jsonSchema {
 var brandFields = []string{"instance_id", "branded", "product_name", "logo_url", "support_url",
 	"colour_primary", "colour_on_primary", "colour_background", "colour_text"}
 
-// orgBrandProps is an organisation's own appearance (10.09).
+// orgBrandProps is an organisation's own appearance.
 func orgBrandProps() map[string]jsonSchema {
 	props := brandProps()
 	delete(props, "instance_id")
@@ -130,7 +130,7 @@ func orgBrandProps() map[string]jsonSchema {
 
 var orgBrandFields = append([]string{"org_id"}, brandFields[1:]...)
 
-// delegationProps is what one organisation lets another hand out (11.11).
+// delegationProps is what one organisation lets another hand out.
 func delegationProps() map[string]jsonSchema {
 	return map[string]jsonSchema{"id": uuidStr(), "org_id": uuidStr(), "grantee_org_id": uuidStr(), "object": str(),
 		"relations": arrayOf(str()), "created_at": dateTime()}
@@ -143,12 +143,12 @@ var delegatedRelationSchema = object([]string{"subject", "relation", "object", "
 	map[string]jsonSchema{"subject": str(), "relation": str(), "object": str(), "org_id": uuidStr(),
 		"granted": boolean(), "config_version": integer()})
 
-// orgMessageProps is one message an organisation has reworded (10.09).
+// orgMessageProps is one message an organisation has reworded.
 func orgMessageProps() map[string]jsonSchema {
 	return map[string]jsonSchema{"locale": str(), "key": str(), "text": str()}
 }
 
-// registrationProps is an organisation's registration policy (6.07).
+// registrationProps is an organisation's registration policy.
 func registrationProps() map[string]jsonSchema {
 	return map[string]jsonSchema{"org_id": uuidStr(), "enabled": boolean(), "open": boolean(),
 		"max_clients": integer(), "allowed_scopes": arrayOf(str()), "allow_confidential": boolean()}

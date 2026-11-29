@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Which groups an application is told of (6.07), as `signari group release`
+// Which groups an application is told of, as `signari group release`
 // decides it: the `groups` claim is an allow-list, so an application with no
 // release is told nothing of the organisation's structure, and one released
 // every group is told every group a person is in.

@@ -158,7 +158,7 @@ type answer struct {
 
 // The ordinary case: the provider answers and the answer is decoded. And it can
 // tell the call came from this engine: Signari-Signature carries an HMAC of
-// "<t>.<body>" under the secret it was given (2.04), checked here the way a
+// "<t>.<body>" under the secret it was given, checked here the way a
 // provider would, with its own code rather than the engine's. The secret itself
 // is never sent.
 func TestCallDecodesAnAnswer(t *testing.T) {

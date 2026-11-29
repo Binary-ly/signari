@@ -70,7 +70,7 @@ func NewRefreshFamily(ctx context.Context, tx pgx.Tx, orgID, clientID, userID, s
 		return "", fmt.Errorf("a refresh token family must name the session that " +
 			"authorized it: its deadlines are what give the lineage an absolute expiration")
 	}
-	// Offline (5.10): every family is started by a grant of offline_access, and
+	// Offline: every family is started by a grant of offline_access, and
 	// lasts the organisation's offline lifetime from now, whatever its session
 	// does -- unless that lifetime is 0, or the session is an impersonation,
 	// whose support access must end with the episode. Fixed here and never
@@ -133,7 +133,7 @@ func RotateRefreshToken(ctx context.Context, tx pgx.Tx, hash []byte) (*RefreshGr
 		  AND u.status = 'active'
 		  AND `+OrgInService("f.org_id")+`
 		  -- An offline grant within its own lifetime, or one bound to a session
-		  -- that is still live (5.10).
+		  -- that is still live.
 		  AND (f.offline_not_after > now() OR (s.revoked_at IS NULL AND s.not_after > now()))
 		RETURNING f.id::text, f.client_id, f.user_id::text,
 		          COALESCE(f.sid, ''), f.org_id::text, rt.scopes, rt.resources,
@@ -203,7 +203,7 @@ func ReadRefreshGrant(ctx context.Context, tx pgx.Tx, hash []byte) (*RefreshGran
 // statement which token the new one replaces, so an audit can walk a lineage after the
 // fact and see exactly where a replay entered it. sealed is the successor for a client
 // with a retry grace (SealSuccessor), nil for any other. One statement, where the
-// insert and the link were two round trips (E.04).
+// insert and the link were two round trips.
 func IssueRefreshTokenReplacing(ctx context.Context, tx pgx.Tx, familyID string, hash []byte,
 	scopes, resources []string, ttl time.Duration, oldHash, sealed []byte) error {
 

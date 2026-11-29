@@ -20,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// `credential trust-root` is the writer the x5c proof check never had (2.07):
+// `credential trust-root` is the writer the x5c proof check never had:
 // one CA certificate, no key, registered, listed and withdrawn by name.
 func TestCredentialTrustRootRegistersOnlyACertificateAuthority(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

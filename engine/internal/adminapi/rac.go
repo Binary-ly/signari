@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Remote-access connections (6.07), as `signari rac` registers them: a
+// Remote-access connections, as `signari rac` registers them: a
 // machine somebody reaches through the browser by way of guacd. The
 // credentials are sealed and never read back.
 //

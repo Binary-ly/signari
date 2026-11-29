@@ -37,7 +37,7 @@ func publicJWKS(t *testing.T) []byte {
 }
 
 // An attester is trusted and withdrawn through the Admin API as `signari
-// attester add` trusts one (6.07): its key set checked before it is stored,
+// attester add` trusts one: its key set checked before it is stored,
 // a private key refused, and its keys never read back.
 func TestAClientAttesterIsTrustedAndWithdrawnThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

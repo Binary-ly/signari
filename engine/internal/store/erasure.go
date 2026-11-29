@@ -13,7 +13,7 @@ import (
 // Erasure — crypto-shredding a subject and removing their account, which is
 // irreversible by design.
 //
-// # What it was, and why that was not erasure (3.37)
+// # What it was, and why that was not erasure
 //
 // Erasure destroyed the subject's key and, for an active account, deactivated
 // it. The key protects only what was sealed under it: the account itself, the

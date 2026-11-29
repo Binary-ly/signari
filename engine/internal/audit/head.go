@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Signed heads (3.20).
+// Signed heads.
 //
 // # What was wrong
 //

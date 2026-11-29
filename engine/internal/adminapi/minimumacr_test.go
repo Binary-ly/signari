@@ -12,7 +12,7 @@ import (
 )
 
 // The client PATCH sets the client's acr floor through the writer `client
-// set-acr` and `apply` use, and refuses one outside the ladder (4.02).
+// set-acr` and `apply` use, and refuses one outside the ladder.
 func TestAClientPATCHSetsTheMinimumACR(t *testing.T) {
 	s, _ := newTestServer(t)
 	org := anyOrgID(t, s)

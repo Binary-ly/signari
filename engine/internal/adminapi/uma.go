@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/uma"
 )
 
-// UMA resource-owner intervention (6.07), as `signari uma` manages it: whether
+// UMA resource-owner intervention, as `signari uma` manages it: whether
 // a refused request from an identified party waits for a decision, how often
 // its client polls, and the decisions. Approving grants a relation in the
 // authorization model, so it is an organisation's write.

@@ -92,7 +92,7 @@ func TestAPersonIsRememberedOnlyIfTheySaidSo(t *testing.T) {
 
 // A person remembered by an application can see it on their connected applications
 // page, with how long it goes on acting for them, and removing it there ends the
-// token: they had no way to before but signing out everywhere (11.12).
+// token: they had no way to before but signing out everywhere.
 func TestAPersonSeesAndEndsWhatRemembersThem(t *testing.T) {
 	f := newCIBAFixture(t)
 	f.allowUserOn(t, "document", "42", "viewer", f.email)

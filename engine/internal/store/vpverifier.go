@@ -27,7 +27,7 @@ import (
 	"signari.dev/engine/internal/oid4vp"
 )
 
-// An OpenID4VP verifier (12.12) is an identity provider of kind oid4vp: the row in
+// An OpenID4VP verifier is an identity provider of kind oid4vp: the row in
 // core.identity_providers that sign-ins are linked to, its settings in core.vp_verifiers,
 // and the issuers it believes in core.vp_trusted_issuers.
 
@@ -652,7 +652,7 @@ func OpenVPPresentation(p *PendingLogin, responseCode string) ([]byte, error) {
 	return openUnder([]byte(responseCode), vpPresentationContext, p.VPPresented, []byte(p.ProviderID))
 }
 
-// A cross-device wallet sign-in (12.12): the wallet answers from another device, so no
+// A cross-device wallet sign-in: the wallet answers from another device, so no
 // browser comes back with a response code, and the verifier cannot tell that answer from
 // one an attacker relayed to somebody else's phone (specs/oid4vp.txt:2032-2037). The
 // answer waits here, sealed under the root key, for the browser that began the sign-in;

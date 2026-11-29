@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// A provider's groups as this deployment's (8.14). A remote name grants a local group
+// A provider's groups as this deployment's. A remote name grants a local group
 // because an operator said so and for no other reason; 0223 says why.
 
 // ErrIdPGroupImpersonates is a mapping onto a group whose members may act as other

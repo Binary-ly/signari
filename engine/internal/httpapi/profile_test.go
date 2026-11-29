@@ -17,7 +17,7 @@ import (
 )
 
 // /account/profile and sign-up hold an organisation's attributes to what their
-// declarations say (5.05): readable shown, writable edited, required required,
+// declarations say: readable shown, writable edited, required required,
 // personal sealed.
 
 // declareAttributes declares the test's attributes for orgID, each name

@@ -61,7 +61,7 @@ func AccountObligations(ctx context.Context, db interface {
 }
 
 // QueueAccountObligations asks AccountObligations' question as one more statement in a
-// batch the caller sends (E.37).
+// batch the caller sends.
 func QueueAccountObligations(b *pgx.Batch, userID string) func() (Obligations, error) {
 	var o Obligations
 	err := errors.New("the batch asking for an account's obligations was not sent")

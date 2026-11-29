@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A sign-in that starts here (8.02). An unsolicited response is a signed statement
+// A sign-in that starts here. An unsolicited response is a signed statement
 // nobody asked for, so what must hold is who gets one: a provider that opted in, in the
 // person's own organisation, that the policy lets them reach, at the URL it is registered
 // with, and nothing about it chosen by the link.

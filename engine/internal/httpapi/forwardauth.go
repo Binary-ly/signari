@@ -410,7 +410,7 @@ func (s *Server) forbidProxy(w http.ResponseWriter, reason string) {
 }
 
 // pathProxyVerifyRedirect is the verify endpoint for proxies that relay the
-// auth response to the browser unchanged (2.57). Traefik's forwardAuth and
+// auth response to the browser unchanged. Traefik's forwardAuth and
 // Caddy's forward_auth both copy a non-2xx answer's status, Location and body
 // to the client, and a browser follows Location only on a 3xx, so the 401 that
 // nginx's recipe turns into a redirect left their users on a blank error page.
@@ -421,7 +421,7 @@ const pathProxyVerifyRedirect = "/proxy/verify/redirect"
 // onRedirectVariant reports whether a verify call came in on the redirect
 // variant: its path, or one below it. Envoy's ext_authz appends the request's
 // own path and query to the path it is given and keeps the request's method, both
-// measured against Envoy 1.31 (8.25), so it asks at
+// measured against Envoy 1.31, so it asks at
 // /proxy/verify/redirect/<original path> by POST as often as by GET. What is
 // asked about is read from the X-Forwarded-* headers it is told to set, as for
 // every other proxy; the suffix is not read.

@@ -13,7 +13,7 @@ import (
 )
 
 // A connection limited to a group admits members of its own organisation's
-// group of that name (0.40): a membership row naming another organisation's
+// group of that name: a membership row naming another organisation's
 // group of the same name must not open it.
 func TestARACGroupIsTheConnectionsOrganisations(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

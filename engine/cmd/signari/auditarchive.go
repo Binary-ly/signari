@@ -14,7 +14,7 @@ import (
 )
 
 // auditArchive writes the audit trail before a date to a file and removes it
-// from the database, recording in the chain what went where (3.18). The trail
+// from the database, recording in the chain what went where. The trail
 // only grew: a DELETE was the one way to shrink it, and broke the chain at the
 // first row left, for good.
 //

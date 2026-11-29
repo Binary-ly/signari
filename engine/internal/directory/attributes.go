@@ -19,7 +19,7 @@ import (
 )
 
 // An attribute map says which LDAP attribute feeds what here, remote name to local
-// name (7.15). A local name is a declared attribute, whose declaration decides its
+// name. A local name is a declared attribute, whose declaration decides its
 // type and whether it is sealed, or one of the two below, which say where a person's
 // address or name is kept when a flavour's convention is wrong for this directory.
 // A mapped attribute belongs to the directory: a sync puts back what it says.

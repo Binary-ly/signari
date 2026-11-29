@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Several accounts in one browser (5.17).
+// Several accounts in one browser.
 
 // twoAccounts is the fixture's person, A, and a second, B, in the same
 // organisation, both with the fixture's password.

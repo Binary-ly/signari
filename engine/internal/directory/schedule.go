@@ -25,7 +25,7 @@ const (
 // that source its turn and not every other's.
 const ScheduledSyncTimeout = 30 * time.Minute
 
-// Scheduler syncs the sources that ask for it (7.15), as `dir sync -apply` does and
+// Scheduler syncs the sources that ask for it, as `dir sync -apply` does and
 // with every rule that has: a plan past the ceiling is refused, and that is written
 // on the source, where `dir list` shows it. A source in dry run is left alone, as
 // is a disabled one and any in a suspended organisation.

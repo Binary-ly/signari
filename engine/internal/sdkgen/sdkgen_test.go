@@ -23,7 +23,7 @@ var outputs = map[string]func([]byte) ([]byte, error){
 	filepath.Join("docs", "admin-api-reference.md"):               Markdown,
 }
 
-// The committed clients are the ones docs/admin-openapi.json makes (6.18).
+// The committed clients are the ones docs/admin-openapi.json makes.
 // Regenerate them with `go test ./internal/sdkgen -run TheClientsAreCurrent
 // -sdk-out <dir>`, after the document itself.
 func TestTheClientsAreCurrent(t *testing.T) {

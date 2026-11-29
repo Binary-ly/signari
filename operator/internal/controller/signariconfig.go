@@ -1,4 +1,4 @@
-// Package controller keeps each SignariConfig's file applied (6.23).
+// Package controller keeps each SignariConfig's file applied.
 //
 // It is the config-as-code path run as a reconciler: plan the file through the
 // Admin API, apply it when the plan has changes, with the planned version as

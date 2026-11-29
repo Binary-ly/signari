@@ -19,8 +19,8 @@ var ForbiddenRedirectParams = map[string]bool{
 // Parsed rather than prefix-matched. `strings.HasPrefix(u, "http://localhost")`
 // is true for `http://localhost.evil.com`, and `strings.HasPrefix(u, "https://")`
 // is true for `https://good.example@evil.example` -- a host that reads as one
-// name and resolves to another. Shared by `signari apply` and the client PATCH
-// (6.03), which had a copy each to drift.
+// name and resolves to another. Shared by `signari apply` and the client PATCH,
+// which had a copy each to drift.
 func SecureLaunchURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || !u.IsAbs() || u.User != nil {

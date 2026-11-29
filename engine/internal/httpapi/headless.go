@@ -17,7 +17,7 @@ import (
 	"signari.dev/engine/internal/oidc"
 )
 
-// A sign-in for an application that draws its own page (10.11).
+// A sign-in for an application that draws its own page.
 //
 // This has no walker of its own. Each step is a request made to the same handlers
 // the HTML pages post to, and the page they answer with is read back as JSON: its

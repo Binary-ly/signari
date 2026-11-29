@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The JSON Schema of a configuration file (6.19), for an editor to check a
+// The JSON Schema of a configuration file, for an editor to check a
 // file as it is written. Drawn by reflection from the types Parse decodes
 // into, so it cannot describe a key Parse refuses or leave out one it takes.
 // Parse stays the authority: what a schema cannot say (a name given twice, a

@@ -69,7 +69,7 @@ adminApi:
   # Plaintext, inside a network you trust: sets SIGNARI_ADMIN_INSECURE=1.
   insecure: false
 
-# The console (3.25): Laravel under php-fpm with nginx beside it in one pod. It reads
+# The console: Laravel under php-fpm with nginx beside it in one pod. It reads
 # the engine as signari_admin through core_v1 and writes through the Admin API, and
 # its database user is never anything wider (ADR-004). Off unless enabled. Images
 # built from admin/Dockerfile: the default target, and `--target web`.

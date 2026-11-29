@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// An opaque access token is a reference to the signed one (9.16): what a client gets is a
+// An opaque access token is a reference to the signed one: what a client gets is a
 // random handle, and the token it stands for is kept here sealed under a key only that
 // handle gives. Everything that verifies a token goes on verifying that same token, so
 // revocation, audience and binding need nothing new, and neither the handle nor anything

@@ -38,7 +38,7 @@ const (
 )
 
 func (s *Server) handleFederatedStart(w http.ResponseWriter, r *http.Request) {
-	// "Stay signed in", kept across the provider's round trip (5.11).
+	// "Stay signed in", kept across the provider's round trip.
 	s.noteRemember(w, r)
 	s.startFederation(w, r, false)
 }

@@ -23,7 +23,7 @@ import (
 // rotated and removed. Each step is seen by the outpost's own client and by whoever binds
 // through it, and none of them is a wrong password to the person behind it: a disabled
 // outpost is told why, and a token the core has stopped taking is not "invalid credentials"
-// to an office that typed its passwords correctly (8.31).
+// to an office that typed its passwords correctly.
 func TestAnOutpostThroughItsLife(t *testing.T) {
 	f := newSignInFixture(t)
 	ctx := context.Background()

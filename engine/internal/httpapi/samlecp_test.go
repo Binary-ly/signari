@@ -25,8 +25,7 @@ const bindingPAOS = "urn:oasis:names:tc:SAML:2.0:bindings:PAOS"
 // A client that is not a browser signs a person in to a provider that takes
 // ECP: the AuthnRequest in, the person by Basic, the Response out in a SOAP
 // body with the ECP header naming the provider's PAOS endpoint. Nothing gets
-// through without the right password, or to a provider with no PAOS endpoint
-// (8.08).
+// through without the right password, or to a provider with no PAOS endpoint.
 func TestAnECPSignsAPersonIn(t *testing.T) {
 	rf := newRealmFixture(t)
 	ctx := context.Background()

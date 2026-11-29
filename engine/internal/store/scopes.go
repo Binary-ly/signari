@@ -91,7 +91,7 @@ func AdvertisedScopes(ctx context.Context, q interface {
 		out = append(out, name)
 	}
 	// Best effort, as when the query fails: discovery advertises what is
-	// known, the standard scopes at least (0.31).
+	// known, the standard scopes at least.
 	if rows.Err() != nil {
 		return out
 	}
@@ -129,7 +129,7 @@ func DescribeScopes(ctx context.Context, q interface {
 		out[s.Name] = s
 	}
 	// Best effort, as when the query fails: every requested scope is still
-	// shown, some without their description, never one dropped (0.31).
+	// shown, some without their description, never one dropped.
 	if rows.Err() != nil {
 		return out
 	}

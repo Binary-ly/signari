@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Importing from a hosted identity service (6.26): Auth0, Okta and Entra ID.
+// Importing from a hosted identity service: Auth0, Okta and Entra ID.
 //
 // Their exports have this in common, and it decides the shape of all three: a
 // person's profile comes out, and their password does not. Auth0's bulk export

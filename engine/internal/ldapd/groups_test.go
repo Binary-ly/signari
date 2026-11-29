@@ -47,7 +47,7 @@ func search(base string, scope int, filter string) *ldapclient.SearchRequest {
 	return ldapclient.NewSearchRequest(base, scope, ldapclient.NeverDerefAliases, 0, 0, false, filter, nil, nil)
 }
 
-// A directory client lists groups and their members (7.02): `memberOf` on a
+// A directory client lists groups and their members: `memberOf` on a
 // person answers only the reverse. Each place a client looks for them.
 func TestGroupsAreEntries(t *testing.T) {
 	c := dial(t, startServerWith(t, Config{AllowAnonymousSearch: true}, newGroupDir(3, "eng", "ops")))

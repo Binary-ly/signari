@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// This deployment's own keys toward a SAML upstream (8.04), and what the upstream
+// This deployment's own keys toward a SAML upstream, and what the upstream
 // is held to using them for.
 
 func samlSourceOrg(ctx context.Context, conn *pgx.Conn, slug string) (string, error) {

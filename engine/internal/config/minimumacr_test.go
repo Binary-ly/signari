@@ -10,7 +10,7 @@ import (
 )
 
 // A client's acr floor is set by `apply`, left alone when omitted, planned
-// when changed, and refused by `plan` outside the ladder (4.02).
+// when changed, and refused by `plan` outside the ladder.
 func TestApplySetsAClientsMinimumACR(t *testing.T) {
 	ctx, pool, org := applyFixture(t)
 	tx, err := pool.Begin(ctx)

@@ -59,7 +59,7 @@ func NewRootKey(ref string, secret []byte) (*RootKey, error) {
 	}
 	// The module owns the nonce: GCM given one by its caller is refused under
 	// GODEBUG=fips140=only, and was, so serve could not start in that mode at
-	// all (3.11). It writes what was written before, a 96-bit nonce ahead of
+	// all. It writes what was written before, a 96-bit nonce ahead of
 	// the ciphertext and tag (crypto/cipher gcm.go), so every stored blob opens.
 	aead, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {

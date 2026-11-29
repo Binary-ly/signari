@@ -55,7 +55,7 @@ func TestForeignHashVectors(t *testing.T) {
 
 // Failing open on a malformed or unknown hash turns a bad import into an
 // authentication bypass for every affected user at once.
-// SHA-crypt through Verify (4.09): it signs in, asks to be rehashed, and the
+// SHA-crypt through Verify: it signs in, asks to be rehashed, and the
 // wrong password is refused. This test once asserted the opposite, while the
 // implementation disagreed with glibc; shacrypt_test.go holds the vectors.
 func TestSHACryptVerifiesAndIsRehashed(t *testing.T) {

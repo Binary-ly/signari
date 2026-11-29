@@ -115,7 +115,7 @@ func Metadata(in MetadataInput) (string, error) {
 	if in.SLOURL != "" {
 		sloBindings := []string{BindingRedirect, BindingPOST}
 		if in.ArtifactURL != "" {
-			// A logout message may come and go by artifact too (8.08).
+			// A logout message may come and go by artifact too.
 			sloBindings = append(sloBindings, BindingArtifact)
 		}
 		for _, b := range sloBindings {

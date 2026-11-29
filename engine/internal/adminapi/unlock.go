@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// unlockUser clears what wrong guesses charged to one person (4.06): the
+// unlockUser clears what wrong guesses charged to one person: the
 // password step's growing delay, the sign-in form's per-account budget under
 // each name they sign in with, and the second-factor step's. The delay decays
 // by itself within the hour; this is for the person on the telephone who

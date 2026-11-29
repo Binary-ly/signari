@@ -181,7 +181,7 @@ func TestACertificateIsPresentedAtTheTokenEndpoint(t *testing.T) {
 	}
 }
 
-// The clients safedial builds send through a span per request (3.09), and the
+// The clients safedial builds send through a span per request, and the
 // certificate has to reach the connection through that wrapper as well. Taking
 // the wrapper for the transport refused every mutual-TLS exchange as having no
 // certificate.

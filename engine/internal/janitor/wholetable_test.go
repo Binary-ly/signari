@@ -24,8 +24,8 @@ var readWhole = map[string]string{
 // A pass runs every minute for as long as the deployment lives, on tables that only
 // grow, so a statement with no index under it costs more each month and never shows
 // in a test, whose tables are small. Retention read every session on every pass, and
-// the audit head read the trail: found at 1,000,000 sessions and 5,000,000 events
-// (0.74), and only because those two tables were the ones seeded. So this is not a
+// the audit head read the trail: found at 1,000,000 sessions and 5,000,000 events,
+// and only because those two tables were the ones seeded. So this is not a
 // list of statements: it runs a real pass and asks the planner about each thing it
 // sent. A sweep added later is covered by having been run.
 func TestNoSweepReadsATableWhole(t *testing.T) {

@@ -781,7 +781,7 @@ func clientSetCIBA(ctx context.Context, conn *pgx.Conn, clientID, mode, endpoint
 	if clientID == "" {
 		return fmt.Errorf("give -client-id")
 	}
-	// The rules are store.SetClientCIBA's, which the Admin API shares (6.03).
+	// The rules are store.SetClientCIBA's, which the Admin API shares.
 	endpoint = strings.TrimSpace(endpoint)
 	if err := store.SetClientCIBA(ctx, conn, clientID, mode, endpoint); err != nil {
 		if errors.Is(err, store.ErrClientNotFound) {
@@ -831,7 +831,7 @@ func groupImpersonation(ctx context.Context, conn *pgx.Conn, orgID, group string
 		return nil
 	}
 
-	// Everybody in it, through the groups inside it too (11.09): each of them holds
+	// Everybody in it, through the groups inside it too: each of them holds
 	// the power, and a count of direct members alone would understate it.
 	var members, inside int
 	_ = conn.QueryRow(ctx, `
@@ -976,7 +976,7 @@ func instancePasswordBinds(ctx context.Context, conn *pgx.Conn, orgID, policy st
 	return nil
 }
 
-// userUnlock clears what wrong guesses charged to one person (4.06), as the
+// userUnlock clears what wrong guesses charged to one person, as the
 // Admin API's DELETE /admin/users/{id}/throttle does.
 func userUnlock(ctx context.Context, conn *pgx.Conn, orgID, email string) error {
 	if email == "" {
@@ -1329,7 +1329,7 @@ func decodeSeed(s string) ([]byte, error) {
 	return mfa.DecodeSecret(s)
 }
 
-// userAssignOTP makes a hardware OATH token a person's authenticator (4.12),
+// userAssignOTP makes a hardware OATH token a person's authenticator,
 // from the seed its vendor shipped. The codes it shows now prove the seed is
 // the token's: a mistyped or wrong seed would otherwise be stored, and the
 // person refused at their next sign-in by a factor nobody can use. For a
@@ -1385,7 +1385,7 @@ func otpKind(hotp bool) string {
 	return "totp"
 }
 
-// userAssignYubico makes a YubiKey's Yubico OTP slot a person's authenticator (4.27), from
+// userAssignYubico makes a YubiKey's Yubico OTP slot a person's authenticator, from
 // the private ID and AES key the slot was configured with. An OTP the token types now proves
 // both are its own, and gives its public ID and where its counters stand, so that OTP is
 // spent and every later one is accepted once. Nothing asks a validation service.
@@ -1614,7 +1614,7 @@ func instanceNewDeviceNotice(ctx context.Context, conn *pgx.Conn, orgID, notice 
 	return nil
 }
 
-// instanceOrgStatus suspends or reactivates an organisation (6.09), as PATCH
+// instanceOrgStatus suspends or reactivates an organisation, as PATCH
 // /admin/organizations/{orgID} does: refused at every entry point from the
 // next request, nothing ended.
 func instanceOrgStatus(ctx context.Context, conn *pgx.Conn, orgID, status string) error {
@@ -1701,7 +1701,7 @@ func instanceReauthWindow(ctx context.Context, conn *pgx.Conn, orgID string, win
 }
 
 // instanceSessionLifetime sets how long an organisation's sessions last, how
-// long unused (5.09), and how long a grant of offline_access lasts (5.10). A
+// long unused, and how long a grant of offline_access lasts. A
 // flag left out keeps what is there.
 func instanceSessionLifetime(ctx context.Context, conn *pgx.Conn, orgID string, lifetime, idle,
 	offline time.Duration, persistent string) error {
@@ -2704,7 +2704,7 @@ func idpSetEnabled(ctx context.Context, conn *pgx.Conn, slug string, enabled boo
 }
 
 // idpLink attaches an upstream subject to a person in the provider's
-// organisation (2.60), which is what the jwt-bearer grant resolves an
+// organisation, which is what the jwt-bearer grant resolves an
 // assertion's `sub` against. A key-publishing issuer (`idp add-issuer`) is never
 // a sign-in option, so no sign-in can create its links, and before this nothing
 // could: the documented workload set-up minted nothing without SQL.
@@ -2726,7 +2726,7 @@ func idpLink(ctx context.Context, conn *pgx.Conn, slug, subject, email string) e
 	if userID == "" {
 		return fmt.Errorf("no person with the address %s in that provider's organisation", email)
 	}
-	// A subject linked to somebody else is refused, not moved (0.37).
+	// A subject linked to somebody else is refused, not moved.
 	already, err := store.LinkSubject(ctx, conn, orgID, slug, userID, subject)
 	if errors.Is(err, store.ErrIdPLinkTaken) {
 		return fmt.Errorf("%w (`signari idp links -slug %s` shows them)", err, slug)
@@ -3100,7 +3100,7 @@ func dirSet(ctx context.Context, conn *pgx.Conn, orgID, slug, onMissing string, 
 	if set["dry-run"] {
 		change.DryRun = &dryRun
 	}
-	// Group sync (2.02): whether memberships are fetched, and for LDAP from
+	// Group sync: whether memberships are fetched, and for LDAP from
 	// which attribute; empty returns it to memberOf.
 	if set["fetch-groups"] {
 		change.FetchGroups = &fetchGroups
@@ -3226,7 +3226,7 @@ func resolveAttributeNames(ctx context.Context, conn *pgx.Conn, orgID, names str
 	return slices.Compact(out), nil
 }
 
-// outpostSetEnabled takes an outpost out of service, or puts it back (2.29).
+// outpostSetEnabled takes an outpost out of service, or puts it back.
 // The only way to stop one was deleting it, and nothing deleted it either.
 // Disabled, its token is refused from the outpost's next request to the core.
 func outpostSetEnabled(ctx context.Context, conn *pgx.Conn, orgID, name string, enabled bool) error {
@@ -3245,7 +3245,7 @@ func outpostSetEnabled(ctx context.Context, conn *pgx.Conn, orgID, name string, 
 	return nil
 }
 
-// outpostRotate gives an outpost a new token and prints it, once (8.31). The old
+// outpostRotate gives an outpost a new token and prints it, once. The old
 // one stops at once, so a leaked token is dealt with by a command and not by
 // registering the outpost again under another name.
 func outpostRotate(ctx context.Context, conn *pgx.Conn, orgID, name string) error {
@@ -3299,7 +3299,7 @@ func outpostRemove(ctx context.Context, conn *pgx.Conn, orgID, name string) erro
 	return nil
 }
 
-// promptSetEnabled switches a sign-in prompt off, or back on (2.29). Off, it is
+// promptSetEnabled switches a sign-in prompt off, or back on. Off, it is
 // neither asked nor answerable; the answers already given are kept.
 func promptSetEnabled(ctx context.Context, conn *pgx.Conn, orgID, slug string, enabled bool) error {
 	if orgID == "" || slug == "" {
@@ -3321,7 +3321,7 @@ func promptSetEnabled(ctx context.Context, conn *pgx.Conn, orgID, slug string, e
 }
 
 // racSetEnabled takes a remote-access connection out of service, or puts it
-// back (2.29). Disabled, it is neither listed nor connectable from the next
+// back. Disabled, it is neither listed nor connectable from the next
 // request; a session already open runs until it closes.
 func racSetEnabled(ctx context.Context, conn *pgx.Conn, orgID, slug string, enabled bool) error {
 	orgID, err := resolveOrg(ctx, conn, orgID)
@@ -3462,8 +3462,8 @@ func racSetParameters(ctx context.Context, conn *pgx.Conn, orgID, slug, raw stri
 	return nil
 }
 
-// migrationSourceAdd configures the provider an organisation is migrating off
-// (2.01): an OAuth provider's password grant, or the LDAP directory itself.
+// migrationSourceAdd configures the provider an organisation is migrating off:
+// an OAuth provider's password grant, or the LDAP directory itself.
 // Nothing could create one, so delegated verification could not be switched
 // on. The source is created disabled, and a replaced one keeps its state.
 func migrationSourceAdd(ctx context.Context, conn *pgx.Conn, orgID, kind, name, tokenEndpoint, ldapURL,
@@ -3566,7 +3566,7 @@ func migrationSourceRemove(ctx context.Context, conn *pgx.Conn, orgID string) er
 }
 
 // migrationSourceTest asks the source about one account exactly as a pending
-// person's first sign-in would, and names the step that failed (7.18): a
+// person's first sign-in would, and names the step that failed: a
 // wrong template, CA or StartTLS setting was otherwise found by somebody's
 // failed sign-in. The password is read from standard input, never the
 // command line, where it would sit in the shell's history and the process
@@ -3685,8 +3685,8 @@ func migrationSourceShow(ctx context.Context, conn *pgx.Conn, orgID string) erro
 	return nil
 }
 
-// ssfSetStatus pauses, disables or re-enables a client's Shared Signals stream
-// (2.29), telling the receiver as SSF 1.0 requires; store.SetStreamStatus says
+// ssfSetStatus pauses, disables or re-enables a client's Shared Signals stream,
+// telling the receiver as SSF 1.0 requires; store.SetStreamStatus says
 // what each change sends and keeps.
 func ssfSetStatus(ctx context.Context, conn *pgx.Conn, orgID, clientID, status, reason string) error {
 	if orgID == "" || clientID == "" || status == "" {
@@ -3726,7 +3726,7 @@ func ssfSetStatus(ctx context.Context, conn *pgx.Conn, orgID, clientID, status, 
 }
 
 // registrationRevoke stops a dynamic-registration token before it is spent or
-// expires (2.29): a leaked one could only be waited out. Chosen by -token-id,
+// expires: a leaked one could only be waited out. Chosen by -token-id,
 // or by -name when one live token has it.
 func registrationRevoke(ctx context.Context, conn *pgx.Conn, orgID, name, tokenID string) error {
 	if orgID == "" || (name == "") == (tokenID == "") {
@@ -3757,7 +3757,7 @@ func registrationRevoke(ctx context.Context, conn *pgx.Conn, orgID, name, tokenI
 }
 
 // resourceAdd registers a resource server an organisation's tokens may be
-// audienced to (1.87). Until one is, every `resource` a client asks for is
+// audienced to. Until one is, every `resource` a client asks for is
 // refused with invalid_target.
 func resourceAdd(ctx context.Context, conn *pgx.Conn, orgID, resource, name, scopes string) error {
 	if orgID == "" || resource == "" {

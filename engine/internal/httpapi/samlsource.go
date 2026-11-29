@@ -200,7 +200,7 @@ func (s *Server) handleSAMLSourceACS(w http.ResponseWriter, r *http.Request) {
 }
 
 // samlAttributeClaims is what an assertion's attributes look like to the attribute
-// mapping, which reads a verified payload by claim name (8.13). One value is a claim;
+// mapping, which reads a verified payload by claim name. One value is a claim;
 // several stay a list, which maps onto nothing rather than onto a guess at which one.
 // It holds only what ConsumeResponse read out of the verified assertion.
 func samlAttributeClaims(assertion *saml.InboundAssertion) []byte {

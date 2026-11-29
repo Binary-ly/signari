@@ -21,7 +21,7 @@ flows:
       - {stage: captcha, when: captcha_required}
 
       # Every way in this engine signs somebody in, each by name. A sign-in's
-      # proving stage must be the proof that route presented (2.49): this read
+      # proving stage must be the proof that route presented: this read
       # `- password`, and passkey, Kerberos and federated sign-ins walked past
       # it, which is how `passkey, session` came to admit a password. The
       # one_of is total -- its last branch has no condition -- and every branch

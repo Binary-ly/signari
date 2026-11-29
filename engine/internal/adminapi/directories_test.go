@@ -47,7 +47,7 @@ func standInDirectory(s *Server, report directory.SyncReport, err error) *[]bool
 }
 
 // A directory source is registered, tuned, given a group mapping and synced
-// through the Admin API as `signari dir` does it (6.07): its credentials
+// through the Admin API as `signari dir` does it: its credentials
 // sealed and never read back, an LDAP source left to a deployment-wide token,
 // and a mapping onto a group whose members may impersonate refused.
 func TestADirectorySourceIsManagedThroughTheAPI(t *testing.T) {

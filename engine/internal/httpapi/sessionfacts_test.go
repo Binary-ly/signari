@@ -16,7 +16,7 @@ import (
 )
 
 // Device posture and risk, kept with the session a sign-in made and read by a decision made
-// later, when there is no browser to ask (11.07).
+// later, when there is no browser to ask.
 
 func TestASignInWritesDownWhatItShowed(t *testing.T) {
 	f := newSignInFixture(t)

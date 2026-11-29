@@ -1,6 +1,6 @@
 // Package logging builds the engine's diagnostic logger: its format and level
 // from the environment, and a handler that names the request every line
-// logged with its context belongs to (3.07).
+// logged with its context belongs to.
 //
 // The diagnostic log is for operating the server, not evidence of what
 // happened to a person; that is the audit trail. So a line carries the subject

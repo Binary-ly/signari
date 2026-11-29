@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// A consent's lifetime (5.22).
+// A consent's lifetime.
 
 func consentFixture(t *testing.T, lifetime *int) (userID, clientID string, scopes func() []string,
 	record func(...string), age func(time.Duration)) {

@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/passwords"
 )
 
-// Doing without a password (5.15): only with two passkeys, so losing one
+// Doing without a password: only with two passkeys, so losing one
 // device is not the end of the account, and only where the sign-in flow takes
 // a passkey alone; the same guard on the directory's write path.
 

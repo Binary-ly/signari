@@ -10,7 +10,7 @@ import (
 )
 
 // Self-sign-up is opened, narrowed and closed through the Admin API as
-// `signari signup` does it (6.07), and the rule written is the one the sign-up
+// `signari signup` does it, and the rule written is the one the sign-up
 // page reads: nobody before, the named domain after, nobody again once closed.
 func TestSelfSignUpIsOpenedAndClosedThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

@@ -10,7 +10,7 @@ import (
 )
 
 // An upstream subject linked by an administrator to a person, as `signari idp
-// link` and the Admin API make it (2.60, 6.07): what the jwt-bearer grant
+// link` and the Admin API make it: what the jwt-bearer grant
 // resolves an assertion's sub against, since a key-publishing issuer signs
 // nobody in and so no sign-in can make its links.
 

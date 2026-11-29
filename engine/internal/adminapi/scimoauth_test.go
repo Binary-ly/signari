@@ -97,7 +97,7 @@ func TestATargetAuthenticatesByTheGrantItWasRegisteredWith(t *testing.T) {
 }
 
 // A target whose token endpoint takes the secret only in the form is given it
-// there and not by Basic as well (7.14), from registration to a sync that asks.
+// there and not by Basic as well, from registration to a sync that asks.
 func TestATargetIsGivenItsSecretInTheFormWhenRegisteredSo(t *testing.T) {
 	s, _ := newTestServer(t)
 	ctx := context.Background()

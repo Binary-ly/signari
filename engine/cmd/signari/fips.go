@@ -11,7 +11,7 @@ import (
 )
 
 // fipsPreflight refuses to serve under GODEBUG=fips140=only with anything
-// configured that the module would refuse by panicking a request (3.11):
+// configured that the module would refuse by panicking a request:
 // doctor.FIPSRefusals, which doctor reports from too, so the two cannot
 // disagree.
 func fipsPreflight(ctx context.Context, conn *pgx.Conn, getenv func(string) string, enforced bool) error {

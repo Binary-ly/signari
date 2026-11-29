@@ -82,7 +82,7 @@ func rawRS(raw []byte) (r, s *big.Int, err error) {
 }
 
 // ecdsaValueToDER rewrites an inbound ecdsa-sha256 SignatureValue from the r||s
-// XML Signature carries into the DER goxmldsig verifies (3.36). The value is
+// XML Signature carries into the DER goxmldsig verifies. The value is
 // not covered by the signature, so rewriting it changes nothing that was
 // signed. A sender's EC-signed request used to fail as a bad signature.
 func ecdsaValueToDER(sig *etree.Element, cert *x509.Certificate) error {

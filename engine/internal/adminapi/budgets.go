@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's budget (6.10): tokens its clients may be issued and
+// An organisation's budget: tokens its clients may be issued and
 // sign-ins its pages may take, a minute. Read by anyone who may read the
 // organisation; set by a deployment-wide caller only, since a tenant that set
 // its own budget would have none.

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The operator's token_issue provider is asked at every grant (2.03). It was
+// The operator's token_issue provider is asked at every grant. It was
 // asked at authorization_code redemption only, so its veto stopped a code and
 // nothing else, refresh included. Derived from the grant dispatch in
 // handleToken, so a grant added there without asking fails here by name.

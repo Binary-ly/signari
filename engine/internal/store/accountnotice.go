@@ -9,7 +9,7 @@ import (
 )
 
 // Notices to an account's holder raised where there is no mailer: the Admin
-// API and the CLI (4.14). A factor an administrator removed or replaced is
+// API and the CLI. A factor an administrator removed or replaced is
 // exactly what the holder must hear about on an independent channel, and it
 // was told nothing. Queued in the transaction that made the change, so the
 // notice and the change commit together, and delivered by serve's outbox
@@ -41,28 +41,28 @@ const (
 	NoticeProviderLinked   = "provider_linked"
 	NoticeProviderUnlinked = "provider_unlinked"
 	// NoticeSignInCode: a code to sign in with, emailed to the account's
-	// address (5.16). LinkID names the email_sign_in_codes row; the code is
+	// address. LinkID names the email_sign_in_codes row; the code is
 	// minted as it is sent, so it never sits in the outbox.
 	NoticeSignInCode = "sign_in_code"
 	// NoticeWalletConfirm: a code confirming a wallet sign-in answered from another
 	// device (StartVPConfirmation), minted as it is sent, as NoticeSignInCode's is.
 	NoticeWalletConfirm = "wallet_confirm"
-	// NoticeRecovery: somebody asked to reset this account (0.13). The reset is
+	// NoticeRecovery: somebody asked to reset this account. The reset is
 	// started as this is delivered, so its links never sit in the outbox and the
 	// request answers before anything is sent.
 	NoticeRecovery = "recovery"
 	// NoticeInvitation: an invitation's link, mailed to the address it is
-	// bound to (5.18). There is no account yet, so UserID is empty; LinkID
+	// bound to. There is no account yet, so UserID is empty; LinkID
 	// names the invitation, and the token is minted as the mail goes out.
 	NoticeInvitation = "invitation"
 	// NoticeAccountApproved: a self-sign-up an administrator approved can now
-	// sign in (5.19); its sign-up page said a message would come.
+	// sign in; its sign-up page said a message would come.
 	NoticeAccountApproved = "account_approved"
 	// NoticeNewDevice: a sign-in from a browser and system none of the
-	// person's recent sessions used (5.21); Device names it.
+	// person's recent sessions used; Device names it.
 	NoticeNewDevice = "new_device"
 	// NoticePasskeyBackupLost: a passkey that was backed up says it no longer
-	// is (5.23); Passkey names it.
+	// is; Passkey names it.
 	NoticePasskeyBackupLost = "passkey_backup_lost"
 )
 

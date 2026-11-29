@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// What comes after a credential is issued, and an offer kept to be fetched (12.08).
+// What comes after a credential is issued, and an offer kept to be fetched.
 
 func (f *tokenFixture) issueOne(t *testing.T, token string) map[string]any {
 	t.Helper()

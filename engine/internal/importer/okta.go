@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Importing from Okta (6.26).
+// Importing from Okta.
 //
 // Okta has no export file: the people are what its users API lists, User objects,
 // an array of them a page. This reads those pages, saved one after another into

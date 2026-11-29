@@ -16,7 +16,7 @@ import (
 )
 
 // Each ES algorithm is held to its own curve, whichever way the key arrives, and an RSA key
-// to the floor (9.04). A P-256 key under ES384 gives what its name does not say.
+// to the floor. A P-256 key under ES384 gives what its name does not say.
 func TestAKeyIsHeldToWhatItsAlgorithmNames(t *testing.T) {
 	ec := func(c elliptic.Curve) *ecdsa.PrivateKey {
 		t.Helper()
@@ -108,7 +108,7 @@ func TestAnRSAKeySizeIsChosenAndKept(t *testing.T) {
 	}
 }
 
-// The first key of an algorithm is published and promoted as any other (9.04). Five messages
+// The first key of an algorithm is published and promoted as any other. Five messages
 // told an operator to do this with `keys rotate -alg`, which answered that the algorithm
 // signed nothing, so EdDSA and PS256 could be chosen for a client and never held. A key
 // asked for on an RSA algorithm has the size asked for, and what cannot be made is refused

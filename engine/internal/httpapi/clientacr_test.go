@@ -211,7 +211,7 @@ func TestAClientFloorReachesRefreshTokensAlreadyIssued(t *testing.T) {
 			status, body["error_description"])
 	}
 
-	// A floor above multi-factor (4.15) reaches refresh tokens too: this
+	// A floor above multi-factor reaches refresh tokens too: this
 	// check once ran only for a floor of exactly 2.
 	setClientFloor(t, f.pool, f.clientID, "3")
 	if status, _ := refresh(mint()); status != http.StatusBadRequest {

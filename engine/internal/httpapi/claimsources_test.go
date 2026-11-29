@@ -18,7 +18,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Every source and transform, through each place a claim goes (10.04): the ID token, the
+// Every source and transform, through each place a claim goes: the ID token, the
 // access token and userinfo.
 func TestAClaimIsMadeFromMoreThanAnAttribute(t *testing.T) {
 	f := newTokenFixture(t)

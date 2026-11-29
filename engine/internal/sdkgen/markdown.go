@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Markdown renders the document as a reference to read (6.22): each
+// Markdown renders the document as a reference to read: each
 // operation with what it needs, the fields it takes and the fields it
 // answers, grouped by the first segment of its path. Made with the clients,
 // from the same document, and held current by the same test.

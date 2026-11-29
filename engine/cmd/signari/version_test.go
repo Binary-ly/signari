@@ -54,7 +54,7 @@ func TestVersionReportsThePinTheReleaseScriptChecks(t *testing.T) {
 		t.Errorf("version does not name the schema this binary expects (%q):\n%s", want, out.String())
 	}
 
-	// -o json: the same values, the pin empty rather than explained (6.15).
+	// -o json: the same values, the pin empty rather than explained.
 	out.Reset()
 	if err := printVersion(&out, "json"); err != nil {
 		t.Fatal(err)

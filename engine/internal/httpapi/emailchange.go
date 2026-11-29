@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// /account/email: a person moving their account to another address (5.06).
+// /account/email: a person moving their account to another address.
 //
 // There was no way to do it but asking an administrator. The address is the
 // account's recovery channel and, verified, an identity relying parties key

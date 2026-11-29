@@ -146,7 +146,7 @@ const (
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // ErrFIPS is a SHA-1 code, or a key under 112 bits, under GODEBUG=fips140=only,
-// whose module refuses HMAC with anything but SHA-2 or SHA-3 (3.11). A code
+// whose module refuses HMAC with anything but SHA-2 or SHA-3. A code
 // check used to panic its request.
 var ErrFIPS = errors.New("mfa: FIPS 140-only mode refuses HMAC-SHA1 and keys under 112 bits; " +
 	"an organisation can enrol SHA256 authenticators, or use a passkey")

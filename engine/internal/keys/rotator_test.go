@@ -14,7 +14,7 @@ import (
 )
 
 // Rotation advances unattended, one safe step at a time, and only when each
-// step is due (3.16): a key past the period gets a `next`, which is promoted
+// step is due: a key past the period gets a `next`, which is promoted
 // only after a day of publication, and the key it replaced is retired only
 // once nothing can still be verifying against it. Time is moved by
 // backdating the rows, on an instance of the test's own.

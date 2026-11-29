@@ -13,7 +13,7 @@ import (
 )
 
 // Duo is configured and people enrolled through the Admin API as `signari duo
-// set|enroll` does it (6.07): the keys are checked against Duo before anything
+// set|enroll` does it: the keys are checked against Duo before anything
 // is stored, its secret is never read back, and a person is enrolled only in
 // an organisation whose Duo works.
 func TestDuoIsConfiguredAndPeopleEnrolledThroughTheAPI(t *testing.T) {

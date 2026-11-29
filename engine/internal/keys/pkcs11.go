@@ -10,7 +10,7 @@ import (
 	"github.com/eclipse-keypont/crypto11"
 )
 
-// A PKCS#11 module (3.14). Built only with `-tags pkcs11` and cgo, because a
+// A PKCS#11 module. Built only with `-tags pkcs11` and cgo, because a
 // module is a C library loaded at run time, and the static image this project
 // ships has no C at all; the pkcs11 image target in the Dockerfile is the one
 // that does.

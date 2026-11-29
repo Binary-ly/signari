@@ -19,7 +19,7 @@ import (
 	"signari.dev/engine/internal/provider"
 )
 
-// Several providers on one hook (10.06): each may refuse, a claim has one source, and
+// Several providers on one hook: each may refuse, a claim has one source, and
 // the two hooks whose answer is a value keep one.
 
 type composing struct {

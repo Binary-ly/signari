@@ -10,7 +10,7 @@ import (
 
 // The sign-in page links to recovery unless the recovery flow denies it, and
 // to sign-up only when self-service sign-up is open. Neither was linked, so
-// both existed and nobody signing in could reach them (2.14).
+// both existed and nobody signing in could reach them.
 func TestTheSignInPageOffersRecoveryAndSignUpAsConfigured(t *testing.T) {
 	j := newPasskeyJourney(t) // a server whose issuer is its instance's, so the default organisation resolves
 	ctx := context.Background()

@@ -111,8 +111,8 @@ func countRoundTripsOf(t *testing.T, srv *Server) *roundTrips {
 	return trips
 }
 
-// Introspection asks what has become of the token in the round trip that finds the client
-// (E.23), one round trip for the whole answer, and that answer is still the token's: a
+// Introspection asks what has become of the token in the round trip that finds the client,
+// one round trip for the whole answer, and that answer is still the token's: a
 // revoked token read that way is inactive.
 func TestIntrospectionAsksTheTokensStandingWithTheClient(t *testing.T) {
 	f := newTokenFixture(t)

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// /account/security (5.02, 5.03): the person sees every way they sign in and
+// /account/security: the person sees every way they sign in and
 // removes their own authenticator app, email codes or text-message codes,
 // behind a recent sign-in, audited and told; the last second factor takes the
 // recovery codes with it.

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// Who made a change (6.05): the token, the person the caller acts for, the
+// Who made a change: the token, the person the caller acts for, the
 // break-glass token marked, and what each setting was before.
 
 func patchAs(t *testing.T, s *Server, token, operator, path, body string) *httptest.ResponseRecorder {

@@ -14,7 +14,7 @@ import (
 var ErrStreamUnknown = errors.New("that client has no Shared Signals stream in the organisation")
 
 // SetStreamStatus pauses, disables or re-enables a Shared Signals stream, with
-// what SSF 1.0 requires of a transmitter that does so (2.29). There was no way
+// what SSF 1.0 requires of a transmitter that does so. There was no way
 // to pause one at all.
 //
 //   - A stream leaving enabled is told so first: "If a Transmitter decides to

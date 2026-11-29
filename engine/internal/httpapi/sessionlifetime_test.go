@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// How long a session lasts, and how long unused (5.09). Time is moved by
+// How long a session lasts, and how long unused. Time is moved by
 // shifting the session's own timestamps back together, which is what waiting
 // would have done to them.
 

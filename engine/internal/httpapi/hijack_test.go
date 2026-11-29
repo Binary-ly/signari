@@ -20,7 +20,7 @@ import (
 // Every wrapper a request passes through leaves the connection reachable. A
 // remote-access session upgrades to a websocket, which hijacks it, and a
 // wrapper that hid it answered every session 501 "does not implement
-// http.Hijacker" (3.32).
+// http.Hijacker".
 func TestEveryWrapperLeavesTheConnectionHijackable(t *testing.T) {
 	s := &Server{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	hijack := func(herr *error) http.Handler {

@@ -13,7 +13,7 @@ import (
 )
 
 // An upstream's multi-factor authentication satisfies an `mfa` stage when the
-// operator trusts the value it is asserted with, and only then (2.13). A
+// operator trusts the value it is asserted with, and only then. A
 // federated sign-in recorded amr `fed` alone, so under an unconditional `mfa`
 // stage everybody arriving through a provider with no factor enrolled here was
 // refused, however strongly the provider had authenticated them.
@@ -27,7 +27,7 @@ flows:
     on: authentication
     stages:
       # A provider is a way in of its own: a sign-in's proving stage must be
-      # the proof presented (2.49), so a flow naming only password refuses it.
+      # the proof presented, so a flow naming only password refuses it.
       - one_of:
           - {stage: federated, when: proved_by_federated}
           - {stage: password}

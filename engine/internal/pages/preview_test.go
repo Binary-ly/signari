@@ -443,6 +443,19 @@ func previewData(p *i18n.Printer) map[string]map[string]any {
 				{"ID": "d-2", "UserAgent": "", "When": "2 September 2026", "Until": "2 October 2026"},
 			},
 		}),
+		// How is a message key, as describeAuth gives it, which the page translates;
+		// Signed is formatted as handleSessions formats it.
+		"sessions": csrf(map[string]any{
+			"Message": "",
+			"Sessions": []map[string]any{
+				{"SID": "s-1", "UserAgent": "Firefox on Linux", "How": "sessions.how.passkey",
+					"Signed": "29 November 2026, 09:12 UTC", "Current": true},
+				{"SID": "s-2", "UserAgent": "", "How": "sessions.how.mfa",
+					"Signed": "27 November 2026, 18:40 UTC", "Current": false},
+			},
+		}),
+		"recoverycodes": csrf(map[string]any{"HasFactor": true, "Remaining": 7}),
+		"accountpw":     csrf(map[string]any{"Error": "", "Message": ""}),
 		"connected": map[string]any{
 			"CSRF": "8f2c1d94a7be4e0f", "Message": "",
 			"Apps": []map[string]any{

@@ -204,9 +204,9 @@ any other writer:
 - a source cannot be linked to a group that may impersonate.
 
 The reason is the one [directory sync](directory-sync.md) already follows.
-Whoever administers the upstream decides who is in its groups. Before this,
-sending a matching display name took the existing group over. The upstream's
-people went in, everyone else was removed, and the group kept everything it
+Whoever administers the upstream decides who is in its groups. If sending a
+matching display name took an existing group over, the upstream's people would go
+in, everyone else would be removed, and the group would keep everything it
 already granted.
 
 If you want an upstream group to reach an application, let the source create the

@@ -153,40 +153,15 @@ chain or reads a header.
 With nothing configured, `posture` is nil, and a rule requiring a device is never
 satisfied. That is visible, rather than silently permissive.
 
-## The firewall signal (21 August 2026)
+## The host firewall signal
 
-It was found by sweeping the codebase for wire fields that are decoded and never
-read. The same sweep found the Lightweight Directory Access Protocol
-([LDAP](glossary.md#ldap)) fields `typesOnly` and `timeLimit`.
-
-`verifyResponse.DeviceSignal.OSFirewall` was parsed out of Google's Verified
-Access response, and left out of the compliance verdict. A comment claimed
-compliance meant *"the posture signals Google reports are all satisfied"*.
-
-It did not. A managed device with disk encryption and a screen lock, but its host
-firewall switched off, was reported **compliant**. The rule's own documentation
-said it checked everything reported.
-
-Either the code or the comment was wrong. Which one is not a question the
-specification answers: it is a policy question about the fleet.
-
-**Adding the signal unconditionally would have been the wrong fix**, and it is
-the fix that looks right at first sight. Disk encryption and screen lock are
-close to universal on managed estates. The host firewall is not. Plenty of
-managed macOS and Linux fleets run with it off deliberately, behind a network
-their administrators already control.
-
-Turning it on for everybody would have locked those people out of their identity
-provider, to enforce a policy nobody set here. The failure would have arrived as
-"sign-ins stopped working after an upgrade", with nothing in the response saying
-which signal caused it.
-
-So it is opt-in, via `SIGNARI_CHROME_REQUIRE_FIREWALL=1`, with the default
-preserving current behaviour. What was actually broken was not the policy but
-the inability to express one.
-
-An administrator who *did* require a host firewall had no way to say so. And the
-next person to read the file could not tell whether the omission was deliberate.
+Google's Verified Access response reports whether the host firewall is on, in
+`osFirewall`. `SIGNARI_CHROME_REQUIRE_FIREWALL=1` adds it to the compliance
+verdict. It is off by default. Disk encryption and a screen lock are close to
+universal on managed fleets, and the host firewall is not: plenty of managed
+macOS and Linux fleets run with it off deliberately, behind a network their
+administrators control. Requiring it for everybody would lock those people out,
+with nothing in the response saying which signal did it.
 
 An absent `osFirewall` counts as **not** satisfied when the signal is required.
 That is the rule the other signals already follow. A policy that has not reached

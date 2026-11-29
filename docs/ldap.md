@@ -115,9 +115,8 @@ its search group from its registration instead. You set it with
 `signari outpost search-group`, and the core enforces it. See
 [outposts](outposts.md#what-an-outpost-token-is-worth).
 
-Before this, any account that could bind could list the directory. If an
-application's service account searches for other people, add it to the search
-group. Otherwise its searches will come back with only its own entry. An outpost
+If an application's service account searches for other people, add it to the
+search group. Otherwise its searches come back with only its own entry. An outpost
 ignores `SIGNARI_LDAP_SEARCH_GROUP` in its own environment, and logs a warning
 naming it, because its registration decides.
 

@@ -290,17 +290,13 @@ a test vector precisely because of this, and
 | Disclosure | `WyJfMjZiYzRMVC1hYzZxMktJNmNCVzVlcyIsICJmYW1pbHlfbmFtZSIsICJNw7ZiaXVzIl0` |
 | Digest | `X9yH0Ajrdm1Oij4tWso9UzzKJvPoDxwmuEcO3XAdRC0` |
 
-Two related details, both found by mutation rather than by reading:
+Two related details:
 
-- **`Disclosure.Digest()` and `DigestOf()` were two implementations of that one
-  rule.** The specification's vector exercised the second, and issuance called
-  the first. Breaking the issuance path exactly as §4.2.3 warns broke no test.
-  They are now one function.
+- **Issuance and the specification's vector share one digest function**, so the
+  vector tests the path issuance takes.
 - **`typ` is `dc+sd-jwt`.** draft-18 renamed it from `vc+sd-jwt` "to avoid
-  conflict with the vc media type name". The test asserting it originally
-  compared the header against Signari's own constant. That was a tautology, which
-  passed when the constant was changed to the deprecated value. It compares a
-  literal now.
+  conflict with the vc media type name". The test compares the header with a
+  literal, not with Signari's own constant, so changing the constant fails it.
 
 ### Key binding, which is the point of the proof
 

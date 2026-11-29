@@ -121,12 +121,11 @@ request has gained an option, not the integrity property. With it on, a plain
 request from such an application is refused, and no session or code comes of it.
 
 **A push is at most 64 KiB**, refused with `413` past it, because a pushed request
-is a handful of parameters. Until October 2026 the limit was declared and applied
-to nothing. So a push was read up to net/http's 10 MB form ceiling.
+is a handful of parameters.
 
 **Sixty pushes per address per minute for a public client.** Every push is a
-stored row, and a public client authenticates nothing here. So before this, a
-stranger could have Signari write rows without limit. A browser pushes one per
+stored row, and a public client authenticates nothing here, so without the limit
+a stranger could have Signari write rows without end. A browser pushes one per
 sign-in.
 
 **6,000 per minute per confidential client**, counted after it authenticates and

@@ -216,8 +216,7 @@ The discovery document lists `prompt_values_supported`: `none`, `login`,
 `consent`, `select_account` and `create`. Signari refuses a prompt value outside
 that list with `invalid_request`, and the case must match too. So
 `prompt=Login` is an error, not a request that silently re-authenticates
-nobody. Until October 2026, Signari ignored `create`, and it also ignored any
-value it did not know.
+nobody.
 
 ## Rate limiting
 
@@ -225,23 +224,6 @@ Signari accepts ten sign-ups per network address per hour. This endpoint writes
 rows and, where mail is configured, sends messages. Ten is far above what a
 person needs, and far below what makes a useful flooding tool.
 
-## What this cost to get right
-
-Two bugs were found by running this feature, not by reading it. Both are worth
-recording, because the same kind of bug recurs.
-
-**Row-level security hid the invitations from the engine.** The new tables were
-given the policy that predates migration 0018, `org_id = core.current_org_id()`.
-But the engine sets no organisation context, so the policy evaluated against
-NULL and returned nothing. Nobody saw it in development. A development data
-source name (DSN) names a superuser, and superusers bypass
-[row-level security](glossary.md#rls) entirely. A test now asserts that *every*
-policy admits the engine, or is explicitly `USING (true)` with the reasoning
-written down.
-
-**A CHECK constraint forbade the protocol in the same migration.** It asserted
-that `used_at` and `used_by` are set together. That contradicts claiming the
-invitation before the account exists. Every claim failed, and the endpoint
-reported "that invitation link is not valid", because the handler treated any
-error as a refusal. A constraint violation and a spent link are not the same
-thing, and the handler now logs the difference.
+An invitation that cannot be claimed because of an error, rather than because it
+was spent or has expired, is logged as that error. The person still sees "that
+invitation link is not valid".

@@ -96,26 +96,8 @@ network are refused when they are added.
 A network that covers every address is refused, whether it is written as
 `0.0.0.0/0`, as `::/0`, or as the IPv4-mapped `::ffff:0.0.0.0/96`. An IPv4-mapped
 network is read as the IPv4 network it means, both when it is added and when it
-is loaded.
-
-The mapped `/96` passed the old check, because 96 bits are not zero. Yet it
-matched every IPv4 source, and at 96 bits it outranked every real range under
-most-specific matching.
-
-## A correction
-
-An earlier version of this page documented `SIGNARI_RADIUS_CLIENTS` as the way to
-configure devices. **That variable never existed.** Nor did the listener.
-`internal/radius` was complete, tested against CVE-2024-3596, and imported by
-nothing at all. So `signari serve` had no way to answer an Access-Request, while
-this page and the roadmap both recorded RADIUS as working.
-
-Every test passed throughout, because tests prove a package behaves and say
-nothing about whether anything calls it. It was found by searching for importers
-of `internal/radius` and getting no results, next to `internal/ldapd`, which the
-command line imports.
-
-The listener now exists, and is verified below.
+is loaded. Read literally, the mapped `/96` would match every IPv4 source, and at
+96 bits it would outrank every real range under most-specific matching.
 
 ## Clients live in the database
 
@@ -206,10 +188,10 @@ many.
 
 **A retransmission is answered, not asked again.** The same bytes from the same
 source within thirty seconds get the same reply. While the first is still being
-answered, they get nothing. Before this, a device retrying a wrong password
-counted twice towards the budget. A retried code was refused because the first
-had spent it, and an access point that missed an Accept was sent a Reject. The
-packet is checked first, so a device disabled since is answered nothing.
+answered, they get nothing. So a device retrying a wrong password counts once
+towards the budget, a retried code is not refused for the first having spent it,
+and an access point that missed an Accept is not sent a Reject. The packet is
+checked first, so a device disabled since is answered nothing.
 
 **A supplicant can resume.** A "supplicant" is the software on the person's device
 that joins the network. The session stays in Signari for eight hours, and the

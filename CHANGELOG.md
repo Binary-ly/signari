@@ -4,8 +4,13 @@ Each release, what it changes and what an operator should know before upgrading 
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
-## Unreleased
+## v0.2.1 — 2026-11-30
 
+- **The sign-in pages and the console are drawn in Signari's identity by default:**
+  IBM Plex, the drawn wordmark in the header when an organisation sets no logo or name,
+  square panels, and a new palette for light and dark. An organisation's own brand
+  settings still apply over it. A deployment that relied on the old defaults looks
+  different after the upgrade; [theming](docs/theming.md) lists the new ones.
 - **The Go and Express quickstarts were open to login cross-site request forgery.**
   Each kept a sign-in's `state` on its server without tying it to the browser that
   began the sign-in. So somebody could begin a sign-in, stop at the callback, and send
@@ -24,7 +29,7 @@ and its entry says how.
   it. The image holds the release binary itself, checked byte for byte, and is
   signed with cosign, with the binary's SBOM and SLSA build provenance attested to
   its digest. `SECURITY.md` says how to check one.
-- The Helm chart is at 0.2.0 and deploys the engine's 0.2.0 image. Its page now says
+- The Helm chart is at 0.2.1 and deploys the engine's 0.2.1 image. Its page now says
   the console's images are not published yet, and how to give it your own.
 - **A Trust Anchor can set `trust_mark_owners` and `trust_mark_issuers`.**
   `signari trust-mark owners` and `trust-mark issuers` refused both from every entity,
@@ -44,11 +49,24 @@ and its entry says how.
 - **The Admin API clients are Apache-2.0.** `sdk/go` and `sdk/typescript` were
   AGPL-3.0 like the rest, so a program importing one to automate Signari took on
   AGPL's terms. The engine, console, operator and Terraform provider stay AGPL-3.0.
-- Each release will carry the licences of everything its binary links, as
+- Each release carries the licences of everything its binary links, as
   `<binary>.licenses.txt`, written by the new `scripts/third-party-licenses.sh`. CI
   runs it on every change, so a dependency without a licence fails then.
 - SECURITY.md says a report is acknowledged within five business days, and what to
   do without access to GitHub's private reporting.
+- [Design decisions](docs/design-decisions.md) publishes the records the code cites as
+  ADR-001 to ADR-012: the schema boundary, the key layer, the session model and the
+  rest, with the two that were reversed kept and marked superseded.
+- The feature pages describe how Signari behaves now. The accounts of how defects were
+  found, which several pages carried, are condensed into
+  [Before v0.1.0](#before-v010) below, and the private work plan's item numbers are
+  gone from the code's comments.
+- The repository has issue forms, a pull request checklist and a
+  [code of conduct](CODE_OF_CONDUCT.md), and the README shows the status of CI, the
+  conformance plans and the quickstarts.
+- Two tests that could fail for reasons outside themselves are fixed: one compared the
+  configuration version with a value other packages move at the same time, and one
+  took the planner's walk of a tiny table for a missing index.
 
 ## v0.2.0 — 2026-11-25
 

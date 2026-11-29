@@ -6,6 +6,12 @@
 # A quickstart is a dependency of nothing else here, so without this a change to
 # one, a Dependabot bump of its library or base image among them, was checked by no
 # job at all: every other workflow passes whether or not anybody can sign in to it.
+#
+# It runs when the engine's code changes too. Each quickstart checks the ID token
+# with a library of its own language, none sharing code with the engine: Go's
+# standard library, openid-client in Express and Next.js, Authlib in Django, Spring
+# Security, and jumbojett's OpenIDConnectClient in Laravel. And it is the one job
+# where a sign-in meets a browser's Content Security Policy and cookie rules.
 name: quickstarts
 
 on:
@@ -16,7 +22,9 @@ on:
       - deploy/demo/**
       - deploy/postgres-init/**
       - deploy/tls/**
-      - engine/Dockerfile
+      - engine/**
+      - "!engine/**/*_test.go"
+      - "!engine/**/testdata/**"
       - interop/quickstarts-e2e.mjs
       - .github/workflows/quickstarts.yml
   # Every branch, as ci.yml runs, but only when what this tests changed.
@@ -27,11 +35,13 @@ on:
       - deploy/demo/**
       - deploy/postgres-init/**
       - deploy/tls/**
-      - engine/Dockerfile
+      - engine/**
+      - "!engine/**/*_test.go"
+      - "!engine/**/testdata/**"
       - interop/quickstarts-e2e.mjs
       - .github/workflows/quickstarts.yml
-  # A base image named by tag moves under it, and the libraries a lockfile does not
-  # hold move too, so the quick start can break with nothing changed here.
+  # The runner's Chrome is updated under this job, and a sign-in a new Chrome
+  # refuses is one people meet too, so it runs weekly with nothing changed here.
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:

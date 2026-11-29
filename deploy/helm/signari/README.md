@@ -77,6 +77,26 @@ helm install signari ./deploy/helm/signari \
   --set migrations.superuserDsnSecretKey=BOOTSTRAP_DSN
 ```
 
+## The image
+
+The chart deploys `ghcr.io/binary-ly/signari` at its `appVersion`, the image the
+release of that number publishes. That image is the release binary itself, the one
+signed beside the release, checked byte for byte before it is pushed, in a
+distroless image that runs as 65532:65532. It is signed by digest, with the
+binary's SBOM and its build provenance attested to the same digest. Check it before
+you deploy it:
+
+```sh
+cosign verify ghcr.io/binary-ly/signari:0.2.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/Binary-ly/signari/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$'
+gh attestation verify oci://ghcr.io/binary-ly/signari:0.2.0 -R Binary-ly/signari
+```
+
+A tag can be pointed at another image after you checked it, so in production
+deploy the digest that `cosign verify` printed: `--set image.tag=0.2.0@sha256:<digest>`.
+Releases before v0.2.0 published no image.
+
 ## Migrations
 
 Run as a `pre-install,pre-upgrade` Helm hook Job (`migrate all`), never on engine
@@ -106,8 +126,11 @@ the write surface for the entire identity provider. It serves TLS from
 
 Off by default. `console.enabled` adds the administration console beside the
 engine: one pod holding php-fpm and nginx, a ClusterIP Service on 8080, and a
-migration Job for its own tables that runs after the engine's. Images are built
-from `admin/Dockerfile`, the default target and `--target web`. It connects to the
+migration Job for its own tables that runs after the engine's. Its two images are
+built from `admin/Dockerfile`, the default target and `--target web`. No release
+publishes them yet, so build both, push them to a registry your cluster can pull
+from, and name it with `console.image.repository` and `console.image.webRepository`;
+the defaults name repositories that do not exist. It connects to the
 database as `signari_admin` and nothing wider, and writes through the Admin API,
 so it needs `adminApi.enabled` or `console.adminUrl`. Give it `console.url`,
 `console.database.host`, and `console.secret.appKey` and `.dbPassword` (or

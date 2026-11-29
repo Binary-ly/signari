@@ -95,3 +95,9 @@ access log showed `/oauth2/jwks` fetched for the signature. With the ES256 line 
 out, the same sign-in was refused and the browser was sent back to Spring's sign-in
 page. A callback this browser never
 began went to `/login?error`, and `/me` signed out sent the browser to sign in.
+
+Since 29 November 2026, continuous integration (CI) runs this example in the compose
+stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
+A new person signs in to it in Chrome, with a password and then by single sign-on,
+and the run fails unless the application says "Signed in as" them. The job is
+`.github/workflows/quickstarts.yml`.

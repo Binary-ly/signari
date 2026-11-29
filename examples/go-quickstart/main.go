@@ -47,9 +47,17 @@ type pending struct {
 type app struct {
 	p                          provider
 	clientID, secret, redirect string
+	callbackPath               string
 	mu                         sync.Mutex
 	pending                    map[string]pending // by state
 }
+
+// stateCookie ties a sign-in to the browser that began it, holding its state.
+// Without it the callback would finish a sign-in for any browser that brought the
+// state back: somebody could begin one, stop at the callback, and send that link
+// to another person, who would then be signed in here as them. RFC 6749 section
+// 10.12 says a client MUST protect its redirection URI from that.
+const stateCookie = "signari_state"
 
 func main() {
 	issuer, clientID := os.Getenv("SIGNARI_ISSUER"), os.Getenv("CLIENT_ID")
@@ -71,6 +79,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	a.callbackPath = u.Path
 	http.HandleFunc("/login", a.login)
 	http.HandleFunc(u.Path, a.callback)
 	log.Printf("open http://%s/login", u.Host)
@@ -86,12 +95,20 @@ func random() string {
 }
 
 // login sends the browser to Signari with a fresh state, nonce and PKCE
-// verifier, kept here until the callback.
+// verifier, kept here until the callback, and the state in a cookie as well.
 func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	state, nonce, verifier := random(), random(), random()
 	a.mu.Lock()
+	// Sign-ins nobody came back from are dropped here, so they cannot pile up.
+	for s, p := range a.pending {
+		if time.Since(p.made) > 10*time.Minute {
+			delete(a.pending, s)
+		}
+	}
 	a.pending[state] = pending{verifier: verifier, nonce: nonce, made: time.Now()}
 	a.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: state, Path: a.callbackPath, MaxAge: 600,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: strings.HasPrefix(a.redirect, "https:")})
 	challenge := sha256.Sum256([]byte(verifier))
 	q := url.Values{"response_type": {"code"}, "client_id": {a.clientID}, "redirect_uri": {a.redirect},
 		"scope": {"openid profile email"}, "state": {state}, "nonce": {nonce},
@@ -104,6 +121,12 @@ func (a *app) callback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
 		http.Error(w, "the sign-in was refused: "+e+": "+q.Get("error_description"), http.StatusForbidden)
+		return
+	}
+	held, err := r.Cookie(stateCookie)
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: a.callbackPath, MaxAge: -1})
+	if err != nil || subtle.ConstantTimeCompare([]byte(held.Value), []byte(q.Get("state"))) != 1 {
+		http.Error(w, "this sign-in was not begun in this browser", http.StatusBadRequest)
 		return
 	}
 	a.mu.Lock()

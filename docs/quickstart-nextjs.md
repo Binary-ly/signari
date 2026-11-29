@@ -90,3 +90,9 @@ On 14 November 2026, with Node 24, Next.js 16.4.6, React 19.3.1 and openid-clien
 running engine over TLS. Ada signed in through the engine's pages and the application
 said "Signed in as ada@staff.test". The engine's access log showed `/oauth2/jwks` fetched
 after the token call. A callback this browser never began was refused.
+
+Since 29 November 2026, continuous integration (CI) runs this example in the compose
+stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
+A new person signs in to it in Chrome, with a password and then by single sign-on,
+and the run fails unless the application says "Signed in as" them. The job is
+`.github/workflows/quickstarts.yml`.

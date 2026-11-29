@@ -4,6 +4,29 @@ Each release, what it changes and what an operator should know before upgrading 
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## Unreleased
+
+- **The Go and Express quickstarts were open to login cross-site request forgery.**
+  Each kept a sign-in's `state` on its server without tying it to the browser that
+  began the sign-in. So somebody could begin a sign-in, stop at the callback, and send
+  that link to another person, whose browser would then be signed in to the
+  application as them. RFC 6749 section 10.12 says a client MUST protect its
+  redirection URI from this. Both now keep the `state` in a cookie as well, and refuse
+  a callback that does not bring it. **If you copied either into an application, make
+  the same change.** The Next.js, Django, Spring Boot and Laravel quickstarts were not
+  affected. The engine was not affected: this is the application's check.
+- CI now signs in to all six quickstarts in Chrome whenever they, the compose stack or
+  the engine change: with a password, by single sign-on, and with a callback opened
+  in a browser that did not begin the sign-in, which each must refuse.
+- **The engine's container image is published** with each release, as
+  `ghcr.io/binary-ly/signari:<version>`, the image the Helm chart deploys. Until now
+  the chart named an image no release had published, so an install could not pull
+  it. The image holds the release binary itself, checked byte for byte, and is
+  signed with cosign, with the binary's SBOM and SLSA build provenance attested to
+  its digest. `SECURITY.md` says how to check one.
+- The Helm chart is at 0.2.0 and deploys the engine's 0.2.0 image. Its page now says
+  the console's images are not published yet, and how to give it your own.
+
 ## v0.2.0 — 2026-11-25
 
 - **`serve` refuses a privileged database role.** When `SIGNARI_DSN`, or

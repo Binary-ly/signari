@@ -5,6 +5,7 @@
 //
 //   SIGNARI_ISSUER=https://id.example.com CLIENT_ID=quickstart CLIENT_SECRET=... \
 //   REDIRECT_URI=http://127.0.0.1:3000/callback npm start
+import { timingSafeEqual } from "node:crypto";
 import express from "express";
 import * as client from "openid-client";
 
@@ -30,6 +31,18 @@ const config = await client.discovery(new URL(issuer), clientId, undefined,
 const pending = new Map();
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+// The state in a cookie too, which ties a sign-in to the browser that began it.
+// Without it the callback would finish a sign-in for any browser that brought the
+// state back: somebody could begin one, stop at the callback, and send that link to
+// another person, who would then be signed in here as them. RFC 6749 section 10.12
+// says a client MUST protect its redirection URI from that.
+const STATE_COOKIE = "signari_state";
+const stateCookie = { httpOnly: true, sameSite: "lax", path: new URL(redirectUri).pathname,
+  maxAge: 10 * 60 * 1000, secure: redirectUri.startsWith("https:") };
+const cookieOf = (req, name) => (req.headers.cookie ?? "").split(/; */)
+  .find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);
+const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
 const app = express();
 
 app.get("/", (req, res) => {
@@ -41,7 +54,12 @@ app.get("/login", async (req, res) => {
   const verifier = client.randomPKCECodeVerifier();
   const state = client.randomState();
   const nonce = client.randomNonce();
+  // Sign-ins nobody came back from are dropped here, so they cannot pile up.
+  for (const [s, held] of pending) {
+    if (Date.now() - held.made > 10 * 60 * 1000) pending.delete(s);
+  }
   pending.set(state, { verifier, nonce, made: Date.now() });
+  res.cookie(STATE_COOKIE, state, stateCookie);
   const url = client.buildAuthorizationUrl(config, {
     redirect_uri: redirectUri,
     scope: "openid email profile",
@@ -55,6 +73,12 @@ app.get("/login", async (req, res) => {
 
 app.get("/callback", async (req, res) => {
   const state = String(req.query.state ?? "");
+  const began = cookieOf(req, STATE_COOKIE) ?? "";
+  res.clearCookie(STATE_COOKIE, { path: stateCookie.path });
+  if (!state || !same(began, state)) {
+    res.status(400).type("text").send("this sign-in was not begun in this browser");
+    return;
+  }
   const held = pending.get(state);
   pending.delete(state);
   if (!held || Date.now() - held.made > 10 * 60 * 1000) {

@@ -2,6 +2,24 @@
 
 Manages a Signari deployment through its Admin API.
 
+It is not published to the Terraform Registry yet, so build it from this directory
+and point Terraform at the build:
+
+```sh
+go build -o ~/.terraform.d/signari-provider/terraform-provider-signari .
+cat >> ~/.terraformrc <<EOF
+provider_installation {
+  dev_overrides {
+    "binary-ly/signari" = "$HOME/.terraform.d/signari-provider"
+  }
+  direct {}
+}
+EOF
+```
+
+With that override, `terraform plan` and `terraform apply` use the build directly,
+and `terraform init` is not needed for this provider.
+
 ```hcl
 terraform {
   required_providers {

@@ -26,6 +26,17 @@ Each library lives in the repository, and needs only this:
 | Go | `sdk/go`, the module `signari.dev/sdk/go`, package `signariadmin` | Go 1.22, nothing outside the standard library |
 | TypeScript | `sdk/typescript`, the package `@signari/admin` | `fetch`; Node 23.6 or later runs the source as it is |
 
+Neither is published yet: `signari.dev` does not serve Go module paths, and the
+TypeScript package is not on npm. So use them from a clone of the repository, here
+one beside your own project:
+
+```sh
+# Go, from your module's directory
+go mod edit -require=signari.dev/sdk/go@v0.0.0 -replace=signari.dev/sdk/go=../signari/sdk/go
+# TypeScript, from your package's directory
+npm install ../signari/sdk/typescript
+```
+
 ## Go
 
 This reads a group, then changes its display name, held to the version it read.

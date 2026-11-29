@@ -93,9 +93,11 @@ and its entry says how.
   reachable. The workflows' actions are pinned by commit, the Node examples install
   from a lockfile with `npm ci`, and the Django example's requirements carry hashes.
   Dependabot proposes updates weekly.
-- A batch's walks take their first level from the rows of the step they share, so a
-  hundred documents in one deep folder cost that step and one walk up the folders:
-  46 to 162 batches a second at one client.
+- **Batched authorization questions are faster on deep folder trees.** When an
+  application asks `POST /access/v1/evaluations` about many documents in one folder,
+  the engine reads the folders above them once for the batch, rather than starting
+  each document's search up the folders afresh. A batch of a hundred documents in one
+  deep folder went from 46 to 162 batches a second at one client.
 - **A CLI write and an Admin API write at once no longer deadlock.** The operator CLI
   took the configuration version's row after the rows it wrote; the Admin API,
   `signari apply` and an SSF receiver changing its stream take it before. So a

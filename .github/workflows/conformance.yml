@@ -4,8 +4,9 @@
 # the code, so where that reading is wrong they agree with it. The suite is a third
 # party driving the protocol and judging the answers (deploy/conformance/README.md).
 # It needs Docker, with the engine's stack and the suite's side by side, so it runs
-# here and not in ci.yml, and only when the harness changes or when asked: the plans
-# take more than an hour.
+# here and not in ci.yml: weekly, when the harness changes, and when asked. The plans
+# take about an hour, too long for every push, and the weekly run keeps the recorded
+# results within a week of the engine on main.
 #
 # One stack and one suite, set up once by deploy/conformance/setup.sh, then every
 # plan by run.sh, as they are run by hand. The job fails when the harness does (a
@@ -20,6 +21,8 @@ on:
     paths:
       - deploy/conformance/**
       - .github/workflows/conformance.yml
+  schedule:
+    - cron: "41 2 * * 0"
   workflow_dispatch:
 
 permissions:

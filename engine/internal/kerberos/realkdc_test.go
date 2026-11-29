@@ -30,6 +30,11 @@ func kdcTool(t *testing.T, name string) string {
 	kdc := "/opt/homebrew/opt/krb5/sbin/krb5kdc"
 	if _, err := os.Stat(kdc); err != nil {
 		if kdc, err = exec.LookPath("krb5kdc"); err != nil {
+			// CI installs it and sets SIGNARI_REQUIRE_INTEROP, so that there its
+			// absence fails rather than skipping the one independent check.
+			if os.Getenv("SIGNARI_REQUIRE_INTEROP") != "" {
+				t.Fatal("MIT Kerberos's krb5kdc is not on PATH, and SIGNARI_REQUIRE_INTEROP says it must be")
+			}
 			t.Skip("MIT Kerberos is not installed; a real KDC is the independent check")
 		}
 	}

@@ -37,6 +37,9 @@ jobs:
       # internal/audit's checkpoint tests fork the audit chain; they get a
       # database of their own so nothing else ever reads that chain.
       SIGNARI_DESTRUCTIVE_TEST_DSN: postgres://postgres@localhost:5432/signari_destructive
+      # The other implementations installed below are here, so a test that would
+      # skip without one fails instead of quietly not running.
+      SIGNARI_REQUIRE_INTEROP: "1"
     defaults:
       run:
         working-directory: engine
@@ -49,8 +52,22 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
+      # Each is another implementation the engine's output is checked against:
+      # xmlsec1 and xmllint for SAML, OpenLDAP's clients for the LDAP server, and
+      # MIT Kerberos's KDC for the test that takes a ticket from a real one. The
+      # KDC's packages would start its services, which policy-rc.d stops.
       - name: Tools the tests call
-        run: sudo apt-get update -q && sudo apt-get install -yq xmlsec1 libxml2-utils ldap-utils
+        run: |
+          sudo apt-get update -q
+          printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
+          sudo chmod +x /usr/sbin/policy-rc.d
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq xmlsec1 libxml2-utils ldap-utils krb5-kdc krb5-admin-server
+          sudo rm /usr/sbin/policy-rc.d
+      # jose, which interop/verify.mjs checks the engine's tokens with: a JOSE
+      # implementation sharing no code, language or author with the engine's. Its
+      # test skips without it, and until this step it always did here.
+      - name: The independent JOSE implementation
+        run: npm ci --prefix ../interop
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: Build and vet

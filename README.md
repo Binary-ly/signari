@@ -161,9 +161,9 @@ Agreement; vulnerabilities go privately, as the [security policy](SECURITY.md) e
 
 ## Licence
 
-[AGPL-3.0-only](LICENSE). Running Signari does not make your applications AGPL —
-talking to it over OIDC is use, not derivation, the same way running PostgreSQL
-does not license your schema. The obligation applies to modifying Signari itself
-and offering that modified version to others over a network. See
+[AGPL-3.0-only](LICENSE). Running Signari does not make your applications AGPL:
+an application that signs people in through it over OIDC is a separate program
+talking to it over a network protocol. The obligation applies to modifying Signari
+itself and offering that modified version to others over a network. See
 the [licensing notice](NOTICE.md), which also covers commercial licensing and the
 contribution terms that make it possible.

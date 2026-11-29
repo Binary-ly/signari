@@ -94,8 +94,9 @@ func (s *Server) resolveAccessToken(ctx context.Context, raw string) (*Principal
 		return nil, errTokenRejected
 	}
 	// Not revoked, and the client enabled and in service, and a person holder
-	// active. Its session is not asked after: an Admin API token stands for an
-	// application, and what ended a person's sign-in does not end that.
+	// active. TokenStandingOf does not ask after the session, because an access
+	// token can outlive the sign-in that made it. A person's token is held to a
+	// live session below; an application acting as itself has none.
 	st, err := store.TokenStandingOf(ctx, s.db, claims)
 	if err != nil || st.JTIRevoked || st.GrantRevoked || st.HolderGone {
 		return nil, rejectedOr(err)

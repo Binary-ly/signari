@@ -2,6 +2,16 @@
 /* Signari sign-in pages.
    One stylesheet for all thirty-three, so a page cannot drift from the rest.
 
+   # The default look
+
+   The Signari identity: paper and ink in light, night and night ink in dark,
+   one red, and the system's own typeface -- the policy on these pages has no
+   font-src, so a brand typeface is not an option and the system stack is the
+   design rather than a fallback. Square panels marked by a 2px rule, a 4px
+   radius on controls only, focus shown as a 2px ring in the text colour. Red is
+   the wordmark's tail and the edge of an error, never text on a dark ground and
+   never the only sign that something is wrong: every error is also words.
+
    # How an operator's colours get in
 
    `signari brand set` injects `:root{--brand-primary;--brand-on-primary;
@@ -13,37 +23,51 @@
    the current theme; set wins in both themes, because the operator chose it and
    `signari brand check` is what verifies the pair for contrast.
 
-   Doing it once per token rather than at each use site is what keeps a branded
-   deployment coherent: --surface-2 and --border are then MIXED from the
-   operator's own background and text, so a custom palette produces a matching
-   set of greys instead of ours showing through underneath theirs. */
+   The greys are the same idea one step removed. Each is mixed from the
+   operator's own background and text, under a name that only exists when BOTH
+   are set (a var() of an unset property makes the whole value invalid, and the
+   token then takes its fallback). Set, a custom palette gets a matching set of
+   greys instead of ours showing through underneath theirs; unset, the page gets
+   the identity's exact values rather than an approximation mixed from them. */
 
 :root{
   color-scheme:light dark;
 
   --page-w:23rem;          /* a wider page overrides this in its style block */
-  --radius:10px;
-  --radius-sm:7px;
+  --radius:0;              /* panels are square, like the mark */
+  --radius-sm:4px;         /* controls */
 
   --surface:var(--brand-background,#fff);
-  --bg:var(--brand-background,#f6f6f7);
-  --text:var(--brand-text,#18181b);
-  --accent:var(--brand-primary,#3e63dd);
-  --accent-hover:var(--brand-primary,#3358d4);
+  --bg:var(--brand-background,#fff);
+  --text:var(--brand-text,#0e1013);
+  --accent:var(--brand-primary,#0e1013);
+  --accent-hover:var(--brand-primary,#0e1013);
 
-  --btn-bg:var(--brand-primary,#18181b);
+  --btn-bg:var(--brand-primary,#0e1013);
   --btn-fg:var(--brand-on-primary,#fff);
 
-  --danger:#ce2c31;
-  --success:#2a7e3b;
+  --danger:#c8102e;
+  --success:var(--text);   /* no green: success is the text colour, an icon and words */
 
-  --shadow:0 1px 2px rgba(24,24,27,.05),0 1px 3px rgba(24,24,27,.04);
-  --ring:rgba(62,99,221,.22);
+  --shadow:none;
+  --ring:var(--text);
 
   --font:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
          Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,
          "Liberation Mono",monospace;
+
+  /* Greys mixed from an operator's palette; invalid, and so unused, unless both
+     the background and the text were set. */
+  --b-surface-2:color-mix(in srgb,var(--brand-background) 95%,var(--brand-text));
+  --b-border:color-mix(in srgb,var(--brand-background) 88%,var(--brand-text));
+  --b-border-strong:color-mix(in srgb,var(--brand-background) 45%,var(--brand-text));
+  --b-muted:color-mix(in srgb,var(--brand-text) 72%,var(--brand-background));
+
+  --surface-2:var(--b-surface-2,#f2f3f5);         /* a quiet panel */
+  --border:var(--b-border,#e3e5e8);               /* a rule; decorative */
+  --border-strong:var(--b-border-strong,#858b94); /* an edge that must be seen, 3.43:1 */
+  --muted:var(--b-muted,#5b616b);                 /* secondary text, 6.24:1 */
 }
 
 /* Dark, in the two ways it can be asked for.
@@ -53,58 +77,41 @@
    tokens, so a page cannot be dark in one and half-dark in the other. */
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    --surface:var(--brand-background,#141417);
-    --bg:var(--brand-background,#09090b);
-    --text:var(--brand-text,#ededf0);
-    --accent:var(--brand-primary,#7c93f5);
-    --accent-hover:var(--brand-primary,#93a6f7);
-    --btn-bg:var(--brand-primary,#ededf0);
-    --btn-fg:var(--brand-on-primary,#18181b);
-    --danger:#ff6369;
-    --success:#57ab63;
-    --shadow:0 1px 2px rgba(0,0,0,.4),0 1px 3px rgba(0,0,0,.3);
-    --ring:rgba(124,147,245,.28);
+    --surface:var(--brand-background,#0b0c0e);
+    --bg:var(--brand-background,#0b0c0e);
+    --text:var(--brand-text,#f2f3f5);
+    --accent:var(--brand-primary,#f2f3f5);
+    --accent-hover:var(--brand-primary,#f2f3f5);
+    --btn-bg:var(--brand-primary,#f2f3f5);
+    --btn-fg:var(--brand-on-primary,#0b0c0e);
+    --surface-2:var(--b-surface-2,#15171b);
+    --border:var(--b-border,#23262b);
+    --border-strong:var(--b-border-strong,#5c626b);
+    --muted:var(--b-muted,#9aa0a9);
   }
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --surface:var(--brand-background,#141417);
-  --bg:var(--brand-background,#09090b);
-  --text:var(--brand-text,#ededf0);
-  --accent:var(--brand-primary,#7c93f5);
-  --accent-hover:var(--brand-primary,#93a6f7);
-  --btn-bg:var(--brand-primary,#ededf0);
-  --btn-fg:var(--brand-on-primary,#18181b);
-  --danger:#ff6369;
-  --success:#57ab63;
-  --shadow:0 1px 2px rgba(0,0,0,.4),0 1px 3px rgba(0,0,0,.3);
-  --ring:rgba(124,147,245,.28);
+  --surface:var(--brand-background,#0b0c0e);
+  --bg:var(--brand-background,#0b0c0e);
+  --text:var(--brand-text,#f2f3f5);
+  --accent:var(--brand-primary,#f2f3f5);
+  --accent-hover:var(--brand-primary,#f2f3f5);
+  --btn-bg:var(--brand-primary,#f2f3f5);
+  --btn-fg:var(--brand-on-primary,#0b0c0e);
+  --surface-2:var(--b-surface-2,#15171b);
+  --border:var(--b-border,#23262b);
+  --border-strong:var(--b-border-strong,#5c626b);
+  --muted:var(--b-muted,#9aa0a9);
 }
 :root[data-theme="light"]{color-scheme:light}
-
-/* Derived greys. Static first so an older browser still gets a usable page;
-   the mix then re-derives them from whatever surface and text actually are,
-   which is what makes a branded palette hold together. */
-:root{
-  --surface-2:#f4f4f5;
-  --border:#e4e4e7;
-  --border-strong:#d4d4d8;
-  --muted:#71717a;
-  --danger-bg:#fff5f5;
-
-  --surface-2:color-mix(in srgb,var(--surface) 95%,var(--text));
-  --border:color-mix(in srgb,var(--surface) 89%,var(--text));
-  --border-strong:color-mix(in srgb,var(--surface) 80%,var(--text));
-  --muted:color-mix(in srgb,var(--text) 62%,var(--surface));
-  --danger-bg:color-mix(in srgb,var(--danger) 7%,var(--surface));
-}
 
 *,*::before,*::after{box-sizing:border-box}
 
 body{
   margin:0;
   min-height:100vh;
-  padding:2.5rem 1rem 3rem;
+  padding:3rem 1.25rem 3.5rem;
   display:flex;
   flex-direction:column;
   align-items:center;
@@ -116,34 +123,48 @@ body{
   color:var(--text);
 }
 
-/* The logo, in the layout and nowhere else. */
-.brand{display:block;max-height:2rem;width:auto;margin:0 0 1.5rem}
+/* The header, in the layout and nowhere else: whose page this is. */
+.top{width:100%;max-width:var(--page-w);margin:0 0 1.5rem}
+.brand{display:block;max-height:2.25rem;width:auto}
+.name{display:block;font-size:1.125rem;font-weight:700;letter-spacing:-.015em}
+/* The wordmark: 120px wide, above the 100px minimum, letters in the text
+   colour. The light drawing shows by default and the dark one in dark. */
+.mark{display:block;width:7.5rem;height:auto;color:var(--text)}
+.mark .d{display:none}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .mark .l{display:none}
+  :root:not([data-theme="light"]) .mark .d{display:inline}
+}
+:root[data-theme="dark"] .mark .l{display:none}
+:root[data-theme="dark"] .mark .d{display:inline}
 
+/* The page itself: no card, no shadow. A 2px rule in the text colour marks
+   where it starts, the way a rule starts a section of a form. */
 main{
   width:100%;
   max-width:var(--page-w);
-  padding:1.75rem;
+  padding:1.5rem 0 0;
   background:var(--surface);
-  border:1px solid var(--border);
+  border-top:2px solid var(--text);
   border-radius:var(--radius);
-  box-shadow:var(--shadow);
 }
 
 h1{
   margin:0 0 1.25rem;
-  font-size:1.3125rem;
-  font-weight:600;
-  letter-spacing:-.022em;
-  line-height:1.3;
+  font-size:1.5rem;
+  font-weight:700;
+  letter-spacing:-.02em;
+  line-height:1.25;
   text-wrap:balance;
 }
-h1 strong{font-weight:600}
-h2{margin:1.5rem 0 .5rem;font-size:1rem;font-weight:600;letter-spacing:-.015em}
+h1 strong{font-weight:700}
+h2{margin:1.5rem 0 .5rem;font-size:1rem;font-weight:600;letter-spacing:-.01em}
 p{margin:.75rem 0}
 p:last-child{margin-bottom:0}
 
-a{color:var(--accent);text-decoration:none}
-a:hover{color:var(--accent-hover);text-decoration:underline}
+a{color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;
+  text-underline-offset:2px}
+a:hover{color:var(--accent-hover);text-decoration-thickness:2px}
 
 /* ---- form ---- */
 
@@ -151,8 +172,7 @@ label{
   display:block;
   margin:1rem 0 .375rem;
   font-size:.8125rem;
-  font-weight:500;
-  letter-spacing:-.005em;
+  font-weight:600;
   color:var(--text);
 }
 
@@ -166,18 +186,15 @@ input,select,textarea{
   background:var(--surface);
   border:1px solid var(--border-strong);
   border-radius:var(--radius-sm);
-  transition:border-color .12s ease,box-shadow .12s ease;
 }
 input::placeholder{color:var(--muted)}
+input:focus,select:focus,textarea:focus{border-color:var(--text)}
 input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible,
 summary:focus-visible{
-  outline:none;
-  border-color:var(--accent);
-  box-shadow:0 0 0 3px var(--ring);
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent);
+  outline:2px solid var(--ring);
+  outline-offset:2px;
 }
-a:focus-visible,summary:focus-visible{border-radius:4px}
-input[type=checkbox]{width:auto;margin-right:.5rem}
+input[type=checkbox]{width:auto;margin-right:.5rem;accent-color:var(--text)}
 
 /* One-time codes only. This used to sit on EVERY input, so a username field
    was typeset like a six-digit code, letter-spaced and all. */
@@ -191,24 +208,23 @@ button,.btn{
   display:block;
   width:100%;
   margin-top:1.25rem;
-  padding:.625rem 1rem;
+  padding:.6875rem 1rem;
   font-family:inherit;
   font-size:.9375rem;
-  font-weight:500;
-  letter-spacing:-.008em;
+  font-weight:600;
   text-align:center;
+  text-decoration:none;
   color:var(--btn-fg);
   background:var(--btn-bg);
-  border:1px solid transparent;
+  border:1px solid var(--btn-bg);
   border-radius:var(--radius-sm);
   cursor:pointer;
-  transition:opacity .12s ease,background .12s ease;
 }
 button:hover,.btn:hover{opacity:.88;text-decoration:none;color:var(--btn-fg)}
 
 button.secondary,button.deny,.secondary{
   color:var(--text);
-  background:var(--surface);
+  background:transparent;
   border-color:var(--border-strong);
 }
 button.secondary:hover,button.deny:hover,.secondary:hover{
@@ -224,10 +240,11 @@ button.secondary:hover,button.deny:hover,.secondary:hover{
   margin-top:.5rem;
   padding:.5625rem 1rem;
   font-size:.9375rem;
-  font-weight:500;
+  font-weight:600;
   text-align:center;
+  text-decoration:none;
   color:var(--text);
-  background:var(--surface);
+  background:transparent;
   border:1px solid var(--border-strong);
   border-radius:var(--radius-sm);
 }
@@ -240,15 +257,18 @@ button.secondary:hover,button.deny:hover,.secondary:hover{
 
 /* ---- messages ---- */
 
+/* An error is words on a quiet panel with a red edge. The text stays in the text
+   colour: red on a dark ground is too faint to read, and the edge plus the
+   words already say what happened. */
 .err{
   margin:0 0 1rem;
   padding:.625rem .75rem;
   font-size:.875rem;
-  color:var(--danger);
-  background:var(--danger-bg);
-  border:1px solid var(--danger);
-  border-color:color-mix(in srgb,var(--danger) 28%,transparent);
-  border-radius:var(--radius-sm);
+  font-weight:500;
+  color:var(--text);
+  background:var(--surface-2);
+  border-inline-start:4px solid var(--danger);
+  border-radius:var(--radius);
 }
 /* Secondary text: present, readable, and clearly not the main line. */
 .hint,.help,.muted,.meta,.ref,.scope,.none,.who{
@@ -270,7 +290,8 @@ button.secondary:hover,button.deny:hover,.secondary:hover{
   font-size:.875rem;
   color:var(--text);
   background:var(--surface-2);
-  border-radius:var(--radius-sm);
+  border-inline-start:4px solid var(--border-strong);
+  border-radius:var(--radius);
 }
 .support{margin-top:1rem;font-size:.8125rem}
 
@@ -291,7 +312,7 @@ code{
   white-space:nowrap;
   background:var(--surface-2);
   border:1px solid var(--border);
-  border-radius:4px;
+  border-radius:var(--radius);
 }
 
 hr{margin:1.25rem 0;border:0;border-top:1px solid var(--border)}
@@ -306,7 +327,7 @@ hr:last-child{display:none}
   word-break:break-all;
   background:var(--surface-2);
   border:1px solid var(--border);
-  border-radius:var(--radius-sm);
+  border-radius:var(--radius);
 }
 ol{
   margin:1rem 0;
@@ -318,15 +339,15 @@ ol{
 }
 
 .qr{margin:1rem 0;max-width:200px}
-.qr svg,.qr img{width:100%;height:auto;display:block;border-radius:var(--radius-sm)}
+.qr svg,.qr img{width:100%;height:auto;display:block;border-radius:var(--radius)}
 
 details{
   margin:1rem 0 0;
   padding:.625rem .75rem;
   background:var(--surface-2);
-  border-radius:var(--radius-sm);
+  border-radius:var(--radius);
 }
-summary{cursor:pointer;font-size:.8125rem;font-weight:500;color:var(--muted)}
+summary{cursor:pointer;font-size:.8125rem;font-weight:600;color:var(--muted)}
 details[open] summary{margin-bottom:.5rem}
 details p{font-size:.8125rem;margin:.5rem 0 0}
 
@@ -338,7 +359,7 @@ ul li{
   margin:.375rem 0;
   font-size:.875rem;
   background:var(--surface-2);
-  border-radius:var(--radius-sm);
+  border-radius:var(--radius);
 }
 .scope{display:block;margin-top:.125rem;font-family:var(--mono);font-size:.75rem}
 /* A secondary line inside a list row belongs under it, not trailing after it. */
@@ -350,15 +371,15 @@ li .hint,li .meta,li .scopes{display:block;margin:.125rem 0 0}
   padding:.75rem;
   background:var(--surface);
   border:1px solid var(--border);
-  border-radius:var(--radius-sm);
+  border-radius:var(--radius);
 }
+/* Labels in sentence case: capitals tracked out above every block read as
+   decoration, and this page is asking a person to read carefully. */
 .dtype{
   display:block;
   margin-bottom:.5rem;
-  font-size:.6875rem;
+  font-size:.75rem;
   font-weight:600;
-  letter-spacing:.06em;
-  text-transform:uppercase;
   color:var(--muted);
 }
 .drow{display:flex;gap:.75rem;padding:.1875rem 0;font-size:.875rem}
@@ -371,35 +392,35 @@ li .hint,li .meta,li .scopes{display:block;margin:.125rem 0 0}
 .tile{
   display:block;
   padding:.875rem;
-  font-weight:500;
+  font-weight:600;
   letter-spacing:-.01em;
+  text-decoration:none;
   background:var(--surface);
-  border:1px solid var(--border);
-  border-radius:var(--radius-sm);
+  border:1px solid var(--border-strong);
+  border-radius:var(--radius);
   color:var(--text);
 }
-.tile:hover{border-color:var(--border-strong);background:var(--surface-2);
+.tile:hover{border-color:var(--text);background:var(--surface-2);
   text-decoration:none;color:var(--text)}
 /* The tile's own text is the application name, so the weight sits on the tile
    and everything nested inside it steps back down. */
 .tile .name{display:block}
 .tile .why,.tile .meta{display:block;margin-top:.25rem;font-weight:400;
-  font-size:.75rem;color:var(--muted)}
+  font-size:.75rem;color:var(--muted);background:none;border:0;padding:0}
 
 .field{margin:1rem 0}
 .who{margin:0 0 1rem}
 .none{margin:1rem 0}
 
+/* A table's head sits on a 2px rule, its rows on 1px ones. */
 table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.875rem}
 th{
   padding:.375rem .5rem .375rem 0;
   text-align:left;
-  font-size:.6875rem;
+  font-size:.75rem;
   font-weight:600;
-  letter-spacing:.06em;
-  text-transform:uppercase;
   color:var(--muted);
-  border-bottom:1px solid var(--border);
+  border-bottom:2px solid var(--text);
 }
 td{padding:.5rem .5rem .5rem 0;border-bottom:1px solid var(--border);
   font-variant-numeric:tabular-nums}
@@ -415,21 +436,10 @@ td button,td .btn{
   padding:.3125rem .625rem;
   font-size:.8125rem;
   color:var(--text);
-  background:var(--surface);
+  background:transparent;
   border-color:var(--border-strong);
 }
 td button:hover,td .btn:hover{background:var(--surface-2);opacity:1;color:var(--text)}
 
 img{max-width:100%}
-
-/* The entrance Laravel uses: slightly out of focus and low, resolving sharp.
-   One element, once, and off entirely for anyone who asked for less motion. */
-@media (prefers-reduced-motion:no-preference){
-  .brand,main{animation:rise .38s cubic-bezier(.22,1,.36,1) both}
-  .brand{animation-duration:.32s}
-}
-@keyframes rise{
-  from{opacity:0;filter:blur(6px);transform:translateY(10px)}
-  to{opacity:1;filter:blur(0);transform:none}
-}
 {{end}}

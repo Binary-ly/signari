@@ -34,18 +34,24 @@ import (
 // issuer of "https://token-test.example" fails that immediately.
 //
 // Skipped loudly when node or the module is missing. An interop test that passes
-// because the second implementation is absent is worse than no test.
+// because the second implementation is absent is worse than no test. Where CI has
+// installed both it sets SIGNARI_REQUIRE_INTEROP, and then their absence fails:
+// skipped there, the check would have stopped running with nothing to say so.
 func TestJoseCrossLanguageVerification(t *testing.T) {
+	missing := t.Skipf
+	if os.Getenv("SIGNARI_REQUIRE_INTEROP") != "" {
+		missing = t.Fatalf
+	}
 	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node not installed; this is the independent check and is being skipped")
+		missing("node not installed; this is the independent check and is being skipped")
 	}
 	root := repoRootFromHere(t)
 	script := filepath.Join(root, "interop", "verify.mjs")
 	if _, err := os.Stat(script); err != nil {
-		t.Skipf("interop/verify.mjs not found at %s", script)
+		missing("interop/verify.mjs not found at %s", script)
 	}
 	if _, err := os.Stat(filepath.Join(root, "interop", "node_modules", "jose")); err != nil {
-		t.Skip("interop/node_modules/jose not installed; run npm install in interop/")
+		missing("interop/node_modules/jose not installed; run npm ci in interop/")
 	}
 
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

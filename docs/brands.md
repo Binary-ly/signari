@@ -196,8 +196,14 @@ by each template, so a page cannot be missed — a sign-in page in default colou
 followed by a consent page in the customer's colours reads as though one of the
 two is not really theirs.
 
-The logo appears on the sign-in page. The support link appears there too, but
-**only alongside a failure**, which is the moment it is worth anything.
+The logo appears at the top of every page a person reads. The support link
+appears on the sign-in page too, but **only alongside a failure**, which is the
+moment it is worth anything.
+
+The top of the page shows one owner at a time. A configured logo appears alone.
+A product name with no logo appears as text, because the product name is what
+replaces "Signari". With neither, the page shows the Signari wordmark, drawn
+inline so it needs no request.
 
 `img-src https:` is added to the Content-Security-Policy only when a logo is
 actually configured. An unbranded deployment keeps `default-src 'none'`.

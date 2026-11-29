@@ -136,6 +136,57 @@ The three tables that arrived in later migrations (`saml_providers`,
 so the command still runs against an older schema instead of erroring — and those
 checks are then *not* listed in `checked:`, which is the honest answer.
 
+## Every check
+
+The table above gives the common findings. This one lists every check `doctor`
+runs, by the name the `checked:` line prints, with the most serious finding each
+can make. A test, `TestEveryDoctorCheckIsDocumented`, fails the build when a check
+exists that this table does not name, or this table names one that does not exist.
+
+| Check | What it looks at | At worst |
+| --- | --- | --- |
+| `issuer URL` | Whether an issuer is set, served over HTTPS, and written without a trailing slash | critical |
+| `root key` | Whether a root key is configured and loads | critical |
+| `admin API token` | The length of `SIGNARI_ADMIN_TOKEN`, when one is set | critical |
+| `admin API tokens` | Scoped admin tokens expiring within 14 days, tokens never used in 30, and an Admin API reachable only with the environment token | warning |
+| `outbound mail` | Whether SMTP is configured, without which account recovery cannot send email | warning |
+| `email second factor` | Codes by email enabled with no way to send email, which locks people out mid sign-in | critical |
+| `text messages` | The SMS settings `serve` would refuse, the gateway in use, and SMS allowed to every country | critical |
+| `notification channels` | Active accounts with only an email address to receive security notices | info |
+| `signing keys` | Whether there are signing keys and one is active, RS256 for SAML, and keys smaller than this server makes | critical |
+| `credential lifetime against key retention` | Settings that keep retired signing keys published longer, because a credential they signed lives longer | info |
+| `OAuth clients` | Plaintext redirect URIs, clients without PKCE, overdue hybrid-flow exemptions, and signing algorithms with no active key | critical |
+| `client profiles` | Clients that have left the security profile they are held to, so the token endpoint refuses them | warning |
+| `mutual-TLS clients` | Clients registered for `tls_client_auth` with no authority to check their certificates against | critical |
+| `SAML service providers` | Providers that require signed requests but have no certificate to verify them, which refuses every sign-in through them, and sign-out URLs with no certificate | critical |
+| `SAML certificate expiry` | How long the SAML signing certificate has before it expires | critical |
+| `external sign-in providers` | Generic OIDC providers that allow sign-up while not trusting their own email verification | info |
+| `delivery queue` | Logout notices and security events that ran out of retries and were parked | critical |
+| `access policy` | Whether any access policy is in force, and policies that ask about a country or a network with no database configured to answer | warning |
+| `sign-in flows` | Stored sign-in flows that do not load, branch on a condition no provider answers, or refuse a passkey or provider sign-in people use | critical |
+| `claim mapper scopes` | Claims released only for a scope nobody defined, so they reach nobody | warning |
+| `provider signing` | Extension providers called without a signing secret | warning |
+| `extension hooks` | Extension providers registered on a hook nothing consults | warning |
+| `authorization models` | Stored authorization models that do not load | critical |
+| `grants to groups` | Relations granted to groups that do not exist, which a group made later under that name would hold | warning |
+| `outposts` | Enabled LDAP and RADIUS outposts not heard from for three minutes, three missed heartbeats | warning |
+| `password-only binds` | Organisations where LDAP, RADIUS PAP or an outpost accepts a password alone, whatever the sign-in flow asks | warning |
+| `authenticator models` | A `SIGNARI_FIDO_MDS_PATH` that cannot be read | warning |
+| `approved authenticator models` | A passkey allow-list with no FIDO catalogue to check against, which refuses every registration | warning |
+| `passwords` | Password hash settings `serve` would refuse, hashes made with a pepper no longer configured, and hashes still to move to the current cost or pepper | critical |
+| `fips` | What FIPS 140-3 mode would refuse here, and passwords still hashed outside the module | critical |
+| `subject erasure` | How much personal data is sealed under per-person keys that erasure destroys | info |
+| `tenant isolation` | Organisation-scoped tables without row-level security forced on their owner | critical |
+| `database role` | A database role that is, acts as or may become a superuser or a `BYPASSRLS` role | critical |
+| `PostgreSQL version` | A PostgreSQL older than 16, or newer than this release was tested on | critical |
+| `query mode` | The two pgx query modes the engine does not work in | critical |
+| `schema against its ledger` | Whether the live schema still matches what the last migration recorded | critical |
+| `schema fingerprint pinning` | Whether this binary was built pinned to its schema's fingerprint | warning |
+| `audit chain` | Whether the audit trail verifies, as an export would judge it | critical |
+| `janitor backlog` | Sessions and codes long past their end, which mean no node is sweeping | warning |
+| `table growth` | The largest tables | info |
+| `page theme` | An unreadable theme directory, refused overrides, overrides that match no page, and incomplete languages | critical |
+
 ## What it does not do
 
 It does not reach the network. It reads configuration and the database, so it is

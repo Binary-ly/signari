@@ -150,8 +150,9 @@ The three you will reach for first:
 | [Command reference](docs/cli.md) | Every command |
 | [Doctor](docs/doctor.md) | Whether this deployment is sound |
 
-The first two are kept complete by tests: the engine's `internal/docsync` package
-fails the build when a command or a setting exists in code and not on its page.
+All three are kept complete by tests: the engine's `internal/docsync` package fails
+the build when a command, a setting or a doctor check exists in code and not on
+its page.
 
 ## Contributing
 

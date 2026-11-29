@@ -19,7 +19,7 @@ again, it skips whatever is already done.
 On a Linux server, run the installer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Binary-ly/signari/main/scripts/install.sh | sh
+curl -fsSL https://signari.dev/install | sh
 ```
 
 The installer downloads the `signari` program, checks it, and then runs
@@ -168,7 +168,7 @@ For automation, such as a provisioning script, give the installer every answer
 at once. With `--yes`, it never stops to ask:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Binary-ly/signari/main/scripts/install.sh | sh -s -- --yes --issuer https://login.example.com --email you@example.com
+curl -fsSL https://signari.dev/install | sh -s -- --yes --issuer https://login.example.com --email you@example.com
 ```
 
 If you already have the `signari` program, you can run its setup yourself. It
@@ -207,7 +207,7 @@ installer can run Signari with Docker Compose. You need Docker with Compose
 version 2, and git:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Binary-ly/signari/main/scripts/install.sh | sh -s -- --docker
+curl -fsSL https://signari.dev/install | sh -s -- --docker
 ```
 
 In this example, the installer fetches the release's source and builds the

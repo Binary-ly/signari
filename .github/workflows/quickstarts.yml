@@ -1,0 +1,117 @@
+# The README's Docker quick start, end to end: the compose stack with its first-run
+# and demo profiles, started as the README starts it, then the first person sets a
+# password with the one-time link and signs in, in Chrome, to each of the six
+# quickstarts in examples/, with a password and by single sign-on.
+#
+# A quickstart is a dependency of nothing else here, so without this a change to
+# one, a Dependabot bump of its library or base image among them, was checked by no
+# job at all: every other workflow passes whether or not anybody can sign in to it.
+#
+# It runs when the engine's code changes too. Each quickstart checks the ID token
+# with a library of its own language, none sharing code with the engine: Go's
+# standard library, openid-client in Express and Next.js, Authlib in Django, Spring
+# Security, and jumbojett's OpenIDConnectClient in Laravel. And it is the one job
+# where a sign-in meets a browser's Content Security Policy and cookie rules.
+name: quickstarts
+
+on:
+  pull_request:
+    paths:
+      - examples/**
+      - deploy/docker-compose.yml
+      - deploy/demo/**
+      - deploy/postgres-init/**
+      - deploy/tls/**
+      - engine/**
+      - "!engine/**/*_test.go"
+      - "!engine/**/testdata/**"
+      - interop/quickstarts-e2e.mjs
+      - .github/workflows/quickstarts.yml
+  # Every branch, as ci.yml runs, but only when what this tests changed.
+  push:
+    paths:
+      - examples/**
+      - deploy/docker-compose.yml
+      - deploy/demo/**
+      - deploy/postgres-init/**
+      - deploy/tls/**
+      - engine/**
+      - "!engine/**/*_test.go"
+      - "!engine/**/testdata/**"
+      - interop/quickstarts-e2e.mjs
+      - .github/workflows/quickstarts.yml
+  # The runner's Chrome is updated under this job, and a sign-in a new Chrome
+  # refuses is one people meet too, so it runs weekly with nothing changed here.
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  quickstarts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: deploy
+    env:
+      EMAIL: ada@example.com
+      PASSWORD: a long passphrase for the quickstarts job
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Start the stack as the README does
+        run: |
+          cat > .env <<EOF
+          SIGNARI_ROOT_KEY=$(head -c 32 /dev/urandom | base64)
+          SIGNARI_FIRST_EMAIL=$EMAIL
+          SIGNARI_TLS_CERT=/tls/engine.crt
+          SIGNARI_TLS_KEY=/tls/engine.key
+          EOF
+          # Maven Central and the other registries the images download from answer 429
+          # to a busy runner's address now and then, so the build is tried twice, a
+          # minute apart. A build that is broken fails both times.
+          build() { docker compose --profile first-run --profile demo build; }
+          build || { sleep 60; build; }
+          docker compose --profile first-run --profile demo up -d
+
+      # Each quickstart reads the engine's discovery document as it starts, and those
+      # that exit when it is not answering yet are restarted until it is.
+      - name: Wait for the engine and the six quickstarts to answer
+        run: |
+          wait_for() {
+            for _ in $(seq 1 120); do
+              curl -s -o /dev/null --cacert tls/ca.crt "$1" && return 0
+              sleep 5
+            done
+            echo "::error::$1 did not answer in ten minutes"
+            return 1
+          }
+          wait_for https://localhost:8099/.well-known/openid-configuration
+          for port in 8097 8091 8092 8093 8094 8095; do wait_for "http://localhost:$port/"; done
+
+      - name: Sign up with the one-time link, then sign in to each quickstart in Chrome
+        run: |
+          link=$(docker compose logs --no-log-prefix bootstrap | grep -o 'https://[^ "]*/signup?invite=[^ "]*' | tail -n 1)
+          test -n "$link"
+          # Spring Boot's quickstart starts at its "Sign in with Signari" link, the
+          # authorization request Spring makes; its home page is that link alone.
+          SIGNUP_LINK="$link" CHROME="$(command -v google-chrome)" node ../interop/quickstarts-e2e.mjs "$EMAIL" "$PASSWORD" \
+            http://localhost:8097/login \
+            http://localhost:8091/login \
+            http://localhost:8092/login \
+            http://localhost:8093/login/ \
+            http://localhost:8094/oauth2/authorization/signari \
+            http://localhost:8095/login
+
+      - name: The stack's logs, when a step failed
+        if: failure()
+        run: docker compose --profile first-run --profile demo logs --no-color | tail -n 400

@@ -12,9 +12,17 @@
 # provenance for the binary's digest. Signatures and provenance go to Sigstore's public
 # transparency log, and the signature bundles are attached to the release.
 #
+# Then the engine's container image, the one the Helm chart deploys: the binary it has
+# just compared, in the tag's own runtime stage, pushed to ghcr.io/binary-ly/signari as
+# the version without its v (0.2.0), signed the same way, with the binary's SBOM and
+# SLSA provenance attested to its digest. The image's /signari is the signed binary, byte
+# for byte, which is checked before anything is pushed. v0.1.0 and v0.2.0 were published
+# with no image; starting this by hand with a tag makes that tag's.
+#
 # A release published from now on is signed as it is published; an earlier one, such as
-# v0.1.0, by starting this by hand with its tag. The tag reaches the shell only through
-# the TAG variable, never interpolated into a command.
+# v0.1.0, by starting this by hand with its tag. A dry run does everything but sign,
+# attach and push. The tag reaches the shell only through the TAG variable, never
+# interpolated into a command.
 name: release
 
 on:
@@ -25,6 +33,10 @@ on:
       tag:
         description: The release tag to rebuild, compare and sign, e.g. v0.1.0
         required: true
+      dry-run:
+        description: Rebuild, compare and build the image, and publish nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,6 +53,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+      packages: write
     services:
       postgres:
         image: postgres:17
@@ -54,6 +67,8 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
+      # The repository the chart's values.yaml names; a registry path is lower case.
+      IMAGE: ghcr.io/binary-ly/signari
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,9 +113,36 @@ jobs:
           echo "$bin.cdx.json without the tool's own hashes: rebuilt $rebuilt, published $published"
           [ "$rebuilt" = "$published" ] || { echo "::error::the SBOM rebuilt here does not describe what the published one does"; exit 1; }
 
+      # The binary just compared takes the place of the Dockerfile's build stage, since a
+      # named build context replaces the stage of the same name, so nothing is compiled
+      # again: the runtime stage, the tag's own, copies /out/signari from it. A second
+      # build inside Docker would differ from the signed binary, having no .git to stamp
+      # the commit from.
+      - name: Build the image around the release binary
+        run: |
+          version="${TAG#v}"
+          mkdir -p "$RUNNER_TEMP/image/out"
+          install -m 0755 "$RUNNER_TEMP/published/signari-$TAG-linux-amd64" "$RUNNER_TEMP/image/out/signari"
+          docker buildx build --load --platform linux/amd64 \
+            --build-context build="$RUNNER_TEMP/image" \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.version="$version" \
+            --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
+            --label org.opencontainers.image.licenses=AGPL-3.0-only \
+            --label org.opencontainers.image.description="The Signari identity provider's engine" \
+            --tag "$IMAGE:$version" engine
+          container=$(docker create "$IMAGE:$version")
+          docker cp "$container:/signari" "$RUNNER_TEMP/image/inside" > /dev/null
+          docker rm "$container" > /dev/null
+          cmp "$RUNNER_TEMP/image/inside" "$RUNNER_TEMP/published/signari-$TAG-linux-amd64" ||
+            { echo "::error::the image's /signari is not the release binary"; exit 1; }
+          echo "$IMAGE:$version holds the release binary, sha256 $(sha256sum "$RUNNER_TEMP/image/inside" | cut -c1-64)"
+          docker run --rm "$IMAGE:$version" version
+
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
 
       - name: Sign the binary and the SBOM
+        if: ${{ !inputs.dry-run }}
         run: |
           cd "$RUNNER_TEMP/published"
           for f in "signari-$TAG-linux-amd64" "signari-$TAG-linux-amd64.cdx.json"; do
@@ -108,6 +150,7 @@ jobs:
           done
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: ${{ !inputs.dry-run }}
         id: provenance
         with:
           subject-path: ${{ runner.temp }}/published/signari-${{ env.TAG }}-linux-amd64
@@ -115,6 +158,7 @@ jobs:
       # The provenance is in GitHub's attestation store, and attached beside the binary too,
       # as <binary>.intoto.jsonl, where a verifier without the API, and Scorecard, look for it.
       - name: Attach the signatures and the provenance to the release
+        if: ${{ !inputs.dry-run }}
         env:
           PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
         run: |
@@ -123,3 +167,27 @@ jobs:
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
             "signari-$TAG-linux-amd64.sigstore.json" "signari-$TAG-linux-amd64.cdx.json.sigstore.json" \
             "signari-$TAG-linux-amd64.intoto.jsonl"
+
+      # Signed by digest, never by tag, since a tag can be pointed elsewhere after it was
+      # signed. The SBOM attested to it is the binary's, which is the image's /signari.
+      - name: Push the image, sign it and attest its SBOM
+        if: ${{ !inputs.dry-run }}
+        id: image
+        run: |
+          version="${TAG#v}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$version"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$version")
+          case "$ref" in "$IMAGE@sha256:"*) ;; *) echo "::error::no digest for $IMAGE:$version: $ref"; exit 1 ;; esac
+          cosign sign --yes "$ref"
+          cosign attest --yes --type cyclonedx \
+            --predicate "$RUNNER_TEMP/published/signari-$TAG-linux-amd64.cdx.json" "$ref"
+          echo "digest=${ref#*@}" >> "$GITHUB_OUTPUT"
+          echo "pushed and signed $ref"
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: ${{ !inputs.dry-run }}
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true

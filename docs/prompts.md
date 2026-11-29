@@ -75,6 +75,14 @@ federated provider. There are eight call sites, and one check.
 A prompt that covered five routes out of six would be a notice nobody agreed to
 on the sixth. A lawyer would discover that, not a test.
 
+An answer is written, and what is still outstanding is checked again, in one
+database **transaction**. The check reads through that transaction, not through
+the connection **pool**, the shared set of database connections. The pool cannot
+see the answer until the transaction commits, so a check through it would find
+the prompt still waiting.
+`TestPendingPromptsSeesAnUncommittedAnswer` answers a prompt inside a
+transaction, and checks that the same transaction finds nothing outstanding.
+
 ## An unticked box is not agreement
 
 Browsers do not send unchecked checkboxes. A validator that asks "is the field
@@ -202,15 +210,3 @@ explicit field, not a default anybody has to infer.
 A prompt containing **only** notices is refused when it is defined. It collects
 nothing, so it can never be answered, so it would be shown on every sign-in
 forever.
-
-## One bug worth recording
-
-The first version read outstanding prompts through the connection **pool**, the
-shared set of database connections. But the answer had been written a moment
-before, inside an uncommitted **transaction**, and the pool could not see it. So the prompt came
-back, was answered again, and came back again. That infinite loop locked out
-every person, and it appears only once a deployment defines a prompt.
-
-The check now reads through the transaction. A test answers a prompt inside a
-transaction, and asserts that the same transaction sees nothing outstanding. The
-test was confirmed to fail when the pool is used instead.

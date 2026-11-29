@@ -60,25 +60,17 @@ signal, and a policy demanding managed devices will refuse it anyway.
 reports `UNKNOWN`. Treating that as satisfied is how an unencrypted laptop passes
 a disk-encryption requirement.
 
-## One bug worth recording
-
-The first version tested the key trust level with
-`strings.Contains(level, "HARDWARE")`. That reads correctly and **never fires**,
-because Google's value is `CHROME_BROWSER_HW_KEY`.
-
-Every device would have been reported as a software key, so no device would ever
-have been trusted. That is a failure closed rather than open. But it would have
-made the feature useless, and looked like Chrome's fault.
-
-It was caught because the test used Google's real enum values, rather than
-plausible-looking ones.
-
 ## What has not been verified
 
 **No real Chrome Enterprise account has been used.** Everything is tested against
 a fake Verified Access API. That covers the verification logic, the customer
 check, the key trust level and the tri-state signal handling. Nothing has been
 exchanged with Google.
+
+The fake answers with Google's real enum values, such as `CHROME_BROWSER_HW_KEY`,
+rather than plausible-looking ones. The key trust level is compared with that
+exact value, so a test with an invented value could not show whether a hardware
+key is ever recognised.
 
 That needs a Google Workspace account with Chrome Enterprise. It is in the
 open-decisions list, rather than implied to be done.

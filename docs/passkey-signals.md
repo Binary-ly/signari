@@ -24,16 +24,16 @@ GET /account/passkeys/signal        what the browser needs
 GET /static/passkey-signal.js       the page-side half
 ```
 
-## The bug
+## Why a deleted passkey is still offered
 
 An administrator deletes somebody's passkey. The record is gone from Signari,
 but **the credential is still on the authenticator**, and the platform goes on
 offering it at every sign-in. The person picks it, it fails, and nothing in the
-interface explains why. On a password manager syncing across four devices, the
-stale entry follows them everywhere.
+interface explains why. A password manager that syncs across devices carries the
+stale entry to every one of them.
 
-Every identity provider has this bug, because until Level 3 there was no way to
-tell an authenticator that a credential is no longer known.
+Before Level 3, no site had a way to tell an authenticator that it no longer
+knows a credential.
 
 ## What Level 3 added
 
@@ -87,9 +87,18 @@ nil credential on failure, and that closure is the only place the id exists.
 returning it tells them something they already had. §14.6.3's concern is about
 exposing ids to somebody who did *not* have them.
 
-And it is **omitted when Signari cannot name the credential**. A rejection for
-some other reason, such as a bad signature from a credential Signari still
-holds, must not tell the browser to forget a perfectly valid one.
+**It names only a credential Signari does not hold.** `signalUnknownCredential`
+tells the authenticator to delete the credential (§5.1.10.2). So a failed
+assertion against a passkey the person still has, such as one with a bad
+signature, is refused without it. Sending it there would delete a working
+passkey, and lock out a person whose only passkey it was. It is also omitted
+when Signari cannot name the credential.
+
+Signari decides this while it has the person's credentials in hand, by marking
+whether the presented one is among them. The library's error does not say which
+failure it was, so this cannot be worked out afterwards.
+`TestAKnownCredentialIsNeverSignalledAsUnknown` checks that the refusal looks at
+that mark before it sends the signal.
 
 ## The payload
 
@@ -124,8 +133,8 @@ deleted is exactly the case that has to work.
 
 The list of credential ids for an account is a fingerprint of it: how many
 authenticators, and which. Unauthenticated callers get `401` and nothing else.
-Otherwise a bug fix would become an endpoint that tells anyone which accounts
-exist.
+Otherwise a cure for stale passkeys would become an endpoint that tells anyone
+which accounts exist.
 
 Where passkeys are not configured at all (no `rp_id`), the answer is `501`, not
 an error. That is a deployment choice. A 500 would put a console error on every
@@ -149,61 +158,6 @@ entry.
 The version was checked first: **W3C Candidate Recommendation Snapshot, 26 May
 2026**. That is current, and the version implemented against. W3C is the World
 Wide Web Consortium, which publishes WebAuthn.
-
-### The defect: a valid passkey could be deleted by a transient failure
-
-`signalUnknownCredential` tells an authenticator to **delete** a credential. It
-exists for exactly one case (§5.1.10.2): a passkey Signari has removed, which
-the authenticator keeps offering. The person cannot clear it any other way.
-`signalAllAcceptedCredentials` needs a session, and the credential that would
-earn them one is the broken one.
-
-The cure is destructive. At the top of an assertion handler, the case it cures
-is indistinguishable from every other failure.
-
-The credential id was captured unconditionally, at the first line of the
-resolution closure, **before the person was resolved and before any signature
-was verified**:
-
-```go
-handler := func(rawID, userHandle []byte) (webauthn.User, error) {
-    presentedID = append([]byte(nil), rawID...)
-    ...
-```
-
-So *any* failed assertion came back carrying `signal_unknown_credential`. That
-included a timeout while the authenticator checked the person, a sign-count
-regression, a corrupted signature, and a transient authenticator fault. The
-browser was then told to forget a credential Signari still holds, and would
-happily accept.
-
-For a person whose only passkey it was, that is a **self-inflicted lockout
-produced by the feature meant to prevent one**.
-
-The refusal helper's own comment already stated the correct rule: *"A rejection
-for some other reason -- a bad signature from a credential we DO still hold --
-must not tell the browser to forget a credential that is perfectly valid"*. But
-its guard was `rpID != "" && len(presentedID) > 0`. That tests whether Signari
-can *name* the credential, not whether it is *unknown*. The two are not the same,
-and the comment made the gap read as a decision.
-
-It was fixed with a `held` flag, set while the person's credential list is in
-hand. That is the only point where the question can actually be answered. The
-library does not distinguish these failures in its error, so inferring it
-afterwards was never going to work.
-
-The fix was checked by a "mutation": breaking the code on purpose, and seeing
-which test fails:
-
-| Mutation | Test that caught it |
-|---|---|
-| Remove the `held` guard | `TestAKnownCredentialIsNeverSignalledAsUnknown` |
-
-The first attempt at that mutation deleted the guard outright, and produced a
-*build* failure. That was the compiler noticing an unused variable, not the test
-doing its job. Redone as `if false && held` so that it compiles, the test fails
-with the message naming the consequence. Worth recording: a mutation that fails
-to compile proves nothing about the test.
 
 ### What came back clean
 

@@ -162,6 +162,14 @@ So this server:
   at all**, and never reaches the credential checker.
 - **Always emits** `Message-Authenticator`, **first**, in every response.
 
+A response's `Message-Authenticator` is computed as RFC 3579 §3.2 says: over the
+packet while it still carries the **request** authenticator. Those sixteen bytes
+are then overwritten with the Response Authenticator before the packet is sent.
+A device verifies the response by putting back the request authenticator it
+sent, so a response checked against its own bytes never verifies.
+`TestResponseCarriesMessageAuthenticatorFirst` sends a request, and verifies
+Signari's Access-Accept against the request authenticator, as a device does.
+
 The real answer is RADIUS over Transport Layer Security
 ([TLS](glossary.md#tls)), in RFC 6614, which removes the attacker's position
 entirely. That is a deployment decision. Run this on a network segment you trust,
@@ -257,25 +265,6 @@ busy long after the client had retransmitted and given up. One that has waited
 that long in the queue is dropped unanswered. One that runs out of time at the
 hasher is rejected.
 
-## The bug the round-trip caught
-
-Signari's own Access-Accept failed Signari's own verification.
-
-RFC 3579 §3.2: a **response's** `Message-Authenticator` is computed over the
-packet carrying the **request** authenticator. The sender then overwrites
-those same sixteen bytes with the Response Authenticator before transmitting. A
-receiver therefore cannot verify a response from the response alone; it has to
-substitute back the request authenticator it sent.
-
-Verifying a response against its own bytes fails every time. That is not a
-theoretical distinction, because it is what network equipment does. So every
-Access-Accept Signari sent would have been discarded by the device that asked for
-it.
-
-It was found by sending Signari's own response round through Signari's own
-verifier. That test only exists because "we sign it and we check it" is exactly
-the pair that can be consistently wrong together.
-
 ## Verified on the wire
 
 Against `signari serve` with a listener bound, using a RADIUS client written
@@ -293,9 +282,7 @@ Silence rather than a rejection is deliberate for the last three. Replying at al
 confirms that a RADIUS server is here, and turns the port into a discovery tool.
 
 The test client verifies the response's `Message-Authenticator` against the
-**request** authenticator, per RFC 3579 §3.2. That is the check that caught
-Signari's own Access-Accept failing its own verification, when this was first
-written.
+**request** authenticator, per RFC 3579 §3.2.
 
 ## One credential path
 

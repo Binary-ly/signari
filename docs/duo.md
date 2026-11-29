@@ -30,25 +30,17 @@ signari duo enroll -email alice@corp.example -duo-username alice
 Register `<issuer>/login/duo/callback` in Duo's administration panel, exactly as
 written.
 
-## The bug this integration exists to not have
+## Duo must have challenged the person signing in
 
 Duo returns an ID token whose `preferred_username` is **who Duo actually
-challenged**. Suppose an integration checks the signature, the issuer, the
-audience and the expiry, then treats the response as "MFA passed". It will
-accept a successful Duo authentication of *somebody else* as proof for the
-account being signed into.
+challenged**. Checking the token's signature, issuer, audience and expiry is not
+enough. Those checks alone would accept a successful Duo authentication of
+*somebody else* as proof for the account being signed into.
 
-It is one line, and it is the line every rushed integration omits. This was
-verified against a Duo stand-in, configured to answer about a different person:
-
-```
-callback status: 400
-sessions before=5 after=5
-
-reason: Duo authenticated "someone-else", but the account being signed into is
-        "probe2". A second factor proved for one person is not a second factor
-        for another.
-```
+So Signari compares `preferred_username` with the Duo username stored for the
+person signing in, ignoring case. When the two differ, or the token names
+nobody, Signari refuses the callback with status 400 and issues no session. The
+refusal is audited as `mfa.duo_failed`.
 
 This is why `signari duo enroll` demands `-duo-username` separately. Duo
 identifies people by *its* username, which is frequently not their email

@@ -143,35 +143,13 @@ signari client set-pkce -client-id <id> -require-pkce=false
 You can also send `PATCH /admin/clients/{id}` with `{"require_pkce": false}`. A
 public client cannot opt out.
 
-## Grants, and the bug that was fixed here (21 August 2026)
-
-This section is the record of a bug in the importer, and of how it was fixed.
+## Grants
 
 Keycloak calls the client credentials grant **"service accounts"**
 (`serviceAccountsEnabled`). A client may have it alongside the browser flow, or on
 its own.
 
-The importer read that field off the export and dropped it. Every imported
-client was written with `grant_types` hardcoded to `authorization_code` +
-`refresh_token`. Two cases came out wrong, in opposite directions:
-
-- **Both flows enabled.** The client was imported, and its browser sign-ins worked
-  perfectly. Its machine-to-machine calls began failing `unauthorized_client` at
-  cutover, with nothing in the migration report mentioning it. This is the
-  dangerous half. The migration looks successful, because the part a human tests by
-  hand is the part that still works. It is found by whichever batch job runs next,
-  which may be a month later.
-- **Service accounts only.** Skipped, and reported as *"not using the authorization
-  code flow"*. That is true, and beside the point, because Signari implements the
-  grant that client does use.
-
-The importer had already stated the right principle, one comment above the bug. A
-client *"created here in a shape that cannot work ... is worse than leaving it out
-and saying so."*
-
-It was applied to the clients left out, and not to the ones brought in.
-
-Grants are now derived from the source client:
+Each imported client's grants are derived from the client in the export:
 
 | Keycloak client | Imported grants |
 |---|---|
@@ -183,22 +161,13 @@ Grants are now derived from the source client:
 
 **A public client never receives `client_credentials`.** Keycloak does not permit
 service accounts on one. A public client holds no secret to authenticate the grant
-with. Importing it would create exactly the unusable shape the skip exists to
-prevent.
+with, so a client given it would be created in a shape that cannot work.
 
-The tests assert the negative cases as hard as the positive ones. An import that
-*widens* a client's grants is a privilege escalation performed by the migration
-tool. It happens on every client at once, at the moment an administrator is least
-able to audit it. So `kc-browser`, which had no service account, must not come out
-with one.
-
-The tests caught each of these mutations:
-
-```
-CAUGHT   hardcode the grant list again (the state before this pass)
-CAUGHT   give client_credentials to public clients too
-CAUGHT   give every imported client client_credentials
-```
+An import never widens a client's grants. A wider grant would be a privilege
+escalation made by the migration tool. It would happen on every client at once, at
+the moment an administrator is least able to audit it. So the tests assert the
+negative cases as hard as the positive ones: a client with no service account must
+not come out with `client_credentials`.
 
 ## Names
 

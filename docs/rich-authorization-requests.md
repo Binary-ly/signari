@@ -48,7 +48,7 @@ type but containing unknown fields"*.
 
 That is the opposite of the rule this codebase follows elsewhere. AuthZEN
 §10.1.1 makes **ignoring** unknown fields a MUST, and `internal/authzen` does
-exactly that. That was a defect fixed earlier in this same review.
+exactly that.
 
 Both are right, and the difference is what the fields mean. An unknown field in an
 authorization *query* is a hint the decision did not need. An unknown field in an
@@ -109,6 +109,27 @@ condition), not a known one quietly dropped. The distinction is the whole point.
 dropped permission produces a token weaker than the consent screen described, and
 nobody finds out until something fails in production.
 
+## Consent for each transaction
+
+Consent is recorded per scope name, and a detail carries the particulars of *one
+transaction*. A person who once approved the scope `payments` approved a
+capability, and never a payment.
+
+So no stored grant satisfies a detail, and a request with details always shows
+the consent screen. Otherwise one approval would approve every later transfer, of
+any amount to any account, with no screen at all. Details are checked *before*
+the first-party exemption, since a trusted relationship cannot vouch for a
+transaction that did not exist when it was established.
+
+The screen shows each detail beside the scopes. When the person presses Allow,
+the same request carries on and ends in an authorization code, with the approval
+held inside Signari.
+No URL carries the approval, because anything that could say so in a URL, an
+application could write there.
+
+A request can carry details and no scope at all, as RFC 9396 and OID4VCI's own
+example both do.
+
 ## Narrowing at the token endpoint
 
 §6 lets a token request ask for less than was granted. §6.1 is unusually candid
@@ -139,6 +160,20 @@ A grant with no rich permissions omits the field entirely, rather than sending a
 empty array. An application that never asked should not have to distinguish
 *"you got nothing"* from *"this server does not do that"*.
 
+§9 adds: *"the AS MUST make this data available to the RS."* RS is the resource
+server. The token response of §7 goes to the application, the party being
+constrained, and the resource server that does the constraining never sees it.
+So the details also travel in two more places:
+
+- as a top-level `authorization_details` claim in the access token, a JSON Web
+  Token (JWT), under §9.1;
+- as a top-level member of the introspection response, under §9.2.
+
+The claim is filtered by `locations`, so one resource server does not learn what
+was granted for another. A detail with no `locations` reaches every resource
+server. `locations` is OPTIONAL under §2.2, so its absence means *unspecified*,
+not *applies nowhere*.
+
 ## Advertised only once it works
 
 §10's `authorization_details_types_supported` is populated from what is actually
@@ -157,119 +192,3 @@ document is one a client will try to use.
   "MUST present the merged set of requirements" when scope and
   authorization_details are combined. That is met by showing both, not by merging
   them into one sentence.
-
----
-
-## Second pass: the lifecycle, not the endpoint
-
-The first pass built RFC 9396 and reviewed it endpoint by endpoint. Every endpoint
-was correct. The feature was still broken, and the reason is worth recording
-because it generalises: **a per-endpoint review cannot see a defect that lives
-between two endpoints.**
-
-Method: extract every normative requirement from RFC 9396, and follow the granted
-details through the whole lifecycle, rather than checking each handler in
-isolation. The lifecycle is authorize → consent → token → refresh → resource
-server.
-
-## The defect: the constraint expired at the first refresh
-
-The authorization stored the granted details. The token response returned them.
-The *refresh* dropped them: `mintFromGrant` never read them back, so the second
-access token carried none.
-
-Nothing failed. No error was logged, no test broke, and the application kept
-working. A resource server that sees no `authorization_details` cannot distinguish
-*"this grant was never constrained"* from *"the constraint was lost on the way
-here"*.
-
-The natural fallback is `scope`, which is exactly the coarse permission RAR exists
-to replace. A grant for **one payment of a specific amount to a specific account**
-silently became **may initiate payments** after one rotation. There was no moment
-at which anything looked wrong.
-
-Migration 0080 had already added `authorization_details` to
-`core.refresh_token_families`, with a comment stating that the details:
-
-> "have to survive a refresh, or the second token silently carries different
-> permissions from the first."
-
-No code ever wrote or read that column. The schema was right, the justification
-was right, and the implementation was absent. That is the inverse of the pattern
-this codebase has hit before, where a justification outlived the code it
-described.
-
-Here the justification arrived before the code, and nothing ever checked that the
-code caught up. A comment asserting a property is not a test of it.
-
-## Three more requirements, all unmet
-
-In the quotations below, AS is the authorization server and RS is the resource
-server.
-
-**§9 (MUST): "the AS MUST make this data available to the RS."** Neither the
-access token nor introspection carried the details. The token-response field of
-§7 goes to the *client*, the party being constrained. The resource server that has to do
-the constraining never sees a token response.
-
-It is tempting to believe §7 discharges §9, and it does not. The details now
-travel as a top-level `authorization_details` claim in the JSON Web Token (JWT)
-(§9.1). The claim is
-filtered by `locations`, so one resource server does not learn what was granted
-for another. They are also a top-level member of the introspection response
-(§9.2).
-
-**§3.1 (MUST): "the AS MUST present the merged set of requirements."** The consent
-screen listed scopes only. A person approving a specific transfer saw
-`openid profile`. The single thing RAR exists to make explicit was the one thing
-not shown.
-
-**Consent could be pre-approved, which is worse than not showing it.** Consent is
-recorded per scope name. A detail carries the particulars of *one transaction*. So
-a person who once approved the scope `payments` approved a capability, and never a
-payment.
-
-A stored grant satisfying a detail would auto-approve every later transfer, of any
-amount to any account, with no screen at all. Details now always prompt. That is
-checked *before* the first-party exemption, since a trusted relationship cannot
-vouch for a transaction that did not exist when it was established.
-
-**And then Allow went round for ever.** Having answered, the browser went back to
-the authorization endpoint. That endpoint takes no prior decision for details, so
-it showed the same screen. A rich request could not end in a code in a browser. The
-review above never saw it, because its tests issued their codes directly.
-
-The answer now carries on in the same request, with the approval in the context.
-Anything that could say so in a URL, a client could write there. A request may
-also carry details and no scope at all, which RFC 9396 and OID4VCI's own example
-both do. That used to be refused as an invalid scope.
-
-## Mutation results
-
-A "mutation" here is a fix deliberately undone. Every fix was reverted in turn, to
-check the new tests can actually fail:
-
-```
-CAUGHT   RS never receives the granted details
-CAUGHT   details dropped at refresh (the original defect)
-CAUGHT   refresh family never persists the grant
-CAUGHT   consent screen hides the transaction
-CAUGHT   details satisfied by prior scope consent
-CAUGHT   introspection omits the details
-CAUGHT   conveyed under the wrong member name
-CAUGHT   unlocated detail silently dropped
-CAUGHT   another RS's details disclosed
-```
-
-The last is the one most likely to have been written wrong. `locations` is
-OPTIONAL under §2.2, so an absent value means *unspecified*, not *applies
-nowhere*. Filtering those out would have reintroduced the original bug through the
-door built to fix it.
-
-## What this says about the earlier reviews
-
-The eleven protocol reviews before this one were endpoint-shaped. This defect was
-invisible to that shape. Every handler was individually correct, and the grant
-degraded between them over time. Some reviews follow one grant through its whole
-life, including the parts that happen an hour later. They find a class of defect
-that reading handlers cannot.

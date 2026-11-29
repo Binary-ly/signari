@@ -1,0 +1,21 @@
+name: An idea or a missing feature
+description: Something Signari should do, or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: How you would like it to work. If it is in a standard, name it and the section.
+  - type: textarea
+    id: instead
+    attributes:
+      label: What you do instead today
+      description: Any workaround, and what it costs you.

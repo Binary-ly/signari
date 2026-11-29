@@ -214,23 +214,11 @@ ALLOWED user:bo may read document:42
   through: document:42#viewer <- folder:reports#viewer <- folder:a#owner
 ```
 
-## Conformance review against the Final specification, August 2026
+## Paging through search results
 
-This review read the **full text** of Authorization API 1.0, not a summary. It
-found two defects:
-
-| Finding | Section | Status |
-|---|---|---|
-| **Search results were silently truncated.** Capped at 1000 with no `next_token`. §8.2.2: *"if a response does not contain the entire result set, it MUST include this object"*. A caller with 1001 accessible documents was told about 1000 and had no way to know — for an authorization search that is worse than an error, because a truncated answer looks complete | §8.2.2 | **fixed** |
-| **No Policy Decision Point metadata.** §9 defines `/.well-known/authzen-configuration`, whose `policy_decision_point` identifier exists *"to prevent Policy Decision Point mix-up attacks"* | §9 | **added** |
-
-These were checked and already correct: the information model (§5), evaluation
-request and response (§6), and batch defaults and semantics (§7). So was
-transitive search through groups (§8.1 RECOMMENDED; Signari expands group grants
-to members). So were the `type`/`id` vs `name` item shapes (§8.4–8.6),
-`X-Request-ID` (§10.1.3), and error status codes (§10.1.2).
-
-### Pagination
+A search answers in pages. A response that does not hold the entire result set
+carries a `next_token`, as §8.2.2 requires. For an authorization search, a
+truncated answer would be worse than an error, because it looks complete.
 
 Search results are paged by keyset, not by `OFFSET`. `OFFSET` re-reads and
 re-sorts everything skipped. So the last page of a large set costs the most, and
@@ -244,7 +232,7 @@ One row more than asked for is fetched, which is how "is there another page" is
 *known* rather than guessed. Guessing wrong gives either an empty final page or,
 far worse, a silent truncation.
 
-This was verified against a running Signari, paging through seven documents:
+Paging through seven documents, three to a page, gives this:
 
 ```
 page 1: doc-1,doc-2,doc-3   next_token=ZG9jLTM…
@@ -253,9 +241,9 @@ page 3: doc-7              next_token='' (end)
 total 7 across 3 pages
 ```
 
-### PDP metadata
+## PDP metadata
 
-Signari publishes its PDP metadata at this address:
+Signari publishes its PDP metadata, as §9 defines it, at this address:
 
 ```
 GET /.well-known/authzen-configuration
@@ -265,10 +253,15 @@ It lists the five endpoints. Their presence *is* the capability declaration. The
 spec says "the absence of any of these parameters is sufficient for the PEP to
 determine that the PDP is not capable".
 
-`policy_decision_point` is built from the configured issuer, **never from the
+The `policy_decision_point` identifier exists "to prevent Policy Decision Point
+mix-up attacks". It is built from the configured issuer, **never from the
 request's Host header**. The spec requires it to match the identifier the
 well-known URI was derived from (§9.2.3). A Host an attacker controls is exactly
 how a mix-up attack starts.
+
+Signari is only ever a PDP, never a PEP. So §9.2.3's obligation on whoever reads
+this metadata does not apply to it: "If these values are not identical, the data
+contained in the response MUST NOT be used".
 
 ## Conditions, and a trust boundary you can see
 
@@ -451,10 +444,9 @@ however the deletion happens. That covers the Admin API, `signari apply`, an LDA
 Cross-domain Identity Management) source, and [erasure](erasure.md).
 
 A person's grants go whether they were made to their ID, their address or their
-username. So do grants made *on* them as an object. A grant names its
-subject by text, so nothing else would remove it. Until October 2026 nothing
-did, and a group created later under a deleted group's name held every grant the
-old one had.
+username. So do grants made *on* them as an object. A grant names its subject by
+text, so nothing else would remove it. Without this, a group created later under
+a deleted group's name would hold every grant the old one had.
 
 A grant made to a group that does not exist yet is kept. That is also how access
 is granted ahead of the sync that creates the group. `signari doctor`
@@ -470,10 +462,10 @@ candidate the relation graph finds is evaluated in full, through the same
 function. That covers the action's `require` condition, `subject_active`, the
 administrator's provider veto, and everything `/access/v1/evaluation` checks.
 
-Until October 2026, resource and subject search answered from the relation graph
-alone. A document whose `can_edit` required MFA was therefore listed for a
-subject with no second factor. A deactivated account was listed under an action
-requiring an active one. A PEP renders the list it gets, and then acts on it.
+A PEP renders the list it gets, and then acts on it. A search that answered from
+the relation graph alone would list a document whose `can_edit` requires MFA for
+a subject with no second factor. It would also list a deactivated account under
+an action requiring an active one.
 
 One page evaluates **at most 200 candidates**, because each costs what an
 evaluation costs, and a provider veto is a network call. A page can therefore
@@ -578,15 +570,52 @@ and falls back to allowing.
 **A malformed request is `400`, not a denial.** "No" and "that question was
 malformed" are different answers. Returning false for both teaches callers that a
 denial might only mean they sent the wrong shape, after which nobody trusts a
-denial. Unknown JSON fields are ignored, as the specification requires, and the
-same rule still holds. A caller who sends `subjects` instead of `subject` is told
-that `subject` is missing, with a `400`, rather than receiving a confident denial
-about a subject we never saw.
+denial.
+
+An evaluation without `resource.id` is malformed, because the specification
+marks the field REQUIRED, and its answer is a `400` naming the field. A question
+about a type rather than one resource belongs to the resource search.
+
+**Unknown JSON fields are ignored**, as §10.1.1 requires, so a PEP speaking a
+later revision of the specification is still answered. A caller who sends
+`subjects` instead of `subject` is told that `subject` is missing, with a `400`,
+rather than receiving a confident denial about a subject we never saw. The cost
+is that a typo in an *optional* field is silent. That is the trade the
+specification makes deliberately.
+
+**A body with a duplicate member is refused** with a `400`, at any depth: at the
+top level, inside an entity, inside `context` or inside an array element. Go's
+decoder would merge a repeated object into the one before it. So
+`{"subject":{"type":"user","id":"alice"},"subject":{}}` would be decided about
+`alice`, while a proxy, firewall or audit shipper that takes the last occurrence
+would see an empty subject. The decision and the record of it would describe
+different requests.
+
+§10.1.1 says implementations "MUST NOT assume a particular ordering of JSON
+object members". So a body whose meaning depends on that ordering has no reading
+Signari is entitled to pick. The [pushed authorization request](par.md) endpoint
+refuses a duplicate parameter for the same reason. The check lives in
+`internal/jsonstrict`, and the [Shared Signals receiver](shared-signals-receiver.md)
+applies it to every Security Event Token too.
+
+**An error is a `500`, with no decision.** Every path through the decision that
+is not an explicit grant answers `false`, and every error answers nothing. A
+condition that cannot be evaluated, because no live session was named, is
+refused rather than assumed satisfied.
+
+These bodies are answered as shown:
+
+| Body | Answer |
+|---|---|
+| Empty, truncated, `[]`, `null`, a bare string or number | refused |
+| Entities as scalars or arrays rather than objects | refused |
+| Any required attribute missing or empty | `400`, **not** a denial |
+| Unknown fields, top level and nested | ignored (§10.1.1) |
+| Duplicate members at any depth | refused |
 
 **Action search results carry `name`, not `type`/`id`** (spec §8.6.2), unlike
 subject and resource results (§8.5.2). Getting this wrong means a client looking
-for `name` finds nothing. It was caught by reading the spec's own examples,
-rather than assuming the shapes were uniform.
+for `name` finds nothing.
 
 **`X-Request-ID` is echoed** when the caller sends one.
 
@@ -635,6 +664,15 @@ it.
 
 One malformed entry does not fail the batch. The others are answerable, and
 refusing all of them hides which one was wrong.
+
+Under `deny_on_first_deny`, an entry that fails, because it is malformed or its
+decision errored, counts as a denial and stops the evaluation. §7.1.2.1 defines
+the semantic as stopping on "any denial (error, or `"decision": false`)", and
+likens it to `&&` in a programming language. So a PEP that checks A, then B, then
+C, and stops at the first no, gets an answer it can read that way.
+`TestTheBatchLoopHasNoContinuePastTheShortCircuit`, in
+`internal/httpapi/authzsemantics_test.go`, fails if the batch loop gains a path
+that skips that check.
 
 A batch reads the model, each subject and the relations it could turn on once. So
 a hundred questions about one person cost five statements rather than six
@@ -687,246 +725,28 @@ naming the command to fix it. An unconfigured authorization layer that says *yes
 is worse than no authorization layer at all, because the application believes it
 has one.
 
-## Re-review against Authorization API 1.0, August 2026
+## Conformance with Authorization API 1.0
 
-The version was checked first: **1.0, published 11 January 2026, status Final**.
-It is not a draft, and it is the same version the implementation was written
-against.
+Signari implements Authorization API 1.0, Final on 11 January 2026, as a PDP.
+These are the requirements it meets, and how:
 
-### The defect: a failure did not short-circuit
-
-Section 7.1.2.1 defines `deny_on_first_deny`:
-
-> Deny on first denial (or failure). This semantic could be desired if a PEP
-> wants to issue a few requests in a particular order, with any denial (**error**,
-> or `"decision": false`) "short-circuiting" the evaluations call and returning
-> on the first denial. This essentially works like the `&&` operator in
-> programming languages.
-
-The parenthetical is load-bearing: an **error** counts as a denial.
-
-The batch loop had two failure branches: a malformed entry, and a decision that
-errored. Both appended `"decision": false` and then `continue`d, which skipped
-the short-circuit check sitting below them.
-
-So take a PEP using `deny_on_first_deny` to express `&&`: check A, then B, then
-C, and stop at the first no. An errored A was answered `false`, and B and C were
-evaluated anyway. The array it received did not mean what the semantic promised.
-The `&&` analogy the specification offers was wrong for exactly the case a caller
-is most likely to care about.
-
-Both branches now assign a response and fall through, so the check is reached on
-every path.
-
-### Two tests, and only one of them works
-
-`internal/authzen/semantics_test.go` models the decision rule, and checks all
-eight semantic and decision combinations. It is good documentation of the rule,
-and **it does not catch this bug**. It reimplements the logic rather than driving
-the handler, so it passes whether or not the `continue` is there.
-
-This review has repeatedly caught that pattern, in other people's tests and in
-its own. It is an assertion that cannot fail for the reason it was written.
-
-So `internal/httpapi/authzsemantics_test.go` checks the shape of the loop
-instead: no `continue` inside it, and the short-circuit still present. It is
-narrow and somewhat brittle, and it fails on the exact edit that caused the bug.
-
-This was demonstrated rather than claimed. With the `continue` restored, the
-tests report:
-
-```
---- FAIL: TestTheBatchLoopHasNoContinuePastTheShortCircuit
-ok      signari.dev/engine/internal/authzen      (the logic test still passes)
-```
-
-Driving the real handler would need a Server with a database, a policy store and
-an organisation. That is a large fixture to prove a `break` is reached. The shape check
-is the cheaper instrument that actually detects the regression, and its own
-comment says so.
-
-### What came back clean
-
-These requirements were checked and held:
-
-| Requirement | Where | Result |
+| Requirement | Section | In Signari |
 |---|---|---|
-| `policy_decision_point` identical to the identifier the well-known URI was derived from | §9.2.3 | built from the configured issuer, never the `Host` header |
-| Top-level `subject`/`action`/`resource` inherited by each evaluation | §7.1.1 | field-by-field merge, so an entry setting only `resource.id` still inherits `resource.type` |
-| The three semantic values spelled exactly | §7.1.2.1 | pinned by test |
+| The information model | §5 | as specified, with `resource.id` required |
+| Evaluation request and response | §6 | as specified |
+| Top-level `subject`, `action` and `resource` inherited by each evaluation | §7.1.1 | merged field by field, so an entry setting only `resource.id` still inherits `resource.type` |
+| The three semantic values, spelled exactly | §7.1.2.1 | pinned by a test |
 | `execute_all` is the default | §7.1.2.1 | yes |
-
-Signari is only ever a PDP, never a PEP. So §9.2.3's consumer-side obligation
-does not apply to it: *"If these values are not identical, the data contained in
-the response MUST NOT be used"*. That is recorded so that it is a decision rather
-than an omission, if an outbound PDP client is ever added.
-
-## Adversarial re-review against AuthZEN 1.0 Final, August 2026
-
-This was the fourth emerging standard put through the same treatment as Shared
-Signals and WebAuthn. The published text was re-read for every normative MUST,
-and then hostile input was sent, rather than one-field-wrong variations.
-
-It found two defects. Both were about conformance rather than compromise, and
-one of them had a real integrity consequence.
-
-### 1. Signari refused the forward compatibility the specification requires
-
-Section 10.1.1 says, verbatim:
-
-> To ensure forward compatibility, receivers **MUST ignore unknown fields**
-> present in request or response bodies.
-
-And §4:
-
-> Any updates to this API through subsequent revisions … MAY augment this API …
-> Augmentation MAY include additional API methods or **additional parameters to
-> existing API methods**.
-
-So the specification both anticipates new parameters and requires receivers to
-tolerate them. `Decode` called `json.Decoder.DisallowUnknownFields()`, the exact
-inverse. Any PEP speaking a later revision, or sending a vendor extension, had
-its request rejected with **400**. So the caller could not even learn whether it
-would have been allowed.
-
-**The rationale was sound and the mechanism was wrong.** The comment was about a
-caller sending `subjects` instead of `subject`. It said such a caller "must be
-told, rather than receiving a confident denial about a subject we never saw".
-That is true, but
-refusing the whole body is not what tells them. With the stray field ignored,
-`subject` is absent, and `Validate` answers with the error §10.1.1 requires for
-exactly that case:
-
-> If a required attribute in the information model is omitted, the server MUST
-> return a "Bad Request" error
-
-That error names the attribute that is **missing**, rather than the one that was
-misspelled, and is the more useful of the two messages.
-
-What is given up: a typo in an *optional* field is now silent. That is the trade
-the specification makes deliberately.
-
-### 2. Duplicate JSON members — the decision and its audit record could disagree
-
-It was found by sweeping hostile bodies for a single invariant: *nothing that
-fails to decode or validate may reach policy evaluation as though it were a
-well-formed question.* One body got through:
-
-```json
-{"subject":{"type":"user","id":"alice"},"subject":{}, …}
-```
-
-Go's decoder **merges** a repeated object into the value it already decoded. So
-the first occurrence's populated fields survive, and this evaluates as `alice`. A
-proxy, web application firewall (WAF) or audit shipper that takes the **last**
-occurrence sees an empty subject.
-
-The PDP is the authority, so this is not a privilege escalation. It is worse in a
-different way for this product: the decision and the record of the decision would
-describe **different requests**. Proving what was authorised is the property this
-system is organised around.
-
-§10.1.1 supplies the principle:
-
-> Implementations **MUST NOT** assume a particular ordering of JSON object
-> members.
-
-A body whose meaning depends on that ordering has no reading Signari is entitled
-to pick, which makes refusing the only correct answer.
-
-Duplicates are now refused at **any depth**: top level, inside an entity, inside
-`context`, inside an array element. A token walk finds them, because a second
-unmarshal into `map[string]any` would collapse the duplicates before they could
-be seen.
-
-This is the same rule, for the same reason, as the duplicate-parameter check the
-[pushed authorization request](par.md) endpoint has had since it was written. The
-principle was already held in this codebase. It had not been applied here.
-
-**And it generalised.** The Security Event Token receiver decoded its payload
-with a plain `json.Unmarshal` too. That one is not attacker-craftable. The
-payload is signed, so producing an ambiguous Security Event Token (SET) needs the transmitter's key, and
-a transmitter trusted to revoke sessions could do worse things directly.
-
-But the divergence argument is unchanged. Signari would act on Go's reading of a
-duplicated `aud`, while a security information and event management (SIEM)
-system reading the same bytes recorded another. Disagreeing with your own audit
-trail is the failure this product exists to prevent.
-
-The rule now lives in `internal/jsonstrict`, and is called from both rather than
-copied. A check this subtle drifts when each package re-implements it. One copy
-gains a depth limit or loses the array case, and nothing says so.
-
-### What the sweep confirmed
-
-The sweep sent these bodies:
-
-| Hostile body | Outcome |
-|---|---|
-| Empty, truncated, `[]`, `null`, a bare string or number | refused |
-| Entities as scalars or arrays rather than objects | refused |
-| Any required attribute missing or empty | 400, **not** a denial |
-| Unknown fields, top level and nested | **ignored** (§10.1.1) |
-| Duplicate members at any depth | refused |
-
-"400, not a denial" is deliberate and worth keeping visible. *No* and *that
-question was malformed* are different answers. A PDP that returns `false` for
-both teaches callers that a denial might only mean they sent the wrong shape.
-
-### Fail-closed, verified rather than asserted
-
-Every path through `decide` that is not an explicit grant returns
-`Decision: false`. Every error returns no decision at all, and the handler turns
-it into a 500.
-
-A condition that cannot be evaluated because no live session was named is
-refused, rather than assumed satisfied: *a rule demanding a second factor must
-not be satisfied by the absence of evidence.*
-
-Four mutations were run against the two fixes and the required-attribute check.
-All four were caught.
-
-### 3. `resource.id` was not required, though the specification marks it REQUIRED
-
-This was found in a later pass. It is worth recording precisely because the
-section above already claimed to have re-read "every normative MUST", and it had
-not caught this one.
-
-Authorization API 1.0 (Final, 11 January 2026), Resource:
-
-> `id`: REQUIRED. A string value containing the unique identifier of the
-> Resource, scoped to the `type`.
-
-`Request.Validate` checked `subject.type`, `subject.id`, `action.name` and
-`resource.type`, and deliberately not `resource.id`. There was a test asserting
-the omission, with a stated reason: "a search or a type-level question does not
-have one, and demanding it would refuse valid requests."
-
-Half of that reason is answered by Signari's own code: a search arrives as a
-`SearchRequest`, a different type that never reaches this validation. The other
-half is answered by the specification, which puts type-level questions in the
-Resource Search API rather than in an evaluation.
-
-**This was not a security defect, and it would be tempting to write it up as
-one.** `store.HoldsAny` compares `object_id` for equality. So a request with no
-resource ID matches no relation, and the answer is a denial. Nothing was let
-through.
-
-What was wrong is narrower, and is a rule this codebase states in the handler
-four lines above the check:
-
-```go
-// 400, not a denial. "No" and "that question was malformed" are
-// different answers, and a PDP that returns false for both teaches
-// callers that a denial might just mean they sent the wrong shape.
-```
-
-Suppose a caller dropped `resource.id`, from a PEP bug or a template that did
-not interpolate. It received `decision: false`, and no sign that it had asked a
-malformed question. It would read as "access denied" and be handled as such.
-
-It is now a 400 naming the field. Both the general validation test and a
-dedicated one fail if the check is removed.
+| `deny_on_first_deny` stops at an error as at a denial | §7.1.2.1 | yes, as [Batch](#batch) describes |
+| Transitive search through groups | §8.1, RECOMMENDED | a group grant is expanded to the group's members |
+| A response without the entire result set carries `next_token` | §8.2.2 | yes, as [Paging through search results](#paging-through-search-results) describes |
+| Item shapes: `type` and `id`, or `name` for an action | §8.4–8.6 | as specified |
+| `policy_decision_point` identical to the identifier the well-known URI was derived from | §9.2.3 | built from the configured issuer, never the `Host` header |
+| Unknown fields ignored | §10.1.1 | yes |
+| No ordering of JSON object members assumed | §10.1.1 | a duplicate member is refused, at any depth |
+| A missing required attribute is a "Bad Request" | §10.1.1 | `400`, naming the attribute |
+| Error status codes | §10.1.2 | as specified |
+| `X-Request-ID` | §10.1.3 | echoed |
 
 ## Currency of the emerging standards, August 2026
 
@@ -944,7 +764,5 @@ Credentials:
 | Attestation-Based Client Auth | draft-10 | draft-10, 6 Jul 2026 | current |
 | FAPI 2.0 Security Profile | Final 22 Feb 2025 | unchanged, no errata | current |
 
-All five are the current published text. The `internal/authzen` package recorded
-no version string at all before this pass. That is how a Final specification
-could supersede the Implementer's Draft it was written against without anything
-noticing.
+All five are the current published text. The `internal/authzen` package names
+the version it implements, so the package can be checked against that text.

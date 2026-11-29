@@ -82,6 +82,9 @@ It keeps the country, the region, and coordinates **rounded to two decimal
 places**, about a kilometre. That is enough to compute a plausible speed over hundreds of
 kilometres, and useless for finding where somebody lives.
 
+Every sign-in records its position and time once its session is made. The check
+compares the next sign-in with the most recent position that is known.
+
 The rounding happens at the **write**. A precise value rounded only for display
 is still a precise value in the database, and the database is what leaks.
 
@@ -115,16 +118,3 @@ every range in it parses, `SIGNARI_GEOIP_DB` is not used.
 The database is also not bundled and not downloaded. It is licensed, and it
 changes weekly. An identity provider that fetches a binary blob from the internet
 on startup has added a supply chain to the authentication path.
-
-## A bug worth recording
-
-The refusal worked in testing while **nothing was recording locations at all**.
-An edit had silently failed to apply, and the build succeeded. The only row in
-the table was one inserted by hand to set up the test.
-
-In a real deployment, the check would have compared against nothing, forever,
-and reported "not checked" every time.
-
-It was found by checking what the table contained after a normal sign-in, rather
-than by trusting that the refusal proved the whole path worked. It did not: it
-proved half of it.

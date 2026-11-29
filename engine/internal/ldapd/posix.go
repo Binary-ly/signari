@@ -7,7 +7,7 @@ import (
 	"unicode"
 )
 
-// POSIX accounts (7.03): what a host reading its users from a directory needs. RFC
+// POSIX accounts: what a host reading its users from a directory needs. RFC
 // 2307 is not in specs/, so the attributes and classes in subschema.go were checked
 // against OpenLDAP's nis.schema, lines 38-67, 97-100 and 165-183, with one difference:
 // posixGroup is auxiliary here where that file has it structural, because a group's

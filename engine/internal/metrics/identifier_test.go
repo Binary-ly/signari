@@ -173,7 +173,7 @@ func TestAnUnboundedLabelIsRefused(t *testing.T) {
 // Not a full parser — a shape check. A malformed exposition is rejected by the
 // scraper as a whole, so one bad line takes out every metric rather than its own.
 // Latency is a series per route pattern, and a route outside the closed set
-// is counted as other (3.08). One histogram over every route averaged a slow
+// is counted as other. One histogram over every route averaged a slow
 // token endpoint into the health checks around it.
 func TestLatencyIsLabelledByRoute(t *testing.T) {
 	e := NewEngine()

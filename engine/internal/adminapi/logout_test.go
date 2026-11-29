@@ -11,7 +11,7 @@ import (
 )
 
 // The client PATCH registers sign-out through the same writer as the CLI,
-// `apply` and dynamic registration, changing only the fields it names (2.11).
+// `apply` and dynamic registration, changing only the fields it names.
 func TestAClientPATCHRegistersSignOut(t *testing.T) {
 	s, _ := newTestServer(t)
 	org := anyOrgID(t, s)

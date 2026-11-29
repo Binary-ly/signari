@@ -16,10 +16,10 @@ import (
 	"signari.dev/terraform-provider-signari/internal/signari"
 )
 
-// The resources beyond the client against a REAL Admin API (6.17), in the
+// The resources beyond the client against a REAL Admin API, in the
 // calls Terraform makes: each one created, refreshed, changed in place,
 // imported and destroyed, with the server read after each step; two of them
-// changed in one apply, which once always failed (0.45); and a change made by
+// changed in one apply, which once always failed; and a change made by
 // somebody else between the plan and the apply refused, not overwritten.
 //
 //	SIGNARI_E2E_ENDPOINT=http://127.0.0.1:18081 SIGNARI_E2E_TOKEN=sgnadm_... \
@@ -97,7 +97,7 @@ func TestE2EEveryObjectLivesThroughAnApply(t *testing.T) {
 	mst, d = members.create(members.model(mst))
 	must("adding the member back", d)
 
-	// --- two changes in one apply (0.45) -----------------------------------
+	// --- two changes in one apply -----------------------------------
 	// Both refreshed at the same version, as a plan reads them.
 	one := apply()
 	groups, users = newHarness[groupModel](t, &groupResource{}, one), newHarness[userModel](t, &userResource{}, one)

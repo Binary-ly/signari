@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The resource servers an organisation's tokens may be audienced to (1.87),
+// The resource servers an organisation's tokens may be audienced to,
 // through the routes the console and Terraform use: a malformed resource is
 // refused, a registered one is listed, and removal is real.
 func TestResourceServersAreRegisteredListedAndRemoved(t *testing.T) {

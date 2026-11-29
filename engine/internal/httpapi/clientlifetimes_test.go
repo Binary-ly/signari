@@ -48,7 +48,7 @@ func setClientSettings(t *testing.T, f *tokenFixture, s store.ClientSettings) er
 
 // A client's access tokens live as long as the client is set to, in the token
 // and in expires_in. Every grant minted with the built-in five minutes, and the
-// column the console showed was read by nothing (2.23).
+// column the console showed was read by nothing.
 func TestAClientsAccessTokensLiveAsLongAsItIsSet(t *testing.T) {
 	f := newTokenFixture(t)
 	ctx := context.Background()

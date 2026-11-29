@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/keys"
 )
 
-// Directory sources as `signari dir` and the Admin API manage them (6.07):
+// Directory sources as `signari dir` and the Admin API manage them:
 // registering one, changing how it syncs, mapping its groups onto local ones,
 // and running a sync. One copy, so the command and the API cannot come to
 // mean different things by "sync".

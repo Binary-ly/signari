@@ -337,7 +337,7 @@ func TestIntrospectionAndUserinfoAskTheDatabaseLittle(t *testing.T) {
 }
 
 // A userinfo waits on one round trip: what has become of the token and the person it
-// names, asked in one batch (E.06). Asked one after the other it was two, and the batch
+// names, asked in one batch. Asked one after the other it was two, and the batch
 // took userinfo from 5,789 to 7,340 a second in turns against its parent. A provider that
 // caches both waits on none; reading the standing on every request is ADR-007's price.
 func TestUserinfoTakesOneRoundTrip(t *testing.T) {

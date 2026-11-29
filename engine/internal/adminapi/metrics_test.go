@@ -12,7 +12,7 @@ import (
 
 // Every admin request is counted by its route pattern, method and status
 // class, never its concrete path, which would export a client id per series.
-// The admin API was not instrumented at all (2.36).
+// The admin API was not instrumented at all.
 func TestAdminRequestsAreCountedByRoutePattern(t *testing.T) {
 	s, _ := newTestServer(t)
 	met := metrics.NewEngine()

@@ -18,7 +18,7 @@ import (
 )
 
 // Registering an upstream identity provider, as `signari idp add`, `idp
-// add-issuer` and the Admin API do it (6.07): the checks, the discovery that
+// add-issuer` and the Admin API do it: the checks, the discovery that
 // makes a wrong issuer fail in front of the person who typed it, and the rows.
 
 // ErrIdPSlugTaken is a slug another provider has, in any organisation: it is

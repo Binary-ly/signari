@@ -181,7 +181,7 @@ func TestAPageStartsWhereTheLastStopped(t *testing.T) {
 	}
 }
 
-// Every Admin API read, run past the planner (0.83). A page of an organisation's
+// Every Admin API read, run past the planner. A page of an organisation's
 // people read all of them and sorted them, one hundred rows or one, because `SELECT
 // id::text ... ORDER BY id` orders by the text and no index holds that, and a later
 // page walked from the start, because `id::text > $1` is not a seek. Neither shows at

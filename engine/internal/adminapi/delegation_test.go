@@ -15,7 +15,7 @@ import (
 )
 
 // A token narrowed to named groups may invite only into them, so it lists and
-// revokes only invitations into them (0.26): it listed every invitation.
+// revokes only invitations into them: it listed every invitation.
 func TestATokenNarrowedToGroupsSeesOnlyTheirInvitations(t *testing.T) {
 	s, _ := newTestServer(t)
 	ctx := context.Background()
@@ -56,8 +56,8 @@ func TestATokenNarrowedToGroupsSeesOnlyTheirInvitations(t *testing.T) {
 	}
 }
 
-// A user manager delegated over a group reaches its members and nobody else
-// (6.01), on every route that acts on a person.
+// A user manager delegated over a group reaches its members and nobody else,
+// on every route that acts on a person.
 //
 // Derived from the router: every operation under users:read or users:write is
 // called as such a delegate with the route lists' own fixtures, whose people

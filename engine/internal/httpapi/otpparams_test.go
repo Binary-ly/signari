@@ -15,7 +15,7 @@ import (
 
 // An organisation chooses what authenticator apps are enrolled with, every
 // credential keeps what it was enrolled with, and a hardware token counts its
-// presses (4.12). Everything was SHA-1, six digits, thirty seconds.
+// presses. Everything was SHA-1, six digits, thirty seconds.
 
 func setTOTPPolicy(t *testing.T, f *signInFixture, p store.TOTPPolicy) {
 	t.Helper()

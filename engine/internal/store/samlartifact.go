@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// A SAML response waiting for its artifact to be resolved (8.08).
+// A SAML response waiting for its artifact to be resolved.
 
 // SAMLArtifactLifetime is how long an artifact can be resolved. "The artifact
 // issuer SHOULD enforce the shortest practical time limit" (saml-core-2.0-os

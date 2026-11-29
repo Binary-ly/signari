@@ -21,7 +21,7 @@ func randomPassword(t *testing.T) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// An administrator clears what wrong guesses charged to one person (4.06):
+// An administrator clears what wrong guesses charged to one person:
 // the password step's delay, the per-account budgets under each name, the
 // second-factor budget. The per-address budgets are left.
 func TestAnAdministratorUnlocksAPerson(t *testing.T) {

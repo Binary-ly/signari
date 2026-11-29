@@ -14,7 +14,7 @@ import (
 // and must have it (user_readable, user_writable, required). The Admin API
 // stored all three and nothing else read them, so they governed nothing: the
 // inverse of the write-path guard, a setting with a writer and no reader on the
-// path it claims to govern (5.05).
+// path it claims to govern.
 //
 // So each must be consulted by a function on a person's own path -- in
 // internal/httpapi or internal/store, outside the Admin API -- that reads the

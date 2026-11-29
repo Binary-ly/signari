@@ -196,7 +196,7 @@ func TestAPasskeyRegisteredFromTheAccountSignsInWithNoUsername(t *testing.T) {
 // Under an approved-model allow-list, an authenticator naming an approved
 // model proves nothing by naming it: not with no attestation, and not with
 // packed SELF-attestation, which is signed by the credential's own key. Only a
-// chain anchored in the FIDO catalogue's roots vouches for a model (1.03); the
+// chain anchored in the FIDO catalogue's roots vouches for a model; the
 // anchored case itself is fidomds' TestOnlyAnAnchoredChainVouchesForAnAAGUID,
 // since only a vendor's key can make one.
 func TestAnAllowListIsNotPassedByClaimingAnApprovedModel(t *testing.T) {

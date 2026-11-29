@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/safedial"
 )
 
-// Dynamic registration takes subject_type and sector_identifier_uri (9.07). A pairwise
+// Dynamic registration takes subject_type and sector_identifier_uri. A pairwise
 // client whose redirect URIs name two hosts registers a document listing them, and its
 // sector is the document's host; one with a single host takes that host. The document
 // must hold every redirect URI exactly, be https, and be what it says it is. An update

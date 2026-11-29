@@ -9,7 +9,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A remote-access connection in a configuration file (6.19): its credentials
+// A remote-access connection in a configuration file: its credentials
 // named by reference and followed when they change, moved to another machine
 // only with them, switched off rather than deleted by a pruned file, and
 // exported without them.

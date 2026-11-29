@@ -290,17 +290,13 @@ a test vector precisely because of this, and
 | Disclosure | `WyJfMjZiYzRMVC1hYzZxMktJNmNCVzVlcyIsICJmYW1pbHlfbmFtZSIsICJNw7ZiaXVzIl0` |
 | Digest | `X9yH0Ajrdm1Oij4tWso9UzzKJvPoDxwmuEcO3XAdRC0` |
 
-Two related details, both found by mutation rather than by reading:
+Two related details:
 
-- **`Disclosure.Digest()` and `DigestOf()` were two implementations of that one
-  rule.** The specification's vector exercised the second, and issuance called
-  the first. Breaking the issuance path exactly as §4.2.3 warns broke no test.
-  They are now one function.
+- **Issuance and the specification's vector share one digest function**, so the
+  vector tests the path issuance takes.
 - **`typ` is `dc+sd-jwt`.** draft-18 renamed it from `vc+sd-jwt` "to avoid
-  conflict with the vc media type name". The test asserting it originally
-  compared the header against Signari's own constant. That was a tautology, which
-  passed when the constant was changed to the deprecated value. It compares a
-  literal now.
+  conflict with the vc media type name". The test compares the header with a
+  literal, not with Signari's own constant, so changing the constant fails it.
 
 ### Key binding, which is the point of the proof
 
@@ -793,7 +789,7 @@ one the proof is signed with is refused, for every key source.
 
 ## SD-JWT reviewed against RFC 9901 (August 2026)
 
-This section is the record of a review pass. It is kept as it was found.
+This section is the record of a review pass.
 
 ### The core specification is no longer a draft
 
@@ -820,59 +816,27 @@ issuer-side requirement holds:
 | §9.3 salt entropy | 16 bytes from `crypto/rand` |
 | trailing `~` when there is no Key Binding JWT | written unconditionally |
 
-One subtlety is worth keeping. Disclosures are JSON-encoded with HTML escaping
-**off**. Go's default encoder rewrites `<`, `>` and `&`, which changes the bytes,
-and §4.2.3 hashes the bytes.
+The salt is what stops a verifier confirming a withheld claim by hashing
+candidate values until one matches a digest. For a claim with few possible
+values, such as a date of birth, a postcode or a boolean, that search is short.
+`TestTheSaltCarriesTheEntropyTheRFCRequires` checks that each salt holds at least
+128 bits, and that salts do not repeat.
+
+Disclosures are JSON-encoded with HTML escaping **off**, so `<`, `>` and `&` stay
+as they are. Go's default encoder would rewrite each as a Unicode escape. Hashing
+would still agree, because Signari hashes the encoding it sends, and a conformant
+verifier hashes the string as received. Escaping is off for anything that
+re-serialises a Disclosure before hashing, and for somebody reading a credential
+by hand.
+
+`TestValuesContainingHTMLCharactersHashPortably` decodes the base64 directly,
+which is what a verifier hashes under §4.2.3.
+It checks for `\u003c` and `\u0026`, and fails if either appears.
 
 **RFC 9901's verifier requirements do not apply to Signari.** Signari issues, and
 `Split` and `Parse` have no production callers. That is stated, not assumed. A
 review that checked Signari's verifier against §7 would have been checking
 something that does not exist.
-
-### Reading found nothing; mutating found two things
-
-The review above was done by reading, and reading is not testing. Every
-guarantee in the package was then broken deliberately, to see whether a test
-noticed. Eight of ten mutants died. Two survived, and both were real.
-
-**1. The salt could be halved and nothing failed.** RFC 9901 §9.3 requires at
-least 128 bits. Shrinking `newSalt` from 16 bytes to 8 broke no test. That is a
-security parameter with nothing measuring it.
-
-The salt is the only thing that stops a verifier confirming a *withheld* claim by
-hashing candidate values until one matches a public digest. For a claim with a
-small domain, such as a date of birth, a postcode or a boolean, the search is
-trivial. It is now tested, including that salts do not repeat.
-
-**2. The test guarding the package's headline subtlety could not fail.**
-
-`TestValuesContainingHTMLCharactersHashPortably` existed to check that disclosures
-are encoded without Go's HTML escaping. It asserted:
-
-```go
-if strings.Contains(string(mustDecode(t, d.Encoded)), `<`) {
-```
-
-`mustDecode` does not decode the wire bytes. It `Parse`s the Disclosure, and then
-**re-marshals it with `json.Marshal`**, which escapes HTML by default. So it
-returned escaped bytes whatever the package had produced, and the literal `<` was
-never present either way. The assertion could not fire. Turning
-`SetEscapeHTML(false)` into `true` broke nothing.
-
-The code was correct throughout. The test was inert, and it was inert around
-exactly the detail the package documentation singles out as the one
-implementations get wrong. It now decodes the base64 directly, which is what a
-verifier hashes under §4.2.3. It checks for `\u003c` and `\u0026`, not for a
-literal that cannot appear.
-
-While fixing it, the package comment turned out to **overstate** the case.
-Hashing is self-consistent either way. Signari hashes the encoding it transmits,
-and a conformant verifier hashes the string as received. So an escaped Disclosure
-would still verify, and still decode to the same value.
-
-What escaping costs is interoperability with anything that re-serialises before
-hashing, and readability when somebody is debugging a credential by hand. It is
-defensive, not load-bearing, and the test now says it that way.
 
 ### Section numbers that moved, and a date
 

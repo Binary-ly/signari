@@ -55,29 +55,24 @@ applications.
 
 Authenticating with a certificate and then issuing an unbound bearer token is the
 common half-implementation. It leaves the token exactly as stealable as before,
-which is most of what mTLS was for.
-
-**That bug happened here.** Binding was added to the authorization-code path and
-not to `client_credentials`, which is the path a service actually uses. It was
-caught by looking at an issued token, rather than trusting the code:
-
-```
-cnf: None            <- what the first version produced
-cnf: {'x5t#S256': '32cI5Ks8_P1bQ9QY85hlsH7rrOtAyjPybWImtkYg_tA'}
-```
-
-The expected value was computed independently with openssl, not read back from
-Signari's own encoder.
+which is most of what mTLS was for. With binding on, Signari binds the tokens of
+the authorization-code grant and of `client_credentials`, the grant a service
+actually uses.
 
 Binding is a **separate flag** from authentication. An application can
 authenticate by certificate and still want plain tokens during a migration.
 Turning binding on is what breaks callers who do not present the certificate at
 the resource server. So it should be a deliberate flip rather than a side effect.
 
-## The design problem testing found
+## How one listener accepts both methods
 
-The obvious listener configuration is `tls.VerifyClientCertIfGiven` with a pool
-of certificate authorities. It cannot support both methods at once:
+The listener uses `tls.RequestClientCert`: it asks for a certificate, and verifies
+nothing during the handshake. The chain check happens in
+`VerifyClientCertificate`, where it can depend on which method the application
+registered.
+
+The usual listener configuration, `tls.VerifyClientCertIfGiven` with a pool of
+certificate authorities, cannot support both methods at once:
 
 - **with** a pool, a self-signed client is killed during the handshake, before
   any application code runs;
@@ -85,12 +80,7 @@ of certificate authorities. It cannot support both methods at once:
   `self_signed_tls_client_auth`, the method that exists precisely because there is
   no certificate authority.
 
-So the two methods were mutually exclusive, and the self-signed one could never
-work at all. The listener now uses `tls.RequestClientCert`: ask, verify nothing.
-The chain check moved into `VerifyClientCertificate`, where it can depend on which
-method the application registered.
-
-Both methods now work on one listener:
+Both methods work on one listener:
 
 | | |
 |---|---|
@@ -167,23 +157,9 @@ and the credential endpoint answer `401` with `error="invalid_token"`. The token
 endpoint refuses the subject token. DPoP-bound tokens get the same check against
 the proof, through the same function.
 
-Until October 2026 none of them read `cnf.x5t#S256`. Tokens were bound at
-issuance and the binding was never checked. So a stolen certificate-bound token
-worked for whoever held it. That is the decorated bearer token the first section
-of this page warns about.
+## A public client's refresh token is bound too
 
----
-
-## Lifecycle pass: the refresh token was not certificate-bound either
-
-This was found by running the same review over mutual TLS that had found the DPoP
-defect. The review follows one grant through every refresh, instead of
-checking each handler. The gap was the same one, in the other half of the
-product.
-
-## RFC 8705 §4
-
-The section says:
+RFC 8705 §4 says:
 
 > "When the authorization server issues a refresh token to such a client, it
 > SHOULD also bind the refresh token to the respective certificate and **check the
@@ -207,24 +183,15 @@ Migration 0084 puts the binding on the family rather than the token, for the sam
 reason as 0083. RFC 8705 §4's check happens "when the refresh token is
 presented", every time, not once.
 
-## Two things the tests got wrong first, both worth recording
+## Binding is chosen per application
 
-**The client must be registered for bound tokens.** `tls_bound_tokens` is off by
-default, and rightly so. Turning binding on breaks every caller not yet presenting
-its certificate at the resource server. That is a cutover, rather than a side
-effect of enabling mTLS.
-
-The first version of the test never set it, and received plain tokens. It would
-have passed vacuously against a completely unimplemented binding.
+**The application must be registered for bound tokens.** `tls_bound_tokens` is off
+by default. Turning binding on breaks every caller not yet presenting its
+certificate at the resource server, so it is a cutover, rather than a side effect
+of turning on mutual TLS.
 
 **A certificate-bound token is still `token_type: Bearer`.** Unlike DPoP, RFC 8705
-signals the binding with the `cnf.x5t#S256` claim and not the token type. The
-first guard asserted `token_type != "Bearer"`, and failed against correct code.
-Asserting on `cnf` is both correct and the thing that actually matters.
-
-Both mistakes share a shape: a test that checks a *proxy* for the property rather
-than the property. The proxy was wrong in one direction (never set) and wrong in
-the other (never true), and only one of those announces itself.
+signals the binding with the `cnf.x5t#S256` claim, not the token type.
 
 ## Mutation results
 
@@ -237,17 +204,3 @@ CAUGHT   cert binding: no-certificate bypass
 CAUGHT   cert binding lost after one rotation
 CAUGHT   cert binding never recorded at issuance
 ```
-
-## Three protocols, one seam
-
-The same gap turned up in three standards:
-
-| | RFC 9396 | RFC 9449 | RFC 8705 |
-|---|---|---|---|
-| Endpoint in isolation | correct | correct | correct |
-| Missing at refresh | granted details | DPoP key binding | certificate binding |
-| Symptom | constraint widened to `scope` | sender-constraint became bearer | bound token from an unbound credential |
-
-Every one of these was invisible to a review organised by endpoint, because at
-every endpoint the code was right. What they have in common is a property
-established at authorization, and consulted, or not, an hour later.

@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/tracing"
 )
 
-// spanAttributes are every attribute key a span may carry (3.09). A new one is
+// spanAttributes are every attribute key a span may carry. A new one is
 // a decision about what leaves this system, so it is added here by hand.
 var spanAttributes = map[string]bool{
 	"http.request.method": true, "http.route": true, "http.response.status_code": true,

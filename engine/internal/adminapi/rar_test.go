@@ -26,10 +26,10 @@ func clientIn(t *testing.T, s *Server, orgID string) string {
 }
 
 // Authorization details types are registered and granted to clients through
-// the Admin API as `signari rar` does it (6.07), and what is written is what the
+// the Admin API as `signari rar` does it, and what is written is what the
 // authorization endpoint reads. A type of the same name in two organisations is
 // each organisation's own: the command found it in whichever came back first,
-// and refused the other's client as belonging elsewhere (0.32).
+// and refused the other's client as belonging elsewhere.
 func TestAuthorizationDetailsTypesAreRegisteredAndGrantedThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	ctx := context.Background()

@@ -14,7 +14,7 @@ import (
 )
 
 // Dynamic client registration (RFC 7591), as `signari registration` manages
-// it (6.07): whether /oauth2/register is on and for whom, and the initial
+// it: whether /oauth2/register is on and for whom, and the initial
 // access tokens that let a caller register when it is not open.
 
 type registrationView struct {

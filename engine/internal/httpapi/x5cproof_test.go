@@ -21,7 +21,7 @@ import (
 )
 
 // A key proof whose `x5c` chain verifies to a CA the organisation trusts gets a
-// credential (2.07). The proof code checked chains against
+// credential. The proof code checked chains against
 // ProofContext.TrustedX5CRoots, and nothing could put a root there, so every
 // such proof was refused; `credential trust-root` is that writer.
 func TestAnX5CProofToATrustedRootGetsACredential(t *testing.T) {

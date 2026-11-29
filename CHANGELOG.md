@@ -213,3 +213,246 @@ the provider never puts an access token in the front channel.
 PostgreSQL 17, the version the compose file, the Helm chart and the test suite use, and
 Go 1.26.11 or later to build from source. The README's quick start runs it;
 [docs/upgrading.md](docs/upgrading.md) covers moving to later releases.
+
+## Before v0.1.0
+
+Defects found and fixed while Signari was being built, before its first release, so no
+released version has them. Each was first written up on the page of the feature it
+touched. They are kept here, by area, so that the reason for a rule can still be found
+once the page describes only the rule. A date is given where the record had one.
+
+### Audit trail
+
+- **Audit entries written at the same moment forked the chain.** Each append read the
+  chain's tail under a row lock, which under `READ COMMITTED` did not serialise
+  appenders, so two entries could claim the same predecessor and verification reported
+  tampering on data nobody had touched. Running two instances made it frequent enough to
+  notice. Appends now take a transaction-scoped advisory lock on the chain, and a test
+  with 12 concurrent writers looks for any shared predecessor.
+- **Deleting an organisation or an admin token rewrote audit history.** Two foreign keys
+  with `ON DELETE SET NULL` cleared `org_id` and `admin_token_id`, which are inside the
+  chain hash, so the first export reported the chain broken at entry 371. Migration 0043
+  dropped both, and `TestRevokingATokenDoesNotRewriteHistory` asserts they stay gone.
+- **An identifier spelled differently from its stored form broke the chain.** The hash
+  covered an ID as the caller wrote it, while PostgreSQL stored the canonical form, so
+  such an Admin API request left an entry that never verified. IDs now go through
+  PostgreSQL before they are hashed.
+- **After a checkpoint, the report pointed at the old break.** It named the disclaimed
+  fork at entry 136 when the real problem was a row deleted at 5635. It now names the
+  first break after the checkpoint.
+- **An export could hold more rows than its verification had read** (October 2026). The
+  chain was verified in one snapshot and the rows were read in another. Both are now read
+  from one snapshot.
+
+### Authorization
+
+- **`deny_on_first_deny` did not stop at a failed entry** (August 2026). A malformed entry
+  or an errored decision skipped the short-circuit check, so later entries were evaluated
+  anyway, though Authorization API 1.0 §7.1.2.1 counts an error as a denial.
+  `TestTheBatchLoopHasNoContinuePastTheShortCircuit` fails if that comes back.
+- **Search results were cut at 1000 with no `next_token`** (August 2026), which §8.2.2
+  requires when a response does not hold every result. Searches are now paged by keyset.
+- **Requests with unknown fields were refused** (August 2026), though §10.1.1 says a
+  receiver must ignore them. They are ignored now, and a misspelled required field is
+  reported as missing.
+- **A body with a duplicate JSON member reached policy evaluation** (August 2026). Go's
+  decoder merged the repeated object into the first, so a proxy that kept the last copy
+  saw a different subject from the one Signari decided on. Duplicates are refused at any
+  depth by `internal/jsonstrict`.
+- **An evaluation without `resource.id` was answered as a denial** (August 2026), rather
+  than as the malformed request it was. It is now a 400 naming the field.
+- **Deleting a person or a group left their grants behind** (October 2026), so a group
+  made later under the same name held every grant the old one had. A deletion now removes
+  the grants in the same statement.
+- **Resource and subject search answered from the relation graph alone** (October 2026),
+  and listed a document for a subject whose missing second factor would have refused it.
+  Each candidate is now evaluated in full, as `/access/v1/evaluation` evaluates it.
+
+### Client authentication and tokens
+
+- **The token endpoint asked for a secret from an application that had authenticated
+  another way.** It decided whether any authentication was present before it looked at a
+  `private_key_jwt` assertion or an attestation, and told both "client authentication is
+  required". It now reads the method registered for the application.
+- **A confidential client could not exist without a secret.** A CHECK constraint from the
+  days when a secret was the only credential required one. The rule is now "some
+  credential".
+- **`private_key_jwt` failed at `/oauth2/par`.** The accepted audiences were the issuer
+  and the token endpoint only. The endpoint being called is accepted as well now.
+- **Mutual TLS: tokens from `client_credentials` were not bound to the certificate.**
+  Binding had been added to the authorization code grant alone. Both grants bind now.
+- **Mutual TLS: `self_signed_tls_client_auth` could not work, and the two certificate
+  methods could not share a listener.** The listener now uses `tls.RequestClientCert`, and
+  `VerifyClientCertificate` checks the chain by the method the application registered.
+- **Mutual TLS: Signari's own resources did not check a certificate-bound token's
+  certificate** (October 2026). Userinfo, the credential endpoint and the token endpoint
+  now require the connection to present it.
+- **Mutual TLS: a public client's refresh token was not bound to its certificate**, so a
+  certificate-bound access token could be minted from a refresh token anybody could
+  present. Migration 0084 put the binding on the refresh family, checked at every
+  refresh.
+- **A pushed authorization request had no working size limit or rate limit** (until
+  October 2026). The 64 KiB limit was declared and applied to nothing, so a push was read
+  up to 10 MB, and a public client's pushes were not counted. Both are enforced now.
+- **Rich authorization requests: the details were dropped at the first refresh**, so a
+  grant for one payment fell back to its scope with nothing logged. The refresh family
+  stores them now.
+- **Rich authorization requests: the resource server never received the granted
+  details**, though RFC 9396 §9 requires it. They are a claim in the access token,
+  filtered by `locations`, and a member of the introspection response.
+- **Rich authorization requests: consent did not cover the details.** The consent screen
+  listed scopes only, a stored consent to a scope could approve a later transfer, Allow
+  sent the browser back to the same screen for ever, and a request with details and no
+  scope was refused. Details now always prompt and are shown, the answer carries on in
+  the same request, and a request with no scope is accepted.
+- **Transaction tokens: the call chain was lost at the first replacement** (August 2026).
+  Each token now carries `req_wl_chain`, as draft-11 §13.15 requires.
+- **Transaction tokens: `subject_token_type` was defaulted rather than listed** (August
+  2026), so an unknown value fell through to the access token path. The types are listed,
+  and `refresh_token` is refused by name.
+- **Transaction tokens: a caller could make a token carry the presented access token**
+  (August 2026), against draft-11 §13.4, through the `tctx` and `rctx` it sent. A context
+  that contains the subject token is refused, and the two maps are bounded to 8 KiB
+  together.
+- **Transaction tokens: a token with no `exp` passed the expiry checks** (August 2026).
+  No path could produce one, since only Signari signs them. Both checks refuse it now.
+
+### Signing in
+
+- **The sign-in page panicked on every deployment without a CAPTCHA.** Two methods were
+  not safe on a nil provider, and CAPTCHA is off by default.
+- **Adaptive CAPTCHA counted failures in each instance's memory**, so behind a load
+  balancer it could stop challenging anybody. The counter is in the database now.
+- **Sign-in rate limits were kept in each instance's memory**, so every instance added a
+  budget of its own. They are now counters in the database that every instance shares.
+- **The sign-in limit was one bucket for the whole deployment**, which one attacker could
+  exhaust for everybody. It became counters per address and per account.
+- **The per-address limit charged every attempt**, so an office behind one address could
+  not sign in: the first soak run ended with 33,615 refusals and no completed sign-in. It
+  charges failures only now. A separate per-address ceiling on all attempts, which capped
+  the soak at 600 sign-ins, was removed.
+- **The in-process guard was a fixed 100 sign-ins a second**, which four cores already
+  exceeded. It is now set from what the machine can hash, measured at start, and never
+  less than 100.
+- **Answering a prompt did not end it**, so nobody could finish signing in once a
+  deployment defined one. The check read through the pool and missed the uncommitted
+  answer. It reads through the transaction now, and
+  `TestPendingPromptsSeesAnUncommittedAnswer` guards it.
+- **Sign-ins recorded no location**, so the impossible-travel check had nothing to compare
+  against. Its test had inserted the earlier location by hand. Each sign-in records its
+  position now.
+- **A failed passkey sign-in could tell the authenticator to delete a valid passkey**
+  (August 2026), which for a person with one passkey was a lockout. Only a credential
+  Signari does not hold is signalled now, guarded by
+  `TestAKnownCredentialIsNeverSignalledAsUnknown`.
+- **The authenticator QR code could not be scanned.** Its format bits were written in
+  reverse, and a penalty rule over-counted near the edges and picked a worse mask. Both
+  follow the standard now, and the scores match Python's `qrcode` library exactly.
+- **No device could be recognised as holding a hardware key**, because the device trust
+  check looked for "HARDWARE" in a value that is `CHROME_BROWSER_HW_KEY`.
+- **Registering a newly added sign-in provider kind failed**, because the database's list
+  of kinds was kept apart from the presets. `TestEveryProviderKindIsStorable` compares the
+  two.
+- **A person whose only second factor was Duo would have signed in on a password
+  alone.** `HasSecondFactor` did not count Duo, and the test meant to catch it found
+  factor tables by a name pattern that `duo_enrollments` does not match. The test names
+  every credential table now, and fails on one nobody has classified.
+- **The Duo base URL override read an environment variable that does not exist**, so it
+  never applied. It reads `SIGNARI_INSECURE_ISSUER` now.
+- **A device with its host firewall off was reported compliant** (August 2026), though
+  the comment said every reported signal was checked. `SIGNARI_CHROME_REQUIRE_FIREWALL=1`
+  adds the signal, off by default because many managed fleets run without it.
+- **Sign-up by invitation failed in two ways at once.** The new tables' row-level
+  security hid the invitations from the engine, which nobody saw because development
+  connected as a superuser, and a CHECK constraint forbade claiming an invitation before
+  the account existed. Every policy is now tested to admit the engine, and an
+  unexpected error in a claim is logged rather than taken for a spent link.
+- **`prompt=create` was ignored, and so was any unknown `prompt` value** (until October
+  2026). An unknown value is an error now.
+
+### Directories, groups and provisioning
+
+- **A directory sync deactivation never took effect** (August 2026). It wrote a revocation
+  reason the sessions table refuses, so the transaction rolled back and the person stayed
+  signed in. The test gives the person a session first now.
+- **A second sync of an unchanged directory proposed the same updates every time**,
+  because each link stored the email address as the name. Links keep the name the
+  directory sent.
+- **An LDAP source with no bind DN could not connect**, because the anonymous bind was
+  sent in a form the client library refuses. It uses `UnauthenticatedBind` now, and a bind
+  DN with an empty password is refused.
+- **The SCIM source failed against the real schema in three places** (August 2026): a name
+  column `core.users` does not have, a missing `user_handle`, and a status value the table
+  refuses. Names live on the source's link, a create makes the handle, and a deactivation
+  writes `deactivated`.
+- **Releasing every group to an application failed**, because an empty list was sent as
+  SQL `NULL`. Both kinds of release work.
+- **A SCIM source could take over an existing group** by sending a matching display
+  name: its people went in, everyone else was removed, and the group kept what it
+  granted. A source manages only the groups it creates now.
+- **Any account that could bind to the LDAP directory could list it** (until October
+  2026). A search is limited to the bound entry unless the binder is in
+  `SIGNARI_LDAP_SEARCH_GROUP`.
+- **The LDAP outpost served only plaintext** (until October 2026). It serves LDAPS, and
+  refuses to start without a certificate unless `-ldap-insecure` says otherwise.
+
+### Other protocols
+
+- **The RADIUS listener did not exist, while the documentation described it.**
+  `internal/radius` was complete and tested, and nothing imported it, so `signari serve`
+  could not answer an Access-Request, and the page documented a `SIGNARI_RADIUS_CLIENTS`
+  variable that never existed. The listener was built, and the page corrected.
+- **An IPv4-mapped `::ffff:0.0.0.0/96` passed the RADIUS check against a network that
+  covers every address**, and outranked every real range. A mapped network is read as
+  the IPv4 network it means now.
+- **A RADIUS retransmission was answered as a new request**, so a retried wrong password
+  counted twice, a retried code was refused, and an access point that missed an Accept
+  was sent a Reject. The same bytes within thirty seconds get the same reply now.
+- **`signari federation enable` failed on every instance with OpenID Connect keys.** The
+  one-active-key index did not include the key's purpose, so a federation key collided
+  with the protocol key. Migration 0075 added the purpose to it.
+- **Signari's own Access-Accept failed RADIUS verification.** Its `Message-Authenticator`
+  was not computed as RFC 3579 §3.2 says, so every device would have discarded it.
+  `TestResponseCarriesMessageAuthenticatorFirst` verifies it as a device does.
+- **Revoking a RADIUS device needed a restart, and no command did it.**
+  `signari radius disable-client` and `enable-client` were added, and the listener
+  re-reads its devices every minute. Its guard against an empty list also stopped the last
+  device being revoked; a reload honours an empty list now.
+- **The WS-Federation token response had an unbound `wsu` prefix**, so it failed to parse
+  at the application. Every namespace is declared on the root element.
+- **Under `fips140=only`, AES-GCM sealing failed in five places** (November 2026): four
+  values that chose their own nonce, and SAML assertion encryption with its own IV. Each
+  lets the module choose now. SAML assertion encryption also gained
+  `-sp-key-transport rsa-oaep-sha256`, because the default key transport uses SHA-1.
+- **Shared Signals: a receiver without Back-Channel Logout got no security events**,
+  because the events were queued in the loop that sends Back-Channel Logout. They are
+  queued from the session's participants now.
+- **Shared Signals: the receiver's token was never sent on push delivery**, so a receiver
+  that required it answered 401 and its events were parked. It is sent as
+  `Authorization: Bearer`.
+- **Shared Signals: the receiver accepted duplicate JSON members** (August 2026). It
+  refuses them through `internal/jsonstrict`.
+
+### Running Signari
+
+- **The sign-out notice drain held a database connection for up to 250 seconds**, and made
+  every call with row locks held. Delivery now claims, delivers and records in three
+  phases, with no transaction open across the network. The security-event drain kept the
+  same fault after the first fix, and event deliveries made 32 calls inside one
+  transaction; all three share one mechanism now.
+- **A new access policy took up to 30 seconds to reach an instance.** Every instance reads
+  the policy's digest on each decision now.
+- **A retired issuer alias was accepted until every instance restarted.** Aliases are read
+  per request now.
+- **The policy diagram drew arrows between applications' rules**, as if they applied in
+  sequence, and cut rule names at 30 characters whatever the room. The universal rules are
+  a band above a grid now, and names are cut to the width available.
+
+### Import
+
+- **A person whose hash came across with `signari import authentik` stayed `pending` for ever**,
+  so a cutover dashboard read zero. The rehash at their first sign-in marks the migration
+  complete now.
+- **`signari import keycloak` gave every client the browser grants alone** (August 2026),
+  so a client that also made machine-to-machine calls failed at cutover. Grants are
+  derived from each client now, and a public client never gets `client_credentials`.

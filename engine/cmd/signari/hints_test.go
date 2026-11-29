@@ -17,7 +17,7 @@ import (
 // Its messages are full of instructions ("run `signari radius add-client`",
 // "set it with `signari outpost search-group`"), and docs/cli.md is held to the
 // dispatch by docsync while these were held to nothing. One named a command
-// that did not exist (2.16), so the operator following the advice got the
+// that did not exist, so the operator following the advice got the
 // usage text, which looks exactly like a typo of their own.
 func TestEveryCommandTheCLINamesExists(t *testing.T) {
 	fset := token.NewFileSet()
@@ -166,7 +166,7 @@ func TestEveryFlagTheCLINamesExists(t *testing.T) {
 	// Flags of other programs the messages tell an operator to run, allowed
 	// only where that program is named in the same message.
 	// -h and -help are the flag package's own, which every command answers
-	// with its help (6.15), and -eq is the shell's, in the completion script;
+	// with its help, and -eq is the shell's, in the completion script;
 	// so is -a, in the `set -a; . <env file>; set +a` setup prints to start the
 	// engine with what it wrote.
 	others := map[string]string{"c": "head ", "e": "ipa-getkeytab ", "u": "date ", "eq": "COMP_CWORD",

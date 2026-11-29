@@ -54,7 +54,7 @@ func holdsKey(certs []*x509.Certificate, pub crypto.PublicKey) bool {
 // A provider set to ecdsa-sha256 is signed with the active ES256 key, the
 // signature verifies in xmlsec1, and its tailored metadata carries that key's
 // certificate. Every other reader of the metadata, and the provider once set
-// back, gets RSA (3.15). There was no setting: every provider was signed with
+// back, gets RSA. There was no setting: every provider was signed with
 // the RS256 key whatever it could verify.
 func TestAProviderSetToECDSAIsSignedWithTheES256Key(t *testing.T) {
 	rf := newRealmFixture(t)

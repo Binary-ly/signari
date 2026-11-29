@@ -30,7 +30,7 @@ func TestAnInstanceBecomesATrustAnchorThroughTheAPI(t *testing.T) {
 	}
 }
 
-// Who an instance speaks for in a federation, through the routes a console will use (12.11).
+// Who an instance speaks for in a federation, through the routes a console will use.
 func TestASubordinateIsManagedThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	base := "/admin/instances/" + newDriftFederatedInstance(t, s) + "/federation/subordinates"

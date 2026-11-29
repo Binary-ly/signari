@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// A token cannot mint, rotate or revoke one wider than itself (6.04).
+// A token cannot mint, rotate or revoke one wider than itself.
 
 func restrictedToken(t *testing.T, s *Server, orgID string, scopes, clients []string, life time.Duration) (secret, id string) {
 	t.Helper()
@@ -154,7 +154,7 @@ func TestATokenRotatesAndRevokesOnlyWhatItCouldHaveMinted(t *testing.T) {
 
 // A group id that is not a uuid is the caller's mistake, said in the API's own
 // words, and another spelling of one is read as the one the width check
-// compares (0.23). The first came back 400 carrying PostgreSQL's cast error;
+// compares. The first came back 400 carrying PostgreSQL's cast error;
 // the second refused a token narrowed to a group the one its own group named
 // in braces, which PostgreSQL stores as the same group.
 func TestATokensGroupIDsAreUUIDs(t *testing.T) {

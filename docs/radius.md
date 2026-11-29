@@ -96,26 +96,8 @@ network are refused when they are added.
 A network that covers every address is refused, whether it is written as
 `0.0.0.0/0`, as `::/0`, or as the IPv4-mapped `::ffff:0.0.0.0/96`. An IPv4-mapped
 network is read as the IPv4 network it means, both when it is added and when it
-is loaded.
-
-The mapped `/96` passed the old check, because 96 bits are not zero. Yet it
-matched every IPv4 source, and at 96 bits it outranked every real range under
-most-specific matching.
-
-## A correction
-
-An earlier version of this page documented `SIGNARI_RADIUS_CLIENTS` as the way to
-configure devices. **That variable never existed.** Nor did the listener.
-`internal/radius` was complete, tested against CVE-2024-3596, and imported by
-nothing at all. So `signari serve` had no way to answer an Access-Request, while
-this page and the roadmap both recorded RADIUS as working.
-
-Every test passed throughout, because tests prove a package behaves and say
-nothing about whether anything calls it. It was found by searching for importers
-of `internal/radius` and getting no results, next to `internal/ldapd`, which the
-command line imports.
-
-The listener now exists, and is verified below.
+is loaded. Read literally, the mapped `/96` would match every IPv4 source, and at
+96 bits it would outrank every real range under most-specific matching.
 
 ## Clients live in the database
 
@@ -162,6 +144,14 @@ So this server:
   at all**, and never reaches the credential checker.
 - **Always emits** `Message-Authenticator`, **first**, in every response.
 
+A response's `Message-Authenticator` is computed as RFC 3579 §3.2 says: over the
+packet while it still carries the **request** authenticator. Those sixteen bytes
+are then overwritten with the Response Authenticator before the packet is sent.
+A device verifies the response by putting back the request authenticator it
+sent, so a response checked against its own bytes never verifies.
+`TestResponseCarriesMessageAuthenticatorFirst` sends a request, and verifies
+Signari's Access-Accept against the request authenticator, as a device does.
+
 The real answer is RADIUS over Transport Layer Security
 ([TLS](glossary.md#tls)), in RFC 6614, which removes the attacker's position
 entirely. That is a deployment decision. Run this on a network segment you trust,
@@ -198,10 +188,10 @@ many.
 
 **A retransmission is answered, not asked again.** The same bytes from the same
 source within thirty seconds get the same reply. While the first is still being
-answered, they get nothing. Before this, a device retrying a wrong password
-counted twice towards the budget. A retried code was refused because the first
-had spent it, and an access point that missed an Accept was sent a Reject. The
-packet is checked first, so a device disabled since is answered nothing.
+answered, they get nothing. So a device retrying a wrong password counts once
+towards the budget, a retried code is not refused for the first having spent it,
+and an access point that missed an Accept is not sent a Reject. The packet is
+checked first, so a device disabled since is answered nothing.
 
 **A supplicant can resume.** A "supplicant" is the software on the person's device
 that joins the network. The session stays in Signari for eight hours, and the
@@ -257,25 +247,6 @@ busy long after the client had retransmitted and given up. One that has waited
 that long in the queue is dropped unanswered. One that runs out of time at the
 hasher is rejected.
 
-## The bug the round-trip caught
-
-Signari's own Access-Accept failed Signari's own verification.
-
-RFC 3579 §3.2: a **response's** `Message-Authenticator` is computed over the
-packet carrying the **request** authenticator. The sender then overwrites
-those same sixteen bytes with the Response Authenticator before transmitting. A
-receiver therefore cannot verify a response from the response alone; it has to
-substitute back the request authenticator it sent.
-
-Verifying a response against its own bytes fails every time. That is not a
-theoretical distinction, because it is what network equipment does. So every
-Access-Accept Signari sent would have been discarded by the device that asked for
-it.
-
-It was found by sending Signari's own response round through Signari's own
-verifier. That test only exists because "we sign it and we check it" is exactly
-the pair that can be consistently wrong together.
-
 ## Verified on the wire
 
 Against `signari serve` with a listener bound, using a RADIUS client written
@@ -293,9 +264,7 @@ Silence rather than a rejection is deliberate for the last three. Replying at al
 confirms that a RADIUS server is here, and turns the port into a discovery tool.
 
 The test client verifies the response's `Message-Authenticator` against the
-**request** authenticator, per RFC 3579 §3.2. That is the check that caught
-Signari's own Access-Accept failing its own verification, when this was first
-written.
+**request** authenticator, per RFC 3579 §3.2.
 
 ## One credential path
 

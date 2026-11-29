@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// POST /admin/batch (6.08): all or none, one bump, each operation held to its
+// POST /admin/batch: all or none, one bump, each operation held to its
 // own scope.
 
 func batchBody(t *testing.T, ops ...map[string]any) map[string]any {

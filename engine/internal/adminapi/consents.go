@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A person's consents and grants, over the Admin API (6.08). An administrator
+// A person's consents and grants, over the Admin API. An administrator
 // helping somebody whose application is acting oddly could neither see what
 // it had been given nor take it away: only the person could, from
 // /account/connected. Taking it away goes through the same path that page

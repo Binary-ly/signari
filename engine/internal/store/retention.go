@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Retention is how long rows nothing reads any more are kept (3.17). Each of
+// Retention is how long rows nothing reads any more are kept. Each of
 // these tables only grew: an ended session, a delivered notice, a received
 // event, a superseded password hash stayed for ever, and a deployment's
 // database grew with every sign-in it had ever served.
@@ -70,7 +70,7 @@ func PurgeRetained(ctx context.Context, tx pgx.Tx, r Retention, batch int) (map[
 	}{
 		// An ended session an offline grant was given in is kept while the grant
 		// lives: deleting it would cascade to the grant, and a refresh checks the
-		// client's floor against how that session signed in (5.10).
+		// client's floor against how that session signed in.
 		{"sessions", `
 			DELETE FROM core.sessions WHERE sid IN (
 				SELECT s.sid FROM core.sessions s

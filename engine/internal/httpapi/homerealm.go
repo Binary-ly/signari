@@ -9,7 +9,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Home-realm discovery (8.20): sending somebody to their own identity provider without
+// Home-realm discovery: sending somebody to their own identity provider without
 // showing them a password box first. It chooses a route and nothing else. The provider
 // still authenticates them, and every link rule still applies when they come back.
 

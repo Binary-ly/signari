@@ -12,7 +12,7 @@ import (
 var openAPIOut = flag.String("openapi-out", "", "write the OpenAPI document here, to copy over "+
 	"docs/admin-openapi.json")
 
-// The published OpenAPI document is the one the router draws (6.18): what
+// The published OpenAPI document is the one the router draws: what
 // the generated clients in sdk/ are made from, and what an integrator reads
 // without running a server. Regenerate it with `go test ./internal/adminapi
 // -run ThePublishedOpenAPIDocumentIsCurrent -openapi-out <file>` and copy the

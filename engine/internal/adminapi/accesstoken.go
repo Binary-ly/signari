@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/tokens"
 )
 
-// This deployment's own access tokens at the Admin API (6.01): a person signed
+// This deployment's own access tokens at the Admin API: a person signed
 // in to a designated application (the console), or such an application acting
 // as itself, acts with the roles they are bound to.
 //
@@ -29,7 +29,7 @@ import (
 // AcceptAccessTokens lets the Admin API accept access tokens verified against
 // set and audienced to issuer's Admin API audience, from the designated
 // applications of instanceID's organisations. Called once for each instance
-// the process serves (6.12); never called, it accepts admin tokens only.
+// the process serves; never called, it accepts admin tokens only.
 func (s *Server) AcceptAccessTokens(instanceID string, set *keys.Set, issuer string) {
 	s.accessIssuers = append(s.accessIssuers, accessIssuer{instanceID: instanceID, keys: set, issuer: issuer})
 }
@@ -101,7 +101,7 @@ func (s *Server) resolveAccessToken(ctx context.Context, raw string) (*Principal
 	if err != nil || st.JTIRevoked || st.GrantRevoked || st.HolderGone {
 		return nil, rejectedOr(err)
 	}
-	// And of the instance that signed (6.12): an application of another
+	// And of the instance that signed: an application of another
 	// instance never had a token from this issuer to present.
 	var orgID string
 	var designated bool

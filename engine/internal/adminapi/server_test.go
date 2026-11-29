@@ -155,8 +155,13 @@ func TestMutationBumpsConfigVersion(t *testing.T) {
 	if after <= before {
 		t.Fatalf("config_version did not advance: %d -> %d", before, after)
 	}
-	if body.ConfigVersion != after {
-		t.Errorf("response version %d != database version %d", body.ConfigVersion, after)
+	// The counter is the database's, and other packages' tests move it at the same
+	// time, so the database may already be past this write's version when it is read.
+	// What must hold is that the response names a version this write made: after the
+	// one before it, and no later than the database's now.
+	if body.ConfigVersion <= before || body.ConfigVersion > after {
+		t.Errorf("response version %d is not one this write made (before %d, database now %d)",
+			body.ConfigVersion, before, after)
 	}
 
 	// And the write actually landed.

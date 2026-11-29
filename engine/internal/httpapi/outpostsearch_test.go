@@ -211,7 +211,7 @@ func TestAnOutpostTokenReadsOnlyWhatThePersonWhoBoundMay(t *testing.T) {
 	}
 }
 
-// Groups through an outpost are held to the same rule as people (7.02): the
+// Groups through an outpost are held to the same rule as people: the
 // token alone reads none, and the person who bound reads them only while the
 // core says they may read the directory.
 func TestAnOutpostReadsGroupsOnlyForWhoMayReadTheDirectory(t *testing.T) {

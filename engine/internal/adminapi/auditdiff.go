@@ -9,13 +9,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Before-and-after records for a change (6.05). The record of an update said
+// Before-and-after records for a change. The record of an update said
 // what the request set, so an investigation could not tell what a setting had
 // been before somebody changed it, nor that a request had changed nothing.
 
 // rfc3339 renders a timestamp column as RFC 3339, with the offset's minutes:
 // PostgreSQL's `OF` writes "+02", which RFC 3339 does not allow and a strict
-// parser refuses, and `::text` writes a space where it wants "T" (6.02).
+// parser refuses, and `::text` writes a space where it wants "T".
 func rfc3339(col string) string {
 	return `to_char(` + col + `, 'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM')`
 }
@@ -39,11 +39,11 @@ func clientState(ctx context.Context, tx pgx.Tx, clientID string) (map[string]an
 		       || jsonb_build_object('redirect_uris', COALESCE(
 		            (SELECT jsonb_agg(u.redirect_uri ORDER BY u.redirect_uri)
 		               FROM core.client_redirect_uris u WHERE u.client_id = c.client_id), '[]'::jsonb))
-		       -- The RFC 9396 types it may ask for (6.07), as the set they are.
+		       -- The RFC 9396 types it may ask for, as the set they are.
 		       || jsonb_build_object('authorization_detail_types', COALESCE(
 		            (SELECT jsonb_agg(t.type ORDER BY t.type)
 		               FROM core.client_authorization_detail_types t WHERE t.client_id = c.client_id), '[]'::jsonb))
-		       -- Its name in other languages, by tag (10.12).
+		       -- Its name in other languages, by tag.
 		       || jsonb_build_object('localized_names', COALESCE(
 		            (SELECT jsonb_object_agg(n.tag, n.name)
 		               FROM core.client_localized_names n WHERE n.client_id = c.client_id), '{}'::jsonb))

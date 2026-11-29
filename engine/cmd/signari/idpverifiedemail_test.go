@@ -13,7 +13,7 @@ import (
 )
 
 // `idp verified-email` changes the policy the sign-in loads, each flag the
-// setting it names and nothing else (0.36). Its trust flag once wrote
+// setting it names and nothing else. Its trust flag once wrote
 // require_verified_email, so turning belief in email_verified off left a
 // generic provider believed and required verified addresses instead.
 func TestIdPVerifiedEmailWritesWhatTheSignInReads(t *testing.T) {

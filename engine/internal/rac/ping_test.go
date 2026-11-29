@@ -13,7 +13,7 @@ import (
 // and its ping is how a quiet channel stays open: the endpoint sends back an identical
 // one (guacamole-common.js:15414). The proxy passed it on to guacd, so a channel lived
 // only while guacd kept drawing, and the viewer's sign-in form, where guacd is waiting
-// and has nothing to draw, was disconnected in the middle of somebody typing (8.28).
+// and has nothing to draw, was disconnected in the middle of somebody typing.
 
 // scriptedPeer is a browser driven by the test.
 type scriptedPeer struct{ in, out chan []byte }

@@ -14,7 +14,7 @@ import (
 	"signari.dev/terraform-provider-signari/internal/signari"
 )
 
-// What every resource beyond the client shares (6.17): the provider's data
+// What every resource beyond the client shares: the provider's data
 // from Configure, the diagnostic a refused precondition becomes, and the
 // writes, each one through the apply's write chain.
 

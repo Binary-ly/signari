@@ -66,7 +66,7 @@ func (b *bindCodes) ldap() *LDAPAuthenticator {
 		WithMFAGate(b.f.srv.BindDemandsMFA).WithCodes(b.f.srv.BindCodeOK)
 }
 
-// A bind carries a code after its password (7.05, completing 1.07): a right
+// A bind carries a code after its password: a right
 // password alone is refused for somebody who owes a second factor, a code is
 // held to everything the sign-in form holds it to, and each wrong one is
 // charged. Protocols with one credential field could not carry a factor at all,

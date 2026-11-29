@@ -904,7 +904,7 @@ them as undocumented and so nobody sets them in production expecting an effect.
 | | |
 |---|---|
 | `SIGNARI_TEST_DSN` | Database for the test suite |
-| `SIGNARI_DESTRUCTIVE_TEST_DSN` | A **disposable** database for tests that deliberately break the audit chain. See [the audit chain fork](audit-chain-fork.md) |
+| `SIGNARI_DESTRUCTIVE_TEST_DSN` | A **disposable** database for tests that deliberately break the audit chain. See [testing the chain](audit-chain-fork.md#testing-the-chain) |
 | `SIGNARI_DNS_CHECK`, `SIGNARI_DNS_DOMAIN` | Gate the live DNS deliverability test |
 | `SIGNARI_SMS_TWILIO_BASE_URL` | Points the Twilio client at a local server |
 | `SIGNARI_TEST_PKCS11_MODULE` | The SoftHSM module for the tests built with `-tags pkcs11`, where it is not in one of the places SoftHSM installs it |

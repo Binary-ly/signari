@@ -68,7 +68,7 @@ func update(t *testing.T, r *clientResource, read int64) *resource.UpdateRespons
 	return resp
 }
 
-// Two resources changed in one apply both land (0.45). The version is the
+// Two resources changed in one apply both land. The version is the
 // deployment's, so the first write moves it past what the plan read for the
 // second; the second was refused with 412, the apply's own write reported as
 // somebody else's.

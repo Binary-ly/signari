@@ -29,7 +29,7 @@ func rootKeyFor(t *testing.T, ref string) (*RootKey, []byte) {
 	return k, secret
 }
 
-// A ring opens what either key sealed and seals with its own (3.13), so a
+// A ring opens what either key sealed and seals with its own, so a
 // node mid-rotation reads every row and writes only under the new key.
 func TestARingOpensEitherKeyAndSealsWithItsOwn(t *testing.T) {
 	old, _ := rootKeyFor(t, "old")
@@ -142,7 +142,7 @@ func newSubject(ctx context.Context, conn *pgx.Conn, root *RootKey) (string, err
 }
 
 // A rotation done online, with nodes writing throughout, leaves every row
-// openable by the new key alone (3.13). The nodes seal with the new key and
+// openable by the new key alone. The nodes seal with the new key and
 // accept the old one while the rewrap moves the old rows; afterwards nothing
 // needs the old key.
 func TestAnOnlineRotationUnderWriteLoadLeavesEveryRowOpenable(t *testing.T) {
@@ -244,7 +244,7 @@ func TestAnOnlineRotationUnderWriteLoadLeavesEveryRowOpenable(t *testing.T) {
 	t.Logf("%d rows, %d written during the rotation, all open with the new key", len(ids), len(ids)-40)
 }
 
-// Signing keys wrapped under either key of a ring load (3.13), by the ref each
+// Signing keys wrapped under either key of a ring load, by the ref each
 // row records; a key the process does not hold is refused by name. A node
 // given the new key failed every refresh on rows still under the old one.
 func TestSigningKeysUnderEitherRootKeyLoad(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 
 // A dynamically registered client's sign-out metadata is stored and echoed,
 // and a URI that would be refused at sign-out is refused here instead. Both
-// were dropped as unmodelled metadata (2.11).
+// were dropped as unmodelled metadata.
 func TestDynamicRegistrationRecordsTheSignOutMetadata(t *testing.T) {
 	f := newTokenFixture(t)
 	register := func(body string) (int, map[string]any) {
@@ -53,7 +53,7 @@ func TestDynamicRegistrationRecordsTheSignOutMetadata(t *testing.T) {
 		t.Errorf("a plaintext post-logout URI registered: %d %v", code, out)
 	}
 	// Nor a back channel a logout token cannot safely be posted to, which was
-	// stored unchecked (6.03).
+	// stored unchecked.
 	for _, bcl := range []string{"http://rp.test/bcl", "https://rp.test/bcl#f"} {
 		if code, out := register(`{"redirect_uris":["https://rp.test/cb"],"backchannel_logout_uri":"` + bcl + `"}`); code != http.StatusBadRequest ||
 			out["error"] != "invalid_client_metadata" {
@@ -65,8 +65,8 @@ func TestDynamicRegistrationRecordsTheSignOutMetadata(t *testing.T) {
 	}
 
 	// The signing algorithm is echoed whether or not it was asked for, and one
-	// the instance cannot sign with is refused rather than answered in another
-	// (2.23). This fixture's instance holds no stored keys at all.
+	// the instance cannot sign with is refused rather than answered in another.
+	// This fixture's instance holds no stored keys at all.
 	if out["id_token_signed_response_alg"] != "ES256" {
 		t.Errorf("the response gives the signing algorithm as %v, want the default ES256",
 			out["id_token_signed_response_alg"])

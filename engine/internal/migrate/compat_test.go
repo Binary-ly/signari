@@ -21,8 +21,8 @@ func loadWith(t *testing.T, second string, bootstrapMarked bool) error {
 	return err
 }
 
-// A migration declared compatible with the binary before it may only add
-// (3.03). The declaration is what lets the earlier binary serve the database,
+// A migration declared compatible with the binary before it may only add.
+// The declaration is what lets the earlier binary serve the database,
 // so a declaration on a migration that changes what that binary relies on
 // would let it run against a schema it breaks on.
 func TestAMigrationMarkedCompatibleMayOnlyAdd(t *testing.T) {
@@ -89,7 +89,7 @@ GRANT SELECT ON core_v1.widgets TO signari_admin;
 }
 
 // The release before serves a database a compatible migration has moved
-// ahead of it (3.03). Every binary used to refuse every database but its own
+// ahead of it. Every binary used to refuse every database but its own
 // version, so the previous release crash-looped through a rolling upgrade and
 // could not be rolled back to. Against a database migrated from empty, then
 // moved one migration ahead: served unpinned and pinned to its own version's

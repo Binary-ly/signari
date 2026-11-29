@@ -12,7 +12,7 @@ import (
 )
 
 // A remote-access connection is registered, given parameters and taken out of
-// service through the Admin API as `signari rac` does it (6.07): its
+// service through the Admin API as `signari rac` does it: its
 // credentials sealed and never read back, and nothing that chooses where the
 // machine guacd runs on writes.
 func TestARemoteAccessConnectionIsManagedThroughTheAPI(t *testing.T) {

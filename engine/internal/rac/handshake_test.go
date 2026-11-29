@@ -88,7 +88,7 @@ func serveFakeGuacd(t *testing.T, ln net.Listener, args []string) *fakeGuacd {
 
 func (g *fakeGuacd) addr() string { return g.ln.Addr().String() }
 
-// A guacd on another machine is reached over TLS and its certificate is checked (8.29):
+// A guacd on another machine is reached over TLS and its certificate is checked:
 // the protocol carries the target's password, so a guacd this side cannot verify is told
 // nothing.
 func TestGuacdOverTLSIsCheckedBeforeItIsToldAnything(t *testing.T) {
@@ -244,7 +244,7 @@ func TestAParameterGuacdDoesNotWantIsRefused(t *testing.T) {
 // TestMissingParameterIsSentEmpty: guacd asking for something a connection does
 // not define is normal -- most parameters are optional.
 // guacd offers its protocol version as the first argument and takes the answer as
-// what the far side speaks (8.28). Left empty, it never sends the `required`
+// what the far side speaks. Left empty, it never sends the `required`
 // instruction a connection holding no credentials depends on. The answer is never
 // newer than the client vendored here, whatever guacd offers.
 func TestGuacdsVersionIsAnswered(t *testing.T) {

@@ -14,7 +14,7 @@ const (
 )
 
 // handleWebFinger answers which issuer speaks for an account, the first step of OpenID
-// Connect discovery (9.13). The same answer whoever is named, since an instance has one
+// Connect discovery. The same answer whoever is named, since an instance has one
 // issuer: nothing is looked up, so this cannot be asked who exists here. RFC 7033 and
 // OIDC Discovery are not in specs/; the shape was read from another implementation
 // (`providers/oauth2/models.py:485`, `brands/views/webfinger.py`).

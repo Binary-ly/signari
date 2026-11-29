@@ -15,7 +15,7 @@ import (
 )
 
 // Unlinking a provider counts the person's other ways in as removing a passkey
-// does (2.56). It counted only rehashed passwords, so a person imported with
+// does. It counted only rehashed passwords, so a person imported with
 // their old hash, who signs in with it every day, was told the provider was
 // "the only way to sign in".
 func TestUnlinkingCountsAPasswordNotYetRehashed(t *testing.T) {
@@ -94,7 +94,7 @@ func TestUnlinkingCountsAPasswordNotYetRehashed(t *testing.T) {
 	if kept != 0 {
 		t.Error("unlinking kept the provider's tokens")
 	}
-	// A way in went: audited, and the holder told (5.04).
+	// A way in went: audited, and the holder told.
 	var audited int
 	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM core.audit_events WHERE subject_id = $1::uuid
 		AND event_type = 'federation.account_unlinked' AND detail->>'provider' = $2`, f.userID, slug).Scan(&audited); err != nil {
@@ -168,7 +168,7 @@ func TestCredentialChangesNeedARecentSignInAndAreRefusedWhileImpersonating(t *te
 		{http.MethodPost, "/account/passkeys/begin", "/account", nil, true},
 		{http.MethodPost, "/account/passkeys/finish", "/account", nil, true},
 		{http.MethodPost, "/account/passkeys/delete", "/account", url.Values{"id": {"x"}}, true},
-		// The rest of /account (4.04): open to any live session before.
+		// The rest of /account: open to any live session before.
 		{http.MethodPost, "/account/password", "/account/password",
 			url.Values{"current": {"x"}, "password": {"y"}, "confirm": {"y"}}, false},
 		{http.MethodPost, "/account/sessions/revoke", "/account/sessions", url.Values{"sid": {"x"}}, false},

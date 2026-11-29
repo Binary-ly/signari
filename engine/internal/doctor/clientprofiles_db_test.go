@@ -12,7 +12,7 @@ import (
 )
 
 // A flow branching on what only a provider answers, with no provider, reads false, which
-// looks like a guard and guards nothing, so doctor says so until one is registered (10.02).
+// looks like a guard and guards nothing, so doctor says so until one is registered.
 func TestAFlowAskingAProviderNobodyRegisteredIsReported(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {
@@ -78,7 +78,7 @@ flows:
 }
 
 // A client that has left the profile it is held to is refused without being told why, so
-// doctor is where an operator hears of it (9.05). A client held to nothing is not asked.
+// doctor is where an operator hears of it. A client held to nothing is not asked.
 func TestAClientOutOfItsSecurityProfileIsReported(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {

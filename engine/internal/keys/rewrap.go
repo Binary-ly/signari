@@ -186,7 +186,7 @@ func RewrapRoot(ctx context.Context, tx pgx.Tx, old, next *RootKey) ([]RewrapRep
 
 // keyType is the type of a table's key column, for an update to compare the
 // column itself. Through key::text no index can serve it, so a rotation of
-// subject_keys read the table once for every person (0.53).
+// subject_keys read the table once for every person.
 func keyType(ctx context.Context, tx pgx.Tx, table, column string) (string, error) {
 	var name string
 	err := tx.QueryRow(ctx, `

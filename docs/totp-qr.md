@@ -107,29 +107,21 @@ eight masks. Two things had to be pinned for that comparison to mean anything:
   (below).
 
 **2. Penalty scores match the reference's scorer exactly**, for every mask.
+Penalty rule 3 looks for the finder-like pattern as the standard states it: one
+*eleven*-module window, `10111010000` or `00001011101`, inside the symbol. A
+position off the symbol is never counted as light, so a window that would run off
+the edge does not score. A score that is wrong lets a worse mask win. That gives a valid
+symbol that is harder to scan, which is the one failure this scoring exists to
+prevent.
 
 **3. OpenCV's detector decodes the rendered image** back to the original
 address. That is the property an administrator actually cares about: a camera
 pointed at it recovers the secret.
 
-### What the checks caught
-
-**Reversed format bits.** The 15-bit format field is written least-significant
-bit first along each arm. The first version had it most-significant first. The
-result had flawless finder patterns, correct timing and a perfect data region.
-Yet **no scanner on earth could read it**, because the format field is how a
-decoder learns which mask to undo. Every version failed to decode, and one
-bit-order fix made all of them pass. Reading the code would not have found this.
-
-**Penalty rule 3 over-counted at the edges.** The standard states the
-finder-like pattern as one *eleven*-module window (`10111010000` /
-`00001011101`). The first version implemented it as a seven-module pattern plus
-a separate look outwards, treating off-symbol positions as light. So every
-near-edge occurrence scored.
-
-Totals came out around 1000 instead of ~300, and a worse mask won. That gave a
-valid symbol that is harder to scan, which is the one failure this scoring
-exists to prevent. It is fixed, and the scores now match the reference exactly.
+The 15-bit format field is written least-significant bit first along each arm.
+It is how a decoder learns which mask to undo. With its bits reversed, a symbol
+can have flawless finder patterns, correct timing and a perfect data region, and
+still no scanner can read it. Decoding the image is what shows that.
 
 ### Where we differ from the reference, on purpose
 

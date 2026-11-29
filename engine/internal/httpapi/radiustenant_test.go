@@ -122,7 +122,7 @@ func TestARADIUSVLANComesFromTheListenersOrganisation(t *testing.T) {
 }
 
 // Everything a group can be given reaches the Accept through the query that
-// serves it (7.06), which is not the one the Admin API reads back with.
+// serves it, which is not the one the Admin API reads back with.
 func TestAGrantIsReadInFullForTheAccept(t *testing.T) {
 	tf := newTwinFixture(t)
 	ctx := context.Background()

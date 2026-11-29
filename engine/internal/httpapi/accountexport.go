@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// /account/export: a person downloading everything kept about them (5.08).
+// /account/export: a person downloading everything kept about them.
 //
 // The same document `signari export subject` and the Admin API give an
 // operator (store.ExportSubject). Behind the gate every change to the account

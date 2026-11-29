@@ -13,7 +13,7 @@ import (
 )
 
 // An inbound SCIM source is registered and switched off and on through the
-// Admin API as `signari scim-source` does it (6.07): its token shown once,
+// Admin API as `signari scim-source` does it: its token shown once,
 // stored hashed, and refused at /scim/v2 while the source is off.
 func TestASCIMSourceIsManagedThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

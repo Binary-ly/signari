@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// A claim mapper waits for a scope a grant can carry (2.33). A typo in
+// A claim mapper waits for a scope a grant can carry. A typo in
 // required_scope made a mapper that released nothing, to anybody, while the
 // configuration looked right; and deleting a declared scope under a mapper did
 // the same from the other side.

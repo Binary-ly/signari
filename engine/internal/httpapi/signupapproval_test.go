@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Self-sign-up held for an administrator's approval (5.19): pending, it signs
+// Self-sign-up held for an administrator's approval: pending, it signs
 // nobody in by any route, its own right password says why, recovery passes it
 // over, and approval lets it in and tells the person.
 func TestAPendingSelfSignUpCannotSignInUntilApproved(t *testing.T) {

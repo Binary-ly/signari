@@ -45,8 +45,17 @@ OAuth-Client-Attestation-PoP:  signed by the INSTANCE key named in that cnf
 
 The first is long-lived and reusable. The second, the "proof of possession"
 (PoP), is per-request. That split is what lets an attester issue an attestation
-once, offline, while the instance proves liveness on every call. It is also the
-reason `typ` matters so much, as described below.
+once, offline, while the instance proves liveness on every call.
+
+It is also why each artefact's `typ` is checked. Both are signed JWTs, and the
+attestation travels in a header on every request. Without the PoP's `typ` check,
+anyone who captured an attestation could present it as the per-request proof.
+`TestAPoPWithTheWrongTypIsRefused` presents exactly that, and expects a refusal.
+
+These two headers are all the application sends. Signari reads the method
+registered for the application, not the request body, to decide that client
+authentication applies. So an application registered for this method needs no
+secret, and one that sends neither header is refused.
 
 ## Decisions the draft leaves open
 
@@ -76,50 +85,39 @@ credential nonces use here.
 mandatory. It is also the thing that still works if a deployment later turns
 challenges off.
 
+**An attestation dated in the future is refused.** §7.1 asks only that an
+attestation be fresh enough, by its `iat` or its `exp`. A future `iat` moves the
+window in which the attestation can be used, rather than lengthening it. An
+attester with a badly wrong clock produces one by accident. Up to 30 seconds of
+clock skew is tolerated, so an attester whose clock is slightly fast can still
+attest.
+
 ## Testing
 
 Every rule of §7.1 and §7.2 has a test that makes exactly one thing wrong, so a
-failure names the rule. Then each was mutated, broken on purpose, to confirm it
-can fail. Two mutations survived the first pass, and both were real gaps.
+failure names the rule. Breaking any one check on purpose makes its test fail,
+except for the three described at the end of this section.
 
-**The PoP `typ` check was untested.** The attestation had a `typ` test, and the
-PoP did not. The case that matters is substituting an **attestation** as a PoP.
-Both are signed JWTs, and the attestation is the long-lived artefact that travels
-in a header on every single request.
+Where another fault would also cause a refusal, the test asserts the reason.
+`TestAnAttestationFromAnUnknownAttesterIsRefused` checks that the attester was
+not trusted. An attestation that fails to parse is refused too, so a test that
+asserted only an error would pass with the trust check deleted.
 
-Without the `typ` check, anyone who captured one could present it as the
-per-request proof. Nothing else in the verifier would have objected. That is
-exactly the cross-protocol substitution `typ` exists to prevent, and the test
-suite could not see it.
+**Some checks are there for their message.** An absent `exp`, an absent
+`challenge` and a missing DPoP proof each have a check that names what is
+missing. Without those checks the request would still be refused, but as an
+expiry in 1970, an unknown or expired challenge, or a key mismatch. Each of those
+sends an integrator to look at a clock, an expiry or a key that is fine. So their
+tests assert the message.
 
-**Three branches turned out to be diagnostic, not load-bearing:**
+**Three checks are backed by an adjacent one.** Removing any of them breaks no
+test, and leaves Signari correct:
 
-- An absent `exp` decodes to zero, and is refused as "expired in 1970".
-- An absent `challenge` fails the store lookup, and is refused as "unknown or
-  expired".
-- A missing DPoP proof fails a constant-time compare on length.
-
-All are safe, and all give the wrong message. Each sends an integrator to
-investigate a clock, an expiry or a key mismatch that never happened. Those
-branches are now tested on the message, which is what they actually buy.
-
-This is the fourth and fifth time this pattern has appeared in this codebase. The
-rule it keeps producing is *a check that cannot be made to fail is not yet known
-to be doing anything*. Sometimes the honest answer is that what it does is
-explain.
-
-## What the wiring cost, and one thing worth remembering
-
-`oauth.RequireClientAuth` decides whether *any* authentication method applies
-before one is attempted. It could only see secrets in the request body. So it
-refused the request before the attestation was ever looked at. The error said
-"client authentication is required" to an application that had supplied it.
-
-Its own comment already recorded this happening to `private_key_jwt`, and then
-again to [mutual TLS](mutual-tls.md) (Transport Layer Security). ABCA is the
-third. The gate now carries the general rule
-instead of a third special case. `clients.Client` carries the registered method,
-so the gate can see it at all.
+- Exactly one signature: a compact JSON Web Signature (JWS) carries one by
+  construction, so the check cannot be reached.
+- The presence of `cnf.jwk`: an absent value fails the JSON Web Key (JWK) parse
+  on the next line.
+- A usable `cnf` key: an unusable key cannot verify the PoP.
 
 ## Not implemented
 
@@ -131,61 +129,6 @@ so the gate can see it at all.
   one to every successful response is optional, and not done.
 - **Resource-server-side attestation** (§7.6, "as an additional security signal").
 
-## Reviewed against draft-10 (August 2026)
-
-Currency was verified at the datatracker first:
-**draft-ietf-oauth-attestation-based-client-auth-10, 6 July 2026**, the revision
-implemented here.
-
-Every check in §7.1 and §7.2 was read against the code. Then every guarantee was
-deleted in turn, to see whether a test noticed.
-
-### Conformance
-
-All twelve §7.1 requirements hold. They are exactly one header, the required
-claims, asymmetric algorithms only, and a signature by a trusted attester. They
-also include `cnf` not being a private key, freshness, and `client_id` matching
-`sub`.
-
-§7.2's rules 1–8 hold likewise. Rule 9 (replay) is implemented in the caller,
-through single-use challenges, which the draft leaves conditional on deployment.
-
-### Two tests that passed for the wrong reason
-
-**An untrusted attester.** `TestAnAttestationFromAnUnknownAttesterIsRefused`
-asserted only that the call errored. Bypassing the trust check left it passing.
-With no key matched, the payload stays nil, and the JSON decode a few lines later
-fails, so an error still came back.
-
-The test could not distinguish "no attester vouched for this" from "the bytes did
-not parse". It would have gone on passing if the trust check were deleted
-outright. It now asserts the reason.
-
-**A future-dated attestation.** This was refused by the code, and tested by
-nothing. It is the same shape as the defect found in the Transaction Token
-verifier: a timestamp that MOVES the usable window rather than lengthening it. An
-attester with a badly wrong clock produces one by accident.
-
-It is now covered, together with the case that must still work. A few seconds of
-skew is tolerated, because an attester whose clock is marginally fast must not be
-unable to attest anything.
-
-### Three survivors that are not defects
-
-Deleting these breaks no test, and should not:
-
-- **exactly-one-signature**: a compact JSON Web Signature (JWS) carries one by
-  construction, so the check is unreachable defence.
-- **`cnf.jwk` presence**: an absent value fails the JSON Web Key (JWK) unmarshal
-  on the next line.
-- **`cnf` key validity**: an unusable key cannot verify the PoP.
-
-Each is caught by an adjacent check, so a mutation to it leaves the system
-correct. Treating every surviving mutant as a finding would be as wrong as
-ignoring them. What matters is whether the property still holds by some route.
-
----
-
 ## What is implemented, against draft-10 — 24 August 2026
 
 `internal/abca/abca.go` tracks
@@ -193,8 +136,13 @@ ignoring them. What matters is whether the property still holds by some route.
 re-verified against the draft text on this date. Implemented in full:
 
 - The §6.1 **challenge endpoint**, and both header artefacts.
-- Every §7.1 check, and §7.2 rules 1–8, including rule 5, refusing a `cnf` that
-  carries a private key.
+- All twelve §7.1 checks. They include exactly one header, the required claims,
+  asymmetric algorithms only, and a signature by a trusted attester. They also
+  include a `cnf` that is not a private key, freshness, and a `client_id` that
+  matches `sub`.
+- §7.2 rules 1–8, including rule 5, refusing a `cnf` that carries a private key.
+  Rule 9, replay, is met through single-use challenges, which the draft leaves to
+  each deployment.
 - **Single-use challenges**, swept by the janitor, Signari's clean-up job.
 - The three §7.4 error codes (`use_attestation_challenge`,
   `use_fresh_attestation`, `invalid_client_attestation`).

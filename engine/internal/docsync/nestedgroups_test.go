@@ -32,7 +32,7 @@ var directMembershipReads = map[string]string{
 }
 
 // TestEveryMembershipReadFollowsNesting fails when a statement reads core.group_members
-// without core.groups_of or core.groups_below and is not declared direct above (11.09).
+// without core.groups_of or core.groups_below and is not declared direct above.
 //
 // Nested groups changed what "in a group" means, and the forty-odd statements that
 // asked had been written for one level. One left behind answers for direct members only:

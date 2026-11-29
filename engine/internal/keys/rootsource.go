@@ -7,7 +7,7 @@ import (
 )
 
 // LoadRootKey reads a root key from the variable `value` holds, or from the
-// file the variable `file` names (3.12), labelled by the variable `ref`.
+// file the variable `file` names, labelled by the variable `ref`.
 //
 // The key could only come from the environment, which the process passes to
 // every child it starts, a crash reporter may dump and a container runtime

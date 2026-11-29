@@ -72,7 +72,7 @@ type InvitationSpec struct {
 	CreatedBy string
 	// Send mails the link to Email through the outbox (NoticeInvitation), the
 	// token minted as it goes out (MintInvitationToken), so it is never shown
-	// and never sits in the outbox (5.18).
+	// and never sits in the outbox.
 	Send bool
 }
 

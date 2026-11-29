@@ -99,61 +99,6 @@ Its body carries the transaction:
  "rctx": {"req_ip": "203.0.113.9", "authn": "pwd"}}
 ```
 
-## Conformance review against draft-11, August 2026
-
-The first implementation was written from a summary of the draft. Reading the
-**actual text of draft-11** found two defects, one of them a MUST violation:
-
-| Finding | Section | Status |
-|---|---|---|
-| **The Call Chain was destroyed at the first replacement.** `req_wl` is singular and was overwritten each hop, so the history of which workloads touched a transaction — the audit property this format exists for — was lost. §13.15 says a TTS **MUST maintain** it | §13.15 | **fixed** |
-| **`subject_token_type` was defaulted, not enumerated.** Any unrecognised value fell through to the access-token path, including `refresh_token`, which §11.2 excludes outright and §13.3 explains the reason for. It was refused only because a refresh token happens not to parse as an access-token JWT — an exclusion that holds by accident stops holding when the accident changes | §11.2, §13.3 | **fixed** |
-
-Checked and already correct:
-
-- `typ` (§9.1).
-- Every required claim (§9.2).
-- The `N_A` response shape, with no `refresh_token` (§11.4).
-- Issuance rules (§11.3).
-- Expiry of the presented token (§6).
-- The `Txn-Token` header (§12.1).
-- The replacement rules on `txn`/`sub`/`aud` immutability and scope narrowing
-  (§13.15).
-
-Signari is **stricter than the draft** in one place. The draft's §6 and §13.15
-both permit a Txn-Token to outlive the token it came from, "subject to the policy
-of the TTS". Signari caps it instead.
-
-A chain that can extend its own life one hop at a time turns a five-minute token
-into a permanent one, across enough services. The draft's own "SHOULD limit the
-number of times a Txn-Token is replaced", in §13.15, exists because of that risk. Capping
-removes the risk rather than bounding it.
-
-### The Call Chain claim
-
-The claim is `req_wl_chain`, an array of workload identifiers, oldest first,
-including the current one. The draft's §13.15 leaves the mechanism out of scope,
-and §9.2 permits additional claims.
-
-It is set from the **first** token, rather than only from the first replacement.
-So a consumer never has to special-case hop one.
-
-Verified live across three workloads:
-
-```
-hop 1 gateway  chain=[tts-gateway]
-hop 2 orders   chain=[tts-gateway, tts-orders]
-hop 3 ledger   chain=[tts-gateway, tts-orders, tts-ledger]
-```
-
-The chain is bounded at 32 hops. It is built from the **previous token**, never
-from the request, so a caller cannot write its own history.
-
-It is also copied rather than appended in place. Otherwise one token replaced
-twice would have the two branches scribble over each other. Catching that last one
-needed a test with spare capacity in the slice. With a literal slice, `append`
-always reallocates, and the aliasing bug hides.
-
 ## The rules that make a chain worth anything
 
 Verified against a running engine, two hops, gateway → orders:
@@ -220,26 +165,85 @@ Lifetime is 5 minutes by default, 15 maximum. It is short on purpose: a Txn-Toke
 is minted for one transaction in flight. If it outlives the transaction, it is a
 bearer credential lying around a network where every service can read it.
 
-## Re-review against draft-11, August 2026
+## How Signari meets draft-11
 
-The draft was re-checked at the Datatracker before re-reading the code: still
-**revision 11**, last updated 2026-08-04. The implementation is therefore current,
-rather than written against a superseded text.
+Signari implements the text of draft-11 itself. Every claim §9.2 makes REQUIRED is
+in every Txn-Token Signari issues:
 
-That check is worth repeating. An emerging-standard implementation reviewed
-against draft-N is worthless once draft-N+1 lands, and nothing in the code says
-which one it was.
+| §9.2 REQUIRED claim | emitted |
+|---|---|
+| `iat`, `exp`, `aud`, `txn`, `sub`, `scope`, `req_wl` | all seven |
 
-Every MUST NOT in the draft was checked against the implementation. Three are
-worth recording:
+The other requirements hold like this:
 
-| Requirement | Where | Result |
-|---|---|---|
-| TTS MUST NOT issue if the presented token has expired | §5.1 | satisfied — `VerifyAccessTokenAny` checks `exp`, and the Txn-Token's own expiry is clamped to the subject's, which is stricter than the draft's "MAY exceed" |
-| Response MUST NOT include `refresh_token` | §6.1 | satisfied structurally — `Response` has three fields and no such member to populate |
-| **Txn-Token MUST NOT contain the presented access token** | **§13.4** | **was violable by a caller — now refused** |
+- Under §9.1, `typ` is `txntoken+jwt`, and `verifyTxnToken` requires it. An
+  access token presented as a Txn-Token is refused, which is the confusion the
+  distinct `typ` exists to prevent.
+- Under §9.2, a Txn-Token with no `exp` is malformed, and is refused. See
+  [a token with no expiry](#a-token-with-no-expiry-is-refused).
+- Under §11.2, `subject_token_type` is enumerated, not defaulted. A type Signari
+  does not accept is refused, and is never read as an access token. A
+  `refresh_token` is refused by name: §11.2 excludes it, and §13.3 explains why.
+- The issuance rules of §11.3, and the `Txn-Token` header of §12.1, hold as the
+  draft writes them.
+- Under §11.4, `token_type` is the literal `N_A`, and `issued_token_type` is the
+  txn_token URN. **`refresh_token` is not merely omitted but absent from the
+  response struct**, which has three fields. So §11.4's "MUST NOT include" cannot
+  be violated by an edit.
+- Under §13.4, a Txn-Token never contains the presented access token. See
+  [the context claims](#the-context-never-carries-the-presented-token).
+- Under §13.6, requested scope ≤ the subject token's: enforced, and read from the
+  *verified* token rather than the form. A caller cannot describe its own token as
+  carrying anything, and thereby choose its own ceiling.
+- Under §13.15, Signari maintains the Call Chain, which a TTS **MUST** do, in the
+  [`req_wl_chain` claim](#the-call-chain-claim).
+- Under §13.15, the four rules on replacement all hold:
+  - `txn`, `sub` and `aud` are copied from the verified previous token, so they
+    cannot be modified.
+  - Scope may narrow but never widen.
+  - The call chain is appended from the previous token's history, not from
+    anything the caller supplies.
+  - The trust domain cannot change mid-chain.
+- Nothing is issued from a token that has expired. `VerifyAccessTokenAny` checks
+  the `exp` of a presented access token, and `verifyTxnToken` the `exp` of a
+  Txn-Token being replaced.
 
-### The defect: a caller could make us violate §13.4
+Signari is **stricter than the draft** in one place. The draft's §6 and §13.15
+both permit a Txn-Token to outlive the token it came from, "subject to the policy
+of the TTS". Signari caps it instead. A Txn-Token's expiry is clamped to that of
+the subject token, and a replacement's to that of its predecessor.
+
+A chain that can extend its own life one hop at a time turns a five-minute token
+into a permanent one, across enough services. The draft's own "SHOULD limit the
+number of times a Txn-Token is replaced", in §13.15, exists because of that risk.
+Capping removes the risk rather than bounding it.
+
+### The Call Chain claim
+
+The claim is `req_wl_chain`, an array of workload identifiers, oldest first,
+including the current one. The draft's §13.15 leaves the mechanism out of scope,
+and §9.2 permits additional claims.
+
+It is set from the **first** token, rather than only from the first replacement.
+So a consumer never has to special-case hop one.
+
+Across three workloads, the chain grows like this:
+
+```
+hop 1 gateway  chain=[tts-gateway]
+hop 2 orders   chain=[tts-gateway, tts-orders]
+hop 3 ledger   chain=[tts-gateway, tts-orders, tts-ledger]
+```
+
+The chain is bounded at 32 hops. It is built from the **previous token**, never
+from the request, so a caller cannot write its own history.
+
+It is also copied rather than appended in place. Otherwise one token replaced
+twice would have the two branches scribble over each other. The test for this
+gives the slice spare capacity, because with a literal slice `append` always
+reallocates, and the aliasing would not show.
+
+### The context never carries the presented token
 
 The draft says, in §13.4:
 
@@ -250,108 +254,55 @@ The draft says, in §13.4:
 > expiry does not protect against this attack since the access token may remain
 > valid even after the [Txn-Token has expired].
 
-`tctx` and `rctx` are `map[string]any` taken straight from the request body
-(`request_details` and `request_context`) and copied verbatim into the signed
-token. Nothing filtered them and nothing bounded them.
-
-Suppose a workload puts its incoming `Authorization` header into
-`request_context`: for tracing, for debugging, or because it looked like useful
-context. It then gets a long-lived bearer credential embedded in a short-lived
-token. That token is then forwarded to **every service in the transaction**.
-
-The draft names exactly that consequence, including the part that makes it worse:
-the access token outlives the Txn-Token carrying it.
+`tctx` and `rctx` are taken from the request body, as `request_details` and
+`request_context`, and signed into the token. Suppose a workload puts its
+incoming `Authorization` header into `request_context`: for tracing, for
+debugging, or because it looked like useful context. It would embed a long-lived
+bearer credential in a short-lived token, which is forwarded to **every service
+in the transaction**. And the access token outlives the Txn-Token carrying it.
 
 The requirement is written on the TTS, because the TTS is what creates the token.
-`CheckContext` now refuses it before anything is minted.
+So `CheckContext` refuses such a request with `invalid_request`, before anything
+is minted.
 
 The check is a **substring** match rather than equality. The realistic shape is
 not `{"token": "eyJ..."}` but `{"headers": {"authorization": "Bearer eyJ..."}}`.
 §13.4 is about the value being extractable, not about how it was framed. Nested
 structures are covered, because the comparison is against the serialised JSON.
 
-A size bound came with it: 8 KiB across both maps combined, not per map. Caller
-input inside something Signari signs deserves a limit anyway. This token also
-rides an HTTP header on every hop. So its size is paid for repeatedly, by every
-workload in the chain, rather than once by whoever sent it.
+The two maps are also bounded: 8 KiB across both combined, not per map, since a
+limit per map is doubled by splitting the payload across `tctx` and `rctx`.
+Caller input inside something Signari signs deserves a limit anyway. This token
+also rides an HTTP header on every hop. So its size is paid for repeatedly, by
+every workload in the chain, rather than once by whoever sent it.
 
-A "mutation" is a deliberate break in the code, made to prove a test notices it.
-Each of these was caught by the test beside it:
+Each rule has a test that fails without it:
 
-| Mutation | Test that caught it |
+| Rule | Test |
 |---|---|
-| Drop the containment check | `TestTheContextClaimsCannotCarryTheSubjectToken` |
-| Bound each map separately rather than in total | `TestTheContextClaimsAreBounded` |
+| The context never contains the presented token | `TestTheContextClaimsCannotCarryTheSubjectToken` |
+| The bound is on both maps together | `TestTheContextClaimsAreBounded` |
 
-The second mutation matters. A per-map limit is trivially doubled by splitting the
-payload across `tctx` and `rctx`. That is the obvious way to write it, and the
-wrong one.
+### A token with no expiry is refused
 
-## Reviewed against draft-11 (August 2026)
+§9.2 makes `exp` REQUIRED, so a Txn-Token without one is malformed, not one that
+never expires. `verifyTxnToken` refuses it outright, and so does `Replace`, before
+the clamp that stops a replacement outliving its predecessor. A check that ran
+only when `exp` was present would let such a token verify, never expire, and be
+replaced for ever, each hop with a fresh full lifetime. That is what §13.15's
+"MUST NOT issue a new Txn-Token when the Txn-Token being replaced has expired"
+forbids.
 
-Currency first: **draft-ietf-oauth-transaction-tokens-11, 30 July 2026, In WG
-Last Call**. That was verified at the Datatracker, and it is the revision Signari
-implements.
+Nobody else can make such a token. A Txn-Token must be signed by Signari's own
+key and carry `typ=txntoken+jwt`, and every path that mints one sets an expiry.
+`Replace` keeps its own check because it is exported, and a future caller may not
+verify first.
 
-Every normative requirement was re-read and checked against the code.
+`verifyTxnToken` decides whether the token presented for replacement is real, so
+every rule in §13.15 rests on it. These tests fail without the checks:
 
-### What holds
-
-| §9.2 REQUIRED claim | emitted |
+| Rule | Test |
 |---|---|
-| `iat`, `exp`, `aud`, `txn`, `sub`, `scope`, `req_wl` | all seven |
-
-- Under §9.1, `typ` is `txntoken+jwt`, and `verifyTxnToken` requires it. An
-  access token presented as a Txn-Token is refused, which is the confusion the
-  distinct `typ` exists to prevent.
-- Under §11.4, `token_type` is the literal `N_A`, and `issued_token_type` is the
-  txn_token URN. **`refresh_token` is not merely omitted but absent from the
-  response struct**, so §11.4's "MUST NOT include" cannot be violated by an edit.
-- Under §13.6, requested scope ≤ the subject token's: enforced, and read from the
-  *verified* token rather than the form. A caller cannot describe its own token as
-  carrying anything, and thereby choose its own ceiling.
-- Under §13.15, the four rules on replacement all hold:
-  - `txn`, `sub` and `aud` are copied from the verified previous token, so they
-    cannot be modified.
-  - Scope may narrow but never widen.
-  - The call chain is appended from the previous token's history, not from
-    anything the caller supplies.
-  - The trust domain cannot change mid-chain.
-
-### The defect: an expiry check disabled by the missing expiry
-
-§9.2 makes `exp` REQUIRED. Both the verifier and `Replace` guarded on its
-presence:
-
-```go
-if c.Expiry > 0 && time.Now().Unix() >= c.Expiry     // verifyTxnToken
-if r.Previous.Expiry > 0 && exp > r.Previous.Expiry  // Replace
-```
-
-A Txn-Token carrying no `exp` therefore **verified, never expired, and could be
-replaced indefinitely**. The clamp that stops a replacement outliving its
-predecessor was skipped for the same reason. So every hop received a fresh full
-lifetime, and the chain never ended.
-
-That is precisely what §13.15's "MUST NOT issue a new Txn-Token when the Txn-Token
-being replaced has expired" forbids.
-
-**Not reachable.** The token must be signed by Signari's own key and carry
-`typ=txntoken+jwt`, and every path that mints one sets an expiry. The shape was
-still wrong. A guard whose condition is the absence of the safety-critical field
-is a guard that fails open. It is the inverse of every other check in this file.
-
-Both now refuse a token with no expiry outright.
-
-### `verifyTxnToken` had no test at all
-
-It is the function on which every rule in §13.15 rests: it decides whether the
-token presented for replacement is real. Nothing exercised it. Five tests now do.
-
-The mutation pass then found that the fix in `Replace` was **itself untested**.
-Restoring the original condition broke nothing, because `verifyTxnToken` rejects
-such tokens first.
-
-The check is kept, because `Replace` is exported and a future caller may not
-verify. But a reason to keep a check only holds if the check is known to work. So
-it got the two tests it was missing.
+| `verifyTxnToken` refuses a Txn-Token with no `exp` | `TestATransactionTokenWithoutAnExpiryIsRefused` |
+| `Replace` refuses a predecessor with no `exp` | `TestReplacingATokenWithNoExpiryIsRefused` |
+| A replacement never outlives its predecessor | `TestAReplacementNeverOutlivesWhatItCameFrom` |

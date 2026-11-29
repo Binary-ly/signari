@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// A request means one thing (7.17). A second User-Name was refused while a
+// A request means one thing. A second User-Name was refused while a
 // second User-Password, or a second State, was ignored, the first one read;
 // so what a request asserted depended on which a reader took, and a proxy
 // reading the other would have checked something else.

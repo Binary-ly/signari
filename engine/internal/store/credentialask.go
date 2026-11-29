@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// Who may ask for a credential at the authorization endpoint (12.06). An offer
+// Who may ask for a credential at the authorization endpoint. An offer
 // decides that before anybody asks. Here the wallet asks first, so each
 // configuration asked for has to be open to anybody signed in, or be in a live
 // offer to this person through this client.

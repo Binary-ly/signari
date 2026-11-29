@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/keys"
 )
 
-// An organisation's own Kerberos realm (8.10), as `signari kerberos add-realm` keeps
+// An organisation's own Kerberos realm, as `signari kerberos add-realm` keeps
 // it. The keytab is the key to every ticket of the service, so it is sealed here,
 // opened only to use it, and never goes out.
 

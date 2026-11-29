@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// A noisy tenant spends its own budget, not another's (6.10).
+// A noisy tenant spends its own budget, not another's.
 
 func TestOneOrganisationsTokenBudgetLeavesAnothersWhole(t *testing.T) {
 	a, b := newTokenFixture(t), newTokenFixture(t)

@@ -122,7 +122,7 @@
     - [Receiving security events](shared-signals-receiver.md)
     - [Exporting and archiving the audit trail](audit-export.md)
     - [Streaming the audit trail to a SIEM](audit-streaming.md)
-    - [Post-mortem: the audit chain fork](audit-chain-fork.md)
+    - [The audit chain and checkpoints](audit-chain-fork.md)
 - ## Running in production
     - [Configuration](configuration.md)
     - [Every command](cli.md)

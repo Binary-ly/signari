@@ -61,12 +61,12 @@ func LoadRegistrationPolicy(ctx context.Context, db interface {
 //
 // Exactly one, or nothing. With several, a request carrying no token names no
 // organisation, and picking one would put a stranger's client in somebody's
-// tenant on the strength of a guess. Among instanceID's organisations (6.12):
+// tenant on the strength of a guess. Among instanceID's organisations:
 // another instance's open registration is that issuer's.
 func SingleOpenRegistrationOrg(ctx context.Context, db *pgxpool.Pool, instanceID string) (string, error) {
 	// Counted whether or not each is in service, so suspending one of two does
 	// not quietly send the strangers to the other; the one found must be in
-	// service (6.09).
+	// service.
 	rows, err := db.Query(ctx, `
 		SELECT org_id::text, `+OrgInService("org_id")+` FROM core.registration_policies
 		WHERE enabled AND open AND `+InInstance("org_id", "$1")+` LIMIT 2`, instanceID)
@@ -303,7 +303,7 @@ func RegisterClient(ctx context.Context, db *pgxpool.Pool, in NewClientRegistrat
 // Both conditions matter: the token must match AND the client must be
 // dynamically registered. Without the second, a leaked registration token could
 // be pointed at an operator-created client id and read it back. And the client
-// must be one of instanceID's (6.12).
+// must be one of instanceID's.
 func LoadRegisteredClient(ctx context.Context, db *pgxpool.Pool, clientID string, tokenHash []byte,
 	instanceID string) (*RegisteredClient, error) {
 	c := &RegisteredClient{}

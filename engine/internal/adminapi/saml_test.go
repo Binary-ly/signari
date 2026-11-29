@@ -43,7 +43,7 @@ func newDriftSAMLProvider(t *testing.T, s *Server) (org, path string) {
 }
 
 // A SAML service provider is registered, its signing chosen and its releases
-// set and withdrawn through the Admin API as `signari saml` does it (6.07):
+// set and withdrawn through the Admin API as `signari saml` does it:
 // an ACS URL checked as a redirect is, nothing left unsigned, and a release
 // naming nothing the organisation has refused.
 func TestASAMLProviderIsConfiguredThroughTheAPI(t *testing.T) {

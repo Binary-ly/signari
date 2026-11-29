@@ -17,7 +17,7 @@ import (
 	"signari.dev/engine/internal/store/storetest"
 )
 
-// A hardware token is assigned only with codes its seed produces (4.12): a
+// A hardware token is assigned only with codes its seed produces: a
 // wrong or mistyped seed stored would refuse the person at their next sign-in
 // by a factor nobody can use. Through run(), so the flags reach the command.
 // In an organisation of its own, because instance totp-policy changes it.
@@ -129,7 +129,7 @@ func TestAssignOTPStoresOnlyASeedItsCodesProve(t *testing.T) {
 		}
 	}
 
-	// How SMS numbers are kept (4.28), in the same organisation of its own.
+	// How SMS numbers are kept, in the same organisation of its own.
 	numbers := func() string {
 		t.Helper()
 		var mode string
@@ -149,7 +149,7 @@ func TestAssignOTPStoresOnlyASeedItsCodesProve(t *testing.T) {
 }
 
 // A YubiKey's Yubico OTP slot is assigned only with an OTP made under the key and private
-// ID given (4.27), which also says its public ID and where its counters stand; and a token
+// ID given, which also says its public ID and where its counters stand; and a token
 // already somebody's is not given to a second person.
 func TestAssignOTPYubicoStoresOnlyAKeyItsOTPProves(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

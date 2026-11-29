@@ -24,7 +24,7 @@ var browserPaths = []*regexp.Regexp{
 // Every path this engine sends a browser to is one it serves. A sign-in through a
 // provider ended at /authorize, which nothing has ever routed, for two weeks: the
 // person had signed in upstream and arrived at a 404, and the test beside it had the
-// wrong path written out too, so it agreed. Nothing here asked the router (0.85).
+// wrong path written out too, so it agreed. Nothing here asked the router.
 func TestEveryPathABrowserIsSentToIsRouted(t *testing.T) {
 	f := newTokenFixture(t)
 	mux := f.srv.mux()

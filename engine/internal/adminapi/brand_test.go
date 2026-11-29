@@ -13,7 +13,7 @@ import (
 )
 
 // An instance is branded through the Admin API as `signari brand set` brands
-// it (6.07), by a deployment-wide caller only, and the brand written is the
+// it, by a deployment-wide caller only, and the brand written is the
 // one its pages load: refused when unreadable, shown once set, gone once
 // removed.
 func TestAnInstanceIsBrandedByTheDeployment(t *testing.T) {

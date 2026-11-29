@@ -16,7 +16,7 @@ import (
 )
 
 // An application's group release, a scope and a protected host against a
-// REAL Admin API (6.17): each made, changed in place, imported and destroyed,
+// REAL Admin API: each made, changed in place, imported and destroyed,
 // and the server read after each step. Needs SIGNARI_E2E_CLIENT_ID, a client
 // of SIGNARI_E2E_ORG_ID's, as internal/signari's tests do.
 func TestE2EReleasesScopesAndHostsLiveThroughAnApply(t *testing.T) {

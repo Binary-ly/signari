@@ -14,7 +14,7 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// The cost new passwords are hashed with, and the pepper (4.08).
+// The cost new passwords are hashed with, and the pepper.
 //
 // The Argon2id cost was three constants, the OWASP minimums, whatever the
 // hardware. It is set with SIGNARI_ARGON2_MEMORY_MIB, _ITERATIONS and

@@ -82,7 +82,7 @@ func parseDoc(t *testing.T, s string) *etree.Document {
 	return d
 }
 
-// A request a P-256 service provider signed with xmlsec1 verifies (3.36), and
+// A request a P-256 service provider signed with xmlsec1 verifies, and
 // still fails once its content is edited. It used to fail as a bad signature:
 // goxmldsig checks ECDSA as DER and the request carried r||s.
 func TestAnXmlsec1SignedECDSARequestVerifies(t *testing.T) {
@@ -143,7 +143,7 @@ func TestADEREncodedECDSARequestIsRefused(t *testing.T) {
 	}
 }
 
-// A P-256 sender's redirect-binding signature verifies (3.36); it was refused
+// A P-256 sender's redirect-binding signature verifies; it was refused
 // as "not RSA". Edited, or checked against an RSA certificate, it is refused.
 func TestAnECDSARedirectSignatureVerifies(t *testing.T) {
 	s := newECSender(t)

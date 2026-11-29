@@ -12,8 +12,8 @@ import (
 
 // An assertion consumer URL names a binding a response is delivered by. 0147
 // made it HTTP-POST only, while HTTP-Artifact was implemented nowhere and a row
-// naming it described a delivery that never happened (2.45); 0286 took it back
-// once it was (8.08). Anything else is still refused.
+// naming it described a delivery that never happened; 0286 took it back
+// once it was. Anything else is still refused.
 func TestAnACSURLNamesABindingThatIsDelivered(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {

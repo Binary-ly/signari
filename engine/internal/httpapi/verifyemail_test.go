@@ -18,7 +18,7 @@ import (
 	"signari.dev/engine/internal/tokens"
 )
 
-// Self-sign-up under a rule requiring a proved address (5.01), through the
+// Self-sign-up under a rule requiring a proved address, through the
 // routes a browser calls: the account is made, its first sign-in is held at
 // the verify_email stage with a code mailed to the address, a wrong code is
 // refused, the right one issues the session and marks the address verified,

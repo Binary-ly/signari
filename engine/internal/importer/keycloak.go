@@ -154,7 +154,7 @@ type Result struct {
 	SAMLProvidersCreated int
 	// SubjectsKept are people whose applications are sent the subject they
 	// were before, and NameIDsKept the persistent NameIDs carried to the
-	// service providers that know them by one (0.44).
+	// service providers that know them by one.
 	SubjectsKept int
 	NameIDsKept  int
 	// Renamed are names that changed coming across, so nothing is renamed

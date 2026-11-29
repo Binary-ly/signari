@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Provisioning targets in a configuration file (6.19): the systems the
+// Provisioning targets in a configuration file: the systems the
 // organisation's people are written out to. What a target authenticates with,
 // a bearer token or a service account, is issued by the system at the far
 // end, so the file names it by reference: needed to make a target, compared

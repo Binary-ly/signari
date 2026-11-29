@@ -8,7 +8,7 @@ import (
 )
 
 // A key reaches guacd by the parameter names it takes, and a connection holding
-// nothing sends it nothing, which is what makes guacd ask the viewer (8.28). The two
+// nothing sends it nothing, which is what makes guacd ask the viewer. The two
 // are one path: a credential merged in under another name would be sent empty, and
 // the person would be asked for something the connection holds.
 func TestWhatAConnectionHoldsIsWhatGuacdIsGiven(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A credential held for a decision, through the routes the console will use (12.08).
+// A credential held for a decision, through the routes the console will use.
 func TestACredentialRequestIsDecidedThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	ctx := context.Background()
@@ -40,7 +40,7 @@ func TestACredentialRequestIsDecidedThroughTheAPI(t *testing.T) {
 		t.Error("redefining without saying dropped it")
 	}
 
-	// So too who may ask for it (12.06), which is off until somebody says.
+	// So too who may ask for it, which is off until somebody says.
 	open := func() bool {
 		t.Helper()
 		list := call(t, s, http.MethodGet, base+"/credential-configurations", testToken, nil).Body.String()

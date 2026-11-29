@@ -50,8 +50,8 @@ func TestSignInEventsAreCounted(t *testing.T) {
 	}
 }
 
-// A provider's failure outcomes are exported at zero before the first failure
-// (3.27), so the first one is a rise that increase() can see rather than a new
+// A provider's failure outcomes are exported at zero before the first failure,
+// so the first one is a rise that increase() can see rather than a new
 // series it cannot.
 func TestProviderFailuresStartAtZero(t *testing.T) {
 	e := NewEngine()

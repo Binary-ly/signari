@@ -15,7 +15,7 @@ import (
 	"github.com/beevik/etree"
 )
 
-// What comes back from an upstream that encrypts (8.04). EncryptAssertion is the
+// What comes back from an upstream that encrypts. EncryptAssertion is the
 // other direction, and offers less: what is sent here is chosen by this project,
 // and what is received is chosen by somebody else's product.
 const (

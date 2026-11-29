@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// A code emailed to the account's address as the first factor (5.16).
+// A code emailed to the account's address as the first factor.
 //
 // Asking makes the row and queues the notice in one transaction; the code is
 // minted only when the outbox delivers it, so the page that asked never waits

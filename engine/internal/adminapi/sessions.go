@@ -78,7 +78,7 @@ func (s *Server) listUserSessions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Paged, newest first, by (created_at, sid), which is unique, so a page
-	// boundary skips nobody (6.08). This stopped at 200 with no way to see the
+	// boundary skips nobody. This stopped at 200 with no way to see the
 	// rest, so a person signed in from more places than that could not be shown
 	// whole to whoever was ending their sessions.
 	limit, cursor := pageParams(r)

@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's resource servers (1.87): the RFC 8707 resources its
+// An organisation's resource servers: the RFC 8707 resources its
 // clients may ask for tokens audienced to. Also written by `signari resource`,
 // both through the store functions. organizations:write, because a resource
 // server is the organisation's own API, not one client's setting: a token

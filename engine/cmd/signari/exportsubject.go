@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// exportSubjectCmd writes everything kept about one person (5.08), the document
+// exportSubjectCmd writes everything kept about one person, the document
 // they download themselves from /account/export, for an operator answering
 // their request for it. A read, so no version moves and no admin.cli_command is
 // written for it; the export records itself, because who was handed a person's

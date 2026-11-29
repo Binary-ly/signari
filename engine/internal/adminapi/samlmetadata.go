@@ -12,7 +12,7 @@ import (
 )
 
 // A SAML partner read from its metadata, and read again, as `signari saml
-// refresh-sp` and `signari idp refresh-saml` do it (8.01). Only ever when asked:
+// refresh-sp` and `signari idp refresh-saml` do it. Only ever when asked:
 // a partner's metadata says where assertions go.
 
 // maxMetadataRequest is what a request carrying a document may be. A federation's

@@ -29,7 +29,7 @@ func tokenHeader(t *testing.T, tok string) (alg, kid string) {
 
 // A client's tokens are signed with the algorithm it is set to, and it can be
 // set only to one its instance holds an active key for. ES256 for everybody,
-// so EdDSA, "opt-in per client", could not be opted into (2.23).
+// so EdDSA, "opt-in per client", could not be opted into.
 func TestAClientsTokensAreSignedWithItsAlgorithm(t *testing.T) {
 	f := newTokenFixture(t)
 	ctx := context.Background()

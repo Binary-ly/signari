@@ -8,7 +8,7 @@ import (
 	"signari.dev/engine/internal/passwords"
 )
 
-// The sign-in guard's rate (E.28), sized from this machine. The guard is the cheap
+// The sign-in guard's rate, sized from this machine. The guard is the cheap
 // in-process bucket in front of the keyed sign-in limits, whose job is to keep a flood
 // from becoming a flood of database round trips, and it is meant to be generous enough
 // that a real deployment never sees it (docs/high-availability.md). It was a fixed 100 a

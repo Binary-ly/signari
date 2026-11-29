@@ -11,7 +11,7 @@ import (
 
 // Every response type discovery advertises is one the authorization endpoint
 // serves, for a client permitted it. The hybrid type was served and not
-// advertised (2.39); the opposite drift, advertising one that is refused, is
+// advertised; the opposite drift, advertising one that is refused, is
 // what this catches from here on.
 func TestEveryAdvertisedResponseTypeIsServed(t *testing.T) {
 	k, err := keys.Generate(keys.NewKID(), keys.ES256)

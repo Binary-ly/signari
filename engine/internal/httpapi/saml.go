@@ -181,7 +181,7 @@ func (s *Server) handleSAMLSSO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if encoded == "" {
-		// By artifact (8.08). No cross-site bounce first: what follows the fetch is a
+		// By artifact. No cross-site bounce first: what follows the fetch is a
 		// 303 to this path, a same-site GET, which brings the session cookie anyway.
 		s.resolveSAMLRequestArtifact(w, r, artifact, relayState)
 		return

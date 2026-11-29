@@ -96,6 +96,9 @@ created, and the person locked out of everything they owned.
 `core.directory_links` is keyed on the upstream's immutable ID. A remote record
 without one is skipped, rather than matched by address.
 
+Each link also keeps the display name the directory last sent, and the next sync
+compares against it. So a second sync of an unchanged directory proposes nothing.
+
 A new remote record whose address matches an existing local account adopts it,
 which links the record to that account instead of creating another. The
 exception is a person who may act as other people through
@@ -158,17 +161,6 @@ are left alone. So a schedule is safe to set before a source is trusted.
 
 When Signari runs on several nodes, one node takes each source. A sync that runs
 past thirty minutes loses its turn.
-
-## The churn bug, found by syncing twice
-
-The first version created people correctly, and then proposed the **same two
-updates on every subsequent run**, forever. `Action` did not carry the display
-name, so the link stored the email address as the name. Each run compared
-`"Alice"` against `"alice@example.test"`, and saw a difference.
-
-The bug was invisible on a first run. The test now syncs twice, and asserts that
-the second sync proposes nothing. That is the only way this class of bug shows
-up.
 
 ## Verified
 

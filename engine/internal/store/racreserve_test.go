@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store/storetest"
 )
 
-// A connection with a cap has room for that many and no more (8.29): one that has
+// A connection with a cap has room for that many and no more: one that has
 // finished gives its place back, and so does one whose process died without saying so,
 // or a full connection stays full for good.
 func TestACappedConnectionHoldsItsCapAndGivesPlacesBack(t *testing.T) {

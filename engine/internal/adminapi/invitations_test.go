@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Invitations over the Admin API (5.18).
+// Invitations over the Admin API.
 
 func inviteBody(t *testing.T, rec interface{ Bytes() []byte }) map[string]any {
 	t.Helper()

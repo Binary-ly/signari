@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Two writers each adding one half of a collision cannot both pass (2.59): the
+// Two writers each adding one half of a collision cannot both pass: the
 // second waits for the first and then reads its row. Nothing else stands
 // between them, since neither sees the other's uncommitted row.
 func TestTwoWritersCannotEachAddHalfACollision(t *testing.T) {
@@ -63,7 +63,7 @@ func TestTwoWritersCannotEachAddHalfACollision(t *testing.T) {
 	}
 }
 
-// One transaction holds one lock however many people it writes (7.16). It held
+// One transaction holds one lock however many people it writes. It held
 // one for each identifier until it committed, and PostgreSQL's lock table
 // holds about 6,400 at its defaults, so a first sync of a large directory
 // failed with `out of shared memory` around the twelve-thousandth person. So

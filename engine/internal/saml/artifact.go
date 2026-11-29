@@ -16,7 +16,7 @@ import (
 	"github.com/beevik/etree"
 )
 
-// The HTTP Artifact binding, for the response half of Web SSO (8.08): the browser
+// The HTTP Artifact binding, for the response half of Web SSO: the browser
 // carries a reference, and the service provider fetches the response from the
 // artifact resolution service over SOAP.
 

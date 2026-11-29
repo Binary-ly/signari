@@ -69,8 +69,7 @@ func (v *fakeVerifier) code(to string) string {
 
 // With a delegated verification service the engine never holds a code: the
 // service makes, sends and checks it, through enrolment and sign-in, under the
-// engine's own allowances, and an outage refuses the code without charging it
-// (4.13).
+// engine's own allowances, and an outage refuses the code without charging it.
 func TestADelegatedServiceMakesSendsAndChecksEveryCode(t *testing.T) {
 	f, cookie := enrolFixture(t)
 	clearSignInBucket(t, f.pool)

@@ -122,9 +122,11 @@ func NewDisclosure(name string, value any) (Disclosure, error) {
 }
 
 func newDisclosureWithSalt(salt, name string, value any) (Disclosure, error) {
-	// A JSON array of exactly three elements, in order. Encoded WITHOUT HTML
-	// escaping, because Go's default encoder rewrites <, > and & into < and
-	// friends -- which changes the bytes, and the bytes are what is hashed.
+	// A JSON array of exactly three elements, in order. Encoded without the HTML
+	// escaping Go's default encoder applies to <, > and &. A verifier hashes the
+	// string it receives (RFC 9901 §4.2.3), so an escaped Disclosure would still
+	// verify; the literal form is for anything that re-serialises before hashing,
+	// and for a person reading a credential by hand.
 	var buf strings.Builder
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)

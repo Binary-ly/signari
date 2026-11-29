@@ -11,7 +11,7 @@ import (
 )
 
 // This deployment's own keys toward a SAML upstream, as `signari idp saml-key` and
-// `signari idp saml-use` keep them (8.04). A certificate goes out and a private
+// `signari idp saml-use` keep them. A certificate goes out and a private
 // key never does.
 
 const samlKeyRefusal = "change the keys a SAML upstream is reached with"

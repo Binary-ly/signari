@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A person's links to upstream providers (6.07), as `signari idp link`,
+// A person's links to upstream providers, as `signari idp link`,
 // `unlink` and `links` make and show them. A link is what the jwt-bearer grant
 // resolves an assertion's sub against, so making one lets whoever controls that
 // subject at the issuer mint tokens for the person: the write routes are

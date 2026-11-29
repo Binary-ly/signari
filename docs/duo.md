@@ -30,25 +30,17 @@ signari duo enroll -email alice@corp.example -duo-username alice
 Register `<issuer>/login/duo/callback` in Duo's administration panel, exactly as
 written.
 
-## The bug this integration exists to not have
+## Duo must have challenged the person signing in
 
 Duo returns an ID token whose `preferred_username` is **who Duo actually
-challenged**. Suppose an integration checks the signature, the issuer, the
-audience and the expiry, then treats the response as "MFA passed". It will
-accept a successful Duo authentication of *somebody else* as proof for the
-account being signed into.
+challenged**. Checking the token's signature, issuer, audience and expiry is not
+enough. Those checks alone would accept a successful Duo authentication of
+*somebody else* as proof for the account being signed into.
 
-It is one line, and it is the line every rushed integration omits. This was
-verified against a Duo stand-in, configured to answer about a different person:
-
-```
-callback status: 400
-sessions before=5 after=5
-
-reason: Duo authenticated "someone-else", but the account being signed into is
-        "probe2". A second factor proved for one person is not a second factor
-        for another.
-```
+So Signari compares `preferred_username` with the Duo username stored for the
+person signing in, ignoring case. When the two differ, or the token names
+nobody, Signari refuses the callback with status 400 and issues no session. The
+refusal is audited as `mfa.duo_failed`.
 
 This is why `signari duo enroll` demands `-duo-username` separately. Duo
 identifies people by *its* username, which is frequently not their email
@@ -176,11 +168,6 @@ so an accepted token is two implementations agreeing:
 | Duo is down, fail open, no other factor | signed in, `amr: [pwd]` only |
 | keys checked at `duo set` | wrong secret refused before anything is stored |
 
-One accident is worth recording. An early run reached **real Duo**, because
-`api-1234abcd.duosecurity.com` resolves. It answered `invalid_client`,
-correctly, which is a better test of the health-check path than the stand-in
-gave.
-
 ### The stand-in is not a production affordance
 
 `SIGNARI_DUO_BASE_URL` is refused unless `SIGNARI_INSECURE_ISSUER=1` is already
@@ -192,23 +179,10 @@ already allowed an insecure issuer; on a real deployment it would be a way to
 point the second factor at another server
 ```
 
-The first version of that gate read an environment variable that does not exist
-(`SIGNARI_ALLOW_INSECURE_ISSUER`). So the override never applied, and the engine
-logged an error the sign-in page never showed. That is exactly what the
-documented-but-absent sweep in [security scanning](security-scanning.md) looks
-for, and it is now clean.
+## Duo counts as a second factor
 
-## Duo counts as a second factor — and the gate now proves it
-
-Adding Duo took the bug the MFA gate has now had three chances at. The
-enrolment table was written and the challenge was wired up, but
-`HasSecondFactor` was not updated. So a person whose only factor was Duo would
-have signed in on a password alone.
-
-Worse, the test meant to catch that **passed**. It discovered factor tables by
-matching `%otp_credentials`, and Duo's table is `duo_enrollments`. A test that
-fails to look is not a weak test: it is a no-test that reports success.
-
-It now classifies every credential table explicitly, and fails when a new one
-appears that nobody has classified. That at once caught two more
-(`password_credentials`, `recovery_requests`) that needed a decision recorded.
+A person whose only second factor is Duo has one: `HasSecondFactor` counts a Duo
+enrolment, so the sign-in flow asks for Duo rather than signing them in on a
+password alone. The test that guards this names every credential table and what
+it is, and fails when a new table appears that nobody has classified, so a new
+kind of factor cannot be left out of the gate.

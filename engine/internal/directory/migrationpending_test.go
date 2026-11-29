@@ -6,7 +6,7 @@ import (
 )
 
 // A person a sync creates in an organisation migrating off a provider is
-// pending on that source (2.01), so their first password sign-in is verified
+// pending on that source, so their first password sign-in is verified
 // there; a disabled source, or none, leaves them as before. Nothing marked
 // synced users pending, so delegated verification never applied to them.
 func TestASyncedUserIsPendingOnAnEnabledMigrationSource(t *testing.T) {

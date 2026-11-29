@@ -14,7 +14,7 @@ import (
 )
 
 // Shared Signals streams as `signari ssf add-stream` and the Admin API
-// register them (6.07): a relying party's receiver, pushed to or polling.
+// register them: a relying party's receiver, pushed to or polling.
 
 var (
 	// ErrStreamExists is a client that has a stream: one receiver per
@@ -23,7 +23,7 @@ var (
 	// ErrStreamClientElsewhere is a client the organisation does not have.
 	// A stream carries events about the people who signed in to its client,
 	// so one registered under another organisation sends that organisation's
-	// people's events to a receiver it never chose (0.35).
+	// people's events to a receiver it never chose.
 	ErrStreamClientElsewhere = errors.New("the organisation has no client of that id")
 	// ErrStreamInvalid is a stream the rules refuse; its message says which.
 	ErrStreamInvalid = errors.New("the stream is not one this engine can deliver")
@@ -137,8 +137,8 @@ func AddStream(ctx context.Context, q outpostDB, root *keys.RootKey, orgID strin
 var ErrStreamTokenForAnotherEndpoint = errors.New("a stream's receiver token was given for the endpoint it " +
 	"pushes to; a new endpoint needs the token given again, or it would be sent there")
 
-// UpdateStream changes a client's stream as a configuration file declares it
-// (6.25), checked as AddStream checks a new one. withToken writes the
+// UpdateStream changes a client's stream as a configuration file declares it,
+// checked as AddStream checks a new one. withToken writes the
 // receiver token given; without it the held one is kept, or dropped when the
 // stream becomes a poll stream, which has none.
 func UpdateStream(ctx context.Context, q outpostDB, root *keys.RootKey, orgID string, s StreamSpec,

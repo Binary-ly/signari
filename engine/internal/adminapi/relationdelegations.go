@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// One organisation letting another hand out relations on what it owns (11.11).
+// One organisation letting another hand out relations on what it owns.
 //
 // Only a deployment-wide caller makes or takes away a delegation: no tenant reaches
 // across on its own say. Under one, a token of the grantee writes the owner's

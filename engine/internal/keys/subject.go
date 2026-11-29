@@ -177,7 +177,7 @@ func newSubjectKey(raw []byte) (*SubjectKey, error) {
 		return nil, err
 	}
 	// The module owns the nonce, as the root key's does (store.go), in the same
-	// layout as before, so every sealed value opens (3.11).
+	// layout as before, so every sealed value opens.
 	aead, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
 		return nil, err

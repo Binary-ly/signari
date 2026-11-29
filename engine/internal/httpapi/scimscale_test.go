@@ -83,7 +83,7 @@ func (f *scimFixture) memberCount(t *testing.T, groupResourceID string) int {
 	return n
 }
 
-// A group of ten thousand fits in a request, as it did not (7.13): an
+// A group of ten thousand fits in a request, as it did not: an
 // upstream's body carries a reference and a name per member, past the megabyte
 // a group was allowed, and the refusal said the body was not JSON. The ids are
 // not provisioned, so the request is read in full and refused for that, which
@@ -110,8 +110,8 @@ func TestAGroupOfTenThousandFitsInARequest(t *testing.T) {
 	}
 }
 
-// Replacing a group is one statement for the members however many there are
-// (7.13): it was two for each, reading each member past the index.
+// Replacing a group is one statement for the members however many there are:
+// it was two for each, reading each member past the index.
 func TestTheCostOfAGroupDoesNotGrowWithItsMembers(t *testing.T) {
 	f := newSCIMFixture(t)
 	people := f.seedPeople(t, 300)
@@ -183,7 +183,7 @@ func TestTheCostOfAGroupDoesNotGrowWithItsMembers(t *testing.T) {
 	}
 }
 
-// A page of groups reads their members once, not once per group (7.13), and
+// A page of groups reads their members once, not once per group, and
 // each group keeps its own.
 func TestAPageOfGroupsCostsTheSameHoweverLong(t *testing.T) {
 	f := newSCIMFixture(t)

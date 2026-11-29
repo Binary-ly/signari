@@ -7,14 +7,16 @@ The `interop/` checks break part of that circle by verifying tokens with an
 independent JOSE library; this breaks the rest, by having a third party drive the
 protocol and judge the answers.
 
-## Current state, measured 21 November 2026 on a GitHub runner
+## Current state, measured 29 November 2026 on a GitHub runner
 
-The [conformance workflow](../../.github/workflows/conformance.yml), run 44887840115:
-the engine at `aa517310`, the suite at the same commit as below, everything from a
+The [conformance workflow](../../.github/workflows/conformance.yml), run 46277273865:
+the engine at `fe492aa5`, the suite at the same commit as below, everything from a
 fresh clone in one job. **No plan has a failed condition but Hybrid, whose 50 are
-the by-design refusals below.** Each plan was run whole; until this run, the FAPI
-2.0 plans had last been run whole on 3 November, and only the PKCE module that failed
-then had been rerun alone.
+the by-design refusals below.** Each plan was run whole, and every figure in the
+table below came out as it did in run 44887840115 on 21 November, against the
+engine at `aa517310`. The workflow now runs every week, and each run's summary has
+the same table. Until 21 November the FAPI 2.0 plans had last been run whole on 3
+November, and only the PKCE module that failed then had been rerun alone.
 
 The module counts are the modules that ran. The runner's own "ran N test modules"
 is one more, because the dictionary it counts also holds the plan's name

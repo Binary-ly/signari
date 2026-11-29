@@ -44,7 +44,7 @@ type EntraSource struct {
 	Creds *EntraCredentials
 	// Filter is OData, empty for everybody.
 	Filter string
-	// Groups asks Graph for each person's groups (2.02), reported by object
+	// Groups asks Graph for each person's groups, reported by object
 	// id: a display name is not unique, and anybody who can create a group
 	// could name one after a mapped group. Needs GroupMember.Read.All.
 	Groups bool

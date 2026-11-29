@@ -19,14 +19,14 @@ import (
 // an entity ID are unique within one organisation at most, so a query that
 // finds a row by one of them and does not say which organisation's has picked
 // whichever tenant the database happened to return. That was the RADIUS VLAN
-// lookup handing out another tenant's VLAN for the same username (ST-M19), the
-// federation slug matching across tenants (FE-8), and the password form looking
-// an address up everywhere at once (1.13b).
+// lookup handing out another tenant's VLAN for the same username, the
+// federation slug matching across tenants, and the password form looking
+// an address up everywhere at once.
 //
 // An issuer and a host are names in the same sense: two tenants can trust one
 // upstream issuer, and a host is whatever an operator typed. The SSF receiver
-// found its source by issuer alone and routed one tenant's events to another's
-// (1.66), and this guard did not see it, because it knew neither column.
+// found its source by issuer alone and routed one tenant's events to another's,
+// and this guard did not see it, because it knew neither column.
 //
 // The rule is read off the SQL: a statement whose WHERE compares one of those
 // columns to a parameter must also compare org_id to something, or filter by a

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// A prompt a pruned file leaves out is switched off and kept (6.19): its
+// A prompt a pruned file leaves out is switched off and kept: its
 // answers are the record of who agreed to what, and deleting the prompt would
 // delete them.
 //

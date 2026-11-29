@@ -44,7 +44,7 @@ class EngineAdminApi
         $user = auth()->user();
 
         // An operator signed in through Signari writes as themselves, with the
-        // roles they hold there, read by the engine on each request (6.06).
+        // roles they hold there, read by the engine on each request.
         // The environment token is a break-glass account's, or every
         // operator's on a console with no Signari sign-in: handing it to a
         // person who signed in through Signari would give them everything.

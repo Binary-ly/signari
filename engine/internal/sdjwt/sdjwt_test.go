@@ -147,9 +147,10 @@ func TestAClaimCannotBeBothVisibleAndDisclosable(t *testing.T) {
 	}
 }
 
-// HTML escaping would change the bytes, and the bytes are what is hashed. Go's
-// default encoder rewrites <, > and & — so a claim value containing one of them
-// would hash differently here than in any other implementation.
+// A value containing <, > or & is carried literally, not as Go's default HTML
+// escapes. Hashing would agree either way, since a verifier hashes the string it
+// receives; the literal form is what other implementations and the
+// specification's examples produce.
 func TestValuesContainingHTMLCharactersHashPortably(t *testing.T) {
 	d, err := newDisclosureWithSalt("saltsaltsaltsalt", "note", "a<b&c>d")
 	if err != nil {
@@ -162,13 +163,8 @@ func TestValuesContainingHTMLCharactersHashPortably(t *testing.T) {
 	if raw.Value != "a<b&c>d" {
 		t.Fatalf("value round-tripped as %v; HTML escaping changed the bytes", raw.Value)
 	}
-	// Decoded with base64 DIRECTLY, not through mustDecode.
-	//
-	// mustDecode parses the Disclosure and then re-marshals it with
-	// json.Marshal, which escapes HTML by default -- so it returned escaped
-	// bytes whatever the package had produced, and this assertion could never
-	// fire. Turning SetEscapeHTML back on broke no test, which is how the
-	// inertness was found: by mutating rather than by reading.
+	// Decoded with base64 directly, not through mustDecode, which re-marshals
+	// with json.Marshal and so escapes HTML whatever the package produced.
 	onTheWire := string(mustBase64(t, d.Encoded))
 	if strings.Contains(onTheWire, `\u003c`) || strings.Contains(onTheWire, `\u0026`) {
 		t.Errorf("the disclosure escapes HTML characters: %s", onTheWire)
@@ -469,19 +465,15 @@ func TestTheSaltCarriesTheEntropyTheRFCRequires(t *testing.T) {
 // Go's json.Encoder rewrites `<`, `>` and `&` into \u003c, \u003e and \u0026 by
 // default. newDisclosureWithSalt turns that off.
 //
-// What that buys needs stating precisely, because the package comment overstates
-// it. Hashing is self-consistent either way: we hash the encoding we transmit,
-// and a verifier following RFC 9901 §4.2.3 hashes the string as RECEIVED, so an
-// escaped Disclosure would still verify and still decode to the same value.
+// Hashing is self-consistent either way: we hash the encoding we transmit, and a
+// verifier following RFC 9901 §4.2.3 hashes the string as received, so an escaped
+// Disclosure would still verify and still decode to the same value.
 //
-// What escaping actually costs is interoperability with anything that
-// re-serialises before hashing -- non-conformant, and something real wallets have
-// done -- and readability when somebody is debugging a credential by hand. The
-// specification's own examples are unescaped.
-//
-// So it is a defensive choice rather than a load-bearing one, and it was
-// untested: turning escaping back on broke nothing, because the only test of it
-// compared re-marshalled bytes instead of the bytes on the wire.
+// What escaping costs is interoperability with anything that re-serialises before
+// hashing, which is non-conformant and something real wallets have done, and
+// readability when somebody is debugging a credential by hand. The specification's
+// own examples are unescaped. So it is a defensive choice rather than a
+// load-bearing one, and this test holds it.
 func TestAValueContainingHTMLCharactersIsEncodedLiterally(t *testing.T) {
 	d, err := NewDisclosure("employer", "Smith & Sons <Ltd>")
 	if err != nil {

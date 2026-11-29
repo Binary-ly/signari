@@ -21,7 +21,7 @@ type CheckResult struct {
 
 // Check asks a provider what a sign-in would rely on, so that a mistyped issuer or a
 // key endpoint that has moved is found by the operator rather than by somebody's first
-// sign-in (8.21). It reads only public documents and uses no credential, so it says
+// sign-in. It reads only public documents and uses no credential, so it says
 // nothing of whether the client id or secret are right: only a sign-in shows that.
 func (c Config) Check(ctx context.Context, hc *http.Client) CheckResult {
 	issuer, jwksURL := c.issuer(), c.jwksURL()

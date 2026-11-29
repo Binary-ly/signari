@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Upstream identity providers in a configuration file (6.19): where people
+// Upstream identity providers in a configuration file: where people
 // sign in from. A generic OIDC provider's endpoints are given, not discovered,
 // so the plan says exactly what sign-in will use and reaches nothing to say
 // it; `signari idp add` discovers them, and an export writes what it found.

@@ -3,7 +3,7 @@ package provider
 import "sync"
 
 // writeChain is the run of configuration versions this provider's own writes
-// produced in this apply (0.45).
+// produced in this apply.
 //
 // The configuration version is the whole deployment's: every write anywhere
 // bumps it, by one (the Admin API's mutateIf, engine/internal/adminapi/

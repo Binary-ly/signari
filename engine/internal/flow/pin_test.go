@@ -30,7 +30,7 @@ func parsePinned(t *testing.T, stages string) (*Flow, error) {
 	return fl, nil
 }
 
-// A pin says which provider satisfies a federated stage (8.22). It restricts a flow only
+// A pin says which provider satisfies a federated stage. It restricts a flow only
 // when every way through a provider names one, and it says the sign-in page has nothing
 // to offer only when there is no other way in.
 func TestAFlowPinsItsProviders(t *testing.T) {

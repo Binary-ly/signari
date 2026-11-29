@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The switches the engine read and nothing could set (2.29): an outpost, a
+// The switches the engine read and nothing could set: an outpost, a
 // prompt and a remote-access connection could not be taken out of service, a
 // connection's guacd parameters could not be set, and a registration token
 // could only be waited out. Each command writes the column its reader checks.

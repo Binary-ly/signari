@@ -61,7 +61,7 @@ type logger interface {
 
 // actorID resolves the bound account's username to its subject id, for an
 // audit row's ActorID; "" when it names nobody in this organisation. The rows
-// carried the username itself, and the entry's, in plaintext detail (3.35):
+// carried the username itself, and the entry's, in plaintext detail:
 // the trail holds subject ids only, because erasure reaches a subject's key
 // and not a name written into an append-only row.
 func (w *LDAPWriter) actorID(ctx context.Context, q interface {
@@ -82,7 +82,7 @@ func (w *LDAPWriter) actorID(ctx context.Context, q interface {
 }
 
 // Refused records a write refused because the bound account is not in the
-// write group (3.33). An attempt to change the directory by an account not
+// write group. An attempt to change the directory by an account not
 // allowed to is what an investigation looks for, and it was only a log line
 // naming the account. Recorded by subject, without the username.
 func (w *LDAPWriter) Refused(ctx context.Context, actor, operation string) {
@@ -287,7 +287,7 @@ func (w *LDAPWriter) Update(ctx context.Context, actor, username string, u *ldap
 		if *u.Password == "" {
 			// `delete userPassword` -- the credential goes, the account stays. Not
 			// the same as a password of zero length, which would be an account
-			// anybody can bind to. Through the guard every removal passes (5.15):
+			// anybody can bind to. Through the guard every removal passes:
 			// it deleted the password of somebody with no passkey at all, leaving
 			// an account nobody could sign in to.
 			if _, err := store.RemovePassword(ctx, tx, userID, "admin"); errors.Is(err, store.ErrPasswordNeeded) {

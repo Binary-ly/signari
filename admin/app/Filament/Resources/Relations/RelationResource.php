@@ -21,7 +21,7 @@ class RelationResource extends Resource
 {
     protected static ?string $model = Relation::class;
 
-    /** What an operator signed in through Signari needs to see this screen (6.06). */
+    /** What an operator signed in through Signari needs to see this screen. */
     public static function canViewAny(): bool
     {
         return SignariSignIn::may('relations:read');

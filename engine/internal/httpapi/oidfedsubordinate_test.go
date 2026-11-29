@@ -22,7 +22,7 @@ import (
 	"signari.dev/engine/internal/tokens"
 )
 
-// This deployment as what others in a federation look up to (12.11). What is under test
+// This deployment as what others in a federation look up to. What is under test
 // is the chain: a resolver that trusts this entity's keys alone, and everything else it
 // learns from fetching.
 

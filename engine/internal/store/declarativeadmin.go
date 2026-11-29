@@ -14,7 +14,7 @@ import (
 )
 
 // An organisation's access policy and sign-in flows, as `signari policy
-// apply`, `signari flow apply` and the Admin API install them (6.07).
+// apply`, `signari flow apply` and the Admin API install them.
 //
 // Each document is parsed BEFORE it is stored. A flow file that reaches the
 // table has had its own test cases run and has been proved unable to issue a

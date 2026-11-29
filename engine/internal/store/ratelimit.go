@@ -242,7 +242,7 @@ func CountRates(ctx context.Context, q interface {
 	return pgx.CollectRows(rows, pgx.RowTo[int])
 }
 
-// QueueCountRates queues CountRates' statement on b (E.23), so the counters are read in
+// QueueCountRates queues CountRates' statement on b, so the counters are read in
 // the round trip that carries the rest; read them with the returned function once the
 // batch has been sent and closed.
 func QueueCountRates(b *pgx.Batch, windows ...RateWindow) func() ([]int, error) {

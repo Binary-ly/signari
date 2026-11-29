@@ -16,7 +16,7 @@ import (
 )
 
 // Claim mappers, the access policy, the sign-in flows and prompts in a
-// configuration file (6.19), written through the functions the Admin API's
+// configuration file, written through the functions the Admin API's
 // routes for them use.
 
 // ClaimMapper releases a user attribute as a claim. Exactly one of ClientID

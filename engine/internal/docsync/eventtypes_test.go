@@ -18,7 +18,7 @@ import (
 // The event types a subscription may name are the types the engine audits,
 // because every audited event is published (audit.Write fans out). Three
 // lists have to agree, and none of them can be written by hand without
-// drifting (2.34):
+// drifting:
 //
 //   - what the code audits: the Type of every audit.Event literal, read from
 //     the source, with the audit package's constants resolved;

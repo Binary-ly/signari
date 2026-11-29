@@ -72,7 +72,7 @@ func TestChangingAUsersEmailClearsTheVerifiedMark(t *testing.T) {
 	}
 }
 
-// Sending the address back as it is keeps its verified mark (0.46). The mark
+// Sending the address back as it is keeps its verified mark. The mark
 // went whenever the field was present, so anything that writes a whole user
 // back -- a form, a Terraform apply, a sync -- unverified a confirmed address,
 // and every relying party was told email_verified: false from then on.

@@ -15,7 +15,7 @@ import (
 )
 
 // Every call says how it ended, and every failure what its mode decided, to
-// the observer the metrics install (3.08). A provider failing open is a
+// the observer the metrics install. A provider failing open is a
 // control quietly not applied, and a log line per call was the only sign.
 func TestEveryCallTellsTheObserverHowItEnded(t *testing.T) {
 	var mu sync.Mutex

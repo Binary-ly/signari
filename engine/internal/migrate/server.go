@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// MinServerMajor is the oldest PostgreSQL this release runs on (3.28): the
+// MinServerMajor is the oldest PostgreSQL this release runs on: the
 // oldest it was tested on. An older major is refused rather than assumed to
 // work, since no older one has been run against; nothing declared a range,
 // so an older server found out part way through the migrations.

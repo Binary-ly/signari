@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/safedial"
 )
 
-// Signing secrets an operator holds rather than one the engine minted (6.19):
+// Signing secrets an operator holds rather than one the engine minted:
 // a configuration file names a provider's or a subscription's secret by
 // reference, so the receiver and the engine are given the same one from the
 // same place instead of an operator copying a minted one across after every

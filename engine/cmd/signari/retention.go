@@ -9,7 +9,7 @@ import (
 )
 
 // retentionFromEnv reads how long the janitor keeps rows nothing reads any
-// more (3.17): SIGNARI_RETENTION_* as Go durations, each at least an hour so a
+// more: SIGNARI_RETENTION_* as Go durations, each at least an hour so a
 // typo cannot empty a table at the next pass, and the password history depth
 // from SIGNARI_PASSWORD_HISTORY, the depth the reuse check reads.
 func retentionFromEnv(getenv func(string) string) (store.Retention, error) {

@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A flow pinned to a provider (8.22), through the real ways in.
+// A flow pinned to a provider, through the real ways in.
 func TestAFlowPinnedToAProviderIsHeldToIt(t *testing.T) {
 	f := newSignInFixture(t)
 	ctx := context.Background()

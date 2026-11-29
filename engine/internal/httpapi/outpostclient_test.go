@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The address a bind reached an outpost from gets to the core (8.31). Without it nobody
+// The address a bind reached an outpost from gets to the core. Without it nobody
 // behind an outpost had the per-address budget the engine's own listener gives every
 // client, so one host could guess for as long as it kept changing usernames, spending
 // what the whole outpost may ask.

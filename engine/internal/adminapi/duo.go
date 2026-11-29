@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Duo as a second factor (6.07), as `signari duo set|enroll` configures it:
+// Duo as a second factor, as `signari duo set|enroll` configures it:
 // the organisation's Duo application, checked against Duo before anything is
 // stored and its secret sealed with the root key, and which Duo username each
 // person has there. Removing a person's Duo factor is DELETE

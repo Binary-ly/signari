@@ -26,7 +26,7 @@ import (
 // calls this first too.
 //
 // Twice it was otherwise. The Admin API took the chain lock inside fn and the
-// row at the end (4.25). Then 0139's trigger ran after the statement, when the
+// row at the end. Then 0139's trigger ran after the statement, when the
 // rows it wrote were already held, and a CLI write and an Admin API write to
 // the same client, provider or organisation deadlocked.
 func LockConfigVersion(ctx context.Context, tx pgx.Tx) error {

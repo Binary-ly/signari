@@ -93,14 +93,14 @@ const (
 	StageCreateUser StageName = "create_user"
 
 	// StageInvitation, in an enrolment flow, lets a sign-up through only with
-	// an invitation that is still good (5.24): sign-up by invitation alone,
+	// an invitation that is still good: sign-up by invitation alone,
 	// whatever self-sign-up rule the organisation has. Not proving: holding a
 	// link proves nobody's identity.
 	StageInvitation StageName = "invitation"
 
 	// StageRedirect ends an enrolment or a recovery by sending the browser to
 	// the step's `to`, an https URL or a path on this server checked when the
-	// file is read (5.24). Terminal, like done: it signs nobody in.
+	// file is read. Terminal, like done: it signs nobody in.
 	StageRedirect StageName = "redirect"
 
 	// StageSession issues the session. Terminal.
@@ -247,7 +247,7 @@ const (
 	CondEmailVerificationPending Condition = "email_verification_pending"
 
 	// The proved_by family says which proof the person presented to reach this
-	// walk (2.49). A sign-in's proving stage must be the one proved: a
+	// walk. A sign-in's proving stage must be the one proved: a
 	// `passkey, session` flow refuses a password, and a flow that admits
 	// several ways in says which with these, in a one_of whose branches are
 	// all proving stages.
@@ -256,12 +256,12 @@ const (
 	CondProvedByKerberos  Condition = "proved_by_kerberos"
 	CondProvedByFederated Condition = "proved_by_federated"
 	// CondProvedByEmail: a code emailed to the account's address, as the first
-	// factor (5.16). Single-factor, and weaker than a password against anybody
+	// factor. Single-factor, and weaker than a password against anybody
 	// who reads the person's mail, so it signs in only where a flow says so.
 	CondProvedByEmail Condition = "proved_by_email"
 
-	// CondInvited: the sign-up carries an invitation that is still good
-	// (5.24), so a flow can ask less of invited people than of anybody.
+	// CondInvited: the sign-up carries an invitation that is still good,
+	// so a flow can ask less of invited people than of anybody.
 	CondInvited Condition = "invited"
 	// CondProviderCondition -- the operator's flow_condition provider said so. What
 	// it means is between the operator's service and the operator's file.
@@ -330,7 +330,7 @@ var answered = map[Designation][]Condition{
 // the route that reached it -- the sign-in form, the passkey ceremony, the
 // Negotiate exchange, a provider's callback, the emailed code's page -- and the
 // walker requires a proving one among them to be the proof that route
-// presented (2.49). The stages refused there wait for a driver: a source pinned
+// presented. The stages refused there wait for a driver: a source pinned
 // per flow (delegated, certificate), a texted code as the first factor
 // (sms_otp).
 //
@@ -354,7 +354,7 @@ var drivable = map[Designation][]StageName{
 
 // signInProofs are the proving stages a sign-in settles from the route that
 // reached it, each with the condition saying that route was taken. A sign-in
-// presents exactly one of them (2.49).
+// presents exactly one of them.
 var signInProofs = map[StageName]Condition{
 	StagePassword:  CondProvedByPassword,
 	StagePasskey:   CondProvedByPasskey,
@@ -425,7 +425,7 @@ func (fl *Flow) checkOneProof() error {
 // A flow with too many conditions to enumerate is taken to admit it, so the
 // answer only ever warns about what is certain.
 //
-// A parsed flow works each answer out once and keeps it (E.33). The answer is
+// A parsed flow works each answer out once and keeps it. The answer is
 // the flow's alone, working it out plans every state of the flow's conditions,
 // and the sign-in page asks it on every render, whether to offer an emailed code
 // and a passkey: on a federated sign-in that was 6% of the server's CPU. A flow

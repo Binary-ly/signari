@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Groups inside groups (11.09), against a real database: what a person is in, what an
+// Groups inside groups, against a real database: what a person is in, what an
 // application is told, what they may do, and the loops nobody can make.
 
 func groupName(t *testing.T, conn *pgx.Conn, id string) string {

@@ -63,7 +63,7 @@ func newDriftUMARequest(t *testing.T, s *Server) (orgID, requestID, person strin
 }
 
 // A UMA request waiting for a resource owner is decided through the Admin API
-// as `signari uma approve|deny` decides it (6.07): the relations that would
+// as `signari uma approve|deny` decides it: the relations that would
 // let it through are listed, one that would not is refused, and approving
 // grants the relation in the authorization model.
 func TestAUMARequestIsDecidedThroughTheAPI(t *testing.T) {

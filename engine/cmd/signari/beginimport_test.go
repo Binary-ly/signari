@@ -12,7 +12,7 @@ import (
 )
 
 // An import's one transaction plans every statement, and only that transaction
-// does (0.70). A plan settled on while the table is small stays until the commit,
+// does. A plan settled on while the table is small stays until the commit,
 // and an import of 32,000 people took 143 s with it and 32 s without. No table
 // here looks the way a new deployment's does, so this reads the setting, which is
 // the thing that was missing.

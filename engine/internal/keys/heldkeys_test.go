@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// The journeys every Backend is held to (3.14), each run by the backend's own
+// The journeys every Backend is held to, each run by the backend's own
 // test file against the real thing: pkcs11_test.go against SoftHSM, vault_test.go
 // against a transit engine.
 

@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// instanceOrgBudgets shows or sets an organisation's budgets (6.10): tokens
+// instanceOrgBudgets shows or sets an organisation's budgets: tokens
 // its clients may be issued and sign-ins its pages may take, a minute. A flag
 // not given keeps that budget; 0 restores the deployment's default.
 func instanceOrgBudgets(ctx context.Context, conn *pgx.Conn, orgID string,

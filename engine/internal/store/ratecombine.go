@@ -12,7 +12,7 @@ import (
 // RateCombiner counts requests against a keyed limit as AllowRate does, in fewer
 // statements: the requests that arrive on a key while its statement is in flight wait
 // for it, as they would have waited on the row's lock, and are then counted by one
-// statement together, which adds their number and returns the count after them (E.23).
+// statement together, which adds their number and returns the count after them.
 // The i-th of n is answered from the count the row had after the i-th, which is the
 // answer it would have had alone, so the limit is as exact as it was: every request is
 // counted in the shared table before it is answered, the table's count is every request

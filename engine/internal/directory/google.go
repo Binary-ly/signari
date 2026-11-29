@@ -73,7 +73,7 @@ type GoogleSource struct {
 	Domain      string
 	// Query is Google's user search syntax, empty for everybody.
 	Query string
-	// Groups asks for each person's groups (2.02), reported by the group's
+	// Groups asks for each person's groups, reported by the group's
 	// address, which is unique in the domain. The Directory API lists direct
 	// memberships only. Needs ScopeGroupRead delegated as well.
 	Groups bool

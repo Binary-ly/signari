@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-// What a listing command prints with -o json (6.15): the rows its table shows,
+// What a listing command prints with -o json: the rows its table shows,
 // as an array of objects, for a script to read instead of the columns. The
 // text is printed as it always was, so nothing that reads it changes.
 

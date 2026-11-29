@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Single logout with a SAML upstream (8.04), in both directions, on the redirect
+// Single logout with a SAML upstream, in both directions, on the redirect
 // binding and in the browser.
 //
 // A LogoutRequest has to carry exactly the NameID and SessionIndex the assertion did,
@@ -243,7 +243,8 @@ func (s *Server) handleSAMLSourceSLO(w http.ResponseWriter, r *http.Request) {
 
 // handleSAMLSourceSOAPLogout is an upstream's logout with no browser: a signed
 // LogoutRequest in a SOAP envelope, sent when a session ends at the upstream by an
-// administrator, an expiry or a deactivation (8.04; 8.03 is this server sending one).
+// administrator, an expiry or a deactivation. This server sending one is the
+// other direction.
 // It ends what the redirect binding's request would, and the answer goes back on the
 // same connection.
 func (s *Server) handleSAMLSourceSOAPLogout(w http.ResponseWriter, r *http.Request) {

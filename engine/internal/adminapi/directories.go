@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/directory"
 )
 
-// Directory sources (6.07), as `signari dir` manages them: Google Workspace,
+// Directory sources, as `signari dir` manages them: Google Workspace,
 // Entra ID or an LDAP directory whose people this organisation's accounts
 // follow. Credentials are sealed and never read back.
 //

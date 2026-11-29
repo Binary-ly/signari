@@ -8,7 +8,7 @@ import (
 
 // The address hash is keyed by the root key: the same address under two root
 // keys hashes apart, and under neither is it the plain digest a copy of the
-// database could reverse by trying every IPv4 address (2.28).
+// database could reverse by trying every IPv4 address.
 func TestTheAddressHashIsKeyedByTheRootKey(t *testing.T) {
 	a, err := NewRootKey("a", bytes.Repeat([]byte{1}, 32))
 	if err != nil {

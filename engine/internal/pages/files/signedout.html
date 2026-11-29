@@ -1,6 +1,6 @@
 {{define "title"}}{{if .Incomplete}}{{T "signedout.incomplete.title"}}{{else}}{{T "signedout.title"}}{{end}}{{end}}
 {{define "content"}}
-{{/* Where a sign-out ends when nobody asked to be sent anywhere after it (0.93). It was a
+{{/* Where a sign-out ends when nobody asked to be sent anywhere after it. It was a
      JSON body, read in a browser. */}}
 {{if .Incomplete}}
 {{/* The cookies were cleared before this page, so signing out again from here would

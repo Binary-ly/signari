@@ -11,7 +11,7 @@ import (
 )
 
 // An organisation's budget is set by a deployment-wide caller and read back as
-// in force (6.10).
+// in force.
 func TestAnOrganisationsBudgetIsSetByTheDeployment(t *testing.T) {
 	s, _ := newTestServer(t)
 	org := newDriftMigrationOrg(t, s, false)

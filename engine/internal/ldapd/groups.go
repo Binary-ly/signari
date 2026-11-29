@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Group entries (7.02). An application that reads groups from a directory lists
+// Group entries. An application that reads groups from a directory lists
 // them and their members; `memberOf` on a person answers only the reverse.
 //
 // They sit at cn=<name>,ou=groups,<base>, which is where memberOf has always

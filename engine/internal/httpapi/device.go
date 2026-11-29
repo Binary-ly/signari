@@ -510,7 +510,7 @@ func (s *Server) clientDisplayName(ctx context.Context, r *http.Request, clientI
 		`SELECT display_name FROM core.clients WHERE client_id = $1`, clientID).Scan(&name); err != nil {
 		return clientID
 	}
-	// In the reader's language when the client has a name in it (10.12).
+	// In the reader's language when the client has a name in it.
 	name = s.clientNameFor(ctx, r, clientID, name)
 	if strings.TrimSpace(name) == "" {
 		return clientID

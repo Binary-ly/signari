@@ -18,7 +18,7 @@ type hookRoundTrip func(*http.Request) (*http.Response, error)
 
 func (f hookRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// A source of kind hook over the Admin API, from nothing to a test of it (10.07): it is
+// A source of kind hook over the Admin API, from nothing to a test of it: it is
 // refused until there is a provider, it takes the place of a source that held a secret,
 // and the test asks the provider, with the operator's account, the way a sign-in will.
 func TestAHookSourceCanBeConfiguredAndTestedOverTheAdminAPI(t *testing.T) {

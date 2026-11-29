@@ -64,7 +64,7 @@ tests:
 `
 
 // Each condition in the file's own tests, with no clock, database or GeoIP behind them,
-// which is how a rule gets to deploy (11.09). Where somebody is cannot be known at a refresh,
+// which is how a rule gets to deploy. Where somebody is cannot be known at a refresh,
 // and on a grant nobody watched it is refused as every other where-from condition is, while
 // the hours are the server's and hold for all of them.
 func TestConditionsOnTimePlaceAndRecord(t *testing.T) {

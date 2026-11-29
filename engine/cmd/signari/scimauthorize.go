@@ -19,7 +19,7 @@ import (
 )
 
 // scimAuthorize has somebody sign in at a target that takes the authorization code
-// grant and agree, and keeps the refresh token that leaves (7.14).
+// grant and agree, and keeps the refresh token that leaves.
 //
 // The code comes back to a loopback port this command opens for the one request and
 // closes after, as OAuth 2.1 has a native application do

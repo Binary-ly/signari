@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Invitations over the Admin API (5.18): making one, listing them, revoking
+// Invitations over the Admin API: making one, listing them, revoking
 // one. They were the CLI's alone, and the link was printed for the operator to
 // pass on by hand; `send` mails it instead, through the outbox, minted as it
 // goes out (store.MintInvitationToken), so the API never sees it either.
@@ -83,7 +83,7 @@ func (s *Server) createInvitation(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		// A role delegated over groups invites only into them, and into at
-		// least one, so it reaches who it invites (6.01).
+		// least one, so it reaches who it invites.
 		reach := reachFilter(ctx, ScopeUsersWrite)
 		if reach != nil && len(req.Groups) == 0 {
 			return errDelegatedCreate
@@ -93,7 +93,7 @@ func (s *Server) createInvitation(w http.ResponseWriter, r *http.Request) {
 			var mayImpersonate bool
 			// Among the groups this token may act on, so one narrowed to
 			// some is told of no others, as if they did not exist.
-			// Impersonation by its own flag or a group above it (11.09).
+			// Impersonation by its own flag or a group above it.
 			err := tx.QueryRow(ctx, `SELECT id::text, core.group_may_impersonate(id) FROM core.groups
 				WHERE org_id = $1::uuid AND name = $2
 				  AND ($3::text[] IS NULL OR id::text = ANY($3::text[]))`,
@@ -173,9 +173,9 @@ func (s *Server) listInvitations(w http.ResponseWriter, r *http.Request) {
 	if only := r.URL.Query().Get("org_id"); only != "" {
 		l.add("org_id = $?::uuid", store.ExactUUIDOrNil(only))
 	}
-	// A role delegated over groups sees the invitations into them (6.01), and a
+	// A role delegated over groups sees the invitations into them, and a
 	// token narrowed to named groups the invitations into those, as it may make only
-	// those (0.26): it listed every one.
+	// those: it listed every one.
 	for _, groups := range [][]string{reachFilter(ctx, ScopeUsersRead), groupFilter(ctx)} {
 		if groups != nil {
 			l.add(`EXISTS (SELECT 1 FROM core.groups g
@@ -239,8 +239,8 @@ func (s *Server) revokeInvitation(w http.ResponseWriter, r *http.Request) {
 		if err := requireOrg(ctx, orgID); err != nil {
 			return store.ErrInvitationNotRevocable
 		}
-		// Nor one into none of a delegated role's groups (6.01), or of the
-		// groups a token is narrowed to (0.26), the invitations each may list.
+		// Nor one into none of a delegated role's groups, or of the
+		// groups a token is narrowed to, the invitations each may list.
 		for _, groups := range [][]string{reachFilter(ctx, ScopeUsersWrite), groupFilter(ctx)} {
 			if groups == nil {
 				continue

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The step-up loop by another road (4.18). A factor is enrolled, so the
+// The step-up loop by another road. A factor is enrolled, so the
 // requirement looks reachable, but the organisation's flow never asks a
 // password sign-in for one: the form gives acr 1, and the authorization
 // endpoint shows the form again, for ever.

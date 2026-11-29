@@ -9,7 +9,7 @@ import (
 )
 
 // passwordsCalibrate measures Argon2id on this host and says what
-// SIGNARI_ARGON2_* to set so one hash takes about target (4.08).
+// SIGNARI_ARGON2_* to set so one hash takes about target.
 //
 // The cost was the OWASP minimum on every host. On a fast server that is a few
 // milliseconds a guess, far cheaper than the hardware could afford; the right

@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A person deletes their own account (5.07), through the unenrolment flow:
+// A person deletes their own account, through the unenrolment flow:
 // typed confirmation, the account erased as the Admin API erases it, every
 // application they used told by back-channel logout, the address told.
 

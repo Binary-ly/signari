@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Telling a service provider of a logout with no browser in it (8.03). Queued where
+// Telling a service provider of a logout with no browser in it. Queued where
 // a session ends, by ids alone: the NameID may be somebody's address and a queue is
 // the last place to keep one, so delivery reads it from the participant row.
 

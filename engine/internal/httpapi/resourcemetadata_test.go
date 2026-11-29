@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A resource an organisation registered is found through a document served for it (12.15):
+// A resource an organisation registered is found through a document served for it:
 // all an MCP server needs is to name that document in its 401.
 
 func resourceMetadataAt(t *testing.T, srv *Server, url string) (int, map[string]any, http.Header) {

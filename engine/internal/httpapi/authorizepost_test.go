@@ -14,7 +14,7 @@ import (
 
 var parkedAuthz = regexp.MustCompile(`name="authz" value="([^"]*)"`)
 
-// An authorization request sent as a form, with nobody signed in yet (2.08). The pages
+// An authorization request sent as a form, with nobody signed in yet. The pages
 // that park a request read it from the URL's query, and a POST has none, so the person
 // signed in and ended on a page about nothing, the application never hearing back.
 func TestAnAuthorizationRequestPostedBeforeSignInIsStillThereAfterIt(t *testing.T) {

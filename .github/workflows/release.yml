@@ -1,5 +1,5 @@
 # Signs a release and records its provenance, after rebuilding it here and finding it
-# byte-identical to what was published (3.29).
+# byte-identical to what was published.
 #
 # scripts/build-release.sh builds a release twice and refuses unless the two builds are
 # identical, so anyone with the same toolchain can rebuild one from its tag. This does

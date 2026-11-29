@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// OID4VCI issuance (6.07), as `signari credential` configures it: the
+// OID4VCI issuance, as `signari credential` configures it: the
 // credentials an organisation issues, the roots an x5c key proof may verify
 // to, and the offers that start an issuance for a person.
 

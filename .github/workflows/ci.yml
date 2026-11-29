@@ -180,7 +180,7 @@ jobs:
   # The alert rules' PromQL, run. docsync's TestTheMonitoringNamesOnlyExportedSeries
   # holds their names and structure to what the engine exports; this evaluates every
   # alert against series that should fire it, and a healthy deployment's, which should
-  # fire none, so an expression that parses and never fires fails here (3.27).
+  # fire none, so an expression that parses and never fires fails here.
   monitoring:
     runs-on: ubuntu-24.04
     steps:

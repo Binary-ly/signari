@@ -38,7 +38,7 @@ func untrustedCA(t *testing.T) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-// A test of a migration source names the step that failed (7.18), so a
+// A test of a migration source names the step that failed, so a
 // wrong CA, a wrong template and a stopped directory are each seen before a
 // person's first sign-in meets them; and it asks exactly as that sign-in does.
 func TestATestOfASourceNamesTheStepThatFailed(t *testing.T) {

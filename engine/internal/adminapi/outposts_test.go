@@ -11,7 +11,7 @@ import (
 )
 
 // An outpost is registered, given a search group, taken out of service and
-// put back through the Admin API as `signari outpost` does it (6.07): its
+// put back through the Admin API as `signari outpost` does it: its
 // token shown once and stored hashed, and a search group refused where it
 // would mean nothing.
 func TestAnOutpostIsManagedThroughTheAPI(t *testing.T) {

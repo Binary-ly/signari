@@ -71,7 +71,7 @@ func (f *fakeSink) Emit(_ context.Context, rs []audit.StreamRecord) error {
 	return nil
 }
 
-// Two nodes' pumps at once send a batch once between them (3.22). Each read
+// Two nodes' pumps at once send a batch once between them. Each read
 // the cursor and sent what followed it, so every replica sent every event.
 func TestTwoPumpsSendABatchOnce(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

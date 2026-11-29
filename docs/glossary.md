@@ -119,7 +119,7 @@ reaches](resource-indicators.md).
 
 **Signari term.** A recorded declaration that a broken audit chain is not vouched
 for before this point, and that verification starts again here. It repairs
-nothing. See [the audit chain fork](audit-chain-fork.md).
+nothing. See [the audit chain](audit-chain-fork.md#living-with-a-chain-that-is-already-broken).
 
 ### Audit trail
 

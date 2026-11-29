@@ -9,7 +9,7 @@ import (
 // A search returns the people its base and scope reach, which are the base
 // DN's children and nobody else. The base was checked only for lying under the
 // configured one, so a one-level or subtree search based at `ou=groups,…` or
-// at a person returned every person (2.43), and a base written with a space
+// at a person returned every person, and a base written with a space
 // after a comma was answered noSuchObject.
 func TestASearchReachesOnlyWhatItsBaseAndScopeInclude(t *testing.T) {
 	addr := startServerWith(t, Config{SearchGroup: "directory-readers"},

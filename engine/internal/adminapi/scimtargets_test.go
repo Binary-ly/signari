@@ -151,7 +151,7 @@ func newFakeTarget(t *testing.T) *fakeTarget {
 }
 
 // A provisioning target is registered, scoped, synced, given a group and
-// rid of it through the Admin API as `signari scim` does it (6.07): the token
+// rid of it through the Admin API as `signari scim` does it: the token
 // sealed and never read back, a preview that sends nothing, and the accounts
 // and memberships an applied sync makes really made at the target.
 func TestAProvisioningTargetIsRunThroughTheAPI(t *testing.T) {

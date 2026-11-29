@@ -63,11 +63,11 @@ func read(ctx context.Context, tx pgx.Tx, orgID string) (*current, error) {
 	// A query's failure arrives here, after the rows, not from Query: unread,
 	// a failed read was taken for an empty one, so a plan diffed against part
 	// of the state and an export wrote part of it, and the next statement
-	// reported only that the transaction had aborted (0.30).
+	// reported only that the transaction had aborted.
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading the groups: %w", err)
 	}
-	// What each group is inside (11.09), every group given a list, empty for none,
+	// What each group is inside, every group given a list, empty for none,
 	// so a file's member_of is compared with what is there and not with nothing.
 	for name, g := range c.groups {
 		none := []string{}

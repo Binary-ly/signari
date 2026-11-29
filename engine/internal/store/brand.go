@@ -24,7 +24,7 @@ func LoadBrandByIssuer(ctx context.Context, db *pgxpool.Pool, issuer string) (*b
 }
 
 // QueueInstanceBrand is LoadBrandByIssuer as one more statement in a batch the caller
-// sends; the answer is read once the batch is closed (E.36).
+// sends; the answer is read once the batch is closed.
 func QueueInstanceBrand(b *pgx.Batch, issuer string) func() (*brand.Brand, error) {
 	return queueBrand(b, instanceBrandStatement, issuer)
 }

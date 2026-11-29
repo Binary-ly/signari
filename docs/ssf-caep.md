@@ -214,34 +214,21 @@ A person is named as Signari's events name them,
 The answer is an empty `200` whoever the subject is, in any format, known or not. An
 answer that differed would tell a receiver who has an account here.
 
-## The token that was never sent
-
-`ssf_streams.auth_token` existed from the first migration, with a comment saying it
-"authenticates US to THEM". And **nothing ever sent it**.
+## Sending the receiver's token
 
 RFC 8935 push delivery expects the transmitter to authenticate to the receiver. It
 normally does that with a bearer token the receiver issued when the stream was
-configured. A receiver that required it answered 401, the outbox retried eight
-times, and the event was parked. Silently, and looking exactly like a receiver
-outage.
+configured, which you give as `-receiver-token`. Signari sends it on every
+delivery, as `Authorization: Bearer`.
 
-It is now read at delivery time, and sent as `Authorization: Bearer`. It is read at
-delivery rather than carried in the outbox payload. A queue table is the last place
-a third party's credential should sit, and rows there outlive the delivery by
-design. It is sealed with the root key, so a database backup does not hand it over.
+It is read at delivery time, rather than carried in the outbox payload. A queue
+table is the last place a third party's credential should sit, and rows there
+outlive the delivery by design. It is sealed with the root key, so a database
+backup does not hand it over.
 
 A stream with no token still delivers. The SET is signed, so a receiver that chose
 not to issue one is not made less safe by its absence. And failing closed here would
 break every deployment that does not use stream tokens.
-
-Confirmed on the wire. This is the complete request a receiver saw after a person
-was deactivated through the Admin API:
-
-```
-authorization: Bearer receiver-issued-token-abc123
-content_type:  application/secevent+jwt
-body:          eyJhbGciOiJFUzI1NiIs...   (ES256-signed SET)
-```
 
 ## Verified against a running engine
 
@@ -309,6 +296,11 @@ refresh token from that client, live or not. It has to include sessions that hav
 ended. Deactivating somebody ends their sessions in the same transaction, and those
 are the applications that need telling.
 
+**Events do not depend on Back-Channel Logout.** They are queued from the
+applications that took part in the session, whether or not any of them has a
+`backchannel_logout_uri`. They are different features for different audiences,
+and neither is a prerequisite for the other.
+
 **`initiating_entity` is reported honestly**: `user`, `admin`, `policy` or `system`,
 mapped from the real termination reason. A receiver may treat an administrator
 revoking a session differently from a person signing out. Collapsing them throws
@@ -322,17 +314,6 @@ everybody else.
 **Redirects are never followed.** The endpoint is configured. Following a redirect
 would let whoever controls it forward a signed security event somewhere Signari
 never approved.
-
-## A bug worth recording
-
-The first version emitted these events from inside the Back-Channel Logout loop,
-which only visits clients with a registered `backchannel_logout_uri`. A receiver
-that subscribed to security events, but does not implement Back-Channel Logout, got
-**nothing at all, silently**.
-
-They are different features for different audiences, and neither should be a
-prerequisite for the other. Events are now queued from the session participants
-directly.
 
 ## `SIGNARI_CA_BUNDLE`
 

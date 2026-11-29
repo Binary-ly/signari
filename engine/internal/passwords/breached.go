@@ -128,8 +128,8 @@ func (b *BreachChecker) Breached(ctx context.Context, password string) (bool, er
 	if password == "" {
 		return false, nil
 	}
-	// The corpus is keyed by SHA-1, which fips140=only refuses with a panic
-	// (3.11): unavailable, which the caller already handles, and serve
+	// The corpus is keyed by SHA-1, which fips140=only refuses with a panic:
+	// unavailable, which the caller already handles, and serve
 	// refuses to start with the check configured under that mode.
 	if fips140.Enforced() {
 		return false, fmt.Errorf("%w: it is keyed by SHA-1, which FIPS 140-only mode refuses", ErrUnavailable)

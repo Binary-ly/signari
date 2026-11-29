@@ -17,7 +17,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Fine-grained authorization (6.07), as `signari authz` configures it: the
+// Fine-grained authorization, as `signari authz` configures it: the
 // organisation's model, whose own tests run before it is stored, and the
 // relations decisions are made from.
 

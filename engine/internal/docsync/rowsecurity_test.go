@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// No lookup folds an identifier column (0.52). core.users is under FORCE ROW
+// No lookup folds an identifier column. core.users is under FORCE ROW
 // LEVEL SECURITY, and PostgreSQL runs nothing that is not leakproof on a column
 // ahead of a policy, so `lower(email) = $1` can use no index on the engine's own
 // connection: it reads every person, and every test passes, because tests
@@ -46,7 +46,7 @@ func TestNoLookupFoldsAnIdentifierColumn(t *testing.T) {
 	}
 }
 
-// No large table is searched through the text of a uuid (0.53). `id::text = $1`
+// No large table is searched through the text of a uuid. `id::text = $1`
 // can use no index on any role, the primary key included, so it reads the whole
 // table: granting a token did that to core.users, every time. Most such lookups
 // are on tables of a few rows and stay as they are; these are the tables that

@@ -1,6 +1,6 @@
 // Package v1alpha1 is the SignariConfig resource: an organisation's configuration
 // file, which the operator plans and applies through the engine's Admin API and
-// keeps applied (6.23).
+// keeps applied.
 package v1alpha1
 
 import (

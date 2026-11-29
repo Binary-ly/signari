@@ -27,7 +27,7 @@ func queuedNotices(t *testing.T, pool interface {
 }
 
 // A notice the Admin API or the CLI queued reaches the holder by email, in
-// their language, naming the method (4.14); one for an account deleted since
+// their language, naming the method; one for an account deleted since
 // says so, for the outbox to close rather than retry.
 func TestAnAccountNoticeReachesTheHolder(t *testing.T) {
 	f := newSignInFixture(t)

@@ -27,7 +27,7 @@ func helmTemplate(t *testing.T, sets ...string) (string, error) {
 	return string(out), err
 }
 
-// The chart installs (2.09): the migration Job runs the engine's own
+// The chart installs: the migration Job runs the engine's own
 // entrypoint, its Secret exists before it does, readiness asks /readyz, and
 // the image is a pinned tag. It could not install at all: `command:` replaced
 // the entrypoint, and the Secret was created after every pre-install hook.
@@ -73,7 +73,7 @@ func TestTheHelmChartCanInstall(t *testing.T) {
 	}
 }
 
-// The pod outlives its own shutdown (2.10): the kubelet waits longer than the
+// The pod outlives its own shutdown: the kubelet waits longer than the
 // engine drains plus lets requests finish, whatever the operator sets. The
 // chart set no grace period, so the engine's two settings and the kubelet's
 // SIGKILL agreed only while both kept their defaults.
@@ -106,7 +106,7 @@ func TestTheHelmChartOutlivesItsShutdown(t *testing.T) {
 }
 
 // Metrics, the ServiceMonitor, the NetworkPolicy and scheduled commands
-// render when asked for (3.24), and the two configurations the engine or
+// render when asked for, and the two configurations the engine or
 // Prometheus would refuse are refused at render time.
 func TestTheHelmChartRendersItsOptions(t *testing.T) {
 	out, err := helmTemplate(t, "metrics.enabled=true", "metrics.serviceMonitor.enabled=true",
@@ -135,7 +135,7 @@ func TestTheHelmChartRendersItsOptions(t *testing.T) {
 	}
 }
 
-// The console renders beside the engine (3.25) as signari_admin and no wider role, by
+// The console renders beside the engine as signari_admin and no wider role, by
 // a pod name of its own: on the engine's labels it would sit behind the engine's
 // Service, budget and policy, whose selectors cannot change on an upgrade. Its
 // migration follows the engine's, and runs behind the image's own entrypoint.

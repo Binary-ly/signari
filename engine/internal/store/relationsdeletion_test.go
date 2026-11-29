@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// A deleted person or group takes its relation tuples with it (0.12). Before
+// A deleted person or group takes its relation tuples with it. Before
 // migration 0179 nothing did: a group made again under a deleted one's name
 // held all its grants, and a person's tuples outlived them under their id,
 // address and username, which the next account to take one inherits.

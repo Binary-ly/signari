@@ -11,7 +11,7 @@ import (
 )
 
 // An edit to what a prompt says makes it pending again, and the earlier answer
-// is kept with the version and the text it answered (5.13).
+// is kept with the version and the text it answered.
 func TestAnEditedPromptIsAskedAgainAndTheOldAnswerIsKept(t *testing.T) {
 	ctx := context.Background()
 	conn := connect(t)

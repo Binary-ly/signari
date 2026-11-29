@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// driver is how one product's own sign-in pages are filled in (E.21): which fields take
+// driver is how one product's own sign-in pages are filled in: which fields take
 // the name, the password and a one-time code, how its consent form is allowed, and where
 // its page links to an upstream provider. A browser does nothing cleverer: it fills in
 // what the page asks for and follows where the page sends it.
@@ -80,7 +80,7 @@ var drivers = map[string]driver{
 
 // traceHop prints a hop of a sign-in to stderr when BENCH_TRACE is set: where it went, what
 // came back, and the fields of the form a page held. Writing a driver for a product's pages
-// is reading them, and this is how (E.21).
+// is reading them, and this is how.
 func traceHop(hop int, req *http.Request, resp *http.Response, body []byte) {
 	if os.Getenv("BENCH_TRACE") == "" {
 		return

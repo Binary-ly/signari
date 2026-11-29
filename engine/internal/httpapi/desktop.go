@@ -90,8 +90,8 @@ func (s *Server) handleDesktopVerify(w http.ResponseWriter, r *http.Request) {
 	// And one cost for every reason: the refusals that need no hash spend the
 	// same one a wrong password does, as the sign-in form's do. They returned
 	// at once, so the time of the answer said which it was.
-	// The account's sign-in failure budget, the one the form and LDAP draw on
-	// (1.91): reserved before the lookup and the hash, kept for a refused
+	// The account's sign-in failure budget, the one the form and LDAP draw on:
+	// reserved before the lookup and the hash, kept for a refused
 	// credential, handed back for anything else. Nothing charged it, so an
 	// outpost token had its whole allowance of calls to spend guessing one
 	// person's password. No address: the client here is the outpost, and

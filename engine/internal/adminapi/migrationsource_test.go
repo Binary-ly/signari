@@ -36,7 +36,7 @@ func newDriftMigrationOrg(t *testing.T, s *Server, withSource bool) string {
 	return org
 }
 
-// The migration source can be configured over the Admin API (2.01), as the
+// The migration source can be configured over the Admin API, as the
 // CLI configures it: created disabled, switched by `enabled`, read back
 // without its secret, refused when the verifier would refuse it, and removed.
 // Nothing could create one before, by any route.
@@ -77,7 +77,7 @@ func TestAMigrationSourceCanBeConfiguredOverTheAdminAPI(t *testing.T) {
 	if code != http.StatusOK || out["enabled"] != true || out["has_client_secret"] != true {
 		t.Errorf("a PUT with no secret and enabled gave %d %v; want it enabled and the secret kept", code, out)
 	}
-	// The stored secret was issued for this endpoint and client id (1.89):
+	// The stored secret was issued for this endpoint and client id:
 	// repointing either without a new secret is refused, and the source stays
 	// as it was, rather than sending the old secret to the new endpoint.
 	for _, moved := range []string{

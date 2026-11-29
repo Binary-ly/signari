@@ -29,7 +29,7 @@ func (f *signInFixture) binder() *LDAPAuthenticator {
 }
 
 // A person whose password has not been rehashed to the current policy binds,
-// as they sign in on the web (2.55). The bind query alone required
+// as they sign in on the web. The bind query alone required
 // `is_current`, which only drives the migration figures and which both
 // importers set false, so everybody imported was refused at the directory
 // until their first web sign-in -- with the password the form took.

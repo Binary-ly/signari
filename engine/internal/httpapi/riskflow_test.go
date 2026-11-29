@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/risk"
 )
 
-// `risk_elevated` reaches the sign-in (4.10): a flow asking for the second
+// `risk_elevated` reaches the sign-in: a flow asking for the second
 // factor only when risk is elevated asks after impossible travel or from a
 // new country, and not from where the person always is, nor the first time.
 // The language had the condition and the sign-in read it false.

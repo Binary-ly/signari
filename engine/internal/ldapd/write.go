@@ -44,7 +44,7 @@ type Writer interface {
 }
 
 // RefusalRecorder is implemented by a Writer that records a write refused
-// because the bound account is not in the write group (3.33). Optional, so a
+// because the bound account is not in the write group. Optional, so a
 // Writer that cannot record does not have to pretend to. actor is the bound
 // account's username, operation one of add, modify, delete, modify_dn.
 type RefusalRecorder interface {

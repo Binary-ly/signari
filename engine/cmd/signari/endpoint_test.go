@@ -68,7 +68,7 @@ func tokenFor(t *testing.T, pool *pgxpool.Pool, org string, scopes ...string) (i
 }
 
 // A command in endpoint mode makes its change through the Admin API as the
-// token it presents (6.16): the API records it under that token's id, and
+// token it presents: the API records it under that token's id, and
 // refuses it when the token's scopes do not allow it, with no database
 // credentials given to the command at all.
 func TestAnEndpointModeWriteIsAuditedAndScoped(t *testing.T) {

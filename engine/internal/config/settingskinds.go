@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's settings that are one each (6.25): dynamic client
+// An organisation's settings that are one each: dynamic client
 // registration, the WebAuthn policy and UMA's owner intervention. Each is a
 // block the file names or leaves out, written through the writer its command
 // and route share.

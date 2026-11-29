@@ -497,7 +497,7 @@ func (s *Server) continueEAPTLS(ctx context.Context, sess *eapSession, resp *EAP
 		}
 		// Whatever the fragments declare, or when they declare nothing: the
 		// cap held only for a length given, so a supplicant that sent none
-		// grew the buffer for as long as it kept sending (7.17).
+		// grew the buffer for as long as it kept sending.
 		if len(sess.inbound) > maxReassembly {
 			return nil, true, false
 		}

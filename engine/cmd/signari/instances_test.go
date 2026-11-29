@@ -13,7 +13,7 @@ import (
 
 // The key commands act on the instance SIGNARI_ISSUER names, as serve does.
 // They took the oldest instance whatever was named, so with two `keys rotate`
-// rotated another issuer's keys (0.33).
+// rotated another issuer's keys.
 func TestTheKeyCommandsActOnTheNamedInstance(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {
@@ -56,8 +56,8 @@ func TestTheKeyCommandsActOnTheNamedInstance(t *testing.T) {
 	}
 }
 
-// SIGNARI_ADDITIONAL_ISSUERS names the instances served beside the primary
-// (6.12): each must exist and be named once, and the primary is not named
+// SIGNARI_ADDITIONAL_ISSUERS names the instances served beside the primary:
+// each must exist and be named once, and the primary is not named
 // again. Inside a transaction that is rolled back, so the instances it makes
 // are seen by nothing else.
 func TestTheAdditionalIssuersAreNamedInstancesEachOnce(t *testing.T) {

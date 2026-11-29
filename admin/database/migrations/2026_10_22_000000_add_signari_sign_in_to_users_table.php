@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Operators who sign in through Signari, and the break-glass account (6.06).
+ * Operators who sign in through Signari, and the break-glass account.
  *
  * signari_user_id is the person in core.users an operator signs in as. Their
  * console row is made at their first sign-in and found by this id afterwards,

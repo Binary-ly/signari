@@ -26,7 +26,7 @@ func attrValue(p *Packet, typ byte) []byte {
 	return v
 }
 
-// A certificate gets what a password gets (7.06). The Accept for EAP-TLS carried
+// A certificate gets what a password gets. The Accept for EAP-TLS carried
 // keys and nothing else, so moving a building onto certificates moved everybody
 // off their VLAN.
 func TestAnEAPAcceptCarriesWhatTheGroupIsGiven(t *testing.T) {

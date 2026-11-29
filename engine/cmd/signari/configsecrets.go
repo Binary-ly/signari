@@ -12,7 +12,7 @@ import (
 )
 
 // localSecret reads a secret the configuration file at configPath names by
-// reference (6.19): from this process's environment, or from a file, a
+// reference: from this process's environment, or from a file, a
 // relative one beside the configuration. Only the command line reads one; the
 // Admin API refuses a file that names any, since there it would read the
 // server's.

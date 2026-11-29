@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// A group release is set for the organisation's own client, of groups it has
-// (0.42). The row is keyed by client id alone, so `signari group release -org
+// A group release is set for the organisation's own client, of groups it has.
+// The row is keyed by client id alone, so `signari group release -org
 // A -client-id <B's client>` wrote B's client's release under A's id, and a
 // misspelled group was stored and released nothing.
 func TestAGroupReleaseIsTheOrganisationsOwnClientsAndGroups(t *testing.T) {

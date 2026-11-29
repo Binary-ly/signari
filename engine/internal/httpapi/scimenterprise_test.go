@@ -54,7 +54,7 @@ func enterpriseOf(t *testing.T, resource map[string]any) map[string]any {
 	return extension
 }
 
-// The row (7.12): what an upstream PATCHes reads back, and clears. The forms are
+// The row: what an upstream PATCHes reads back, and clears. The forms are
 // those of TestAnEnterprisePatchIsReadInEveryShape, end to end through the store
 // and the router, as an upstream's next GET would see them.
 func TestAnEnterprisePatchRoundTrips(t *testing.T) {

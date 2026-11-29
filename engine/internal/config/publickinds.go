@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The kinds whose material is public, so it is in the file (6.25): RFC 9396
+// The kinds whose material is public, so it is in the file: RFC 9396
 // authorization details types and which clients may ask for them, the client
 // attesters attestation-based client authentication trusts (their public key
 // sets), the credentials this issuer offers, and the CA certificates a

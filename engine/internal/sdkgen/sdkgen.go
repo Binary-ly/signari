@@ -1,5 +1,5 @@
 // Package sdkgen makes the Admin API's client libraries from its OpenAPI
-// document (6.18): a Go package and a TypeScript module, one method for each
+// document: a Go package and a TypeScript module, one method for each
 // operation the router registers, typed by the schemas the document carries.
 //
 // The document is docs/admin-openapi.json, drawn from the router by

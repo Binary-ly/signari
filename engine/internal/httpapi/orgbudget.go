@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Each organisation's budget (6.10), charged where a request is known to be an
+// Each organisation's budget, charged where a request is known to be an
 // organisation's: at the token endpoint once the client has authenticated, and
 // at sign-in once the page or the account names one. Counted per organisation
 // in the shared rate table, so one tenant's batch job or sign-in rush spends its

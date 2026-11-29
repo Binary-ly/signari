@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// A value is checked against its attribute's declared type when it is written
-// (2.32). It is typed when it is released, so a boolean holding "yes" went out
+// A value is checked against its attribute's declared type when it is written.
+// It is typed when it is released, so a boolean holding "yes" went out
 // as `false`, and a number holding "abc" went out as a string under a claim a
 // relying party parses as a number. And the type cannot be changed under
 // stored values, which would bring the same release in by the other door.

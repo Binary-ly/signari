@@ -11,7 +11,7 @@ import (
 // Every writer outside the CLI that moves the configuration version itself
 // takes the row first (LockConfigVersion), or it deadlocks with a CLI write,
 // which takes the row before its first statement does anything (migration
-// 0307's trigger runs before the statement) and every other lock after (4.25).
+// 0307's trigger runs before the statement) and every other lock after.
 // File-level, so coarse: a file that bumps the version must take the lock
 // somewhere. The walk is internal/; the CLI's own bumps, in cmd/signari, come
 // after a write whose trigger took the row first.

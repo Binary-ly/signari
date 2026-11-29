@@ -14,7 +14,7 @@ import (
 )
 
 // A database restored the way the runbook restores one matches its own
-// ledger (3.03). pg_dump writes every constraint, policy, view and default as
+// ledger. pg_dump writes every constraint, policy, view and default as
 // PostgreSQL renders it and the restore parses that text again, so anything
 // whose rendering does not survive the round trip moves the fingerprint, and
 // the engine refuses to start on the restored database as drift. A CHECK

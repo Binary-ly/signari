@@ -11,7 +11,7 @@ import (
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 
 // The format and level are what the environment asks for, and a value the
-// logger does not know refuses to start (3.07).
+// logger does not know refuses to start.
 func TestTheLoggerIsWhatTheEnvironmentAsksFor(t *testing.T) {
 	var out bytes.Buffer
 	log, err := New(&out, env(map[string]string{"SIGNARI_LOG_FORMAT": "json", "SIGNARI_LOG_LEVEL": "warn"}))

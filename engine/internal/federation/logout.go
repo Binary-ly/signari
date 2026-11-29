@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// A provider telling us somebody signed out there (8.19). The endpoint takes this from
+// A provider telling us somebody signed out there. The endpoint takes this from
 // anybody on the internet and ends a person's sessions on it, so the token is the whole
 // of the authentication: there is no setting that skips the signature, and nothing in
 // it is read until a key from the provider's own JWKS has verified it.

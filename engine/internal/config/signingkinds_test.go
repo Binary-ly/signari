@@ -40,7 +40,7 @@ func testRoot(t *testing.T) *keys.RootKey {
 	return root
 }
 
-// A provider's and a subscription's signing secrets (6.19): minted when the
+// A provider's and a subscription's signing secrets: minted when the
 // file names none and reported once, the named one held when it does and
 // followed when it changes, and never in an export, which applied to an empty
 // organisation mints its own and plans nothing afterwards.

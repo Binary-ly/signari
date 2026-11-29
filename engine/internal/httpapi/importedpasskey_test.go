@@ -18,7 +18,7 @@ import (
 )
 
 // A passkey imported from a realm signs in with no username, through the
-// routes a browser calls (0.44). The authenticator answers with the handle the
+// routes a browser calls. The authenticator answers with the handle the
 // passkey was registered under, the realm user's id, and the library refuses
 // an assertion whose handle is not the account's; the import once gave every
 // account a handle of its own, so each imported passkey was saved and then

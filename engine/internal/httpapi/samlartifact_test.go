@@ -85,7 +85,7 @@ func (s spSigner) resolve(t *testing.T, issuer, artifact string) string {
 
 // A provider registered to take its response by artifact is sent one through
 // the browser, fetches the response with it once, signed as itself, and nobody
-// else gets anything (8.08).
+// else gets anything.
 func TestAProviderFetchesItsResponseByArtifact(t *testing.T) {
 	rf := newRealmFixture(t)
 	ctx := context.Background()

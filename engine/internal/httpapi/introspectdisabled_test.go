@@ -18,7 +18,7 @@ import (
 // A token is only as good as the client it was issued to (ADR-007): disabling
 // the client must turn its outstanding tokens inactive at the next
 // introspection, not when they expire. The resource server is the caller,
-// because the disabled client can no longer authenticate to ask (2.50).
+// because the disabled client can no longer authenticate to ask.
 func TestIntrospectionAnswersInactiveForADisabledClientsToken(t *testing.T) {
 	f := newTokenFixture(t)
 	ctx := context.Background()
@@ -197,7 +197,7 @@ func TestEveryPlaceThatAcceptsAnAccessTokenReadsItsHolder(t *testing.T) {
 					// database for the store's own. QueueTokenStandingOf is that
 					// statement queued on a batch (b, claims), and introspectionStanding
 					// reads the batch's answer or asks TokenStandingOf when nothing was
-					// queued (E.23).
+					// queued.
 					var asked ast.Expr
 					switch {
 					case isCall(n, "store", "TokenStandingOf") && len(n.Args) == 3:

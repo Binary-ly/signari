@@ -165,7 +165,7 @@ func TestDeletingTheLastCredentialIsRefused(t *testing.T) {
 		t.Fatalf("the last authentication method was deletable (err = %v)", err)
 	}
 
-	// A linked provider is a way in as well (2.56): this count left it out, so a
+	// A linked provider is a way in as well: this count left it out, so a
 	// person who signs in through one could not remove their only passkey.
 	var providerID string
 	if err := tx.QueryRow(ctx, `

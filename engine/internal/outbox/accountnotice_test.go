@@ -22,7 +22,7 @@ func randomUUID(t *testing.T) string {
 
 // A notice the Admin API or the CLI queued for an account's holder waits for a
 // process that can tell them, is told once that process drains it, and is
-// closed rather than retried when the account is gone (4.14). Other packages
+// closed rather than retried when the account is gone. Other packages
 // queue notices into the same table, so only this test's are looked at.
 func TestAccountNoticesWaitThenReachTheHolder(t *testing.T) {
 	pool := drainTestPool(t)

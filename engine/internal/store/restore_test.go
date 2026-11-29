@@ -13,8 +13,8 @@ import (
 	"signari.dev/engine/internal/migrate"
 )
 
-// A session a restore brought back stays dead after `restore finalize`
-// (3.10). The backup holds every session as it was, so one ended after the
+// A session a restore brought back stays dead after `restore finalize`.
+// The backup holds every session as it was, so one ended after the
 // backup was taken is live again in the restored database, and nothing can
 // tell it from one that was never ended: every session and refresh family is
 // ended, each application told, and the restore recorded. Against a database

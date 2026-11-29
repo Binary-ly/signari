@@ -13,7 +13,7 @@ import (
 	"github.com/go-ldap/ldap/v3"
 )
 
-// Each source reports a person's groups when asked to (2.02), by a value
+// Each source reports a person's groups when asked to, by a value
 // nobody upstream can mint for an existing mapping: the group's object id in
 // Entra, its address in Google, its DN in LDAP. None of them fetched a group
 // before, so group reconciliation was built and fed by nothing.

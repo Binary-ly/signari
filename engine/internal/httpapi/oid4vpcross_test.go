@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The wallet on another device (12.12). The page a sign-in begins on offers a code to
+// The wallet on another device. The page a sign-in begins on offers a code to
 // scan; the wallet answers from elsewhere and is given no response code; the account
 // linked to the credential is emailed a code, once; and only that code, typed in the
 // browser that began it, signs that account in. These tests are the attack the BCP

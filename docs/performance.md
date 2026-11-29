@@ -43,6 +43,24 @@ Read the two latencies together. Sign-in is dominated by Argon2, the password
 hash, which is expensive on purpose. The token exchange, the operation a busy
 application actually repeats, is a millisecond.
 
+The global bucket is one of three limits on a sign-in:
+
+| | |
+|---|---|
+| global bucket, in process | flood and CPU protection |
+| failures per address | one source guessing at many accounts |
+| failures per account | many sources guessing at one account |
+
+The two keyed limits charge failures, not attempts, so a correct password costs
+nothing. Two hundred people signing in at nine o'clock behind one network address
+translation (NAT) gateway are unaffected, however large the office is. An address
+working through a password list is still bounded, at 20 failures per five
+minutes.
+
+No limit counts every attempt from one address, because no value of one is right
+for a large office behind one gateway. Flood protection is the global bucket's
+job.
+
 ## What it left behind
 
 What the run left behind is more interesting than the throughput:
@@ -78,39 +96,6 @@ That is the honest cost of a chain. A deployment that hit the bug can never
 produce a verified export of that history again. There is no repair tool, because
 rewriting entries to close a fork is precisely the operation the chain exists to
 make detectable.
-
-## Two rate-limiting mistakes the soak found
-
-Both came from the previous day's work, and neither would have shown up in a
-test.
-
-### Charging every attempt, not every failure
-
-The per-address limit was 20 attempts per five minutes. The first soak run ended
-with **33,615 refusals and not one completed sign-in.**
-
-A load test from one address is indistinguishable from an attack. But so is **an
-office**. Two hundred people signing in at nine o'clock behind one network address
-translation (NAT) gateway is completely ordinary. That limit refuses most of them.
-
-The fix is to charge **failures**, not attempts. A correct password costs nothing,
-so the office is unaffected however large it is. An address working through a
-password list is bounded exactly as tightly as before.
-
-### Then a ceiling that duplicated an existing control
-
-The first correction added a generous per-address ceiling on all attempts, to
-protect CPU. The next soak completed exactly 600 flows, precisely that ceiling.
-
-It was the wrong control in the wrong place. Flood protection already existed as
-a global bucket. And *no* value of a per-address ceiling is right for a large
-office behind one gateway. The ceiling was removed. These controls remain:
-
-| | |
-|---|---|
-| global bucket, in process | flood and CPU protection |
-| failures per address | one source guessing at many accounts |
-| failures per account | many sources guessing at one account |
 
 ## A million people
 
@@ -463,7 +448,7 @@ write their record that way.
 Records that arrive while one is being written are now appended together, in one
 statement and one commit. Each is hashed after the one before it, as before, and
 each is committed before its request is answered ([the audit
-chain](audit-chain-fork.md#the-fix)).
+chain](audit-chain-fork.md#how-the-chain-stays-one-line)).
 
 The method was the same as above, on the same machine. The two builds took turns
 on one database at the new schema, five turns each:

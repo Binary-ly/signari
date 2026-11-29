@@ -47,7 +47,7 @@ func (s *Server) handleConnectedApps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Each in the reader's language when it has a name in it (10.12), read at once.
+	// Each in the reader's language when it has a name in it, read at once.
 	ids := make([]string, 0, len(apps))
 	for _, a := range apps {
 		ids = append(ids, a.ClientID)

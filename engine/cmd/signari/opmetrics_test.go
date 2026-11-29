@@ -20,7 +20,7 @@ import (
 	"signari.dev/engine/internal/outbox"
 )
 
-// A scrape shows the background work (3.08): every series is there, and
+// A scrape shows the background work: every series is there, and
 // those read from the database carry a number, not NaN, against a real one.
 func TestTheOperationalSeriesAreScraped(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
@@ -67,7 +67,7 @@ func TestTheOperationalSeriesAreScraped(t *testing.T) {
 	}
 }
 
-// A notice the worker gave up on is parked, not pending (3.27): it neither
+// A notice the worker gave up on is parked, not pending: it neither
 // counts as backlog nor ages the oldest pending row. Against a database of its
 // own, because the counts are exact and other packages queue notices.
 func TestAParkedNoticeIsNotPending(t *testing.T) {

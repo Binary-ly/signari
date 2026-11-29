@@ -30,7 +30,7 @@ var requestReadsWhole = map[string]string{
 // cannot tell: what cost a thousand organisations a sort each sign-in is the Sort.
 func TestTheFirstOrganisationIsNotSorted(t *testing.T) {
 	f := newSignInFixture(t)
-	// On its own, and inside the sign-in page's question for its sign-up rule (E.36).
+	// On its own, and inside the sign-in page's question for its sign-up rule.
 	for _, sql := range []string{store.FirstOrgOfIssuer, store.FirstOrgSignupRule} {
 		plan, err := plancheck.Explain(context.Background(), f.pool, plancheck.Statement{SQL: sql,
 			Args: []any{f.srv.cfg.Issuer}})
@@ -43,7 +43,7 @@ func TestTheFirstOrganisationIsNotSorted(t *testing.T) {
 	}
 }
 
-// What a person does, run past the planner (0.74). An organisation's budgets were
+// What a person does, run past the planner. An organisation's budgets were
 // read through the text of its key on every sign-in, and its first organisation was
 // read and sorted twice, each a cost in the number of tenants, and neither shows in a
 // test or at one organisation: it took a thousand of them and a count of the rows

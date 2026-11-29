@@ -13,7 +13,7 @@ import (
 )
 
 // Rotation and retirement by hand, behind `signari keys rotate|retire` and the
-// Admin API (6.07), one implementation for both. The unattended Rotator takes
+// Admin API, one implementation for both. The unattended Rotator takes
 // the same steps on a period and never forces one.
 
 // ErrNotRotatable is a rotation that cannot be taken: an instance with no keys,

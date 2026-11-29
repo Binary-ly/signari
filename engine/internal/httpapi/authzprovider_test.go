@@ -168,7 +168,7 @@ func TestAnUnreachableProviderDeniesWhenFailClosed(t *testing.T) {
 }
 
 // A policy service of each kind on one question: either can refuse, and neither can
-// speak for the other (10.06).
+// speak for the other.
 func TestEitherAuthorizeProviderCanRefuse(t *testing.T) {
 	a := newAuthzProviderFixture(t)
 	a.registerProvider(t, "https://first.example.test/decide", "fail_closed")

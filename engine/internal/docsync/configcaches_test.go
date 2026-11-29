@@ -103,7 +103,7 @@ var declaredCaches = []declaredCache{
 		delays: false,
 		why: "Trusted issuers' signing keys for the RFC 7523 jwt-bearer grant, " +
 			"providers' logout tokens and the ID tokens of a sign-in through a " +
-			"provider (E.30). Remote, same reasoning as ssfKeys.",
+			"provider. Remote, same reasoning as ssfKeys.",
 	},
 	{
 		symbol: "policies",
@@ -111,7 +111,7 @@ var declaredCaches = []declaredCache{
 		why: "Access policies, memoised by the digest of each organisation's " +
 			"document. The digest is read on every decision, so a new rule -- " +
 			"a deny rule included -- applies on the next request. It was a " +
-			"thirty-second reload until 1.10, invisible to this test because " +
+			"thirty-second reload once, invisible to this test because " +
 			"the field is not called anything-cache.",
 	},
 	{
@@ -135,7 +135,7 @@ var timeHeldButNotConfiguration = map[string]string{
 	"register":   "a rate-limit bucket: request counts per window, not configuration",
 	"federation": "a rate-limit bucket: request counts per window, not configuration",
 	"tokenCharges": "requests waiting on an organisation's budget statement, counted by the next " +
-		"one together (E.23): counts in flight, not configuration, and nothing once none are",
+		"one together: counts in flight, not configuration, and nothing once none are",
 	"captcha": "the captcha verifier, configured from the environment at startup; " +
 		"its time is a request timeout, and it reads nothing from the database",
 	"pwPolicy": "the password policy, configured from the environment at startup; " +
@@ -370,7 +370,7 @@ func TestEveryConfigConsumerThatCachesIsDeclared(t *testing.T) {
 }
 
 // Everything the entrypoint builds is held to the rule the test above holds
-// httpapi's Server to (0.10).
+// httpapi's Server to.
 //
 // That test read one struct. ldapd's and radius's Servers answer binds and
 // access requests, adminapi's answers the console and Terraform, and a cache
@@ -521,7 +521,7 @@ func TestEveryReloadLoopInTheEntrypointIsAccountedFor(t *testing.T) {
 	if !strings.Contains(string(src), "keyRefresher.Run(") {
 		t.Error("cmd/signari no longer starts the signing-key refresher, so keys are fixed at startup")
 	}
-	// The unattended rotator (3.16) is a scheduled job, not a cache: it reads
+	// The unattended rotator is a scheduled job, not a cache: it reads
 	// the keys' state each pass and changes it. Counted here all the same, so
 	// a ticker moved into it from main is still seen.
 	rotator, err := os.ReadFile(filepath.Join(root, "engine", "internal", "keys", "rotator.go"))
@@ -531,7 +531,7 @@ func TestEveryReloadLoopInTheEntrypointIsAccountedFor(t *testing.T) {
 	if !strings.Contains(string(src), "keys.Rotator{") {
 		t.Error("cmd/signari no longer starts the signing-key rotator")
 	}
-	// Scheduled directory syncs (7.15) are a job of the same kind.
+	// Scheduled directory syncs are a job of the same kind.
 	scheduler, err := os.ReadFile(filepath.Join(root, "engine", "internal", "directory", "schedule.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -540,7 +540,7 @@ func TestEveryReloadLoopInTheEntrypointIsAccountedFor(t *testing.T) {
 		t.Error("cmd/signari no longer starts the directory sync scheduler")
 	}
 
-	// And polled Shared Signals sources (12.04).
+	// And polled Shared Signals sources.
 	polls, err := os.ReadFile(filepath.Join(root, "engine", "internal", "httpapi", "ssfpollclient.go"))
 	if err != nil {
 		t.Fatal(err)

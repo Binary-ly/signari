@@ -36,7 +36,8 @@ An application proves who it is with one of these methods:
 
 With `private_key_jwt`, the assertion is a short JSON Web Token (JWT) that the
 application signs with its private key (see the [glossary](glossary.md#jwt)).
-Signari checks the signature with the public key you registered.
+Signari checks the signature with the public key you registered. The assertion is
+the application's whole authentication, so it sends no secret at all.
 
 ## Why private_key_jwt is better
 
@@ -112,18 +113,6 @@ this as it was. See [signed and encrypted responses](response-encryption.md).
 precedence. Accepting both would leave which one authenticated the caller up to
 whichever check runs first.
 
-## Two bugs found by running it
-
-**`RequireClientAuth` demanded a secret**, and ran before the assertion was ever
-looked at. So a correctly authenticated application was refused, and told
-*"client authentication is required"* when it had supplied exactly that.
-
-**A confidential client was required to have a secret** by a CHECK constraint in
-the database. The constraint was written when a secret was the only kind of
-credential. The rule is now "some credential", stated in the database rather than
-left to application code. A confidential client with no way to authenticate would
-fail at first use.
-
 ## Keys are validated at registration
 
 `client set-keys` parses the JWKS. It refuses an empty set, refuses unusable keys,
@@ -131,6 +120,10 @@ and refuses **private key material**. The whole point is that Signari never hold
 anything that can authenticate as the application. Picture a key set that turns out to
 be unusable at 3am, during somebody's first token request. That is a much worse
 discovery than one refused when it was registered.
+
+The database holds the same line. It requires every confidential client to have
+some credential, which need not be a secret. So a confidential client with no way
+to authenticate cannot be stored, instead of failing at first use.
 
 A client you register has no `jwks_uri`. Fetching a URL an administrator
 supplied, on the authentication path, is a request-forgery primitive. It is also a

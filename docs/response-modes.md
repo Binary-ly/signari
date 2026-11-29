@@ -140,10 +140,10 @@ script disabled still completes the sign-in one click later.
 OAuth 2.0 response_type values that this OP supports". Signari supports the hybrid
 type for an application permitted it.
 
-Leaving it out did not keep other applications from asking, since they are refused
-at the authorization endpoint either way. It kept the migrating applications the
-type exists for from asking. A library that checks discovery first concludes the
-type is unavailable.
+Listing it lets no other application in: one not permitted the type is refused at
+the authorization endpoint either way. It does let in the migrating applications the
+type exists for, whose libraries check discovery first and would otherwise conclude
+the type is unavailable.
 
 No type that returns an access token in the front channel is listed. A test fails
 if one is, or if anything listed is refused.
@@ -157,19 +157,7 @@ if one is, or if anything listed is refused.
 form_post + fragment + per-client hybrid, and `5f63363` moved to 303 for the
 [FAPI 2.0](fapi2.md) security profile, §5.3.2.2.
 
-### One defect, and it was a stale comment
-
-The `response_mode` validation block still carried the pre-hybrid comment:
-"`query` only", "form_post is REFUSED", "removed from discovery too". Every clause
-was false as of `4bd9436`. The code directly below it accepts `fragment` and
-`form_post`, and discovery advertises all three.
-
-In this codebase, where the comment carries the argument, a comment contradicting
-the code is worse than none. A reviewer cannot tell which is the bug. The comment
-was rewritten to state the actual rules. No behaviour changed, since the behaviour
-was already correct.
-
-### Verified correct and, where checked, ahead
+### Verified correct
 
 - **`iss` on every response** (RFC 9207), across query, fragment and form_post.
 - **303, never 302 or 307** (FAPI 2.0 §5.3.2.2). A POSTed credential cannot be
@@ -185,27 +173,14 @@ was already correct.
 - **`query` + id_token is refused** (OIDC MUST). Unknown modes are refused, rather
   than silently treated as query.
 
-### One deliberate posture worth recording
+### Hybrid is off unless an application is permitted it
 
-Discovery advertises `response_types_supported: ["code"]` while authorize accepts
-`code id_token` for applications with `AllowHybrid`. This is intentional, not an
-under-advertisement. Hybrid is a per-application migration escape hatch, off by
-default. An application without it that asks for `code id_token` gets a clear
-`unsupported_response_type`.
-
-The administrator who enables it with `signari client set-hybrid` is configuring
-deliberately, not discovering. An identity provider whose hybrid support is general
-would advertise the hybrid types. This one is code-first by design, and
-advertising them would invite their use.
-
-*Revised 19 October 2026:* discovery now lists `code id_token`. The posture above
-kept the type from the migrating applications that need it, whose libraries read
-discovery before asking. Meanwhile every application not permitted it is refused
-at the authorization endpoint, whether or not it is listed. See
-[Discovery](#discovery).
+Hybrid is a per-application escape hatch for migrations, off by default, and
+`signari client set-hybrid` turns it on. An application without it that asks for
+`code id_token` is answered `unsupported_response_type`. [Discovery](#discovery)
+lists the type all the same, for the reason given there.
 
 ### Verdict
 
-Sound and conformant. One stale comment was fixed. The behaviour was already
-correct. On front-channel token safety, it is enforced by the shape of the type,
-rather than by a rule that has to be remembered.
+Sound and conformant. On front-channel token safety, it is enforced by the shape
+of the type, rather than by a rule that has to be remembered.

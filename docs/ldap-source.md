@@ -45,6 +45,11 @@ the directory. `-ldap-flavour ad` says the directory is Active Directory, and
 `-ldap-ca` holds the certificate authority (CA) roots that verify the directory
 server.
 
+Without `-ldap-bind-dn`, Signari binds anonymously, and reads only what the
+directory shows to anyone. A bind DN with an empty password is refused. On most
+servers that is an "unauthenticated bind": it succeeds, and leaves the connection
+anonymous, with none of the access the account would have.
+
 Through the Admin API, an LDAP source is registered only by a deployment-wide
 token. The engine dials its URL from inside the deployment's network. So
 choosing the URL is choosing where the engine connects, and that is not a
@@ -179,24 +184,6 @@ display name. Only `entryUUID` was unchanged, and that was enough:
 ```
 update  alice.anderson@example.test: "alice@example.test" -> "alice.anderson@example.test"
 ```
-
-## The bug a live server found
-
-The anonymous-bind path was written, documented and covered by a test. It could
-not connect to any directory in the world.
-
-Binding anonymously looks like `Bind("", "")`. The client library **refuses that
-before it reaches the wire**. A *real* DN with an empty password is an
-"unauthenticated bind", which succeeds on most servers and leaves the connection
-anonymous. So an application binding with a service account and a blank
-password gets a cheerful success, and none of the access it believes it has.
-
-The test's fake connection accepted `Bind("", "")`, which is what a fake does.
-Only a real server said no. The fix is the separate `UnauthenticatedBind` call.
-The fake now records the two cases distinctly, so the test can tell them apart.
-
-A second guard was added while fixing it. A bind DN with an empty password is
-now refused outright, since that is the trap the library was warning about.
 
 ## No `InsecureSkipVerify`
 

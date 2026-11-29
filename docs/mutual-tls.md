@@ -55,29 +55,24 @@ applications.
 
 Authenticating with a certificate and then issuing an unbound bearer token is the
 common half-implementation. It leaves the token exactly as stealable as before,
-which is most of what mTLS was for.
-
-**That bug happened here.** Binding was added to the authorization-code path and
-not to `client_credentials`, which is the path a service actually uses. It was
-caught by looking at an issued token, rather than trusting the code:
-
-```
-cnf: None            <- what the first version produced
-cnf: {'x5t#S256': '32cI5Ks8_P1bQ9QY85hlsH7rrOtAyjPybWImtkYg_tA'}
-```
-
-The expected value was computed independently with openssl, not read back from
-Signari's own encoder.
+which is most of what mTLS was for. With binding on, Signari binds the tokens of
+the authorization-code grant and of `client_credentials`, the grant a service
+actually uses.
 
 Binding is a **separate flag** from authentication. An application can
 authenticate by certificate and still want plain tokens during a migration.
 Turning binding on is what breaks callers who do not present the certificate at
 the resource server. So it should be a deliberate flip rather than a side effect.
 
-## The design problem testing found
+## How one listener accepts both methods
 
-The obvious listener configuration is `tls.VerifyClientCertIfGiven` with a pool
-of certificate authorities. It cannot support both methods at once:
+The listener uses `tls.RequestClientCert`: it asks for a certificate, and verifies
+nothing during the handshake. The chain check happens in
+`VerifyClientCertificate`, where it can depend on which method the application
+registered.
+
+The usual listener configuration, `tls.VerifyClientCertIfGiven` with a pool of
+certificate authorities, cannot support both methods at once:
 
 - **with** a pool, a self-signed client is killed during the handshake, before
   any application code runs;
@@ -85,12 +80,7 @@ of certificate authorities. It cannot support both methods at once:
   `self_signed_tls_client_auth`, the method that exists precisely because there is
   no certificate authority.
 
-So the two methods were mutually exclusive, and the self-signed one could never
-work at all. The listener now uses `tls.RequestClientCert`: ask, verify nothing.
-The chain check moved into `VerifyClientCertificate`, where it can depend on which
-method the application registered.
-
-Both methods now work on one listener:
+Both methods work on one listener:
 
 | | |
 |---|---|
@@ -166,11 +156,6 @@ presents that same certificate. With no certificate, or a different one, userinf
 and the credential endpoint answer `401` with `error="invalid_token"`. The token
 endpoint refuses the subject token. DPoP-bound tokens get the same check against
 the proof, through the same function.
-
-Until October 2026 none of them read `cnf.x5t#S256`. Tokens were bound at
-issuance and the binding was never checked. So a stolen certificate-bound token
-worked for whoever held it. That is the decorated bearer token the first section
-of this page warns about.
 
 ---
 

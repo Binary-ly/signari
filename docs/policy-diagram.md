@@ -47,21 +47,16 @@ from.
 The cost is real and worth naming: you cannot assemble a policy by dragging
 boxes. You write nine lines of YAML and its tests.
 
-## The layout is a claim, and the first one was wrong
+## Why nothing in the diagram points at anything
 
-The first version laid each application's group of rules in a row, with arrows
-between them. It rendered cleanly, and it was a lie: **arrows mean sequence, and
-there is no sequence.**
+The layout is a claim about how the rules apply. **Arrows would mean sequence,
+and there is no sequence.**
 
 A request names one application. What applies is the universal rules *plus* that
 application's rules, together, not in order.
 
 So the universal rules are a band across the top, the applications sit in a grid
 beneath, and nothing points at anything.
-
-Getting this wrong in a diagram is the same failure as getting it wrong in code.
-It is harder to notice, because a tidy diagram is assumed to be right. It was
-found by rendering it and looking, which no test would have done.
 
 ## A condition that is enforced and not drawn
 
@@ -81,12 +76,8 @@ refused.
 It also fails if the test itself leaves a new field unset. Otherwise, adding a
 field would make the test pass while proving nothing about it.
 
-An earlier version asserted particular phrases. It failed the moment the wording
-improved from "phishing-resistant factor" to "a passkey or security key", which
-is what an administrator should actually read.
-
-**A test that pins prose makes the prose worse.** It now checks that each
-condition changes the output, not what it says.
+The test checks that each condition changes the output, not what the output
+says. So the wording can be improved without breaking it.
 
 ## Deterministic, and no JavaScript
 
@@ -103,10 +94,8 @@ escaped. That is tested with a rule literally named `break <svg> & "quotes"`.
 ## Text that fits
 
 Truncation is measured against the pixel width available, rather than a fixed
-character count. The first version cut at 30 characters regardless.
-
-That turned `contractors-cannot-reach-payroll`, the name that says what the rule
-does, into `contractors-cannot-reach-payr…`, while a third of the card sat empty.
+character count. So a long name such as `contractors-cannot-reach-payroll`, the
+name that says what the rule does, is cut only where its card runs out of room.
 
 ## Drawn only for a file that would load
 

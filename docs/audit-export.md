@@ -37,11 +37,6 @@ carries the chain with it:
 - `entry_hash` is a column, not a footnote.
 - The summary states the first and last hash of the range.
 
-Until October 2026 they were two snapshots. Six administrator commands were
-run in a loop, writing to the trail during the exports. Seven runs in eight then
-wrote more rows than the verification had read. Each wrote up to three more, under "Chain verified over
-all" entries.
-
 Together, those let a reviewer confirm that the file they hold is the trail the
 database has. A later dispute can then be settled by recomputation, instead of
 trust.
@@ -70,63 +65,27 @@ The trail stores `subject_id`, never an email address, and never an IP address
 treated as identity. So an export says what happened to which account. Resolving an
 account to a person is a separate, deliberate step somebody has to take.
 
-## A defect the first export found
+## Entries outlive what they name
 
-This section is the record of a defect the first export found, and of how it was
-fixed.
+An audit entry is not current state. It records what was true when it was
+written. So an entry keeps its `org_id` and `admin_token_id` after the
+organisation or the admin token they name is deleted. An entry naming an
+organisation or token that no longer exists is not dangling: that is the point.
+Referential integrity is a rule for current state.
 
-The very first export reported **the chain broken at entry 371**, and the audit
-tests had passed minutes earlier. It was real.
+Both columns are inside the chain hash. A database rule that cleared them on a
+deletion would rewrite history, and every rewritten entry would then fail
+verification. Revoking admin tokens is routine, so the chain would report
+tampering after ordinary administration.
 
-`core.audit_events` had two foreign keys with `ON DELETE SET NULL`:
+`TestRevokingATokenDoesNotRewriteHistory` asserts that no foreign key on
+`core.audit_events` can change a written entry, because adding one back looks
+like tidying.
 
-```
-org_id          -> core.organizations
-admin_token_id  -> core.admin_tokens
-```
-
-Both of those columns are **inside the chain hash**. So deleting an organisation,
-or revoking and deleting an admin token, silently rewrote historical audit rows.
-Every rewritten row then failed verification.
-
-Demonstrated rather than assumed, before and after the fix:
-
-```
-insert an audit row attributed to a token
-delete the token
-  before fix:  attributed  t -> f      (history rewritten underneath it)
-  after fix:   attributed  t -> t
-```
-
-### Why this mattered more than it sounds
-
-The point of a hash-chained trail is that deletion and alteration are
-**detectable**. A chain that reports "tampered" after an ordinary administrative
-action is a smoke alarm that goes off when somebody makes toast. Within a month
-nobody looks at it, and the real signal is lost along with the false ones.
-
-Revoking admin tokens is routine. This would have fired constantly.
-
-### The fix
-
-Migration 0043 drops both constraints. The columns keep their values.
-
-An audit row is not current state. It records what was true at the time. An entry
-naming an organisation or token that no longer exists is not dangling: it is the
-point. Referential integrity is a rule for current state.
-
-`TestRevokingATokenDoesNotRewriteHistory` asserts that the referential actions stay
-gone, because the natural "tidying" fix is to add them back.
-
-### The damage was not repairable
-
-A hash chain cannot be re-sealed: rehashing the affected rows would defeat the
-mechanism. The development database's trail was truncated, and a fresh chain
-started. That is exactly the decision a production deployment would face, and the
-argument for this landing before release rather than after.
-
-If it ever happens in production, the honest response is the same: start a new
-chain, and record why, in the trail itself.
+A hash chain cannot be re-sealed, since rehashing the affected entries would
+defeat the mechanism. If a chain is ever broken, the honest record is a
+[checkpoint](audit-chain-fork.md#living-with-a-chain-that-is-already-broken)
+that says why, in the trail itself.
 
 ## Archiving the oldest entries
 
@@ -141,7 +100,7 @@ signari audit verify -file audit-to-2026-01-01.csv     # anywhere, no database
 The command verifies the whole chain first, and refuses if it does not verify.
 Removing part of a broken chain would remove the evidence of the break.
 
-A chain that verifies only from a [checkpoint](audit-chain-fork.md) cannot be
+A chain that verifies only from a [checkpoint](audit-chain-fork.md#living-with-a-chain-that-is-already-broken) cannot be
 archived either. The part before the checkpoint is disclaimed, and a file cannot
 make it verify.
 

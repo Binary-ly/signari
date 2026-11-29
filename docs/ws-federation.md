@@ -196,6 +196,12 @@ forgotten. Everything that makes the SAML side safe is in the code this reuses.
 Assertion encryption works here too, without this endpoint containing a line about
 encryption.
 
+Every namespace prefix the `RequestSecurityTokenResponse` uses, `wsu` among them,
+is declared on that root element. A prefix declared on the element that first uses
+it does not reach that element's siblings, so `<wsu:Expires>` beside
+`<wsu:Created>` would be left unbound, and the document would fail to parse at the
+application.
+
 The token is always signed. `saml signing -sign-assertions=false` is a choice
 between the assertion and the Response around it. A WS-Federation answer has no
 Response, so that setting is not read here. A provider set that way was once sent
@@ -227,12 +233,3 @@ name goes in the namespace `http://schemas.xmlsoap.org/claims`.
 
 The setting is per application, and touches WS-Federation alone. The same
 provider's SAML 2.0 sign-ins do not change.
-
-## One bug worth recording
-
-The first version declared `xmlns:wsu` on the `<wsu:Created>` element, so its
-sibling `<wsu:Expires>` had an unbound prefix. The document was well-formed to
-look at, and failed to parse at the far end with an error naming a column number.
-
-Namespaces are now declared on the root. It was found by parsing Signari's own
-output, not by reading it, which is the only way this class of thing is found.

@@ -188,7 +188,7 @@ and not on its page.
 | [Receiving Shared Signals](shared-signals-receiver.md) | Security Event Tokens another service posts here, at `/ssf/receive` |
 | [Exporting the audit trail](audit-export.md) | Exporting the trail |
 | [Streaming the audit trail](audit-streaming.md) | Forwarding to syslog or a SIEM |
-| [How the audit chain forked, and the fix](audit-chain-fork.md) | How the hash chain forked under concurrency, and the fix |
+| [The audit chain and checkpoints](audit-chain-fork.md) | How the hash chain stays one line, and what to do with one already broken |
 | [What is logged](logging-inventory.md) | What is logged where (ASVS V16.1.1) |
 | [Every outbound connection](egress-inventory.md) | Every outbound connection (ASVS V13.1.1) |
 | [Security inventories](security-inventories.md) | The cryptography, the ways to authenticate, the session rules, the limits and the data, each in one place |

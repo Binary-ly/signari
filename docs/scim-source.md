@@ -64,11 +64,16 @@ is created, and the person is locked out of everything they owned.
 
 A create without `externalId` is refused, with that reasoning in the message.
 
+The `displayName` a source sends is kept with its link to the person, not on the
+account. A name is a fact one upstream asserts, and two upstreams asserting
+different names would be a conflict with no correct resolution.
+
 ## A source never takes over an administrator
 
 A create whose address matches an existing local account adopts that account,
 rather than duplicating it. That covers somebody who signed up before
-provisioning was turned on.
+provisioning was turned on. Any other create makes a new account, with the
+64-byte WebAuthn handle every account has.
 
 There is one exception. A person who **may act as other people** is not adopted,
 and the create is answered `403`. That is a member of a group that may
@@ -88,7 +93,9 @@ creates, one link in the database, and the same id both times.
 
 ## DELETE means deactivate
 
-By default, a DELETE of a person deactivates them, and keeps their account.
+By default, a DELETE of a person deactivates them, and keeps their account. Its
+status becomes `deactivated`, as it does for a request carrying
+`"active": false`.
 
 `-on-deactivate delete` is available, and prints a warning saying what it costs.
 Under it, a person who may act as other people is still only deactivated. The
@@ -347,31 +354,3 @@ string clear a value.
 - The audit record names which attributes moved, never their values.
 - These attributes cannot be filtered on: a personal value is sealed, so a query
   cannot read it.
-
-## Three bugs a running engine found, none of them in SCIM
-
-Running it against the real schema, in August 2026, found mistakes the compiler
-cannot see, because SQL in a string is not type-checked:
-
-- **`display_name` on `core.users` did not exist.** A later change added it, for
-  the directory's `cn`. Names from a source live on the link row,
-  as `core.directory_links.remote_name` already does. A name is a fact one
-  upstream asserts, and two upstreams asserting different names is a conflict
-  with no correct resolution.
-- **`user_handle` is NOT NULL with no default**, so every insert site must
-  generate the 64-byte WebAuthn handle.
-- **`status = 'inactive'` is not a valid status.** The constraint allows
-  `active | deactivated | locked`. "inactive" is the obvious English word, and
-  not one of the three.
-
-And the fourth, which was **not** in new code at all:
-
-- **`core.sessions.revocation_reason = 'admin'`** in `internal/directory/apply.go`.
-  The constraint requires `admin_revoke`. That statement failed, so the whole
-  transaction rolled back. So **the directory sync's deactivation never
-  happened**: a departed employee stayed active *and* stayed signed in.
-
-  It passed its tests because none of them gave the person a session, so the
-  UPDATE matched zero rows and its values were never checked. The test now
-  creates a session before the deactivation, and fails with the old value
-  restored.

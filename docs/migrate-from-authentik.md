@@ -86,6 +86,9 @@ property mapping makes its NameID, or when its NameID comes from a directory
 attribute. Brought across with another NameID, every account at the SAML
 application would be keyed on a subject it has never seen.
 
+The whole file is read before any person's groups are resolved, because records
+reference each other by primary key, in no particular order.
+
 ## What applications know people by
 
 An application keys its accounts on what the provider sends it. If that value
@@ -217,35 +220,18 @@ Some records are left out on purpose:
   need, explicitly, before you decommission the authentik instance. Otherwise you
   would have to go back to it to find out what they were.
 
-## Migration state, and a bug that was fixed here
+## Migration state
 
 Imported people land as `migration_state = 'pending'`, with `is_current = false` on
 the credential. That is what routes them through the migration path, rather than
 treating a Django hash as a current one.
 
-When the rehash happens, `migration_state` becomes `complete` and `migrated_at` is
-stamped. That did not use to happen. `CompleteMigration` only runs on the
-**delegated** sign-in path. So a person whose hash was imported stayed `pending` for
-ever, however many times they signed in. A "% migrated" cutover dashboard would have
-read zero on a finished migration.
+When the rehash happens at a person's first sign-in, `migration_state` becomes
+`complete` and `migrated_at` is stamped. A person who never signs in stays
+`pending`, with the Django hash.
 
 `migration_source_id` stays NULL, accurately: there was no delegated source, and the
 hash came across in an export.
-
-Verified end to end:
-
-```
-import                      -> migration_state=pending, algorithm=django-pbkdf2
-sign in with the old password -> 200
-                            -> migration_state=complete, algorithm=argon2id
-sign in again               -> 200, now against Argon2id
-wrong password              -> "Incorrect username or password."
-a user who never signs in   -> still pending, still the Django hash
-```
-
-Group membership transfers too. The whole file is read before any person's groups
-are resolved, because records reference each other by primary key, in no particular
-order.
 
 ## Honesty about what this was tested against
 

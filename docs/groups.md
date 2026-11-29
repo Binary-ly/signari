@@ -202,10 +202,3 @@ from.
 
 **Membership records who granted it.** A group membership grants privilege. It
 needs the same record of where it came from as any other grant.
-
-## A bug worth recording
-
-Releasing *all* groups failed, while releasing *specific* groups worked. A nil Go
-slice encodes as SQL `NULL`, not as an empty array, and the column is `NOT NULL`.
-So the "no filter" case was the broken one. It was found by running both paths,
-not one.

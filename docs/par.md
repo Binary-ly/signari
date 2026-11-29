@@ -95,6 +95,13 @@ parameters. They authenticate the push, and have no business surviving into the
 authorization. There they would sit in a `jsonb` column, being a credential
 nobody remembers is there.
 
+**A `private_key_jwt` assertion can name the endpoint it is sent to.** Its
+audience can be the issuer, the token endpoint, or the endpoint being called, so
+an application authenticating here can address `/oauth2/par`. Each of these
+names Signari and nobody else, which is what the audience check is for.
+Insisting on one of Signari's own addresses over another would protect nothing,
+and would refuse working applications.
+
 **A pushed request may not itself contain `request_uri`** (§2.1). Chained handles
 make the parameters that will be authorized depend on a lookup chain. That is the
 indirection this endpoint removes.
@@ -146,18 +153,6 @@ against one and acted on with the other.
 
 This was found because a test accidentally sent two and got a success, since the
 valid one happened to come first.
-
-## One bug worth recording
-
-Client authentication at `/oauth2/par` failed outright. The accepted audiences for
-a `private_key_jwt` assertion were hardcoded to the issuer and the *token*
-endpoint. So an application addressing its assertion to `/oauth2/par`, the
-endpoint it was actually calling, was refused.
-
-The endpoint being called is now accepted too. Every value in that list names
-Signari and nobody else, which is what the audience check is for. Being strict
-about *which* of Signari's own URLs was used buys nothing, and breaks real
-applications.
 
 ---
 

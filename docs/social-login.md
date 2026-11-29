@@ -61,6 +61,13 @@ document omits the token endpoint. Building the preset would have meant filling
 that in from memory, which is the thing this rule exists to prevent. Use the
 generic `oauth2` kind with endpoints you have checked yourself.
 
+The database holds the kinds in a CHECK constraint on the `kind` column, a second
+list beside the presets. `TestEveryProviderKindIsStorable` reads that constraint
+out of the database and compares it with the presets in both directions. It
+fails on a kind the code can produce that the database refuses, and on a kind the
+database permits that no preset backs. The kinds that the help text and the error
+for an unknown kind list are read from the presets too.
+
 ## A provider with no ID token
 
 Some providers speak OAuth 2.0 but issue no ID token. A code forge, a small
@@ -384,16 +391,3 @@ actually make:
 Apple also returns the person's **name only on the first authorization**, in the
 form post, and never again. An account created without capturing it then has no
 name, and authorizing again does not produce one.
-
-## One bug worth recording
-
-Adding these providers worked everywhere except the database. The `kind` column
-carries a CHECK constraint that lists the known providers, and it was a second
-list that nothing kept in step. The preset was right and the command-line help
-was right, but registering one failed with a constraint violation that named
-nothing useful.
-
-There is now a test that reads the constraint out of the database and compares it
-against the presets **in both directions**. It catches a kind the code can
-produce that the database refuses, and a kind the database permits that no
-preset backs. `Kinds()` is derived from the presets map for the same reason.

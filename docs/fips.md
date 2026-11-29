@@ -241,13 +241,13 @@ A [wallet sign-in](wallet-sign-in.md) set to `direct_post.jwt` cannot work in th
 mode. The wallet's answer is encrypted with A128GCM or A256GCM, which the JOSE
 library cannot open there, and the wallet offers no other. `direct_post` works.
 
-## What was fixed rather than documented
+## Encryption that works under `fips140=only`
 
-### Four seals that chose their own nonce
+### Other AES-GCM seals
 
-**Until November 2026 four more seals did what the root key did before October**.
-Each gave AES-GCM a nonce of its own, so each failed under `fips140=only`. They
-were:
+These values go through `NewGCMWithRandomNonce`, as the root key and each
+subject key do. In that form of AES-GCM the module owns the nonce, so each works
+under `fips140=only`:
 
 - An opaque access token's handle.
 - A refresh token's successor, kept for a client with a retry window.
@@ -255,34 +255,30 @@ were:
 - The AES-GCM step of reading an encrypted assertion from an upstream Security
   Assertion Markup Language (SAML) provider.
 
-All four were added after the October measurement above, and each was opt-in, so
-it did not show. They now let the module make the nonce, in the same stored
-layout. Tests re-run themselves under `fips140=only` to seal and open them.
+Tests re-run themselves under `fips140=only` to seal and open each one.
 
 ### SAML assertion encryption — `internal/saml`
 
-SAML assertion encryption had two problems,
-and both are now resolved. The package still fails its tests under
-`fips140=only`, though, because those tests cover the default configuration as
-well as the FIPS one. Encrypted SAML **works** under FIPS; it has to be
-configured for it.
+Encrypted SAML **works** under FIPS, once it is configured for it. The package
+still fails its tests under `fips140=only`, because those tests cover the
+default configuration as well as the FIPS one.
 
-**GCM with a caller-supplied IV** is refused, because a nonce reused under one
-key destroys GCM completely, and the module insists on owning it. Signari now
-uses `NewGCMWithRandomNonce`, which produces byte-identical output. XML
-Encryption carries the IV as a prefix of the cipher value, and that is precisely
-what the library emits.
+**GCM with an initialisation vector (IV) the caller supplies.** The module
+refuses it, because a nonce reused under one key destroys GCM completely. Signari
+uses `NewGCMWithRandomNonce`, so the module chooses the IV. XML Encryption
+carries the IV as a prefix of the cipher value, which is the layout that
+function emits.
 
 **RSA-OAEP with SHA-1.** XML Encryption's original `rsa-oaep-mgf1p` fixes SHA-1
-as OAEP's hash and mask generation function. `sp_key_transport` now selects
-between that and xmlenc11 `rsa-oaep` with SHA-256. To select SHA-256 for an
+as OAEP's hash and mask generation function. `sp_key_transport` selects between
+that and xmlenc11 `rsa-oaep` with SHA-256. To select SHA-256 for an
 application, which SAML calls a "service provider":
 
 ```sh
 signari saml add-sp … -sp-encryption-cert sp.pem -sp-key-transport rsa-oaep-sha256
 ```
 
-The default stays `rsa-oaep-mgf1p`, because every SAML application implements it.
+The default is `rsa-oaep-mgf1p`, because every SAML application implements it.
 xmlenc11 `rsa-oaep` is widely but not universally supported. Choosing it for an
 application that cannot read it produces assertions that decrypt nowhere. That is
 a decision for whoever knows the far end.

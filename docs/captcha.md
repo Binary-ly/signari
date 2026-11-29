@@ -149,18 +149,6 @@ A typo that silently disables a security control is the worst outcome
 available: the administrator believes they have something they do not. Both are
 refused at startup.
 
-## A bug the existing tests caught
-
-`SiteKey()` and `Provider()` were not nil-safe, while every other method was.
-Being "nil-safe" means a method works even when no challenge is configured. The
-sign-in page renderer reads both on **every** request, whether or not a
-challenge is configured. So the sign-in page panicked on any deployment without
-one, which is the default and therefore almost all of them.
-
-"The caller should check first" was never going to hold for a value read on
-every render. Both are nil-safe now, and a test asserts it, instead of a comment
-claiming it.
-
 ## Verified
 
 Each of these cases was checked:

@@ -246,7 +246,7 @@ Light and dark are both defined. A page follows the reader's system setting
 unless `<html>` carries `data-theme="light"` or `data-theme="dark"`, which a
 layout override can set to pin one.
 
-The greys (borders, panel fills, muted text) are **mixed from the administrator's
+The greys (borders, panel fills, muted text) are **mixed from the brand's
 background and text** once `signari brand set` has set both. That is what makes
 a custom palette coherent instead of showing the default greys through somebody
 else's colours. With no colours set, the page uses the identity's exact values

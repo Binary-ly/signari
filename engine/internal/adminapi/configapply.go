@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Configuration as code (6.07), as `signari plan` and `signari apply` take a
+// Configuration as code, as `signari plan` and `signari apply` take a
 // file: the groups, clients, SAML providers, RADIUS devices and protected
 // hosts it declares are made so, in one transaction, and with prune anything
 // of those kinds it does not declare is removed.
@@ -248,7 +248,7 @@ func mayApply(ctx context.Context, tx pgx.Tx, orgID string, plan *config.Plan) e
 				return fmt.Errorf("%w: members of group %s may impersonate others, and changing it needs %s",
 					errConfigScope, c.Name, ScopePrivilegedUsersWrite)
 			}
-			// Put inside other groups (11.09): its members gain what each of
+			// Put inside other groups: its members gain what each of
 			// them grants, so a group above that may impersonate needs the scope
 			// its own membership would, and a delegate may not widen the reach
 			// of the roles over those groups, as PUT .../member-groups refuses.

@@ -13,7 +13,7 @@ import (
 )
 
 // /account/profile: the attributes an organisation declared, as their owner may
-// see and set them (5.05).
+// see and set them.
 //
 // Each declaration says whether its subject may read it, write it, and must
 // have it; the Admin API stored all three and nothing read them, so a person

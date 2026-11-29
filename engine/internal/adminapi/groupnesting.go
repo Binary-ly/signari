@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Groups inside groups (11.09). PUT /admin/groups/{groupID}/member-groups/{memberGroupID}
+// Groups inside groups. PUT /admin/groups/{groupID}/member-groups/{memberGroupID}
 // makes the second a member of the first, so everybody in it is in that group and every
 // group above it, as PUT .../members/{userID} makes a person one. {groupID} is the group
 // whose membership changes, so the privileged-target check falls on it, and on whatever

@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/importer"
 )
 
-// An /etc/shadow import signs in (4.09): the entries are imported, a person
+// An /etc/shadow import signs in: the entries are imported, a person
 // signs in through the sign-in form with the password the old system had, and
 // the crypt hash is replaced with Argon2id. SHA-crypt was refused at every
 // sign-in, because the verifier disagreed with every other implementation.

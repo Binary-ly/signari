@@ -23,7 +23,7 @@ type signInPage struct {
 	kerberos     string
 }
 
-// readSignInPage reads it in one round trip (E.36), each statement the one its own reader
+// readSignInPage reads it in one round trip, each statement the one its own reader
 // asks, still on every render, so a brand or a provider set a moment ago is on the next
 // page. It was a statement each, in turn: ten of a render's dozen. The instance's first
 // organisation is kept for the request, for the recovery link's flow.

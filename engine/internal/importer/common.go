@@ -22,7 +22,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// What every importer writes, one way (6.20): a person found or made, a
+// What every importer writes, one way: a person found or made, a
 // group, a membership, an OTP seed, a passkey, a link to an upstream
 // provider. Each answers why when it cannot, for the report.
 
@@ -64,11 +64,11 @@ type imported struct {
 // is somebody else, refused by name; matched by it where either side has no
 // address, it is the same person, which a re-run of an export whose people
 // have no email must survive. Both once failed the whole import on
-// users_org_username_key (0.43).
+// users_org_username_key.
 //
 // A person made here takes the subject and the handle when nobody holds
 // them. One matched keeps the id they have, and takes the handle only while
-// no passkey of theirs here was registered under the one they have (0.44).
+// no passkey of theirs here was registered under the one they have.
 func importPerson(ctx context.Context, tx pgx.Tx, orgID string, p person) (imported, error) {
 	var holder, holderEmail string
 	if p.Username != "" {
@@ -372,7 +372,7 @@ func importLink(ctx context.Context, tx pgx.Tx, orgID, slug, userID, subject str
 // importNameID keeps the persistent NameID a service provider knows the
 // person by, answering whether it was written now, or why it cannot be. A
 // service provider keys its accounts on the NameID, so one made afresh here
-// is a stranger to it (0.44).
+// is a stranger to it.
 func importNameID(ctx context.Context, tx pgx.Tx, orgID, entityID, userID, nameID string) (bool, string, error) {
 	var providerID, format string
 	err := tx.QueryRow(ctx, `SELECT id::text, name_id_format FROM core.saml_providers

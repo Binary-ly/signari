@@ -172,7 +172,7 @@ func TestWhatIsRefusedIsSaidRatherThanOmitted(t *testing.T) {
 			t.Errorf("%s is %v (present %v), want an explicit false", field, v, ok)
 		}
 	}
-	// RFC 9101's default is true, and an inline Request Object is taken (9.01).
+	// RFC 9101's default is true, and an inline Request Object is taken.
 	if doc["request_parameter_supported"] != true {
 		t.Errorf("an inline request object is taken and request_parameter_supported does not say so")
 	}
@@ -199,7 +199,7 @@ func TestWhatIsRefusedIsSaidRatherThanOmitted(t *testing.T) {
 	if !slices.Equal(md.CodeChallengeMethodsSupported, []string{"S256"}) {
 		t.Errorf("code_challenge_methods_supported is %q; plain is not accepted", md.CodeChallengeMethodsSupported)
 	}
-	// The code flow, and the hybrid type a client may be permitted (2.39). No
+	// The code flow, and the hybrid type a client may be permitted. No
 	// access token in the front channel, ever: no type naming `token`.
 	if !slices.Equal(md.ResponseTypesSupported, []string{"code", "code id_token"}) {
 		t.Errorf("response_types_supported is %q, want what the authorization endpoint serves", md.ResponseTypesSupported)

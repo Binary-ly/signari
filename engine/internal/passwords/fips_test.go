@@ -25,7 +25,7 @@ func skipWithoutSHA1(t *testing.T) {
 	}
 }
 
-// Under fips140=only (3.11): a new password is PBKDF2-SHA256 through the
+// Under fips140=only: a new password is PBKDF2-SHA256 through the
 // standard library, an Argon2id one verifies once and asks to be rehashed to
 // it, MD5-based and short-salted imports are refused by name, and the breach
 // check is unavailable; none of them panics. Argon2id was the only hash, and

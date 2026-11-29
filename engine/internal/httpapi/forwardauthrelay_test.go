@@ -15,7 +15,7 @@ import (
 // Traefik's forwardAuth and Caddy's forward_auth do for any non-2xx answer:
 // status, Location and body copied verbatim. Signari's 401 then left the
 // browser on an error page, since a browser follows Location only on a 3xx,
-// and `proxy check` counted the 401 as protection (2.57).
+// and `proxy check` counted the 401 as protection.
 func relayingProxy(t *testing.T, s *Server, verifyPath string) *httptest.Server {
 	t.Helper()
 	p := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

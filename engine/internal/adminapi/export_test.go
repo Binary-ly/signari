@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An operator exports a person (5.08): only with subjects:export, only within a
+// An operator exports a person: only with subjects:export, only within a
 // scoped token's organisation, and recorded with the token that did it.
 func TestAnOperatorExportsAPerson(t *testing.T) {
 	s, _ := newTestServer(t)

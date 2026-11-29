@@ -10,7 +10,7 @@ import (
 // usernameless sign-in, recovery and sign-up are decided under.
 //
 // It stands on (instance_id, created_at), or it reads and sorts every organisation of the
-// instance, on every sign-in (0.74). The instance is found first because a join would lose
+// instance, on every sign-in. The instance is found first because a join would lose
 // the index's order: through one, the plan seeks the index and sorts what it read all the
 // same.
 const FirstOrgOfIssuer = `
@@ -24,7 +24,7 @@ const FirstOrgSignupRule = signupRuleColumns + `
 		  FROM core.signup_rules WHERE org_id = (` + FirstOrgOfIssuer + `)::uuid`
 
 // QueueFirstOrg is FirstOrgOfIssuer as one more statement in a batch the caller sends,
-// answered as a QueryRow of it is: pgx.ErrNoRows when the instance has none (E.36).
+// answered as a QueryRow of it is: pgx.ErrNoRows when the instance has none.
 func QueueFirstOrg(b *pgx.Batch, issuer string) func() (string, error) {
 	var org string
 	err := errors.New("the batch asking for the first organisation was not sent")

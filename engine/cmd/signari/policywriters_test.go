@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The policy settings the engine read and nothing could set (2.30): whether
+// The policy settings the engine read and nothing could set: whether
 // dynamic registration may mint a confidential client, and who an attester is.
 // Called inside a rolled-back transaction, as credentialdefine_test.go explains.
 func TestThePolicySettingsHaveWriters(t *testing.T) {
@@ -98,7 +98,7 @@ func TestThePolicySettingsHaveWriters(t *testing.T) {
 }
 
 // federation enable refuses what the Entity Configuration cannot carry, before
-// it touches the database (2.30): a trust anchor hint that is not an Entity
+// it touches the database: a trust anchor hint that is not an Entity
 // Identifier, and a lifetime outside what the schema allows.
 func TestFederationEnableRefusesWhatItCannotPublish(t *testing.T) {
 	ctx := context.Background()

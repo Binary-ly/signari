@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// GET /admin/me (6.06): who the caller is, as this API decided on this
+// GET /admin/me: who the caller is, as this API decided on this
 // request. The console asks it on each of its own requests: a person signed in
 // through Signari whose session ended, whose role was taken away or whose
 // organisation was suspended is told so here as everywhere, and the console

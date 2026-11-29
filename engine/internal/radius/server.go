@@ -106,7 +106,7 @@ type Config struct {
 	// the whole point of EAP-TLS is that there is no password to downgrade to.
 	EAPTLS *EAPTLSConfig
 	// EAPTunnels enables EAP-TTLS with PAP inside (RFC 5281) and PEAPv0 with EAP-GTC
-	// inside (MS-PEAP), each by its flag (7.08): the server's certificate makes the
+	// inside (MS-PEAP), each by its flag: the server's certificate makes the
 	// tunnel and the person's password goes inside it, to the same Authenticator as
 	// a PAP request. nil leaves both off, for the reason EAPTLS gives: they are
 	// password methods, and turning one on is a decision.

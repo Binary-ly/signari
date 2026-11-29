@@ -17,7 +17,7 @@ import (
 )
 
 // registerOperationalGauges adds what the engine's background work looks like
-// from outside (3.08): the build, the runtime, the outbox's backlog, how far the
+// from outside: the build, the runtime, the outbox's backlog, how far the
 // audit stream lags, when the janitor last finished, how old the signing key
 // is, and the workers' pool. Each was visible only by reading a table or a log,
 // which nobody does until something has already gone wrong.

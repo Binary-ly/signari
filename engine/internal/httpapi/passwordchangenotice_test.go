@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A password the sign-in made somebody change (5.04): the change goes through,
+// A password the sign-in made somebody change: the change goes through,
 // the sign-in finishes, and the holder is told -- queued in the transaction the
 // sign-in commits, so it goes out exactly when the change does.
 func TestAForcedPasswordChangeTellsTheHolder(t *testing.T) {

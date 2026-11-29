@@ -59,7 +59,7 @@ const (
 	argonKeyLen    = 32
 )
 
-// PBKDF2-HMAC-SHA256, the password hash under FIPS 140-3 (3.11). Argon2id is
+// PBKDF2-HMAC-SHA256, the password hash under FIPS 140-3. Argon2id is
 // outside Go's validated module, so a deployment running with fips140 enabled
 // hashes new passwords with this, through crypto/pbkdf2, which is inside it,
 // and moves an Argon2id hash to it at the next sign-in.
@@ -118,7 +118,7 @@ const (
 
 	// The format's own ceilings allow 128 × N × r = 4 GiB. 256 MiB is sixteen
 	// times the common N=2^17, r=8, and half the shared budget, so one import
-	// cannot take all of it (4.08).
+	// cannot take all of it.
 	scryptMaxMemoryKiB = 256 * 1024
 )
 
@@ -482,7 +482,7 @@ func (h *Hasher) Verify(ctx context.Context, stored, password string) (needsReha
 			return false, err
 		}
 		// Under FIPS, verified here once more, outside the module, and moved
-		// to PBKDF2 in the sign-in's own transaction (3.11).
+		// to PBKDF2 in the sign-in's own transaction.
 		return !current || fips140.Enabled(), nil
 
 	case strings.HasPrefix(stored, "$2a$"), strings.HasPrefix(stored, "$2b$"),
@@ -511,7 +511,7 @@ func (h *Hasher) Verify(ctx context.Context, stored, password string) (needsReha
 		// WordPress, phpBB, Drupal 7 -- the systems most in need of migrating off.
 		//
 		// MD5, which fips140=only refuses with a panic, so the sign-in failed by
-		// crashing its request (3.11). Refused instead, saying why.
+		// crashing its request. Refused instead, saying why.
 		if fips140.Enforced() {
 			return false, fmt.Errorf("%w: this password was imported as an MD5-based hash, which "+
 				"FIPS 140-only mode refuses; reset the password", ErrMismatch)
@@ -723,7 +723,7 @@ func verifyDjangoPBKDF2(stored, password string) error {
 	}
 	// The standard library's, which returns an error where x/crypto's panics:
 	// under fips140=only a salt under 128 bits is refused, and Django's are
-	// often shorter (3.11).
+	// often shorter.
 	got, err := stdpbkdf2.Key(sha256.New, password, []byte(parts[2]), iter, len(want))
 	if err != nil {
 		return fmt.Errorf("%w: %v; reset the password", ErrMismatch, err)

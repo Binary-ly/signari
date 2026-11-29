@@ -9,7 +9,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A client's names in other languages in a configuration file (10.12).
+// A client's names in other languages in a configuration file.
 func TestLocalizedNamesArePlannedAppliedAndExported(t *testing.T) {
 	ctx, pool, org := applyFixture(t)
 	tx, err := pool.Begin(ctx)

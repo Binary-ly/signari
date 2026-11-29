@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/scim"
 )
 
-// A SCIM target that takes the authorization code grant (7.14): the authorization
+// A SCIM target that takes the authorization code grant: the authorization
 // somebody has started and not finished, and the refresh token a finished one left.
 // The protocol is in internal/scim and the steps in internal/provision.
 

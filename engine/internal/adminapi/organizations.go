@@ -48,7 +48,7 @@ import (
 // customer has, reachable by a single mistyped identifier, and no confirmation
 // parameter makes that a good shape for an HTTP API. Removing the data is a
 // deliberate operation with the database in front of you. Suspension is
-// `status = 'suspended'`, set by PATCH below (6.09) and read at every entry
+// `status = 'suspended'`, set by PATCH below and read at every entry
 // point; the enforcement shipped first, then this writer, because for years
 // this paragraph said it stopped the tenant working while nothing read it.
 
@@ -279,7 +279,7 @@ type patchOrganizationRequest struct {
 	Status *string `json:"status"`
 }
 
-// patchOrganization suspends or reactivates an organisation (6.09).
+// patchOrganization suspends or reactivates an organisation.
 //
 // Suspension refuses the organisation at every entry point the engine has --
 // sign-in, its sessions, its clients at every endpoint, its tokens at

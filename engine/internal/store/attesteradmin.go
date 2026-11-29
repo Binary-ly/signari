@@ -13,7 +13,7 @@ import (
 )
 
 // The Trusted Client Attesters attestation-based client authentication
-// verifies against, behind `signari attester` and the Admin API (6.07).
+// verifies against, behind `signari attester` and the Admin API.
 
 // ErrInvalidAttester is an attester whose key set would fail every
 // authentication, or one holding a private key.

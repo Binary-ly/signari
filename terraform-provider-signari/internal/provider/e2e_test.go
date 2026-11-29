@@ -16,7 +16,7 @@ import (
 )
 
 // The resource's lifecycle against a REAL Admin API, in the calls Terraform
-// makes (2.17):
+// makes:
 //
 //	SIGNARI_E2E_ENDPOINT=http://127.0.0.1:18081 SIGNARI_E2E_TOKEN=sgnadm_... \
 //	SIGNARI_E2E_ORG_ID=<uuid> go test -run E2E ./internal/provider/
@@ -94,7 +94,7 @@ func TestE2EARedirectURIChangeReachesTheServer(t *testing.T) {
 	first := create(want("https://a.example/cb", true))
 	same("after create", refresh(first), want("https://a.example/cb", true))
 
-	// A changed redirect URI and name are an in-place update (6.03), not the
+	// A changed redirect URI and name are an in-place update, not the
 	// replacement they were, which deleted every token under the client and
 	// minted a new secret: the same client, with its secret, after.
 	update := func(st tfsdk.State, m clientModel) tfsdk.State {

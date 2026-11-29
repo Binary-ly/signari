@@ -89,7 +89,7 @@ func TestForeignHashesVerifyAndRequestRehash(t *testing.T) {
 		stored := "pbkdf2_sha256$260000$" + salt + "$" + base64.StdEncoding.EncodeToString(sum)
 
 		// A 12-byte salt is under what fips140=only allows: refused, saying so,
-		// where it used to panic the sign-in (3.11).
+		// where it used to panic the sign-in.
 		if fips140.Enforced() {
 			if _, err := h.Verify(ctx, stored, pw); !errors.Is(err, ErrMismatch) ||
 				!strings.Contains(err.Error(), "128 bits") {

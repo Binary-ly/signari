@@ -12,7 +12,7 @@ import (
 )
 
 // A Shared Signals stream is registered and paused, and a transmitter
-// accepted, through the Admin API as `signari ssf` does it (6.07): a
+// accepted, through the Admin API as `signari ssf` does it: a
 // receiver's token sealed and never read back, and a stream only ever for a
 // client of the organisation named.
 func TestSharedSignalsAreConfiguredThroughTheAPI(t *testing.T) {
@@ -119,7 +119,7 @@ func TestSharedSignalsAreConfiguredThroughTheAPI(t *testing.T) {
 		t.Errorf("the sources read %s", got.Body.String())
 	}
 
-	// Pulled rather than pushed (12.04): the credential goes one way.
+	// Pulled rather than pushed: the credential goes one way.
 	poll := func(issuer, url, clientID, secret string) map[string]any {
 		return map[string]any{"issuer": issuer, "poll_url": url, "client_id": clientID, "secret": secret}
 	}

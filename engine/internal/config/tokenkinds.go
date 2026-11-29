@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The last of an organisation's configuration (6.25): outposts and inbound
+// The last of an organisation's configuration: outposts and inbound
 // SCIM sources, whose tokens the engine generates and keeps only hashed, so a
 // file has them minted and shown once and can never choose one; Shared
 // Signals streams and sources; and the authorization model.

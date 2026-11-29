@@ -17,7 +17,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A signed LogoutRequest to a service provider's SOAP address (8.03), for a session
+// A signed LogoutRequest to a service provider's SOAP address, for a session
 // that ended with no browser to walk through the redirect chain. Retried like a
 // back-channel logout, since a provider down for a minute has still to be told.
 

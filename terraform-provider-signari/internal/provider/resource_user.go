@@ -114,7 +114,7 @@ func (r *userResource) readUser(ctx context.Context, m *userModel, diags *diag.D
 
 // changes is what a PATCH sets of the person: each field the plan holds
 // differently from was, and only those. An address sent back unchanged once
-// cleared its verified mark (0.46), and an engine from before that fix still
+// cleared its verified mark, and an engine from before that fix still
 // does, so what has not changed is not sent.
 func (m userModel) changes(was userModel) map[string]any {
 	out := map[string]any{}

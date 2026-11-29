@@ -13,7 +13,7 @@ import (
 
 // Every algorithm a key can be made for signs a token this engine accepts, and says so in
 // the header, so an algorithm cannot be added to the list and left out of a switch: the
-// signer, the verifier and at_hash each have one (9.04).
+// signer, the verifier and at_hash each have one.
 func TestEveryAlgorithmSignsWhatTheEngineVerifies(t *testing.T) {
 	for _, alg := range keys.AllAlgorithms {
 		k, err := keys.Generate(keys.NewKID(), alg)

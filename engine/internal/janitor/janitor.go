@@ -154,7 +154,7 @@ type Stats struct {
 	Parked           []string
 	// Retained is how many rows the retention deleted, by table.
 	Retained map[string]int
-	// HeadSigned is whether the pass signed the audit chain's head (3.20).
+	// HeadSigned is whether the pass signed the audit chain's head.
 	HeadSigned bool
 	// Behind names the sweeps a pass left work in, because its budget ran out. The
 	// next one carries on; one that says the same every minute is a deployment
@@ -294,7 +294,7 @@ func sweeps(st *Stats, keep store.Retention) []sweep {
 			n, err := store.PurgeStalePollEvents(ctx, tx, pollEventRetention, limit)
 			return int64(n), err
 		}},
-		// Rows nothing reads any more, by the configured retention (3.17).
+		// Rows nothing reads any more, by the configured retention.
 		{"retention", retentionBatch, nil, func(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
 			got, err := store.PurgeRetained(ctx, tx, keep, limit)
 			if err != nil {
@@ -332,7 +332,7 @@ func runPass(ctx context.Context, db *pgxpool.Pool, log *slog.Logger, budget tim
 		return st, nil
 	}
 
-	// The audit chain's signed head (3.20), by the node holding the lock, so no
+	// The audit chain's signed head, by the node holding the lock, so no
 	// second ticker is needed. A head that cannot be signed is logged, and does
 	// not undo the sweeping before it.
 	if fn := headSigner.Load(); fn != nil {
@@ -446,7 +446,7 @@ var retention atomic.Pointer[store.Retention]
 func SetRetention(r store.Retention) { retention.Store(&r) }
 
 // headSigner, when set, signs the audit chain's head if one is due and says
-// whether it did (3.20). serve sets it with the signing keys this package
+// whether it did. serve sets it with the signing keys this package
 // does not hold.
 var headSigner atomic.Pointer[func(context.Context, pgx.Tx) (bool, error)]
 
@@ -478,7 +478,7 @@ func SetRetentionObserver(fn func(table string, n int)) {
 var lastPass atomic.Int64
 
 // LastPass is when this process last completed a janitor pass, or the zero
-// time (3.08). A janitor that stopped was invisible until a table had grown.
+// time. A janitor that stopped was invisible until a table had grown.
 func LastPass() time.Time {
 	if s := lastPass.Load(); s > 0 {
 		return time.Unix(s, 0)

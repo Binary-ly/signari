@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// A read's ETag is the version from before its rows were read (0.20): a change
+// A read's ETag is the version from before its rows were read: a change
 // that commits while the handler reads must leave the tag behind it, so the
 // write sent back with the tag is refused rather than made over the change.
 func TestAReadIsTaggedWithTheVersionFromBeforeItsRows(t *testing.T) {

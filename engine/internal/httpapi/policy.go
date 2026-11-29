@@ -315,7 +315,7 @@ func sessionFactors(ctx context.Context, db interface {
 //
 // The organisation's policy, and the session's factors it is judged with, are read only
 // when the client's lookup on this request found the organisation has one, as the
-// authorization endpoint asks (E.25): most have none, and every exchange, jwt-bearer and
+// authorization endpoint asks: most have none, and every exchange, jwt-bearer and
 // pre-authorized grant read both for nothing.
 func (s *Server) grantRefusedByPolicy(w http.ResponseWriter, r *http.Request, c *clients.Client,
 	userID, sid, scope, via string) bool {
@@ -393,7 +393,7 @@ func (s *Server) impossibleTravelIn(ctx context.Context, q interface {
 	return v.Impossible
 }
 
-// riskElevated is the flow's `risk_elevated` (4.10): this sign-in could not
+// riskElevated is the flow's `risk_elevated`: this sign-in could not
 // have followed the last one, or it comes from a country the person has never
 // signed in from. Both need a GeoIP source (SIGNARI_GEOIP_DB or _STATIC) and
 // history; without either nothing fires, so a first sign-in, or a deployment
@@ -406,7 +406,7 @@ func (s *Server) riskElevated(ctx context.Context, q interface {
 	return s.riskScore(ctx, q, userID, ip) > 0
 }
 
-// riskScore is what riskElevated decides on, as the number a session keeps (11.07).
+// riskScore is what riskElevated decides on, as the number a session keeps.
 // Nothing is read for an address no GeoIP source can place, which is every address of
 // a deployment that has none.
 func (s *Server) riskScore(ctx context.Context, q interface {

@@ -13,7 +13,7 @@ import (
 )
 
 // A password checked by the operator's own service, for somebody migrating from a system
-// this engine cannot reach (10.07, 10.14). provider.HookPasswordVerify says when.
+// this engine cannot reach. provider.HookPasswordVerify says when.
 
 // PasswordHookRequest is what the provider is asked.
 type PasswordHookRequest struct {
@@ -65,7 +65,7 @@ func ConsultPasswordProvider(ctx context.Context, q providerReader, root *keys.R
 }
 
 // TryPasswordProvider is delegated.Verifier.Test for a `hook` source: the call a pending
-// person's sign-in makes, and the step it stopped at (7.18).
+// person's sign-in makes, and the step it stopped at.
 func TryPasswordProvider(ctx context.Context, q providerReader, root *keys.RootKey,
 	client func(time.Duration) *http.Client, orgID, username, password string) delegated.Result {
 

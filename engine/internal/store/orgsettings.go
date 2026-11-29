@@ -10,7 +10,7 @@ import (
 )
 
 // OrgSettings is an organisation's sign-in and session policy: each field one
-// an `instance` command sets, read together for the Admin API (6.07).
+// an `instance` command sets, read together for the Admin API.
 type OrgSettings struct {
 	MaxConcurrentSessions int
 	SessionLimitBehaviour string

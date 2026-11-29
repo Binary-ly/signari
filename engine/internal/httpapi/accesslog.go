@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// SetAccessLog turns on one log line per request (3.07): the method, the
+// SetAccessLog turns on one log line per request: the method, the
 // route that matched, the status, the bytes written and how long it took,
 // with the request's correlation id. Off by default. The route is the
 // pattern, `GET /admin/users/{userID}`, never the path, which would put a

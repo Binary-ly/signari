@@ -7,7 +7,7 @@ import (
 )
 
 // A PostgreSQL older than the release runs on is refused by verify and by
-// migrate before anything is applied (3.28). Nothing declared a range: an
+// migrate before anything is applied. Nothing declared a range: an
 // older server failed part way through the migrations. The floor is raised
 // above this server's major to make it the old one.
 func TestAnUnsupportedPostgreSQLIsRefused(t *testing.T) {

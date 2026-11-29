@@ -10,7 +10,7 @@ import (
 )
 
 // A dynamic registrant asking for a secret gets one when the policy allows it,
-// and a public client otherwise (2.30). The policy was read and nothing could
+// and a public client otherwise. The policy was read and nothing could
 // set it, so every registered client was public whatever was asked for; and no
 // test covered the confidential branch at all.
 func TestDynamicRegistrationMintsAConfidentialClientOnlyWhenAllowed(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// "Stay signed in on this device" (5.11): a session cookie that outlasts the
+// "Stay signed in on this device": a session cookie that outlasts the
 // browser, for what the session has left, where the organisation offers it and
 // the person asks for it -- and not because a second factor's "remember this
 // device" was ticked.

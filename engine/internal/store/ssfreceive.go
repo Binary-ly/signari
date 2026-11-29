@@ -34,7 +34,7 @@ var ErrAmbiguousSource = errors.New("the token's audiences name more than one " 
 // The pair is unique across organisations (migration 0138), so one audience
 // finds at most one source. A token naming several audiences could still name
 // two organisations' sources, and that is refused rather than resolved. Only
-// instanceID's sources are looked at (6.12).
+// instanceID's sources are looked at.
 func SourceFor(ctx context.Context, q Querier, issuer string, audiences []string, instanceID string) (ssf.Source, bool, error) {
 	var s ssf.Source
 	lowered := make([]string, 0, len(audiences))
@@ -74,7 +74,7 @@ func SourceFor(ctx context.Context, q Querier, issuer string, audiences []string
 // Only for choosing the registered error code when SourceFor finds nothing: a
 // token addressed to a recipient here carries an issuer that recipient does not
 // accept (`invalid_issuer`), and one addressed elsewhere is not for us at all
-// (`invalid_audience`). It selects no source. "Here" is instanceID (6.12).
+// (`invalid_audience`). It selects no source. "Here" is instanceID.
 func AudienceIsReceived(ctx context.Context, q rowQuerier, audiences []string, instanceID string) (bool, error) {
 	lowered := make([]string, 0, len(audiences))
 	for _, a := range audiences {
@@ -120,7 +120,7 @@ func AddSource(ctx context.Context, e Execer, orgID, name, issuer, jwksURI,
 }
 
 // SetSSFSourceEnabled stops or resumes accepting a transmitter's events, as a
-// pruned configuration file asks (6.25): switched off rather than deleted,
+// pruned configuration file asks: switched off rather than deleted,
 // since deleting it takes the record of what it sent.
 func SetSSFSourceEnabled(ctx context.Context, e Execer, orgID, issuer string, enabled bool) error {
 	_, err := e.Exec(ctx, `UPDATE core.ssf_sources SET enabled = $3 WHERE org_id = $1::uuid AND issuer = $2`,

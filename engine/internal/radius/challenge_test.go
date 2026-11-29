@@ -66,8 +66,8 @@ func answer(t *testing.T, s *Server, username, code string, state []byte) *Packe
 }
 
 // A right password is not an Accept for somebody who owes a code: it is a
-// challenge, and only the code, once, with the state it issued, finishes it
-// (7.05). A state is what stands between a device and skipping the password.
+// challenge, and only the code, once, with the state it issued, finishes it.
+// A state is what stands between a device and skipping the password.
 func TestAPasswordIsChallengedAndTheCodeFinishesIt(t *testing.T) {
 	a := &codeAuth{}
 	s := newCodeServer(t, a)

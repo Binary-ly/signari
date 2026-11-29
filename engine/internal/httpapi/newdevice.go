@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Telling a person their account was signed in to from a new device (5.21).
+// Telling a person their account was signed in to from a new device.
 //
 // A device here is a browser on a system, "Firefox on Windows", read from the
 // User-Agent and nothing finer: the version is left out, or every browser
@@ -102,7 +102,7 @@ func (s *Server) newDeviceSignIn(ctx context.Context, r *http.Request, tx pgx.Tx
 	}
 	rows.Close()
 	// As a query that failed outright: no notice decided on part of the
-	// devices, which could call a known one new (0.31).
+	// devices, which could call a known one new.
 	if err := rows.Err(); err != nil {
 		s.log.ErrorContext(ctx, "reading the devices a person has signed in from", "err", err)
 		return family, false

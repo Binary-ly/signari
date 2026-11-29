@@ -50,7 +50,7 @@ func TestRemovalFromTheSearchGroupTakesEffectOnAnOpenConnection(t *testing.T) {
 }
 
 // A write refused to a bound account outside the write group is handed to
-// the writer to record, naming the account and the operation (3.33). It was a
+// the writer to record, naming the account and the operation. It was a
 // log line naming the account, and since 3.07 not even that.
 func TestARefusedWriteIsHandedOnToBeRecorded(t *testing.T) {
 	d := newWritableDir("directory-writers")

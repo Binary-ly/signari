@@ -96,7 +96,7 @@ func personConditionSQL(c *ldapd.Condition, bind func(any) int) (string, bool) {
 			bind(c.Value)), true
 
 	case ldapd.CondGroup:
-		// memberOf: in the group or in a group inside it (11.09), as the entry's
+		// memberOf: in the group or in a group inside it, as the entry's
 		// own memberOf lists every group above.
 		return fmt.Sprintf(`u.id IN (SELECT m.user_id
 			  FROM core.groups g
@@ -125,7 +125,7 @@ func groupConditionSQL(c *ldapd.Condition, bind func(any) int) (string, bool) {
 
 // foldPrefix is a stored fold beginning with parameter n, as a range rather
 // than LIKE, whose function is not leakproof and so can use no index under row
-// security (0.52).
+// security.
 func foldPrefix(column string, n int) string {
 	return fmt.Sprintf("(%[1]s ~>=~ lower($%[2]d) AND %[1]s ~<~ (lower($%[2]d) || chr(1114111)))", column, n)
 }
@@ -133,9 +133,9 @@ func foldPrefix(column string, n int) string {
 var _ ldapd.GroupLister = (*LDAPAuthenticator)(nil)
 
 // Groups answers a page of the organisation's groups that have somebody active
-// in them (7.02), each with its members, ordered by id as List is. Inactive
+// in them, each with its members, ordered by id as List is. Inactive
 // people are not members here, as they are not entries here. A group's members
-// are everybody in it, through the groups inside it too (11.09), each once: a
+// are everybody in it, through the groups inside it too, each once: a
 // client of the directory asking who is in `engineering` is asking that.
 func (a *LDAPAuthenticator) Groups(ctx context.Context, q ldapd.Query) ([]*ldapd.Group, error) {
 	if q.Limit <= 0 {

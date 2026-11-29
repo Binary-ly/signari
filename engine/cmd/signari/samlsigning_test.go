@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// `saml signing` changes only the flags it is given (2.05). It wrote both every
+// `saml signing` changes only the flags it is given. It wrote both every
 // time, so setting a lifetime turned Response signing off again, and a provider
 // that requires a signed Response refused every sign-in from then on.
 func TestSAMLSigningChangesOnlyWhatItIsGiven(t *testing.T) {
@@ -80,7 +80,7 @@ func TestSAMLSigningChangesOnlyWhatItIsGiven(t *testing.T) {
 
 // `saml signing -signature-alg` sets what a provider is signed with, and
 // refuses an algorithm the provider's own instance has no active key for,
-// which would fail every one of its sign-ins at signing (3.15). A flag not
+// which would fail every one of its sign-ins at signing. A flag not
 // given leaves the algorithm alone.
 //
 // A fresh instance with no keys, removed afterwards.

@@ -48,7 +48,7 @@ type loginOrgMemo struct {
 	query, org string
 
 	// And the instance's first organisation, defaultOrg's answer: the page's
-	// recovery link and its sign-up link each asked it, a statement each (E.35).
+	// recovery link and its sign-up link each asked it, a statement each.
 	defaultAsked bool
 	defaultOrg   string
 	defaultErr   error
@@ -126,7 +126,7 @@ func (s *Server) clientOrg(ctx context.Context, authzQuery string) string {
 
 // onlyOrg is the instance's organisation when it has exactly one.
 func (s *Server) onlyOrg(ctx context.Context) string {
-	// The only organisation of this instance (6.12): another instance's are
+	// The only organisation of this instance: another instance's are
 	// another issuer's, and counting them made a page of a one-organisation
 	// instance ask whose it was. Two are enough to know it is not one, and this is
 	// a page anybody can load, so it does not count the tenants to find that out.
@@ -279,7 +279,7 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 		providers = append(providers, p)
 	}
 	// As the query's own failure above: a page listing some of the person's
-	// linked providers would read as the whole of them (0.31).
+	// linked providers would read as the whole of them.
 	if err := rows.Err(); err != nil {
 		s.log.ErrorContext(ctx, "listing linked providers", "err", err)
 		http.Error(w, "unavailable", http.StatusInternalServerError)

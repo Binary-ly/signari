@@ -9,7 +9,7 @@ import (
 
 // The identifier check runs for every row and its plan is made once for a
 // statement, so the plan has to be a good one whatever the table looked like when
-// it was made (0.70). Two looks made a bad one: never analysed, where every index
+// it was made. Two looks made a bad one: never analysed, where every index
 // starting with org_id costs the same as the identifier's, and small with
 // statistics, where reading the table is cheapest. A first directory sync is one
 // statement over either. core.users has neither look here, so the real check runs
@@ -87,7 +87,7 @@ func TestTheIdentifierCheckStaysOnItsIndexHoweverTheTableLooked(t *testing.T) {
 }
 
 // A CLI command's transaction moves the version once however many statements it
-// runs (0.70). Each one used to update the one row, a transaction cannot prune its
+// runs. Each one used to update the one row, a transaction cannot prune its
 // own versions of a row, and each update walked past all of them: a realm import
 // is several statements a person. Read inside the transaction, because it holds
 // the row from its first write and other packages move the version around it.

@@ -221,7 +221,7 @@ func TestThePermissionEndpointRequiresAnAuthenticatedResourceServer(t *testing.T
 // The resource server's own credentials are not a PAT. "The authorization server MUST
 // use OAuth and require a valid PAT to secure its protection API endpoints" (Federated
 // Authorization §1.3, specs/uma-fedauthz.txt:122), and the permission endpoint took the
-// client's secret beside it, from before it had resource registration (11.12).
+// client's secret beside it, from before it had resource registration.
 func TestThePermissionEndpointTakesAPATAndNotTheClientsSecret(t *testing.T) {
 	f := newCIBAFixture(t)
 	f.protectionClients(t)

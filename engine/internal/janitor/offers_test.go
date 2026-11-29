@@ -9,7 +9,7 @@ import (
 
 // A credential offer is swept once no token minted from it can still be live,
 // and not before: the credential endpoint reads the offer to learn what its
-// token may be exchanged for. Nothing swept them at all (2.07c).
+// token may be exchanged for. Nothing swept them at all.
 func TestASpentCredentialOfferIsSweptOnlyOnceItsTokenCannotBeLive(t *testing.T) {
 	pool := newPool(t)
 	ctx := context.Background()

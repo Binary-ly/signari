@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation that keeps only a keyed hash of each SMS number (4.28): no
+// An organisation that keeps only a keyed hash of each SMS number: no
 // number is stored, the person types theirs on the code page to be texted a
 // code, a wrong one is told the same as the right one, and a number already
 // stored is hashed at the person's next sign-in.

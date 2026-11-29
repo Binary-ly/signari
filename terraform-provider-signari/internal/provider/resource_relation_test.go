@@ -117,7 +117,7 @@ func TestARelationLivesThroughAnApply(t *testing.T) {
 	}
 }
 
-// Against a real Admin API (6.17): the fake cannot say the server takes this body
+// Against a real Admin API: the fake cannot say the server takes this body
 // and answers a read this way. Needs what the other E2E runs need.
 func TestE2EARelationLivesThroughAnApply(t *testing.T) {
 	endpoint, token, org := os.Getenv("SIGNARI_E2E_ENDPOINT"), os.Getenv("SIGNARI_E2E_TOKEN"), os.Getenv("SIGNARI_E2E_ORG_ID")

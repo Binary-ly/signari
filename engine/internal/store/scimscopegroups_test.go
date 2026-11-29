@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Several groups mean anybody in any of them (7.11), and leaving one of two is not
+// Several groups mean anybody in any of them, and leaving one of two is not
 // leaving the target: an application two teams use took a third group kept by hand.
 func TestATargetLimitedToSeveralGroupsTakesTheirMembers(t *testing.T) {
 	target, first, second := scimScopeFixture(t, false)

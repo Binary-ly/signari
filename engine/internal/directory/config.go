@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/keys"
 )
 
-// A directory source as a configuration file declares it (6.25): what
+// A directory source as a configuration file declares it: what
 // Sources lists plus how it is reached, which a plan compares and an export
 // writes, and a writer for those once it is registered.
 

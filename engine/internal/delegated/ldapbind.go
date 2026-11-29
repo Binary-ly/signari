@@ -78,8 +78,8 @@ var ErrInsecureTransport = fmt.Errorf(
 // a referral, a connection failure — is a refusal, because the question asked is
 // "did this credential work" and every other answer is "not demonstrably".
 //
-// The refusal says which kind it is, as the token-endpoint verifier's does
-// (2.01): ErrRejected when the directory answered no, ErrUnavailable when it
+// The refusal says which kind it is, as the token-endpoint verifier's does:
+// ErrRejected when the directory answered no, ErrUnavailable when it
 // could not be asked. Every error was bare, so the sign-in path took an
 // unreachable directory for a wrong password, charged it to the person, and
 // told them their password was incorrect during somebody else's outage.
@@ -88,7 +88,7 @@ func VerifyLDAP(ctx context.Context, s LDAPSource, username, password string) er
 	return err
 }
 
-// The steps of a bind, as a test names the one that failed (7.18).
+// The steps of a bind, as a test names the one that failed.
 const (
 	StepConfiguration = "configuration"
 	StepDial          = "dial"

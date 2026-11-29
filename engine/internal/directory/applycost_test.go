@@ -51,7 +51,7 @@ func people(suffix string, from, n int) []RemoteUser {
 	return out
 }
 
-// A sync is the same few statements however many people it brings (7.16). It
+// A sync is the same few statements however many people it brings. It
 // was three for each person created or updated and one for each reactivated.
 func TestASyncCostsTheSameHoweverManyItBrings(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

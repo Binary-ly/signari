@@ -126,7 +126,7 @@ func TestTheFirstRuleThatMatchesDecides(t *testing.T) {
 }
 
 // A rule that refuses or asks for more meets every spelling of its path, and a public
-// one only its own (8.26). An application that ignores case serves /ADMIN as /admin,
+// one only its own. An application that ignores case serves /ADMIN as /admin,
 // and the deny written for /admin/** let that spelling through; one that minds case
 // never serves /STATIC as /static, so that spelling is not made public either.
 func TestARuleThatRestrictsMeetsEverySpellingAndOneThatAdmitsOnlyItsOwn(t *testing.T) {

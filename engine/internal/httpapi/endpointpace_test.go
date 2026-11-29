@@ -59,7 +59,7 @@ func TestAConfidentialClientIsPacedAsItselfNotByAddress(t *testing.T) {
 	addr := freshAddress()
 	// Measured as the change across these pushes. The address is drawn from
 	// 62,500, a bucket outlives its window, and one drawn again from an earlier
-	// run of the paced test above once read that run's 61 (0.25).
+	// run of the paced test above once read that run's 61.
 	charged := func() int {
 		t.Helper()
 		var n int

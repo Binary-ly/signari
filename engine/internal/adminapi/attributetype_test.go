@@ -12,7 +12,7 @@ import (
 )
 
 // What the API says when a value does not fit its attribute's type, and when a
-// type is changed under stored values (2.32): 400 and 409, naming the attribute
+// type is changed under stored values: 400 and 409, naming the attribute
 // and never the value.
 func TestTheAPIRefusesAValueThatDoesNotFitItsType(t *testing.T) {
 	s, _ := newTestServer(t)

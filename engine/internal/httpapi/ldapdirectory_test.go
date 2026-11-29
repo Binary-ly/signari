@@ -103,7 +103,7 @@ func directorySearch(filter string) *ldapclient.SearchRequest {
 		ldapclient.NeverDerefAliases, 0, 0, false, filter, []string{"uid", "mail", "memberOf"}, nil)
 }
 
-// Finding one person is one query, however many there are (7.01): it was the
+// Finding one person is one query, however many there are: it was the
 // first 500 people read and filtered here, and anybody after them could not be
 // found at all. Each way a filter can name somebody is asked of the database.
 func TestOnePersonIsOneQueryThroughARealClient(t *testing.T) {
@@ -160,7 +160,7 @@ func TestOnePersonIsOneQueryThroughARealClient(t *testing.T) {
 	}
 }
 
-// Groups come from the database through a real client (7.02): their active
+// Groups come from the database through a real client: their active
 // members only, none that are empty, and none of another organisation's, in one
 // query however many members they hold.
 func TestGroupsComeFromTheDatabase(t *testing.T) {
@@ -232,7 +232,7 @@ func TestGroupsComeFromTheDatabase(t *testing.T) {
 
 // The beginning of a name or an address is one query too, by a range on the
 // stored fold. Somebody with an empty username and no address is named by their
-// id, which no index reads the beginning of, and is found all the same (7.04).
+// id, which no index reads the beginning of, and is found all the same.
 func TestAPrefixIsOneQueryAndHidesNobody(t *testing.T) {
 	f := newDirectoryFixture(t, 120)
 	ctx := context.Background()

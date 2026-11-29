@@ -23,7 +23,7 @@ var ErrNotFound = errors.New("client not found")
 var ErrDisabled = errors.New("client is disabled")
 
 // ErrOrgSuspended means the client's organisation is suspended, refused as a
-// disabled client is (6.09).
+// disabled client is.
 var ErrOrgSuspended = errors.New("the client's organisation is suspended")
 
 // Client is the registry view of a relying party.
@@ -47,14 +47,13 @@ type Client struct {
 	// suppresses only that question; every other check still applies.
 	FirstParty bool
 
-	// OrgSuspended: the client's organisation is out of service (6.09), which
+	// OrgSuspended: the client's organisation is out of service, which
 	// refuses the client wherever a disabled one is refused. Read with the row,
 	// on the request path, like Enabled.
 	OrgSuspended bool
 
 	// InstanceID is the instance the client's organisation belongs to: a
-	// server serving another instance answers as if the client did not exist
-	// (6.12).
+	// server serving another instance answers as if the client did not exist.
 	InstanceID string
 
 	// IssuerAlias, when set, is a REGISTERED legacy issuer this client's tokens
@@ -294,7 +293,7 @@ func Lookup(ctx context.Context, q Querier, clientID string) (*Client, error) {
 }
 
 // QueueLookup queues Lookup's statement on b, so it travels with whatever else the
-// request asks of the database in one round trip (E.23); the client is read with the
+// request asks of the database in one round trip; the client is read with the
 // returned function once the batch has been sent and closed.
 func QueueLookup(b *pgx.Batch, clientID string) func() (*Client, error) {
 	var c *Client

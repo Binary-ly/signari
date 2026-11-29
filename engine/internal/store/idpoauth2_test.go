@@ -8,7 +8,7 @@ import (
 )
 
 // An OAuth 2.0 provider has nothing to discover, so what cannot work is refused in front of
-// whoever typed it (8.15). Nothing a token says is signed, which makes https the whole of
+// whoever typed it. Nothing a token says is signed, which makes https the whole of
 // the trust, and believing an address needs somewhere for the provider to say so.
 func TestAnOAuth2ProviderIsCheckedWhenItIsRegistered(t *testing.T) {
 	good := func() IdentityProviderSpec {

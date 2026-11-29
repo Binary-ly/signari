@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Instances and their appearance (6.07). An instance is an issuer, and every
+// Instances and their appearance. An instance is an issuer, and every
 // organisation under it shares it, so these are read and changed by a
 // deployment-wide caller only: a tenant's token that could see the other
 // issuers, or brand a host its neighbours sign in at, has left its tenancy.

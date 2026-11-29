@@ -16,7 +16,7 @@ import (
 )
 
 // A requested resource becomes the access token's audience, so it must be a
-// resource server the client's organisation registered (1.87). The shape was
+// resource server the client's organisation registered. The shape was
 // the only check, and the comment over it said that stopped a client widening
 // a token: any client could name any https URI and be issued a token another
 // organisation's API, or an internal service trusting this issuer, accepted.

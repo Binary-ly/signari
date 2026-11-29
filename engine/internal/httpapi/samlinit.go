@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// pathSAMLInit starts a sign-in to a service provider from here (8.02): the tile on the
+// pathSAMLInit starts a sign-in to a service provider from here: the tile on the
 // portal, or a link an operator hands out, for an application with no sign-in page of
 // its own to send anybody from.
 const pathSAMLInit = "/saml/init/"

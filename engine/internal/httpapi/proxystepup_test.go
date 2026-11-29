@@ -9,7 +9,7 @@ import (
 )
 
 // A program whose token came from a sign-in too weak for a protected host's policy is
-// told so in RFC 9470's terms (9.09): 401, insufficient_user_authentication, and the
+// told so in RFC 9470's terms: 401, insufficient_user_authentication, and the
 // acr that would pass, so it can send the person to sign in again. The token of the
 // stronger sign-in passes. A refusal no sign-in would change stays a 403, and so does a
 // browser's, which is sent to sign in by the proxy and not by a challenge, and a token

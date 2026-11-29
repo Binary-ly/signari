@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A provisioning target in a configuration file (6.19): its token named by
+// A provisioning target in a configuration file: its token named by
 // reference, needed to make it and followed when it changes; its address moved
 // only with a token for the new one; switched off, never deleted, by a pruned
 // file; and exported without the token, so the export applied elsewhere asks
@@ -154,7 +154,7 @@ func TestAProvisioningTargetIsDeclaredWithItsTokenByReference(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-// How a target's client authenticates is declared by a file (7.14): leaving it
+// How a target's client authenticates is declared by a file: leaving it
 // unsaid is Basic and plans nothing against a target held with Basic, naming the
 // form plans a change and applies it, and the export writes down only the form.
 func TestATargetsClientAuthenticationIsDeclared(t *testing.T) {
@@ -230,7 +230,7 @@ func TestATargetsClientAuthenticationIsDeclared(t *testing.T) {
 }
 
 // A target that takes the authorization code grant is declared by its
-// authorization URL (7.14). What a sign-in there leaves is no file's, so a file
+// authorization URL. What a sign-in there leaves is no file's, so a file
 // that changes the grant says in its plan that the authorization is forgotten, and
 // the export writes the URL and nothing a sign-in left.
 func TestATargetsAuthorizationCodeGrantIsDeclared(t *testing.T) {

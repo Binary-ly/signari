@@ -370,7 +370,7 @@ func TestEveryConfigConsumerThatCachesIsDeclared(t *testing.T) {
 }
 
 // Everything the entrypoint builds is held to the rule the test above holds
-// httpapi's Server to (0.10).
+// httpapi's Server to.
 //
 // That test read one struct. ldapd's and radius's Servers answer binds and
 // access requests, adminapi's answers the console and Terraform, and a cache
@@ -521,7 +521,7 @@ func TestEveryReloadLoopInTheEntrypointIsAccountedFor(t *testing.T) {
 	if !strings.Contains(string(src), "keyRefresher.Run(") {
 		t.Error("cmd/signari no longer starts the signing-key refresher, so keys are fixed at startup")
 	}
-	// The unattended rotator (3.16) is a scheduled job, not a cache: it reads
+	// The unattended rotator is a scheduled job, not a cache: it reads
 	// the keys' state each pass and changes it. Counted here all the same, so
 	// a ticker moved into it from main is still seen.
 	rotator, err := os.ReadFile(filepath.Join(root, "engine", "internal", "keys", "rotator.go"))
@@ -531,7 +531,7 @@ func TestEveryReloadLoopInTheEntrypointIsAccountedFor(t *testing.T) {
 	if !strings.Contains(string(src), "keys.Rotator{") {
 		t.Error("cmd/signari no longer starts the signing-key rotator")
 	}
-	// Scheduled directory syncs (7.15) are a job of the same kind.
+	// Scheduled directory syncs are a job of the same kind.
 	scheduler, err := os.ReadFile(filepath.Join(root, "engine", "internal", "directory", "schedule.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -540,7 +540,7 @@ func TestEveryReloadLoopInTheEntrypointIsAccountedFor(t *testing.T) {
 		t.Error("cmd/signari no longer starts the directory sync scheduler")
 	}
 
-	// And polled Shared Signals sources (12.04).
+	// And polled Shared Signals sources.
 	polls, err := os.ReadFile(filepath.Join(root, "engine", "internal", "httpapi", "ssfpollclient.go"))
 	if err != nil {
 		t.Fatal(err)

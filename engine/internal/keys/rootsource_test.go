@@ -11,7 +11,7 @@ import (
 )
 
 // The root key is read from the variable or from a file that only its owner
-// may read, never from both (3.12). It could only come from the environment.
+// may read, never from both. It could only come from the environment.
 func TestTheRootKeyComesFromTheVariableOrAPrivateFile(t *testing.T) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {

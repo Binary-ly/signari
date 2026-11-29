@@ -15,7 +15,7 @@ import (
 const brokerRefreshMargin = 30 * time.Second
 
 // handleBrokerToken hands an application the token an upstream provider gave the person
-// the access token names (8.17), renewing it first if it is about to end. The scope is
+// the access token names, renewing it first if it is about to end. The scope is
 // per provider, `broker.<slug>`, so being allowed a person's GitHub is not being allowed
 // their Google, and an operator grants it to a client as any other.
 func (s *Server) handleBrokerToken(w http.ResponseWriter, r *http.Request) {

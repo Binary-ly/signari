@@ -10,7 +10,7 @@ import (
 // The authenticator policy can be read and set through this API, by the same
 // writer as `signari webauthn policy`. It was CLI-only, so nothing on the API
 // could see or change which devices an organisation trusts, and the
-// cloned-authenticator refusal could not be set anywhere (2.06).
+// cloned-authenticator refusal could not be set anywhere.
 func TestTheWebAuthnPolicyIsReadAndSetThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	org := anyOrgID(t, s)

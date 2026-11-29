@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A client's name in the reader's language (10.12). RFC 7591 section 2.2 lets a client
+// A client's name in the reader's language. RFC 7591 section 2.2 lets a client
 // name itself in several, "client_name#ja", and lets the server choose which to show "based
 // on system configuration, user preferences or other factors"; one without a tag "MUST be
 // used as is" (specs/rfc7591.txt:703-751). So a page that names a client shows the name

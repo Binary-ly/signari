@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/passwords"
 )
 
-// checkPasswordHashes reports the configured hash cost and pepper (4.08): a
+// checkPasswordHashes reports the configured hash cost and pepper: a
 // setting serve would refuse, every pepper a stored hash names that is not
 // configured -- those passwords can never verify -- and how many are still to
 // move to the current cost or pepper.

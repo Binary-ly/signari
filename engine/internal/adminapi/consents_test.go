@@ -10,7 +10,7 @@ import (
 )
 
 // An administrator sees what a person consented to, and withdraws it through
-// the path /account/connected takes (6.08).
+// the path /account/connected takes.
 func TestAnAdministratorWithdrawsAConsent(t *testing.T) {
 	s, _ := newTestServer(t)
 	ctx := context.Background()

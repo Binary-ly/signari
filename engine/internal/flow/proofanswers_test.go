@@ -9,7 +9,7 @@ import (
 // arrived by an emailed code and by a passkey. A parsed flow answers what it
 // would have worked out, and once asked answers again without working it out:
 // working it out plans every state of the flow's conditions, and allocates doing
-// so, where reading a kept answer allocates nothing (E.33).
+// so, where reading a kept answer allocates nothing.
 func TestAParsedFlowWorksOutEachProofOnce(t *testing.T) {
 	builtin, err := Default()
 	if err != nil {

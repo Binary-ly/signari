@@ -112,8 +112,8 @@ func EnrollDuo(ctx context.Context, q interface {
 }
 
 // SetDuoIntegration stores an organisation's Duo application, its secret
-// already sealed, and turns it on. Behind `signari duo set` and the Admin API
-// (6.07), each of which checks the keys against Duo first.
+// already sealed, and turns it on. Behind `signari duo set` and the Admin API,
+// each of which checks the keys against Duo first.
 func SetDuoIntegration(ctx context.Context, q interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }, orgID, clientID string, sealedSecret []byte, apiHost string, failOpen bool) error {
@@ -155,7 +155,7 @@ func DuoSecretOf(ctx context.Context, db rowQuerier, root *keys.RootKey, orgID s
 }
 
 // RemoveDuoIntegration takes Duo away from an organisation, as a pruned
-// configuration file asks (6.25). Its people's enrolments stay, for when it
+// configuration file asks. Its people's enrolments stay, for when it
 // is set again.
 func RemoveDuoIntegration(ctx context.Context, db interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)

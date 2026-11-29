@@ -22,14 +22,14 @@ import (
 )
 
 // A realm with groups, roles, OTP, passkeys, provider links, attributes and
-// SAML and OIDC clients imports as each can (6.20): the groups by path with
+// SAML and OIDC clients imports as each can: the groups by path with
 // their members, the realm roles as groups, TOTP and HOTP seeds sealed with
 // the counter as this server keeps it, the passkey under the realm's relying
 // party ID, the links to a provider registered here, a SAML client as a
 // service provider. Everything else is named in the report, Keycloak's own
 // apart, and a second run duplicates and resets nothing.
 //
-// What applications know people by comes too (0.44): the user's id is the
+// What applications know people by comes too: the user's id is the
 // subject every token is sent, the user handle their passkeys answer with,
 // and a SAML client's persistent NameID. Where an account here already holds
 // one, the report says so.

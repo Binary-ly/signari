@@ -19,7 +19,7 @@ const (
 	// it matters; short enough that a locked-out user is not stuck for a day.
 	//
 	// CreateRecoveryRequest can waive it for a proven second factor (0012), and
-	// no path proves one before recovery yet (5.12), so every reset waits it out.
+	// no path proves one before recovery yet, so every reset waits it out.
 	RecoveryDelay = 30 * time.Minute
 
 	// RecoveryLifetime is how long the whole request stays usable. A reset link
@@ -125,8 +125,8 @@ func LookupRecovery(ctx context.Context, tx pgx.Tx, tokenHash []byte, now time.T
 	return &r, nil
 }
 
-// WaiveRecoveryDelay records that whoever holds the link proved a second factor
-// (5.12), naming it: the request is usable at once, as one made with a proven
+// WaiveRecoveryDelay records that whoever holds the link proved a second factor,
+// naming it: the request is usable at once, as one made with a proven
 // factor always was -- the delay defends against a mailbox thief, who does not
 // have the factor -- and a flow's mfa stage before the reset is satisfied.
 func WaiveRecoveryDelay(ctx context.Context, tx pgx.Tx, requestID, factor string) error {

@@ -56,7 +56,7 @@ func anonymousSearch(filter string, sizeLimit int) *ldapclient.SearchRequest {
 		sizeLimit, 0, false, filter, []string{"uid"}, nil)
 }
 
-// Somebody past the first page can be found (7.01). The directory read the
+// Somebody past the first page can be found. The directory read the
 // first 500 people and filtered those, so nobody after them existed for any
 // search at all.
 func TestAPersonPastTheFirstPageIsFound(t *testing.T) {

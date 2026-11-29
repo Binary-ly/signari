@@ -145,7 +145,7 @@ func headsJudge(t *testing.T, conn *pgx.Conn, head string) (*ChainState, error) 
 }
 
 // A rewrite recomputed to verify is caught by a signed head, and, with every
-// head in the database removed too, by one kept outside it (3.20). The chain
+// head in the database removed too, by one kept outside it. The chain
 // was unkeyed: a rewrite recomputed after it verified as before.
 func TestARecomputedRewriteIsCaughtByASignedHead(t *testing.T) {
 	conn := scratchChain(t)

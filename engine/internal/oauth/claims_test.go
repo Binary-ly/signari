@@ -7,7 +7,7 @@ import (
 	"signari.dev/engine/internal/clients"
 )
 
-// A request for a claim is a request for its scope and nothing else (9.11): the parameter
+// A request for a claim is a request for its scope and nothing else: the parameter
 // releases nothing a client is not registered for, and it can be run again on a request
 // that came back from sign-in.
 func TestClaimsCompileToWhatTheServerAlreadyDecides(t *testing.T) {

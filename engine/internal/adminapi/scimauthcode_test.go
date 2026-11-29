@@ -193,7 +193,7 @@ func newPerson(t *testing.T, s *Server, org, name string) {
 	t.Cleanup(func() { _, _ = s.db.Exec(context.Background(), `DELETE FROM core.users WHERE id = $1::uuid`, person) })
 }
 
-// From registration to a sync that renews its own grant (7.14): nothing syncs until
+// From registration to a sync that renews its own grant: nothing syncs until
 // somebody signs in at the target, the code their sign-in sends back is redeemed
 // once, with the verifier whose challenge went with it, and every sync asks with the
 // refresh token the last one left.

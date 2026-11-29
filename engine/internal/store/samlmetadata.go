@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/saml"
 )
 
-// A SAML partner registered from its metadata, and asked again (8.01). The
+// A SAML partner registered from its metadata, and asked again. The
 // document is read and verified by the saml package; what lands here has passed.
 
 // SAMLMetadataOrigin is where a partner's details came from and what they had to

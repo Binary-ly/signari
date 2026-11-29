@@ -6,7 +6,7 @@ import (
 )
 
 // Every table holding an organisation's rows is one a configuration file
-// declares, or this says why not (6.19). The list of tables is the schema's,
+// declares, or this says why not. The list of tables is the schema's,
 // so a table added later is named by this test until it is one or the other:
 // a setting an operator can change by command and not by file is the drift a
 // file exists to end, and finding it is cheaper here than in an export that

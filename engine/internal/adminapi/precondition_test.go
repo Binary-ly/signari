@@ -157,7 +157,7 @@ func TestAConcurrentEditIsRefusedRatherThanSilentlyOverwriting(t *testing.T) {
 
 	// Up to three tries. Another package's test can move the global version
 	// between the read and the writes, which refuses both, and is a refusal
-	// the precondition owes them (0.21). Both succeeding is the failure, at
+	// the precondition owes them. Both succeeding is the failure, at
 	// once; only both refused is tried again.
 	var shared int64
 	var ok, refused int
@@ -214,8 +214,8 @@ func TestAConcurrentEditIsRefusedRatherThanSilentlyOverwriting(t *testing.T) {
 	}
 
 	// And exactly one change committed: counted on this client's own records,
-	// since the global version is moved by every other package's tests as well
-	// (0.21), so its delta measured them too.
+	// since the global version is moved by every other package's tests as well,
+	// so its delta measured them too.
 	if n := clientUpdateRecords(t, s, clientID); n != 1 {
 		t.Errorf("%d updates of the client were recorded, want 1: exactly one mutation "+
 			"should have committed", n)
@@ -288,7 +288,7 @@ func TestARefusedPreconditionWritesNothing(t *testing.T) {
 	}
 	// Nothing of this write committed: its record, as its change, is absent.
 	// The global version is not the measure, since other packages' tests move
-	// it meanwhile (0.21); mutationdrift's property 1 checks the bump itself.
+	// it meanwhile; mutationdrift's property 1 checks the bump itself.
 	if n := clientUpdateRecords(t, s, clientID); n != 0 {
 		t.Errorf("a write refused with 412 left %d update record(s)", n)
 	}
@@ -321,7 +321,7 @@ func TestAPreconditionFailureReportsBothVersions(t *testing.T) {
 	}
 	// The version as it was when the write was refused: at least the one read
 	// before it, and no later than now, since other packages' tests move it in
-	// between (0.21).
+	// between.
 	after := currentVersion(t, s)
 	if body.Error != "precondition_failed" || body.Expected != 1 || body.Current < before || body.Current > after {
 		t.Errorf("body = %+v, want precondition_failed expected=1 current in [%d, %d]",

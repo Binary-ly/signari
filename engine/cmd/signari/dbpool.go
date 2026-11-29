@@ -73,8 +73,8 @@ func tagPool(cfg *pgxpool.Config, rootTag string) {
 // connection at a time.
 const defaultWorkerConns = 3
 
-// openWorkerPool opens the background workers' own pool on the same database
-// (3.06). They shared the request pool, so a burst of sign-ins left the outbox
+// openWorkerPool opens the background workers' own pool on the same database.
+// They shared the request pool, so a burst of sign-ins left the outbox
 // waiting for a connection to deliver the logout notices that end sessions
 // elsewhere, and a long janitor pass held connections requests were waiting
 // for. Sized by SIGNARI_DB_WORKER_MAX_CONNS, with the same connection ages as
@@ -128,8 +128,7 @@ func poolConfig(dsn string, getenv func(string) string) (*pgxpool.Config, error)
 	if cfg.ConnConfig.RuntimeParams["application_name"] == "" {
 		cfg.ConnConfig.RuntimeParams["application_name"] = "signari"
 	}
-	// A span per query run while serving a traced request, and nothing else
-	// (3.09).
+	// A span per query run while serving a traced request, and nothing else.
 	cfg.ConnConfig.Tracer = tracing.DB{}
 	if v := getenv("SIGNARI_DB_MAX_CONNS"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 32)

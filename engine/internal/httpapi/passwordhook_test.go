@@ -18,7 +18,7 @@ import (
 )
 
 // A person moves from a system only the operator's own service can talk to, through the
-// `password_verify` hook, at their first sign-in, and leaves a local hash (10.07, 10.14).
+// `password_verify` hook, at their first sign-in, and leaves a local hash.
 // The provider is told who and what they typed, is asked once, and is never asked again;
 // what it says no to is a wrong password, and what it does not answer is an outage.
 func TestAPersonMigratesThroughThePasswordVerifyHook(t *testing.T) {

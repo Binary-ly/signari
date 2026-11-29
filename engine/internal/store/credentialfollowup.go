@@ -17,7 +17,7 @@ import (
 	"signari.dev/engine/internal/oid4vci"
 )
 
-// An offer kept to be fetched, and what a wallet says became of a credential (12.08).
+// An offer kept to be fetched, and what a wallet says became of a credential.
 
 // CredentialOfferPath is where a kept offer is fetched from, under the issuer.
 const CredentialOfferPath = "/oid4vci/offer/"

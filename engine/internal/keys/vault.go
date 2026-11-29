@@ -22,7 +22,7 @@ import (
 	"signari.dev/engine/internal/safedial"
 )
 
-// Vault's transit secrets engine, or OpenBao's, which answers the same API (3.14).
+// Vault's transit secrets engine, or OpenBao's, which answers the same API.
 //
 // Transit makes a key it will not hand out unless asked to when the key is made,
 // and signs with it on request. Each key here is made not exportable and with no

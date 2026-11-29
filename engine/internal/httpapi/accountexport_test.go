@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A person downloads everything kept about them (5.08): the file is theirs and
+// A person downloads everything kept about them: the file is theirs and
 // withholds every credential's value, the download is recorded, and every
 // channel is told. The recent-sign-in and impersonation refusals are
 // TestEveryAccountWriteRequiresRecentAuth's route table.

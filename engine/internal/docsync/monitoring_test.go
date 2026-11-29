@@ -79,7 +79,7 @@ func exprsIn(v any, out *[]string) {
 
 // The alert rules and the dashboard name only series the engine exports, and
 // every alert says how bad it is, what it means and where to read more, on a
-// page a reader can open (3.27). A renamed series otherwise leaves an alert
+// page a reader can open. A renamed series otherwise leaves an alert
 // that can never fire and a panel that reads "No data", and neither says so.
 func TestTheMonitoringNamesOnlyExportedSeries(t *testing.T) {
 	root := repoRoot(t)

@@ -21,7 +21,7 @@ import (
 )
 
 // Provisioning targets as `signari scim` and `signari provision` and the
-// Admin API manage them (6.07): registering one, converging it on the
+// Admin API manage them: registering one, converging it on the
 // desired state, and creating or deleting the groups this deployment owns
 // there. One copy, so the command and the API cannot come to mean different
 // things by "sync".
@@ -257,7 +257,7 @@ type TargetChange struct {
 type TargetOAuth struct{ TokenURL, ClientID, Scope, ClientAuth, AuthorizeURL string }
 
 // UpdateTarget changes a registered target as a configuration file declares
-// it (6.19), checked as AddTarget checks a new one. A SCIM target's base URL
+// it, checked as AddTarget checks a new one. A SCIM target's base URL
 // changes only with its token: the one held was issued for the old address,
 // and sent to a new one it is handed to whoever answers there.
 //
@@ -586,7 +586,7 @@ const countAfter = 1000
 // countLinks has the planner count the links a sync has just written. The next sync
 // joins them to every person, and on a table nothing has counted the planner takes it
 // for a handful and walks all of it per person: with 100,000 linked a sync that had
-// nothing to do took 325 seconds, and 262 milliseconds counted (0.86). Autovacuum gets
+// nothing to do took 325 seconds, and 262 milliseconds counted. Autovacuum gets
 // there in its own time, so a failure here costs that and no more, and everybody has
 // been provisioned whatever it answers.
 func countLinks(ctx context.Context, db DB, created int) {
@@ -690,7 +690,7 @@ func syncGroups(ctx context.Context, db DB, t scim.Target, hc *http.Client, appl
 }
 
 // remoteMembers is everybody in the group at the target, through the groups inside
-// it too (11.09), as people: a target is sent who is in the group, not a group inside
+// it too, as people: a target is sent who is in the group, not a group inside
 // another, which not every target can hold.
 func remoteMembers(ctx context.Context, db DB, targetID, groupID string) (map[string]bool, error) {
 	rows, err := db.Query(ctx, `

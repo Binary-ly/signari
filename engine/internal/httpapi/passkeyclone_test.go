@@ -12,7 +12,7 @@ import (
 // A passkey whose signature counter did not advance is refused by default, and
 // admitted (still recorded) when the organisation turns the refusal off. The
 // refusal hung on a configuration field nothing assigned, so it could not be
-// switched on at all (2.06).
+// switched on at all.
 func TestACounterThatDidNotAdvanceIsRefusedByDefault(t *testing.T) {
 	j := newPasskeyJourney(t)
 	ctx := context.Background()

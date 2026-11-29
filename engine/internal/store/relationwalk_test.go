@@ -208,7 +208,7 @@ func (w *walkStatements) Query(ctx context.Context, sql string, args ...any) (pg
 	return w.q.Query(ctx, sql, args...)
 }
 
-// The questions of one request that meet the same folders walk them once (E.17): a
+// The questions of one request that meet the same folders walk them once: a
 // document nine folders down costs a statement a folder, and a hundred in one folder
 // cost that a hundred times over before. What a walk settles, held along the path it
 // found and not held wherever it looked and found nothing, answers the next walk of the
@@ -341,7 +341,7 @@ tests:
 	}
 }
 
-// A batch's walks take their first step together (E.17). A relation that step finds
+// A batch's walks take their first step together. A relation that step finds
 // nothing behind is settled as not held, and its walk then asks nothing at all; one
 // with something behind it, a row of its own or a parent to go through, is left to its
 // walk, which takes its first level from the step's rows, asks only what lies beyond,

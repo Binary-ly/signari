@@ -13,7 +13,7 @@ import (
 	"signari.dev/terraform-provider-signari/internal/signari"
 )
 
-// An admin token minted through Terraform against a REAL Admin API (6.17):
+// An admin token minted through Terraform against a REAL Admin API:
 // its secret, from the apply, reads what its scope allows and nothing more;
 // it imports with what it is limited to; destroyed, it is revoked, and the
 // refresh after that drops it so the next plan mints another.

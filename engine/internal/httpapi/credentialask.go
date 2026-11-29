@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The authorization code flow of OID4VCI (12.06): a wallet asks for a credential at
+// The authorization code flow of OID4VCI: a wallet asks for a credential at
 // the authorization endpoint with details of type openid_credential, the holder
 // signs in and approves it, and the token it gets names what it was granted.
 

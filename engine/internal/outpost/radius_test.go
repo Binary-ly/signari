@@ -71,7 +71,7 @@ func accessRequest(t *testing.T, username, password string) []byte {
 	return pkt
 }
 
-// A RADIUS outpost, over UDP, in front of a core (8.31): a password the core takes is an
+// A RADIUS outpost, over UDP, in front of a core: a password the core takes is an
 // Access-Accept, one it refuses an Access-Reject, and when the core cannot be asked the
 // device hears nothing, so it goes on to its next server rather than being told a person's
 // password is wrong.

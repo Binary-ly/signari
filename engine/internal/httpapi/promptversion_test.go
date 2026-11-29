@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Terms changed while somebody was reading them (5.13): their answer is to the
+// Terms changed while somebody was reading them: their answer is to the
 // version they were shown, so it is refused and the new text shown; answering
 // that signs them in, and only the answer to what they read is recorded.
 func TestAnAnswerToTermsChangedWhileReadingIsRefused(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 )
 
 // restoreFinalize ends every session and refresh family a restored database
-// brought back (3.10). The restore runbook used to stop at "check the
+// brought back. The restore runbook used to stop at "check the
 // signing keys open", and every session ended after the backup was taken --
 // by logout, by an administrator, by deactivating somebody -- was live again.
 //

@@ -87,7 +87,7 @@ func (a *LDAPAuthenticator) WithMFAGate(g MFAGate) *LDAPAuthenticator {
 	return &c
 }
 
-// WithCodes lets a bind carry a code after its password (7.05).
+// WithCodes lets a bind carry a code after its password.
 func (a *LDAPAuthenticator) WithCodes(c CodeCheck) *LDAPAuthenticator {
 	copied := *a
 	copied.codes = c
@@ -453,7 +453,7 @@ func (a *LDAPAuthenticator) Lookup(ctx context.Context, username string) (*ldapd
 	return &id, nil
 }
 
-// List answers a page of the directory (7.01), ordered by id so a position
+// List answers a page of the directory, ordered by id so a position
 // stays one, and narrowed by what the filter says about who could match. The
 // page is chosen before anybody's groups are read.
 func (a *LDAPAuthenticator) List(ctx context.Context, q ldapd.Query) ([]*ldapd.Identity, error) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Device posture and a risk score reach the decision point from the session (11.07), so a
+// Device posture and a risk score reach the decision point from the session, so a
 // model may ask about them. What it asks of a request with no session is a refusal: no
 // score is not a low one, and no device is not a managed one.
 func TestAModelAsksWhatTheSessionShowed(t *testing.T) {

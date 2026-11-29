@@ -15,7 +15,7 @@ import (
 )
 
 // serve refuses to start under GODEBUG=fips140=only with RADIUS, the breach
-// check, or anybody enrolled in TOTP, naming each and what to do (3.11); and
+// check, or anybody enrolled in TOTP, naming each and what to do; and
 // refuses nothing when the mode is not enforced. Each used to fail by
 // panicking the request that reached it. Against a database of its own, so the
 // TOTP count is exactly this test's.

@@ -23,7 +23,7 @@ import (
 )
 
 // The validated writers for client settings that more than one surface sets.
-// The CLI's `client set-*` verbs and the Admin API's PATCH call these (6.03),
+// The CLI's `client set-*` verbs and the Admin API's PATCH call these,
 // so the two refuse the same things for the same reasons. They lived in the
 // CLI alone, and the Admin API could set none of them. Each refusal wraps
 // ErrInvalidClientSetting; an unknown client is ErrClientNotFound.

@@ -14,7 +14,7 @@ import (
 )
 
 // What an organisation reads people from and verifies them with, in a
-// configuration file (6.25): directory sources, the Duo integration and the
+// configuration file: directory sources, the Duo integration and the
 // migration source. Each authenticates with something its own system issued,
 // named by reference as 6.19's kinds name theirs, and none is contacted by a
 // plan: `signari dir`, `signari duo set` and `signari migration-source` reach

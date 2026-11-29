@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Finding a person uses an index on the engine's own connection (0.52).
+// Finding a person uses an index on the engine's own connection.
 //
 // Everything else in this suite connects as a role that bypasses row security,
 // so a query that reads every person looks fine in every other test: under a

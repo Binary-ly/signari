@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Self-sign-up (6.07), as `signari signup enable|disable` sets it: which
+// Self-sign-up, as `signari signup enable|disable` sets it: which
 // addresses may make an account themselves, which groups the account joins,
 // whether it proves its address first and whether it waits for an
 // administrator. Off is no rule, and only invitations and administrators make

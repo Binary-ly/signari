@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/passwords"
 )
 
-// An /etc/shadow file (4.09): name:hash:..., one account a line. The hashes
+// An /etc/shadow file: name:hash:..., one account a line. The hashes
 // are crypt(3) -- SHA-crypt ($5$, $6$) on any current distribution, md5-crypt
 // ($1$) on old ones -- and verify as they are at the first sign-in, which
 // replaces them with Argon2id, as every imported hash does.

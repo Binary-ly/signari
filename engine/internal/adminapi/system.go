@@ -10,7 +10,7 @@ import (
 	"signari.dev/engine/internal/migrate"
 )
 
-// What the deployment is, for the automation that manages it (6.08): which
+// What the deployment is, for the automation that manages it: which
 // release and commit serves this API, which schema it runs against and which
 // the binary carries, whether the binary is pinned to a schema fingerprint,
 // how many issuers and organisations it holds, and the limits this listener
@@ -71,7 +71,7 @@ type adminLimits struct{ arrivals, perToken int }
 
 // limitsFromEnv reads SIGNARI_ADMIN_RATE and SIGNARI_ADMIN_TOKEN_RATE, the
 // listener's arrivals and one token's, each 1 to 100000 a second. Fixed until
-// October 2026 (6.08), so a provisioning run larger than they allowed could
+// October 2026, so a provisioning run larger than they allowed could
 // only be slowed down, and a value that does not parse is refused at startup
 // rather than replaced by a default nobody chose.
 func limitsFromEnv() (adminLimits, error) {

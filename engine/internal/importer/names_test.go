@@ -14,7 +14,7 @@ import (
 
 // A realm export's names reach the account, and a re-run never replaces a
 // name the account already holds. The importer read firstName and lastName
-// and wrote neither (2.15).
+// and wrote neither.
 func TestAnImportedPersonKeepsTheirNames(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {

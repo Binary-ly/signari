@@ -11,7 +11,7 @@ import (
 )
 
 // An admin token from the CLI expires in ninety days unless asked otherwise,
-// and never only when -expires-in 0 says so (6.04).
+// and never only when -expires-in 0 says so.
 func TestAnAdminTokenFromTheCLIExpiresUnlessToldNotTo(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {

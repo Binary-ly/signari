@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// The token_issue provider at work (2.03): what it may contribute reaches the
+// The token_issue provider at work: what it may contribute reaches the
 // access token, at the code and at every refresh after it; what it may not is
 // dropped; a claim the engine owns cannot be planted; and its veto stops a
 // refresh, where it used to stop the code and nothing after it.

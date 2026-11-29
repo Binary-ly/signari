@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An instance's signing keys (6.07), as `signari keys list|rotate|retire`
+// An instance's signing keys, as `signari keys list|rotate|retire`
 // manage them: never their private halves, and each step of rotation the safe
 // one for now. The keys sign for every organisation of the instance, so only a
 // deployment-wide token reads or rotates them.

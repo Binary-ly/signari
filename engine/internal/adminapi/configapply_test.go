@@ -14,7 +14,7 @@ import (
 )
 
 // A configuration file is planned and applied through the Admin API as
-// `signari plan` and `signari apply` take it (6.07): the plan writes nothing
+// `signari plan` and `signari apply` take it: the plan writes nothing
 // and names the version it read, an apply over a deployment that moved since
 // is refused, a file already in force moves nothing, and every change needs
 // the scope its own route would.
@@ -160,9 +160,9 @@ func TestAConfigurationFileIsPlannedAndAppliedThroughTheAPI(t *testing.T) {
 }
 
 // A file the deployment cannot honour, which only the plan can see, is the
-// caller's mistake: 400 config_refused with the reason, planned or applied
-// (6.19), not a server error.
-// A file naming a secret by reference is refused here, dry run or not (6.19):
+// caller's mistake: 400 config_refused with the reason, planned or applied,
+// not a server error.
+// A file naming a secret by reference is refused here, dry run or not:
 // read by the server, the reference would be the server's environment, sent or
 // signed with to a URL the caller chose. Without one, the apply mints the
 // secret and answers it once, as the route registering a provider does.

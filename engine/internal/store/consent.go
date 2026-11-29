@@ -155,10 +155,10 @@ type ConnectedApp struct {
 	ActiveTokens int
 	// OfflineUntil is when the last offline grant to the application ends, nil
 	// when it has none: until then it can act for the person while they are
-	// signed out (5.10), and they should be able to see that it can.
+	// signed out, and they should be able to see that it can.
 	OfflineUntil *time.Time
 	// PersistedClaimsUntil is when the last UMA persisted claims token the
-	// application holds about the person ends, nil when it holds none (11.12):
+	// application holds about the person ends, nil when it holds none:
 	// until then it is given tokens on their claims without asking them again.
 	PersistedClaimsUntil *time.Time
 }
@@ -171,11 +171,11 @@ type ConnectedApp struct {
 //
 // An application holding a live grant with no consent on record is listed too:
 // a first-party client skips the consent screen, so it never had one, and an
-// offline grant to it can act for the person while they are signed out
-// (5.10). Unlisted, they could neither see that nor remove it. Its scopes are
+// offline grant to it can act for the person while they are signed out.
+// Unlisted, they could neither see that nor remove it. Its scopes are
 // those of its newest refresh token.
 //
-// So is one holding a persisted claims token about them (11.12), which is
+// So is one holding a persisted claims token about them, which is
 // given tokens on their claims without asking them again for a month: a grant
 // in all but name, and one they had no way to see or end but signing out
 // everywhere. It has no scopes of its own.
@@ -249,9 +249,9 @@ func ConnectedApps(ctx context.Context, db *pgxpool.Pool, userID string) ([]Conn
 // of refresh lineages, and why the page says minutes rather than immediately.
 //
 // reason is recorded on each grant it revokes: the person, from their account
-// page, or an administrator, from the Admin API (6.08).
+// page, or an administrator, from the Admin API.
 //
-// The application's persisted claims tokens about the person go too (11.12):
+// The application's persisted claims tokens about the person go too:
 // left, it would go on being given tokens on their claims after they took its
 // access away.
 func DisconnectApp(ctx context.Context, tx pgx.Tx, userID, clientID, reason string) (int64, error) {

@@ -11,7 +11,7 @@ import (
 )
 
 // An authorization model is stored and a relation granted and revoked
-// through the Admin API as `signari authz` does it (6.07): a model whose own
+// through the Admin API as `signari authz` does it: a model whose own
 // tests fail never reaches the table, and a grant decides the next question.
 func TestAuthorizationIsConfiguredThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

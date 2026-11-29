@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Remote-access connections in a configuration file (6.19): machines somebody
+// Remote-access connections in a configuration file: machines somebody
 // may reach through the browser. What guacd signs in to the machine with is
 // named by reference, compared when given, and never in an export.
 

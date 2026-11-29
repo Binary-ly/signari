@@ -9,7 +9,7 @@ import (
 )
 
 // The SOAP binding, for the one thing it is used for here: telling a service provider
-// of a logout with no browser to carry it (8.03).
+// of a logout with no browser to carry it.
 
 // SOAPAction is what the binding's receivers look for in that header.
 const SOAPAction = "http://www.oasis-open.org/committees/security"

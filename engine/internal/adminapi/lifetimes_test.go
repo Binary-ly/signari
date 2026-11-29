@@ -12,7 +12,7 @@ import (
 )
 
 // The client PATCH sets token lifetimes through the same writer as `client
-// set-lifetimes` and `apply`, changing only the one it names (2.23).
+// set-lifetimes` and `apply`, changing only the one it names.
 func TestAClientPATCHSetsTokenLifetimes(t *testing.T) {
 	s, _ := newTestServer(t)
 	org := anyOrgID(t, s)

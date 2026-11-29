@@ -32,8 +32,8 @@ func userinfoStatus(t *testing.T, f *tokenFixture, token string) int {
 	return code
 }
 
-// A client revoking its own access token puts the jti on the denylist in one statement
-// (E.23), and nothing else is asked first: not whether a signed token of ours is a refresh
+// A client revoking its own access token puts the jti on the denylist in one statement,
+// and nothing else is asked first: not whether a signed token of ours is a refresh
 // token, nor the instance's issuer aliases, nor a transaction for one statement. The
 // record is written as before, and the token is revoked.
 func TestRevokingItsOwnAccessTokenIsOneStatementAndItsRecord(t *testing.T) {

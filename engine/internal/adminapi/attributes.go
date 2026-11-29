@@ -169,7 +169,7 @@ func (s *Server) listAttributes(w http.ResponseWriter, r *http.Request) {
 	}
 	// By the names the declaration takes, as every other response is: the
 	// store type went out as it was, so this one route answered in Go's field
-	// names (ID, ValueType, UserReadable) where the rest say snake_case (6.02).
+	// names (ID, ValueType, UserReadable) where the rest say snake_case.
 	out := make([]attributeView, 0, len(attrs))
 	for _, a := range attrs {
 		out = append(out, attributeView{ID: a.ID, Name: a.Name, DisplayName: a.DisplayName,
@@ -353,7 +353,7 @@ func (s *Server) setUserAttributes(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// clearUserAttribute removes one of a person's values (6.07). Before it the
+// clearUserAttribute removes one of a person's values. Before it the
 // Admin API could set a value and never take one away, so a leaver's
 // department could only be overwritten with another.
 func (s *Server) clearUserAttribute(w http.ResponseWriter, r *http.Request) {

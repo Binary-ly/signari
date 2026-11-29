@@ -68,7 +68,7 @@ func (f *scimFixture) expect(t *testing.T, collection string, cases []filterCase
 	}
 }
 
-// The row (7.10): `externalId eq`, and `and` and `or`, with the rest of Table 3
+// The row: `externalId eq`, and `and` and `or`, with the rest of Table 3
 // over what the resources return. Each case has an answer that a filter ignored,
 // or read as anything else, would get wrong.
 func TestAListFilterAsksWhatTheGrammarSays(t *testing.T) {

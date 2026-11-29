@@ -7,7 +7,7 @@ import (
 	"signari.dev/engine/internal/i18n"
 )
 
-// A person choosing the language the pages and their mail speak (5.20).
+// A person choosing the language the pages and their mail speak.
 //
 // users.locale was set only by `signari user locale`, and pages followed the
 // browser's Accept-Language alone. The account page now has a selector: the

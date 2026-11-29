@@ -15,7 +15,7 @@ import (
 )
 
 // A rule on a person's attributes, from the operator declaring one to a decision that turns
-// when the value does (11.08). Read on each decision, as who somebody is always is, and a
+// when the value does. Read on each decision, as who somebody is always is, and a
 // rule that could not be met or should not read what it names is refused when it is stored.
 func TestARuleAsksAboutAPersonsAttributes(t *testing.T) {
 	f := newTokenFixture(t)

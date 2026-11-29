@@ -13,7 +13,7 @@ import (
 )
 
 // Deciding the UMA requests waiting for a resource owner, behind `signari uma
-// approve|deny` and the Admin API (6.07), one implementation for both.
+// approve|deny` and the Admin API, one implementation for both.
 
 var (
 	// ErrUMADecided is a request decided already.

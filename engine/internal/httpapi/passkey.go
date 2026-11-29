@@ -532,7 +532,7 @@ func (s *Server) finishPasskeyRegistration(w http.ResponseWriter, r *http.Reques
 		// Told plainly, because the number is the difference between a recoverable
 		// lost device and a dead account.
 		"passwordless_available": total >= store.MinCredentialsForPasswordless,
-		// No promise of removing the password, which no page offers yet (5.15).
+		// No promise of removing the password, which no page offers yet.
 		"hint": map[bool]string{
 			true:  "You have passkeys on more than one device, so losing one does not lock you out.",
 			false: "Add a passkey on a second device too, so losing this one does not lock you out.",
@@ -632,7 +632,7 @@ func (s *Server) handlePasskeyLoginFinish(w http.ResponseWriter, r *http.Request
 		return
 	}
 	// "Stay signed in", from the query passkey.js adds when it is ticked, kept
-	// for a stage that completes the sign-in later (5.11).
+	// for a stage that completes the sign-in later.
 	s.noteRemember(w, r)
 	ctx := r.Context()
 	defer s.clearCeremony(w)
@@ -771,7 +771,7 @@ func (s *Server) recordAssertion(ctx context.Context, tx pgx.Tx, cred *webauthn.
 	// The specification says the relying party "SHOULD guide the user through a
 	// process to validate their other authentication factors" (specs/
 	// webauthn.txt:5039). Recorded, and the person told, with the way to their
-	// other factors and to another passkey (5.23); it was recorded only. Told
+	// other factors and to another passkey; it was recorded only. Told
 	// once per transition: the flag stored below is the new 0, so the next
 	// assertion from the same state says nothing.
 	if stored.BackupState && !cred.Flags.BackupState {
@@ -873,7 +873,7 @@ func ceremonyFor(p store.WebAuthnPolicy) passkeys.Ceremony {
 
 // userByHandle resolves the 64-byte user handle from a signed assertion.
 func (s *Server) userByHandle(ctx context.Context, handle []byte) (*passkeys.User, string, string, error) {
-	// This instance's users only (6.12): two instances may share a relying
+	// This instance's users only: two instances may share a relying
 	// party id, and then a passkey made at one verifies at the other.
 	var userID, orgID, email, username string
 	if err := s.db.QueryRow(ctx, `

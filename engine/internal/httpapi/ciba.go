@@ -383,7 +383,7 @@ func (s *Server) renderBackchannel(w http.ResponseWriter, r *http.Request, userI
 	for _, p := range pending {
 		ids = append(ids, p.ClientID)
 	}
-	// Each in the reader's language when it has a name in it (10.12), read at once.
+	// Each in the reader's language when it has a name in it, read at once.
 	names, err := store.ClientNamesOf(r.Context(), s.db, ids)
 	if err != nil {
 		s.log.WarnContext(r.Context(), "reading clients' names", "err", err)

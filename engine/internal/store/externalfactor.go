@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/flow"
 )
 
-// The services an external_factor stage sends somebody to (10.03), behind
+// The services an external_factor stage sends somebody to, behind
 // `signari external-factor`, the Admin API and `external_factors:` in a
 // configuration file. internal/extfactor says what is believed and why.
 

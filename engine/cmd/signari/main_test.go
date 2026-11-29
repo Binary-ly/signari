@@ -116,7 +116,7 @@ func TestAFederationKeySetCarryingPrivateMaterialIsRefused(t *testing.T) {
 
 // `user create` and `client create` act in the organisation -org names, and
 // refuse to guess when it names none and there are several. Both took the
-// oldest organisation whatever -org said (2.16).
+// oldest organisation whatever -org said.
 func TestCreateCommandsActInTheOrganisationNamed(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {

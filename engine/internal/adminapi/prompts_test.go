@@ -7,7 +7,7 @@ import (
 )
 
 // A prompt is defined, reworded and disabled through the Admin API as `signari
-// prompt` does it (6.07): checked before it is stored, versioned when what a
+// prompt` does it: checked before it is stored, versioned when what a
 // person reads changes and not when its order does, and kept when disabled.
 func TestAPromptIsDefinedRewordedAndDisabledThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

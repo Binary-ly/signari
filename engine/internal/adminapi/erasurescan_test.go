@@ -14,7 +14,7 @@ import (
 
 // A person's whole life through the API, created, renamed, re-addressed,
 // deactivated and erased, leaves the audit trail holding the evidence of each
-// step and none of the identifiers they could ask to have erased (3.23).
+// step and none of the identifiers they could ask to have erased.
 // Erasure leans on that: the trail is append-only and nothing in it is
 // encrypted, so anything personal written there would survive the shred.
 func TestAnErasedPersonLeavesNoIdentifierInTheAuditTrail(t *testing.T) {
@@ -130,7 +130,7 @@ func TestAnErasedPersonLeavesNoIdentifierInTheAuditTrail(t *testing.T) {
 }
 
 // Erasing a person leaves none of their identifiers anywhere in core, and a
-// person who never enrolled a second factor can be erased at all (3.37). The
+// person who never enrolled a second factor can be erased at all. The
 // shred touched only what was sealed under the subject's key, so the account,
 // with the address and the names, stayed; and without a key the request was
 // refused as unknown, "nothing here to destroy".
@@ -183,7 +183,7 @@ func TestAnErasedPersonLeavesNoIdentifierAnywhere(t *testing.T) {
 	}
 	grantTo(identifiers[0])
 	// A changed address queues a notice to the old one, which carries it; the
-	// old address is one of the identifiers that must not survive (5.04).
+	// old address is one of the identifiers that must not survive.
 	moved := "moved" + tag + "@example.test"
 	if rec := call(t, s, http.MethodPatch, "/admin/users/"+created.ID, testToken, map[string]any{
 		"email": moved}); rec.Code != http.StatusOK {

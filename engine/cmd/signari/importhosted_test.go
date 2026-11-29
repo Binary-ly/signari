@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store/storetest"
 )
 
-// `import entra` through run(), so the flags reach the importer (6.26): a dry run
+// `import entra` through run(), so the flags reach the importer: a dry run
 // writes nobody, the import then makes the enabled person, keeps their object ID
 // as their id and links them to the -via provider by it, and an import with no
 // -file says how to get one.

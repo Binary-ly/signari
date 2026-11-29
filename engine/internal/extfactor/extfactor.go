@@ -1,5 +1,5 @@
-// Package extfactor is the wire contract of the external_factor sign-in stage
-// (10.03): a service of the operator's own proves something about a person, and
+// Package extfactor is the wire contract of the external_factor sign-in stage:
+// a service of the operator's own proves something about a person, and
 // this engine believes it because of who signed the answer.
 //
 // The browser carries both directions, so nothing here is confidential and

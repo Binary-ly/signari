@@ -9,13 +9,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Before-and-after records for a change (6.05). The record of an update said
+// Before-and-after records for a change. The record of an update said
 // what the request set, so an investigation could not tell what a setting had
 // been before somebody changed it, nor that a request had changed nothing.
 
 // rfc3339 renders a timestamp column as RFC 3339, with the offset's minutes:
 // PostgreSQL's `OF` writes "+02", which RFC 3339 does not allow and a strict
-// parser refuses, and `::text` writes a space where it wants "T" (6.02).
+// parser refuses, and `::text` writes a space where it wants "T".
 func rfc3339(col string) string {
 	return `to_char(` + col + `, 'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM')`
 }

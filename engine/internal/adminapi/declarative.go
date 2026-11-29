@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's access policy and sign-in flows (6.07), as `signari
+// An organisation's access policy and sign-in flows, as `signari
 // policy apply` and `signari flow apply` install them: a document, parsed and
 // its own test cases run before it is stored, so one that will not load
 // never reaches the table an operator believes is deployed.

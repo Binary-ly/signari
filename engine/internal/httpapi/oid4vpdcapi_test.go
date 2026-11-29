@@ -18,7 +18,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A wallet sign-in through the browser's Digital Credentials API (12.12): the page holds
+// A wallet sign-in through the browser's Digital Credentials API: the page holds
 // the request for navigator.credentials.get, and posts back what the browser brought, which
 // is checked as made for this origin. The browser and the wallet are played here; the
 // page, its form and every route are the real ones.

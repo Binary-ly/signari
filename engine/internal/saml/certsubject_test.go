@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// Each key's certificate has a name of its own (2.51). Metadata publishes the
+// Each key's certificate has a name of its own. Metadata publishes the
 // active, next and passive certificates together, and when all three were
 // `O=Signari, CN=<host>` a provider that trusted them all and looked the signer
 // up by name took whichever it had loaded last: xmlsec1 verified a response

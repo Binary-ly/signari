@@ -20,7 +20,7 @@ import (
 
 // With the access log on, every request is one line: the route pattern, not
 // the path, the status the client got, including a recovered panic's 500,
-// and the correlation id (3.07). A path segment that is somebody's address
+// and the correlation id. A path segment that is somebody's address
 // never reaches it.
 func TestTheAccessLogNamesTheRouteNotThePath(t *testing.T) {
 	var out bytes.Buffer

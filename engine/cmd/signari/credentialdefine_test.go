@@ -10,7 +10,7 @@ import (
 )
 
 // `credential define -require-key-attestation` sets the requirement, and a
-// redefinition that leaves the flag out keeps it (2.07). The upsert rewrote
+// redefinition that leaves the flag out keeps it. The upsert rewrote
 // every field, so redefining a credential's claims would otherwise drop a
 // requirement somebody set, and the metadata would stop advertising it.
 //
@@ -62,7 +62,7 @@ func TestCredentialDefineKeepsTheAttestationRequirementUnlessTold(t *testing.T) 
 	if required() {
 		t.Fatal("a new configuration requires an attestation without being told to")
 	}
-	// The format is written, from the constant issuance checks (2.30), not
+	// The format is written, from the constant issuance checks, not
 	// left to a column default nothing else could set.
 	var format string
 	if err := conn.QueryRow(ctx, `SELECT format FROM core.credential_configurations

@@ -36,8 +36,8 @@ func newDriftLinkedUser(t *testing.T, s *Server, linked bool) (userID, slug, pat
 }
 
 // A person is linked to an upstream subject, the link read and removed,
-// through the Admin API as `signari idp link` and `unlink` do it (6.07); a
-// subject acting as somebody else is refused rather than moved (0.37), and
+// through the Admin API as `signari idp link` and `unlink` do it; a
+// subject acting as somebody else is refused rather than moved, and
 // what the jwt-bearer grant resolves follows each step.
 func TestAnIdentityLinkIsMadeAndRemovedThroughTheAPI(t *testing.T) {
 	s, _ := newTestServer(t)

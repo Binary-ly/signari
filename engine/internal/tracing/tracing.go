@@ -1,5 +1,5 @@
 // Package tracing records what a request did as OpenTelemetry spans and sends
-// them to a collector over OTLP/HTTP (3.09). It is off unless
+// them to a collector over OTLP/HTTP. It is off unless
 // SIGNARI_OTLP_TRACES_ENDPOINT names a collector.
 //
 // # No identifiers

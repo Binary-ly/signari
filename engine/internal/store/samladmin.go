@@ -17,7 +17,7 @@ import (
 )
 
 // SAML service providers as `signari saml` and the Admin API register and
-// configure them (6.07).
+// configure them.
 
 var (
 	// ErrSAMLInvalid is a provider or a setting the rules refuse; its message
@@ -45,7 +45,7 @@ type SAMLProviderSpec struct {
 	ACSURL             string
 	NameIDFormat       string
 	SLOURL, SLOBinding string
-	// SOAPLogoutURL is where it is told of a logout with no browser (8.03).
+	// SOAPLogoutURL is where it is told of a logout with no browser.
 	SOAPLogoutURL      string
 	SigningCertPEM     string
 	EncryptionCertPEM  string
@@ -53,7 +53,7 @@ type SAMLProviderSpec struct {
 	WantSignedRequests bool
 	// MoreACSURLs are its other endpoints, which a metadata document can name.
 	MoreACSURLs []string
-	// ArtifactACSURLs take the response by artifact (8.08). Never the default:
+	// ArtifactACSURLs take the response by artifact. Never the default:
 	// a request reaches one by naming it, or by asking for HTTP-Artifact.
 	ArtifactACSURLs []string
 	// ECPACSURLs are its PAOS endpoints, which an ECP carries a response to;

@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// /account/delete: a person deleting their own account (5.07).
+// /account/delete: a person deleting their own account.
 //
 // Deletion was an operator's act only -- `signari erase subject` and the Admin
 // API -- so somebody who wanted to leave had to ask, and the flow language's

@@ -14,7 +14,7 @@ import (
 )
 
 // A sign-out, a revocation and a refresh-token reuse each leave an audit
-// record, and so reach event subscribers (2.52). Their types were declared and
+// record, and so reach event subscribers. Their types were declared and
 // written by nothing: the reuse, the theft signal that revokes a whole family,
 // was in the log and nowhere else.
 

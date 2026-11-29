@@ -10,7 +10,7 @@ import (
 )
 
 // A provider with no ID token: the access token is taken to its userinfo endpoint and the
-// person read from the paths an operator named (8.15). A numeric id survives whole, a nested
+// person read from the paths an operator named. A numeric id survives whole, a nested
 // path is followed, an address counts as verified only on a JSON true, and a sign-in with no
 // identifier goes no further, since linking people by an empty one gives them one account.
 func TestAnOAuth2ProviderSaysWhoSomebodyIsFromItsUserinfo(t *testing.T) {

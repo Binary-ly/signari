@@ -13,7 +13,7 @@ import (
 )
 
 // A provisioning target's settings as `signari scim` and the Admin API
-// change them (6.07). Registering one, and anything that calls it, is in
+// change them. Registering one, and anything that calls it, is in
 // internal/provision.
 
 var (

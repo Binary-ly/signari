@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// Outposts as `signari outpost` and the Admin API register them (6.07): a
+// Outposts as `signari outpost` and the Admin API register them: a
 // remote protocol server holding a token bound to one protocol and no
 // database credentials.
 
@@ -118,7 +118,7 @@ func SetOutpostSearchGroup(ctx context.Context, q outpostDB, orgID, name, group 
 	return err
 }
 
-// SetOutpostEnabled takes an outpost out of service, or puts it back (2.29).
+// SetOutpostEnabled takes an outpost out of service, or puts it back.
 // Disabled, its token is refused from its next request to the core; its
 // settings are kept.
 func SetOutpostEnabled(ctx context.Context, q outpostDB, orgID, name string, enabled bool) error {
@@ -133,7 +133,7 @@ func SetOutpostEnabled(ctx context.Context, q outpostDB, orgID, name string, ena
 	return nil
 }
 
-// RemoveOutpost deletes a registration and its token (8.31). Disabling keeps the
+// RemoveOutpost deletes a registration and its token. Disabling keeps the
 // settings for when the outpost comes back; this is for one that will not.
 func RemoveOutpost(ctx context.Context, q outpostDB, orgID, name string) error {
 	tag, err := q.Exec(ctx, `DELETE FROM core.outposts WHERE org_id = $1::uuid AND name = $2`, orgID, name)
@@ -147,7 +147,7 @@ func RemoveOutpost(ctx context.Context, q outpostDB, orgID, name string) error {
 }
 
 // RotateOutpostToken replaces an outpost's token and returns the new one, the
-// one time it exists in the clear (8.31). The old one stops at once, so the
+// one time it exists in the clear. The old one stops at once, so the
 // outpost has to be given the new one in the same change.
 func RotateOutpostToken(ctx context.Context, q outpostDB, orgID, name string) (string, error) {
 	token, hash, err := NewInvitationToken() // the same 32-byte shape

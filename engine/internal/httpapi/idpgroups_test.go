@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// What a provider's groups grant here (8.14), through the sign-in that applies them.
+// What a provider's groups grant here, through the sign-in that applies them.
 func TestAProvidersGroupsGrantOnlyWhatIsMapped(t *testing.T) {
 	f := newSignInFixture(t)
 	ctx := context.Background()

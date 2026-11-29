@@ -196,7 +196,7 @@ func passwordChangedAt(t *testing.T, f *tokenFixture) time.Time {
 // the credential untouched.
 //
 // `mfa` was the realistic case, an operator demanding a second factor before a
-// password reset, until the reset half learned to run it (5.12). `passkey`, a
+// password reset, until the reset half learned to run it. `passkey`, a
 // proof the reset page does not take, stands in for it now: skipping it would
 // reset the password having proved strictly less than the file requires -- the
 // original bug, one level down, and in the direction that costs a real

@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Each command parses its own flags (6.15). run() defines every flag once, on
+// Each command parses its own flags. run() defines every flag once, on
 // one FlagSet that is the registry, and a command's FlagSet holds the ones its
 // branch of the dispatch reads (commandFlags, derived from that dispatch) and
 // the ones every command does, sharing their values. Before, the registry was

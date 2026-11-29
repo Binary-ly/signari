@@ -197,7 +197,7 @@ func (s *Server) handleKerberosLogin(w http.ResponseWriter, r *http.Request, con
 		// Logged with the reason, answered without it. The reason a mapping
 		// was refused is an operator's business; telling the browser which
 		// realms are trusted is not. Not with the principal, which names the
-		// person (3.35); the correlation id finds the request.
+		// person; the correlation id finds the request.
 		s.log.InfoContext(ctx, "kerberos principal refused", "err", err,
 			"correlation_id", correlationID(ctx))
 		s.auditDetached(ctx, audit.Event{

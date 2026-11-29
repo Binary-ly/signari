@@ -17,7 +17,7 @@ import (
 )
 
 // A role in an application, from the grant to what a relying party reads, and to a sign-in
-// refused without it (11.10). A role is a relation on application:<client>, so a person
+// refused without it. A role is a relation on application:<client>, so a person
 // holds one under whichever name it was granted to, or through a group, it ends when it
 // expires, and it is read for each token, so taking one away takes it from the next.
 func TestAPersonsRolesInAnApplicationReachItsTokens(t *testing.T) {

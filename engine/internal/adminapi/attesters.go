@@ -12,7 +12,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Trusted Client Attesters (6.07), as `signari attester add` registers them:
+// Trusted Client Attesters, as `signari attester add` registers them:
 // whose attestations attestation-based client authentication accepts. Read
 // back without their keys, by name and count.
 

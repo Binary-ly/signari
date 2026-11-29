@@ -19,7 +19,7 @@ import (
 	"signari.dev/engine/internal/tokens"
 )
 
-// The operator's token_issue provider, at every grant (2.03).
+// The operator's token_issue provider, at every grant.
 //
 // It was consulted on authorization_code redemption only, so a provider that
 // vetoed a person went on seeing them issued tokens by refresh, device, CIBA,

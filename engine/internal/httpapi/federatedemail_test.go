@@ -13,7 +13,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// A person arrives with the name their provider gave (0.63). Every kind read it, and
+// A person arrives with the name their provider gave. Every kind read it, and
 // nothing wrote it, so everybody created through a provider had no name here at all.
 func TestAPersonArrivesWithTheNameTheirProviderGave(t *testing.T) {
 	f := newSignInFixture(t)
@@ -60,7 +60,7 @@ func TestAPersonArrivesWithTheNameTheirProviderGave(t *testing.T) {
 	}
 }
 
-// An address a provider vouches for is verified here (2.46). `verified` reached the
+// An address a provider vouches for is verified here. `verified` reached the
 // writer and stopped there, so everybody who arrived through a provider was told to
 // applications as `email_verified: false`, however sure the provider was.
 func TestAnAddressAProviderVouchesForIsVerifiedHere(t *testing.T) {

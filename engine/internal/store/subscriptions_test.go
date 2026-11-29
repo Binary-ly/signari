@@ -14,7 +14,7 @@ import (
 )
 
 // Subscriptions name real event types, and can be removed, rotated, enabled and
-// tested (2.34). An unknown name was stored and received nothing; the remove
+// tested. An unknown name was stored and received nothing; the remove
 // and rotate docs/events.md described did not exist.
 func TestASubscriptionNamesRealEventsAndCanBeManaged(t *testing.T) {
 	dsn := os.Getenv("SIGNARI_TEST_DSN")

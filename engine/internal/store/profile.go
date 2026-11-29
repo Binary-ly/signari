@@ -97,8 +97,8 @@ func checkAttributeValue(name, valueType, value string) error {
 	return nil
 }
 
-// CheckPromptAttribute reports whether a prompt field may write attribute name
-// (5.14): it is declared in the organisation, and every value the field can
+// CheckPromptAttribute reports whether a prompt field may write attribute name:
+// it is declared in the organisation, and every value the field can
 // answer with is one the attribute's type accepts. Asked when the prompt is
 // defined, so a mapping that could never be written is refused there rather
 // than at somebody's sign-in.
@@ -305,7 +305,7 @@ func SetUserAttribute(ctx context.Context, tx pgx.Tx, userID, orgID, name, value
 	return nil
 }
 
-// A POSIX number set by hand (7.03) is one kept from a directory being replaced. It
+// A POSIX number set by hand is one kept from a directory being replaced. It
 // sits below what the sequence in 0208 allocates, so an allocated number can never
 // land on one, and at or above 1000, since below that a host's own accounts live and
 // one of them is root.
@@ -466,7 +466,7 @@ var ErrAttributeRequired = errors.New("this attribute is required")
 var ErrAttributeNotSet = errors.New("the person has no value for that attribute")
 
 // RemoveUserAttribute clears one of a person's values as an administrator
-// does it (6.07). The attribute must be declared, and a required one is
+// does it. The attribute must be declared, and a required one is
 // replaced rather than cleared, as the person's own profile refuses to clear
 // it: an empty required attribute is a state nothing else can put a person in.
 func RemoveUserAttribute(ctx context.Context, tx pgx.Tx, userID, orgID, name string) error {
@@ -788,7 +788,7 @@ func ApplyIDPAttributeMapping(ctx context.Context, tx pgx.Tx, userID, orgID, pro
 }
 
 // claimAt finds a claim by name, or by a dotted path into nested objects, as a provider
-// that groups its claims needs (8.13). The whole name is tried first, since many claim
+// that groups its claims needs. The whole name is tried first, since many claim
 // names hold dots of their own: a URL, or a SAML attribute's OID.
 func claimAt(claims map[string]any, name string) any {
 	return federation.ClaimAt(claims, name)

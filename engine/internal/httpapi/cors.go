@@ -136,7 +136,7 @@ func (s *Server) registeredOrigins(ctx context.Context) []string {
 		return s.originsCache
 	}
 
-	// This instance's clients' (6.12): another's are another issuer's callers.
+	// This instance's clients': another's are another issuer's callers.
 	rows, err := s.db.Query(ctx,
 		`SELECT DISTINCT u.redirect_uri FROM core.client_redirect_uris u
 		   JOIN core.clients c ON c.client_id = u.client_id
@@ -174,7 +174,7 @@ func (s *Server) registeredOrigins(ctx context.Context) []string {
 		}
 	}
 	// As a query that failed outright, above: the previous answer, not a
-	// short one taken for the list (0.31).
+	// short one taken for the list.
 	if err := rows.Err(); err != nil {
 		s.log.ErrorContext(ctx, "loading registered origins for CORS", "err", err)
 		return s.originsCache

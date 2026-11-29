@@ -6,7 +6,7 @@ import (
 )
 
 // glibc SHA-crypt ($5$, $6$), checked against two implementations that are
-// not this one (4.09): OpenSSL 3.6.3's `openssl passwd -5|-6 -salt <s> <pw>`
+// not this one: OpenSSL 3.6.3's `openssl passwd -5|-6 -salt <s> <pw>`
 // and PHP 8.4.18's crypt(), whose SHA-crypt is its own rather than the C
 // library's. They agree with each other wherever both apply; PHP alone made
 // the rounds= vectors, since `openssl passwd` cannot set them. A verifier that

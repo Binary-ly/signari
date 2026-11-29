@@ -16,7 +16,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// The three hosted services' exports (6.26), each a fixture shaped as its
+// The three hosted services' exports, each a fixture shaped as its
 // documentation describes (specs/exports/). None holds a password, so a person
 // comes across only with a link: one the export names, to a provider registered
 // here, or one to the service itself, kept as a provider here and named by -via.

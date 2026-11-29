@@ -25,7 +25,7 @@ import (
 	"signari.dev/engine/internal/migrate"
 )
 
-// An organisation's export and deletion (6.11).
+// An organisation's export and deletion.
 
 // lifecycleCertificate is a SAML upstream's signing certificate, valid for a
 // day: registration refuses one that has expired. ca makes it a CA, as a
@@ -332,7 +332,7 @@ identity_providers:
 	if err := run([]string{"instance", "create", "-dsn", scratch, "-issuer", "https://fresh.example.test"}); err != nil {
 		t.Fatalf("instance create: %v", err)
 	}
-	// A file naming no organisation, as deploy/demo/client.yaml names none (6.21): with
+	// A file naming no organisation, as deploy/demo/client.yaml names none: with
 	// none here, a plan is refused and makes none, as `user create` would.
 	demoClient := filepath.Join(dir, "demo-client.yaml")
 	if err := os.WriteFile(demoClient, []byte("version: 1\nclients:\n  - client_id: demo\n    public: true\n"+
@@ -420,7 +420,7 @@ identity_providers:
 	}
 }
 
-// A read that fails is reported as what failed (0.30). The plan's read of the
+// A read that fails is reported as what failed. The plan's read of the
 // deployment did not look at a query's error after its rows, so a failure was
 // taken for an empty result and the next statement said only that the
 // transaction had aborted; an export through the same read would have written

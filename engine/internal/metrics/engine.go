@@ -72,7 +72,7 @@ type Engine struct {
 	// it was a log line per call.
 	Providers *Counter
 
-	// Retained counts rows the janitor's retention deleted, by table (3.17).
+	// Retained counts rows the janitor's retention deleted, by table.
 	Retained *Counter
 }
 
@@ -97,7 +97,7 @@ var providerHooks = NewGrowableSet()
 func RegisterProviderHook(h string) { providerHooks.Add(h) }
 
 // DeclareProviderHooks registers each hook and exports its two failure
-// outcomes at zero from startup (3.27). A counter series otherwise appears
+// outcomes at zero from startup. A counter series otherwise appears
 // only once incremented, and Prometheus's increase() needs two samples, so the
 // first provider to fail open after a restart, a control skipped, arrived as
 // a series already at one and raised no alert.
@@ -151,7 +151,7 @@ func NewEngine() *Engine {
 			set("2xx", "3xx", "4xx", "5xx"),
 		})
 
-	// By route, from the same closed set as the request counter (3.08): one
+	// By route, from the same closed set as the request counter: one
 	// histogram over every route averaged a slow token endpoint into the
 	// health checks around it.
 	e.Latency = r.NewHistogramVec("signari_http_request_duration_seconds",

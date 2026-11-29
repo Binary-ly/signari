@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The endpoint mode (6.16): given -admin-url, these commands make their change
+// The endpoint mode: given -admin-url, these commands make their change
 // through the Admin API rather than the database, as the token in
 // SIGNARI_ADMIN_TOKEN or -token-file, so the API audits it under that token and
 // refuses what its scopes do not allow. Each takes the flags it takes against

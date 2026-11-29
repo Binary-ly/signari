@@ -8,7 +8,7 @@ import (
 )
 
 // Every foreign key in core has an index leading with its columns, or is in
-// knownUnindexedFKs with why (3.30). A foreign key with no index makes every
+// knownUnindexedFKs with why. A foreign key with no index makes every
 // delete of the row it points at, and every lookup by it, scan the table:
 // refresh_token_families had only its primary key, so ending a session, a
 // consent withdrawal and the janitor's expired-session sweep each read every

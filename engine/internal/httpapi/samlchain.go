@@ -153,7 +153,7 @@ func (s *Server) logoutRedirectFor(ctx context.Context, step store.LogoutStep, t
 		return "", err
 	}
 
-	// A provider whose logout endpoint takes artifacts is sent one (8.08), the request
+	// A provider whose logout endpoint takes artifacts is sent one, the request
 	// held for it to resolve. Read now, as the algorithm is; a provider since removed
 	// has nothing to resolve it as, and is sent the redirect.
 	if p != nil {

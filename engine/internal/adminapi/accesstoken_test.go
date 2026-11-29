@@ -15,7 +15,7 @@ import (
 	"signari.dev/engine/internal/tokens"
 )
 
-// This deployment's own access tokens at the Admin API (6.01), acting with
+// This deployment's own access tokens at the Admin API, acting with
 // their holder's roles, every property read per request.
 
 const testIssuer = "https://idp.example.test"
@@ -180,7 +180,7 @@ func TestOnlyATokenForTheAdminAPIFromThisIssuerIsAccepted(t *testing.T) {
 	}
 }
 
-// With several instances served (6.12), a token is verified by the instance
+// With several instances served, a token is verified by the instance
 // that signed it and accepted from that instance's applications alone: another
 // instance's issuer and keys vouch for nobody here.
 func TestEachInstancesTokensAreAcceptedFromItsOwnApplicationsOnly(t *testing.T) {
@@ -325,7 +325,7 @@ func TestAPersonActsWithTheirRolesFromAMultiFactorSession(t *testing.T) {
 	}
 }
 
-// GET /admin/me says who the caller is (6.06): the console asks it on each
+// GET /admin/me says who the caller is: the console asks it on each
 // request and signs out a person it no longer answers for.
 func TestMeSaysWhoTheCallerIs(t *testing.T) {
 	a := newAdminTokens(t)

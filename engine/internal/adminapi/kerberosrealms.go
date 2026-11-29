@@ -11,8 +11,8 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An organisation's own Kerberos realms, as `signari kerberos add-realm` keeps them
-// (8.10). A keytab comes in once and never goes out.
+// An organisation's own Kerberos realms, as `signari kerberos add-realm` keeps them.
+// A keytab comes in once and never goes out.
 
 const kerberosRealmRefusal = "change an organisation's Kerberos realms"
 

@@ -171,7 +171,7 @@ func TestAllowRateUnderConcurrency(t *testing.T) {
 	// The window is the clock's minute, so a run that straddles one counts
 	// into two windows, each allowing the limit. What must hold is per window:
 	// exactly min(count, limit) allowed in each. The test compared the total
-	// with one limit and failed whenever the requests crossed a minute (4.20).
+	// with one limit and failed whenever the requests crossed a minute.
 	rows, err := pool.Query(ctx, `SELECT count FROM core.rate_limits WHERE bucket_key = $1`, key)
 	if err != nil {
 		t.Fatal(err)

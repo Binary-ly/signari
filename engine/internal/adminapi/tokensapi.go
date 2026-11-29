@@ -18,7 +18,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// Admin tokens over the API (6.04). Until October 2026 a token could be made,
+// Admin tokens over the API. Until October 2026 a token could be made,
 // listed and revoked only by the CLI, with a database DSN, and never expired
 // unless told to: an integration's credential lived until somebody with the
 // database remembered it.
@@ -204,7 +204,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		req.OrgID = p.OrgID
 	}
 	// Stored as uuids. One that is not reached the cast and came back as
-	// PostgreSQL's own message (0.23); another spelling of one is stored as
+	// PostgreSQL's own message; another spelling of one is stored as
 	// the one the width check compares.
 	for i, g := range req.GroupIDs {
 		id, err := uuid.Parse(g)

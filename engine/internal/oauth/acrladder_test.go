@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// The two rungs above multi-factor (4.15): "3" multi-factor including a
+// The two rungs above multi-factor: "3" multi-factor including a
 // WebAuthn assertion, "4" the same with a device-bound key. A session records
 // "1" or "2" still, so what a relying party was told for a passkey sign-in
 // does not change unless it asks for more.

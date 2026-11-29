@@ -374,7 +374,7 @@ func (r *Registry) NewHistogram(name, help string, bounds []float64) *Histogram 
 }
 
 // NewHistogramVec registers a histogram with labels, each from a closed set as
-// a counter's are (3.08): the latency of one route is what a slow route looks
+// a counter's are: the latency of one route is what a slow route looks
 // like, and one histogram over every route hides it.
 func (r *Registry) NewHistogramVec(name, help string, bounds []float64, labelNames []string,
 	allowed []ValueSet) *Histogram {

@@ -59,7 +59,7 @@ var oidUPN = []int{1, 3, 6, 1, 4, 1, 311, 20, 2, 3}
 
 // AuthenticateCertificate returns the username a certificate represents.
 //
-// Every outcome is audited, by subject when there is an account (3.33). The
+// Every outcome is audited, by subject when there is an account. The
 // listener logged the username until 3.07 and nothing else recorded a
 // certificate sign-in, so who had joined the network was in a log erasure
 // never reaches and nowhere else. The certificate is named by its serial.

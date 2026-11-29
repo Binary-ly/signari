@@ -8,7 +8,7 @@ import (
 )
 
 // Where a provider resolves the artifacts it sends requests by is declared like its
-// other endpoints (8.08): applied, planned as a change, quiet when the file already
+// other endpoints: applied, planned as a change, quiet when the file already
 // says what the deployment holds, and gone when the file stops naming it.
 func TestArtifactResolutionIsDeclared(t *testing.T) {
 	ctx, pool, org := applyFixture(t)

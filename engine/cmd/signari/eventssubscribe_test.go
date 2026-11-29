@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// `events subscribe -events` filters, as docs/events.md has always shown it
-// (2.34). -events was the SSF commands' flag and the subscription read
+// `events subscribe -events` filters, as docs/events.md has always shown it.
+// -events was the SSF commands' flag and the subscription read
 // -event-types, so a subscription made as documented ignored its list and was
 // sent every event in the organisation. A name nothing records is refused.
 //

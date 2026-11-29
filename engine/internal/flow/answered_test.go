@@ -74,7 +74,7 @@ func TestEveryConditionIsAnsweredOrRefused(t *testing.T) {
 }
 
 // The step-up this row was written about parses now that a sign-in answers
-// risk_elevated (4.10); one on a condition it still does not answer is
+// risk_elevated; one on a condition it still does not answer is
 // refused the same way.
 func TestAStepUpOnRiskParsesAndOneOnAnUnansweredConditionIsRefused(t *testing.T) {
 	const doc = `

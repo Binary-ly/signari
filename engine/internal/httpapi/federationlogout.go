@@ -15,7 +15,7 @@ import (
 const logoutTokenBodyLimit = 16 << 10
 
 // handleFederatedBackchannelLogout ends the sessions of somebody whose provider says
-// they signed out there (8.19). The token is the only authentication. Every session
+// they signed out there. The token is the only authentication. Every session
 // the person has here ends: a session records no provider, so nothing could tell one
 // from another, and a person signed out upstream keeping a session here is the failure
 // this exists to stop. A token naming only a session is refused, since nothing here

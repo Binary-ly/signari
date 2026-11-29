@@ -15,7 +15,7 @@ import (
 // it refuses is refused: user verification, resident key, attachment,
 // algorithms, timeout and hints were fixed in code, so an organisation could
 // not issue security keys without a PIN, nor ask for platform authenticators
-// only (4.11).
+// only.
 
 // setCeremony writes the organisation's policy through its one writer.
 func setCeremony(t *testing.T, j *passkeyJourney, p store.WebAuthnPolicy) {

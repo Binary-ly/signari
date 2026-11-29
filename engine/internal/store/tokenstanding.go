@@ -23,7 +23,7 @@ type TokenStanding struct {
 	// JTIRevoked: this token was revoked, or has no jti to be revoked by.
 	JTIRevoked bool
 	// SessionEnded: the session it was minted from has ended, and no offline grant
-	// keeps it (5.10). A token from client credentials has no session.
+	// keeps it. A token from client credentials has no session.
 	SessionEnded bool
 	// HolderGone: its client is disabled or gone, or its subject is no longer an
 	// active person or, for a token a client holds for itself, an enabled client.
@@ -49,7 +49,7 @@ var endedForAll = TokenStanding{GrantRevoked: true, JTIRevoked: true, SessionEnd
 
 // tokenSessionLive is the SQL for whether a token minted under a session may still
 // be used: the session is live, or the grant the token was minted from is an
-// offline grant within its own lifetime, of somebody still active (5.10). Every
+// offline grant within its own lifetime, of somebody still active. Every
 // check of a token's session asks this rather than SessionLive, or an offline
 // grant would mint tokens that its own userinfo, introspection and token exchange
 // refuse the moment the person signs out.
@@ -70,7 +70,7 @@ func tokenSessionLive(sid, grant string) string {
 //
 // A subject shaped like a UUID that names a person is held to that person, so a
 // client registered under somebody's id cannot stand in for them. The client's
-// organisation must be in service too (6.09), which is the subject's as well.
+// organisation must be in service too, which is the subject's as well.
 func TokenStandingOf(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, c *tokens.AccessTokenClaims) (TokenStanding, error) {
@@ -83,7 +83,7 @@ func TokenStandingOf(ctx context.Context, q interface {
 
 // QueueTokenStandingOf is TokenStandingOf as one more statement in a batch the caller sends:
 // what it asks depends on the token alone, so introspection asks it in the round trip that
-// finds the client (E.23). The answer is read once the batch is closed, and is the same
+// finds the client. The answer is read once the batch is closed, and is the same
 // fail-closed answer TokenStandingOf gives when it could not be asked.
 func QueueTokenStandingOf(b *pgx.Batch, c *tokens.AccessTokenClaims) func() (TokenStanding, error) {
 	args, err := tokenStandingArgs(c)

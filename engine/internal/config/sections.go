@@ -11,7 +11,7 @@ import (
 )
 
 // The kinds a configuration file declares beyond the five whose code is in
-// config.go and apply.go (6.19). Each is a section in a file of its own, run by
+// config.go and apply.go. Each is a section in a file of its own, run by
 // Validate, BuildPlan, Apply and Export in the order of sections, so adding a
 // kind is a file and a line here rather than a branch in each of four
 // functions.

@@ -14,7 +14,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// SetReadReplica points the audit read at a replica (E.18).
+// SetReadReplica points the audit read at a replica.
 //
 // The audit trail and nothing else, and the reason is in what every other read is
 // for. A list answered from a replica that has not caught up would carry an ETag the

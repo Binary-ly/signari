@@ -300,7 +300,7 @@ func PrivilegedUser(ctx context.Context, q rowQuerier, userID string) (orgID str
 }
 
 // privilegedPerson is the one definition, for the person u. A group that may
-// impersonate grants it to everybody in the groups inside it too (11.09), so the
+// impersonate grants it to everybody in the groups inside it too, so the
 // person is privileged by any group above them.
 const privilegedPerson = `(EXISTS (
 			SELECT 1
@@ -355,7 +355,7 @@ func PrivilegedGroup(ctx context.Context, q rowQuerier, groupID string) (orgID s
 	if !ok {
 		return "", false, false, nil
 	}
-	// The group, or any group it is inside (11.09): a member added to it is a
+	// The group, or any group it is inside: a member added to it is a
 	// member of every group above, so a group inside one that may impersonate is as
 	// privileged as that one. Its own flag alone let groups:write grant impersonation
 	// by adding somebody to the group below.

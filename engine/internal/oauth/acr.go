@@ -30,8 +30,8 @@ const (
 	// because several older libraries emit it and rejecting it would fail a
 	// legitimate step-up request for a spelling difference.
 	ACRPapeMultiFactor = "http://schemas.openid.net/pape/policies/2007/06/multi-factor"
-	// ACRPhishingResistant is multi-factor that includes a WebAuthn assertion
-	// (4.15): a passkey that verified its user, or a key after a password. The
+	// ACRPhishingResistant is multi-factor that includes a WebAuthn assertion:
+	// a passkey that verified its user, or a key after a password. The
 	// assertion is bound to this server's origin, so a page that relays the
 	// sign-in cannot obtain one. This engine's rung, not a registered value.
 	ACRPhishingResistant = "3"

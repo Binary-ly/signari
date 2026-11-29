@@ -160,7 +160,7 @@ func New(db *pgxpool.Pool, log *slog.Logger, token string) (*Server, error) {
 		// so these bound the damage without being something a real deployment
 		// ever notices. A limit tight enough to interfere is a limit somebody
 		// raises to infinity during an incident. SIGNARI_ADMIN_RATE and
-		// SIGNARI_ADMIN_TOKEN_RATE move them (6.08); the bursts are twice.
+		// SIGNARI_ADMIN_TOKEN_RATE move them; the bursts are twice.
 		limits:   limits,
 		arrivals: ratelimit.New(float64(limits.arrivals), float64(2*limits.arrivals)),
 		perToken: ratelimit.NewKeyed(float64(limits.perToken), float64(2*limits.perToken),
@@ -518,7 +518,7 @@ func (s *Server) Routes() http.Handler {
 	// access (see privileged.go).
 	route("GET /admin/users/{userID}/sessions", ScopeUsersRead, s.listUserSessions)
 	route("DELETE /admin/users/{userID}/sessions", ScopeUsersWrite, s.revokeUserSessions)
-	// What the person sees at /account/connected, and its withdrawal (6.08).
+	// What the person sees at /account/connected, and its withdrawal.
 	route("GET /admin/users/{userID}/consents", ScopeUsersRead, s.listUserConsents)
 	route("DELETE /admin/users/{userID}/consents/{clientID}", ScopeUsersWrite, s.revokeUserConsent)
 	route("DELETE /admin/sessions/{sid}", ScopeUsersWrite, s.revokeSession)
@@ -547,7 +547,7 @@ func (s *Server) Routes() http.Handler {
 		route("DELETE /admin/organizations/{orgID}/claim-mappers/{mapperID}",
 			ScopeOrganizationsWrite, s.deleteMapper)
 
-		// The provider an organisation is migrating off (2.01). Under the root
+		// The provider an organisation is migrating off. Under the root
 		// key because an oidc_password source's client secret is sealed with it.
 		route("GET /admin/organizations/{orgID}/migration-source", ScopeConfigRead, s.getMigrationSource)
 		route("PUT /admin/organizations/{orgID}/migration-source", ScopeOrganizationsWrite, s.putMigrationSource)
@@ -688,8 +688,8 @@ func (s *Server) Routes() http.Handler {
 	return tracing.Middleware(s.limitArrivals(versioned(inner)))
 }
 
-// versioned serves /admin/v1/... as /admin/..., one route table under both
-// (6.08). The version is in the path so a caller can pin it: this API is v1,
+// versioned serves /admin/v1/... as /admin/..., one route table under both.
+// The version is in the path so a caller can pin it: this API is v1,
 // a change that breaks a caller would come as /admin/v2 beside it, and
 // /admin/... stays v1's. Rewritten before the router rather than registered
 // twice, so the OpenAPI document and the route guards see each route once.
@@ -815,7 +815,7 @@ func (s *Server) auth(scope string, next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		// A role delegated over groups reaches only their members (6.01): every
+		// A role delegated over groups reaches only their members: every
 		// route naming a person in its path is held to it here, so none can be
 		// registered without it. Handlers finding their person another way
 		// apply it themselves (TestEveryRouteOnAPersonIsHeldToADelegatedReach).
@@ -855,7 +855,7 @@ func (s *Server) auth(scope string, next http.HandlerFunc) http.HandlerFunc {
 			}
 		}
 		// Who the caller acts for, written onto every audit record this request
-		// makes, with whether it came through the break-glass token (6.05).
+		// makes, with whether it came through the break-glass token.
 		operator := r.Header.Get(OperatorHeader)
 		if operator != "" && !operatorPattern.MatchString(operator) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_operator",
@@ -864,7 +864,7 @@ func (s *Server) auth(scope string, next http.HandlerFunc) http.HandlerFunc {
 					"it is kept in the audit trail, which nothing erases"})
 			return
 		}
-		// A role principal is named on the record by who it is (6.01): the
+		// A role principal is named on the record by who it is: the
 		// person as the actor, and either kind as the principal, since it has no
 		// admin token for admin_token_id to name.
 		actor := audit.Actor{BreakGlass: p.BreakGlass, Operator: operator, UserID: p.UserID}
@@ -949,7 +949,7 @@ type patchClientRequest struct {
 	RequireSignedRequestObject *bool `json:"require_signed_request_object"`
 	RequireState               *bool `json:"require_state"`
 	FirstParty                 *bool `json:"first_party"`
-	// AdminAPI designates the client for the Admin API (6.01): it may obtain
+	// AdminAPI designates the client for the Admin API: it may obtain
 	// tokens that act with their holder's roles. Needs privileged-users:write,
 	// as every later write on such a client does (targetClient).
 	AdminAPI *bool `json:"admin_api"`
@@ -962,7 +962,7 @@ type patchClientRequest struct {
 	ConsentLifetimeSeconds *int `json:"consent_lifetime_s"`
 
 	// The settings the CLI's `client set-*` verbs write, through the same
-	// store writers, so the two refuse alike (6.03). Each by its column name,
+	// store writers, so the two refuse alike. Each by its column name,
 	// as GET returns it; each left alone when absent.
 	GrantTypes                            *[]string `json:"grant_types"`
 	BackchannelTokenDeliveryMode          *string   `json:"backchannel_token_delivery_mode"`
@@ -983,7 +983,7 @@ type patchClientRequest struct {
 	LocalizedNames *map[string]string `json:"localized_names"`
 
 	// What only `signari apply` or nothing set: the name, the redirect URIs,
-	// the scopes, the portal fields and the back channel (6.03).
+	// the scopes, the portal fields and the back channel.
 	DisplayName                      *string   `json:"display_name"`
 	RedirectURIs                     *[]string `json:"redirect_uris"`
 	Scopes                           *[]string `json:"scopes"`
@@ -1270,7 +1270,7 @@ func (s *Server) patchClient(w http.ResponseWriter, r *http.Request) {
 		if kind == "public" && req.RequirePKCE != nil && !*req.RequirePKCE {
 			return errPublicClientNeedsPKCE
 		}
-		// What the client was, for the record's before-and-after (6.05).
+		// What the client was, for the record's before-and-after.
 		before, err := clientState(ctx, tx, clientID)
 		if err != nil {
 			return err
@@ -1561,7 +1561,7 @@ func (s *Server) mutateIf(ctx context.Context, p precondition, fn func(pgx.Tx) e
 	// The version row first, conditional or not, before fn can take another
 	// lock (store.LockConfigVersion). An unconditional write here took the
 	// audit chain's lock inside fn and the row at the end, and a CLI command
-	// and this API, run together, deadlocked (4.25).
+	// and this API, run together, deadlocked.
 	if err := store.LockConfigVersion(ctx, tx); err != nil {
 		return 0, err
 	}

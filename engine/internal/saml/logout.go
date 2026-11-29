@@ -176,7 +176,7 @@ func VerifyRedirectSignature(rawQuery string, certPEM string, param string) erro
 
 func verifyRedirectDigest(cert *x509.Certificate, sigAlg string, sum, sig []byte) error {
 	// The key must be the kind SigAlg names. An ECDSA signature is r||s, as
-	// SignRedirectQuery writes it (3.36); one from a P-256 sender was refused
+	// SignRedirectQuery writes it; one from a P-256 sender was refused
 	// as "not RSA".
 	if sigAlg == dsig.ECDSASHA256SignatureMethod {
 		pub, err := p256Key(cert)

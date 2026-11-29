@@ -135,7 +135,7 @@ func (s *Server) outpostCall(w http.ResponseWriter, r *http.Request) (*outpostCa
 	}
 	sum := sha256.Sum256([]byte(h[len(prefix):]))
 
-	// This instance's outposts (6.12): another's is answered here as a token
+	// This instance's outposts: another's is answered here as a token
 	// that is not valid.
 	var c outpostCaller
 	var enabled bool
@@ -451,7 +451,7 @@ func (s *Server) handleOutpostList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"users": out})
 }
 
-// handleOutpostGroups is handleOutpostList for the group entries (7.02): the
+// handleOutpostGroups is handleOutpostList for the group entries: the
 // directory's groups for those who may read the directory, and none for anyone
 // else, whose own groups are on their own entry.
 func (s *Server) handleOutpostGroups(w http.ResponseWriter, r *http.Request) {

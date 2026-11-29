@@ -250,7 +250,7 @@ type evaluation struct {
 	// sets are the objects it found a subject set on, as type and id.
 	sets map[[2]string]bool
 	// walked is what this request's walks have settled, so the questions of a batch
-	// or a search that meet the same folders walk them once (E.17).
+	// or a search that meet the same folders walk them once.
 	walked *store.WalkMemo
 }
 
@@ -353,7 +353,7 @@ func walkSubjects(req authzen.Request, userID string, groups []string) [][2]stri
 
 // settleUnreached takes the first step of the walks the read ahead left to decide, for
 // all of them at once (store.SettleUnreached), so that a question with nothing behind it
-// needs no statement of its own when decide walks it (E.17). Only the questions decide
+// needs no statement of its own when decide walks it. Only the questions decide
 // would walk: not held from what was read ahead, and walking. A failure leaves each to
 // walk as before.
 func (e *evaluation) settleUnreached(ctx context.Context, reqs []authzen.Request) error {

@@ -120,7 +120,7 @@ func TestAPushedEventNamesThePersonAsItsClientDoes(t *testing.T) {
 }
 
 // A paused stream delivers its stream-updated notice and holds everything else,
-// and a disabled one drops what it held (2.29). The status was read only when an
+// and a disabled one drops what it held. The status was read only when an
 // event was queued, so one queued a moment before a pause was still sent: "The
 // Transmitter MUST NOT transmit events over the stream" (specs/ssf-1_0.txt:2592).
 func TestAPausedStreamSendsOnlyItsStatusNotice(t *testing.T) {

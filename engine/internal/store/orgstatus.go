@@ -18,7 +18,7 @@ func OrgServing(ctx context.Context, q interface {
 }
 
 // OrgInService is the SQL condition that the organisation the column `col`
-// names is in service, not suspended (6.09).
+// names is in service, not suspended.
 //
 // Read on the request path at each place a request is admitted -- a session
 // resolved, a token's holder, a client loaded, a sign-in completed, a directory

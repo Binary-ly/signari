@@ -11,7 +11,7 @@ import (
 	"signari.dev/engine/internal/store"
 )
 
-// An invitation the engine mails (5.18): the link in the mail is the one that
+// An invitation the engine mails: the link in the mail is the one that
 // opens it, and a revoked one sends nothing.
 func TestAMailedInvitationCarriesTheLinkThatOpensIt(t *testing.T) {
 	f := newSignInFixture(t)

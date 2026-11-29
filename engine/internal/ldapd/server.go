@@ -93,7 +93,7 @@ type Config struct {
 	MaxResults  int
 	ReadTimeout time.Duration
 
-	// POSIX publishes people as posixAccount and groups as posixGroup (7.03), for
+	// POSIX publishes people as posixAccount and groups as posixGroup, for
 	// hosts that take their accounts from here. Off by default: an application
 	// reading names and addresses has no use for it, and nothing is lost by a
 	// directory that does not claim classes it was not asked to.

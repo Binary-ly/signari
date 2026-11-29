@@ -18,7 +18,7 @@ import (
 // LoadLocal reads the users this source has previously linked, plus the
 // organisation's active count for the ceiling.
 //
-// Two reads in one round trip, joined here (E.27). As one LEFT JOIN, a sync started right
+// Two reads in one round trip, joined here. As one LEFT JOIN, a sync started right
 // after a large one was planned on statistics from before it: 531 people and 2 links were
 // expected, a nested loop was chosen, and 106,351 people were each compared with all 100,000
 // links, 566 seconds for a sync with nothing to do. Apart, each is a read of its own table
@@ -62,7 +62,7 @@ func LoadLocal(ctx context.Context, db *pgxpool.Pool, sourceID, orgID string) ([
 	return out, nil
 }
 
-// analyseAfterBulk has PostgreSQL read again the tables a sync has just changed in bulk (E.27):
+// analyseAfterBulk has PostgreSQL read again the tables a sync has just changed in bulk:
 // until autovacuum reaches them their statistics are from before it, and every query after it
 // is planned for a directory of the size it was. PostgreSQL 17's documentation, 14.4.8 "Run
 // ANALYZE Afterwards": "strongly recommended" after "bulk loading large amounts of data into
@@ -96,7 +96,7 @@ func Apply(ctx context.Context, db *pgxpool.Pool, sourceID, orgID string, p *Pla
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	// A kind at a time, in the order the plan sorts them, and each in a few
-	// statements however many people it names (7.16): a first sync of a large
+	// statements however many people it names: a first sync of a large
 	// directory was three round trips a person. "report-missing" is reported
 	// only, by design. See the migration.
 	kinds := map[string][]Action{}
@@ -267,7 +267,7 @@ func applyCreates(ctx context.Context, tx pgx.Tx, orgID, sourceID string, action
 	}
 
 	// A person the directory brings in has no password here. When the
-	// organisation is migrating off a provider (2.01), they are created pending
+	// organisation is migrating off a provider, they are created pending
 	// on that source, so their first sign-in is verified there and leaves a
 	// local hash; otherwise they could not sign in with a password at all. An
 	// adopted account keeps the state it had.

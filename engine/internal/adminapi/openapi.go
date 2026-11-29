@@ -31,7 +31,7 @@ import (
 // integrator most needs, since a 403 naming a scope is only useful if you can
 // find out which scope an operation wanted before you call it.
 //
-// Request and response schemas come from openapischema.go (6.02): requests
+// Request and response schemas come from openapischema.go: requests
 // reflected from the type each handler decodes, responses declared and held to
 // what the handlers send by TestEveryResponseMatchesItsSchema. This said they
 // were not derived, since reflection describes JSON tags rather than meaning;
@@ -149,12 +149,12 @@ var summaries = map[string]string{
 	"GET /admin/organizations/{orgID}/budgets": "The tokens and sign-ins the organisation may take a minute.",
 	"PUT /admin/organizations/{orgID}/budgets": "Set the organisation's budgets; deployment-wide tokens only.",
 
-	// Self-sign-up (6.07).
+	// Self-sign-up.
 	"GET /admin/organizations/{orgID}/signup":    "Whether people may make their own accounts, from which addresses, and into which groups.",
 	"PUT /admin/organizations/{orgID}/signup":    "Open self-sign-up or replace its rule.",
 	"DELETE /admin/organizations/{orgID}/signup": "Close self-sign-up; invitations and administrators still make accounts.",
 
-	// Instances and their appearance (6.07).
+	// Instances and their appearance.
 	"GET /admin/instances":                       "The issuers this deployment has; deployment-wide tokens only.",
 	"GET /admin/instances/{instanceID}/brand":    "The instance's name, logo, support link and colours.",
 	"PUT /admin/instances/{instanceID}/brand":    "Brand the instance's pages, checked for contrast.",
@@ -174,7 +174,7 @@ var summaries = map[string]string{
 	"POST /admin/instances/{instanceID}/issuer-aliases":  "Claim a legacy issuer while relying parties move across.",
 	"PATCH /admin/instances/{instanceID}/issuer-aliases": "Retire an alias, now unless told when.",
 
-	// Event subscriptions (6.07).
+	// Event subscriptions.
 	"GET /admin/organizations/{orgID}/event-subscriptions":                       "Where the organisation's events are delivered, and how the deliveries are going.",
 	"POST /admin/organizations/{orgID}/event-subscriptions":                      "Subscribe a URL to events; its signing secret is shown once.",
 	"DELETE /admin/organizations/{orgID}/event-subscriptions/{name}":             "Remove a subscription; nothing more is delivered to it.",
@@ -182,14 +182,14 @@ var summaries = map[string]string{
 	"POST /admin/organizations/{orgID}/event-subscriptions/{name}/enable":        "Switch a subscription back on after it was given up on.",
 	"POST /admin/organizations/{orgID}/event-subscriptions/{name}/test":          "Queue one signed test delivery to a subscription.",
 
-	// Extension providers (6.07).
+	// Extension providers.
 	"GET /admin/organizations/{orgID}/providers":                       "The services the organisation's hooks call, and whether anything consults them.",
 	"PUT /admin/organizations/{orgID}/providers/{hook}":                "Register or replace a hook's provider; a first registration's secret is shown once.",
 	"DELETE /admin/organizations/{orgID}/providers/{hook}":             "Remove a hook's provider; the decision is made locally only.",
 	"POST /admin/organizations/{orgID}/providers/{hook}/rotate-secret": "Replace a provider's signing secret, shown once.",
 	"PUT /admin/organizations/{orgID}/providers/{hook}/claims":         "The claims a token hook may add; empty lets it add none.",
 
-	// An instance's signing keys (6.07).
+	// An instance's signing keys.
 	"GET /admin/instances/{instanceID}/keys":         "The instance's signing keys by id, algorithm and state; never a private half.",
 	"POST /admin/instances/{instanceID}/keys/rotate": "Take the next safe step of rotation for each algorithm in use.",
 	"POST /admin/instances/{instanceID}/keys/retire": "Retire the passive keys whose dwell is over.",
@@ -207,29 +207,29 @@ var summaries = map[string]string{
 	"PUT /admin/instances/{instanceID}/client-metadata-rules":    "Allow client_id URLs under a prefix.",
 	"DELETE /admin/instances/{instanceID}/client-metadata-rules": "Stop, and delete the clients the rule admitted.",
 
-	// Duo as a second factor (6.07).
+	// Duo as a second factor.
 	"GET /admin/organizations/{orgID}/duo": "The organisation's Duo application, without its secret, and how many people are enrolled.",
 	"PUT /admin/organizations/{orgID}/duo": "Configure Duo, checked against Duo before anything is stored.",
 	"PUT /admin/users/{userID}/duo":        "Enrol a person in Duo by the username they have there.",
 
-	// UMA resource-owner intervention (6.07).
+	// UMA resource-owner intervention.
 	"GET /admin/organizations/{orgID}/uma":                               "Whether refused UMA requests wait for a resource owner, and how often clients poll.",
 	"PUT /admin/organizations/{orgID}/uma":                               "Offer or stop offering resource-owner intervention.",
 	"GET /admin/organizations/{orgID}/uma/requests":                      "The UMA requests waiting for a decision, with the relations that would let each through.",
 	"POST /admin/organizations/{orgID}/uma/requests/{requestID}/approve": "Grant a relation that lets the whole request through, and approve it.",
 	"POST /admin/organizations/{orgID}/uma/requests/{requestID}/deny":    "Close the request, granting nothing.",
 
-	// Trusted Client Attesters (6.07).
+	// Trusted Client Attesters.
 	"GET /admin/organizations/{orgID}/attesters":           "The attesters whose client attestations the organisation accepts.",
 	"PUT /admin/organizations/{orgID}/attesters/{name}":    "Trust an attester's public keys, or replace them.",
 	"DELETE /admin/organizations/{orgID}/attesters/{name}": "Stop trusting an attester.",
 
-	// The services an external_factor stage asks (10.03).
+	// The services an external_factor stage asks.
 	"GET /admin/organizations/{orgID}/external-factors":           "The services an external_factor stage may ask.",
 	"PUT /admin/organizations/{orgID}/external-factors/{name}":    "Register a service, or replace what is registered under its name.",
 	"DELETE /admin/organizations/{orgID}/external-factors/{name}": "Forget a service, refused while the sign-in flow names it.",
 
-	// OID4VCI issuance (6.07).
+	// OID4VCI issuance.
 	"GET /admin/organizations/{orgID}/credential-configurations":            "The credentials the organisation issues.",
 	"PUT /admin/organizations/{orgID}/credential-configurations/{configID}": "Define a credential, or redefine it.",
 	"GET /admin/organizations/{orgID}/credential-requests":                  "What wallets have asked for and is waiting on a decision.",
@@ -241,17 +241,17 @@ var summaries = map[string]string{
 	"DELETE /admin/organizations/{orgID}/credential-proof-roots/{name}":     "Stop trusting a CA for x5c key proofs.",
 	"POST /admin/users/{userID}/credential-offers":                          "Mint a Credential Offer for the person.",
 
-	// RFC 9396 authorization details types (6.07).
+	// RFC 9396 authorization details types.
 	"GET /admin/organizations/{orgID}/authorization-detail-types":    "The authorization details types the organisation accepts, and which clients may ask for each.",
 	"PUT /admin/organizations/{orgID}/authorization-detail-types":    "Register a type, or replace its fields.",
 	"DELETE /admin/organizations/{orgID}/authorization-detail-types": "Forget a type, named by ?type=, and every client's leave to ask for it.",
 
-	// Interstitial prompts (6.07).
+	// Interstitial prompts.
 	"GET /admin/organizations/{orgID}/prompts":          "The prompts asked between sign-in and the session, in order.",
 	"PUT /admin/organizations/{orgID}/prompts/{slug}":   "Define or replace a prompt; a change to its wording asks everyone again.",
 	"PATCH /admin/organizations/{orgID}/prompts/{slug}": "Enable or disable a prompt, keeping its answers.",
 
-	// Dynamic client registration (6.07).
+	// Dynamic client registration.
 	"GET /admin/organizations/{orgID}/registration":                     "Whether /oauth2/register is on, open, and what it allows.",
 	"PUT /admin/organizations/{orgID}/registration":                     "Turn dynamic registration on with this policy.",
 	"DELETE /admin/organizations/{orgID}/registration":                  "Turn dynamic registration off, keeping its policy and tokens.",
@@ -259,7 +259,7 @@ var summaries = map[string]string{
 	"POST /admin/organizations/{orgID}/registration-tokens":             "Mint an initial access token, shown once.",
 	"DELETE /admin/organizations/{orgID}/registration-tokens/{tokenID}": "Revoke an initial access token.",
 
-	// RADIUS (6.07).
+	// RADIUS.
 	"GET /admin/organizations/{orgID}/radius-clients":              "The network devices that may send Access-Requests; never a secret.",
 	"POST /admin/organizations/{orgID}/radius-clients":             "Register a device by the range it sends from and its shared secret.",
 	"PATCH /admin/organizations/{orgID}/radius-clients/{deviceID}": "Revoke or restore a device's access.",
@@ -267,13 +267,13 @@ var summaries = map[string]string{
 	"PUT /admin/groups/{groupID}/radius":                           "Place a group's members on a VLAN, a Filter-Id or both.",
 	"DELETE /admin/groups/{groupID}/radius":                        "Take a group's VLAN and Filter-Id away.",
 
-	// The access policy and sign-in flows (6.07).
+	// The access policy and sign-in flows.
 	"GET /admin/organizations/{orgID}/access-policy": "The access policy in force, as applied; none allows everything.",
 	"PUT /admin/organizations/{orgID}/access-policy": "Put a policy document in force once it loads and its tests pass.",
 	"GET /admin/organizations/{orgID}/sign-in-flow":  "The sign-in flows applied; none runs the built-in flows.",
 	"PUT /admin/organizations/{orgID}/sign-in-flow":  "Apply a flow document once it loads and its tests pass.",
 
-	// OpenID Federation and Trust Marks (6.07).
+	// OpenID Federation and Trust Marks.
 	"GET /admin/instances/{instanceID}/federation/subordinates":    "The entities the instance speaks for in its federation.",
 	"PUT /admin/instances/{instanceID}/federation/subordinates":    "Speak for an entity, with the keys it gave you.",
 	"DELETE /admin/instances/{instanceID}/federation/subordinates": "Stop speaking for an entity.",
@@ -290,7 +290,7 @@ var summaries = map[string]string{
 	"DELETE /admin/instances/{instanceID}/held-trust-marks":     "Stop publishing a Trust Mark the instance holds.",
 	"POST /admin/instances/{instanceID}/trust-mark-delegations": "Authorise another entity to issue a type of Trust Mark the instance owns.",
 
-	// This deployment's own keys toward a SAML upstream (8.04).
+	// This deployment's own keys toward a SAML upstream.
 	"GET /admin/organizations/{orgID}/kerberos-realms":                                "An organisation's Kerberos realms, without their keytabs",
 	"POST /admin/organizations/{orgID}/kerberos-realms":                               "Register a Kerberos realm and its keytab",
 	"DELETE /admin/organizations/{orgID}/kerberos-realms/{realm}":                     "Forget a Kerberos realm and its keytab",
@@ -299,7 +299,7 @@ var summaries = map[string]string{
 	"DELETE /admin/organizations/{orgID}/identity-providers/{slug}/saml-keys/{keyID}": "Retire a key toward a SAML upstream.",
 	"PUT /admin/organizations/{orgID}/identity-providers/{slug}/saml-key-use":         "Say whether a SAML upstream is sent signed requests and must encrypt its assertions.",
 
-	// Upstream identity providers (6.07).
+	// Upstream identity providers.
 	"GET /admin/organizations/{orgID}/identity-providers":                         "The providers people sign in through and the issuers assertions come from.",
 	"POST /admin/organizations/{orgID}/identity-providers":                        "Register a provider to sign in through, or an issuer whose assertions may be accepted.",
 	"PATCH /admin/organizations/{orgID}/identity-providers/{slug}":                "Take a provider out of service, allow its assertions, or say what of it is trusted.",
@@ -315,7 +315,7 @@ var summaries = map[string]string{
 	"PUT /admin/users/{userID}/identity-links/{slug}":                             "Make a provider's subject act as the person, so its assertions mint for them.",
 	"DELETE /admin/users/{userID}/identity-links/{slug}":                          "Detach the person from a provider.",
 
-	// SAML service providers (6.07).
+	// SAML service providers.
 	"GET /admin/organizations/{orgID}/saml-providers":                                   "The organisation's SAML service providers and what each is told.",
 	"POST /admin/organizations/{orgID}/saml-providers":                                  "Register a service provider by entity id and ACS URL.",
 	"PATCH /admin/organizations/{orgID}/saml-providers/{providerID}":                    "Choose what is signed, with which algorithm, and an assertion's lifetime.",
@@ -325,7 +325,7 @@ var summaries = map[string]string{
 	"PUT /admin/organizations/{orgID}/saml-providers/{providerID}/group-release":        "Say which groups the provider is told of.",
 	"DELETE /admin/organizations/{orgID}/saml-providers/{providerID}/group-release":     "Stop telling the provider of group membership.",
 
-	// Directory sources (6.07).
+	// Directory sources.
 	"GET /admin/organizations/{orgID}/directories":                     "The directories the organisation's accounts follow, and what each last sync did.",
 	"POST /admin/organizations/{orgID}/directories":                    "Register a Google, Entra or LDAP source; it starts in dry run.",
 	"PATCH /admin/organizations/{orgID}/directories/{slug}":            "Change how a source syncs; what is not given is kept.",
@@ -334,12 +334,12 @@ var summaries = map[string]string{
 	"POST /admin/organizations/{orgID}/directories/{slug}/sync":        "Reconcile the organisation with a directory, or preview it.",
 	"POST /admin/organizations/{orgID}/directories/{slug}/test":        "Read a directory as a sync would and say where it stopped.",
 
-	// Inbound SCIM sources (6.07).
+	// Inbound SCIM sources.
 	"GET /admin/organizations/{orgID}/scim-sources":          "The upstreams that provision people into the organisation; never a token.",
 	"POST /admin/organizations/{orgID}/scim-sources":         "Register an upstream; its bearer token is shown once.",
 	"PATCH /admin/organizations/{orgID}/scim-sources/{slug}": "Take an upstream out of service or back.",
 
-	// Provisioning targets (6.07).
+	// Provisioning targets.
 	"GET /admin/organizations/{orgID}/scim-targets":                          "The systems the organisation's people are written out to; never a token.",
 	"POST /admin/organizations/{orgID}/scim-targets":                         "Register a SCIM, Google or Entra target; nothing is sent until it is synced.",
 	"PATCH /admin/organizations/{orgID}/scim-targets/{slug}":                 "Take a target out of service or back, or scope it to a group.",
@@ -347,11 +347,11 @@ var summaries = map[string]string{
 	"DELETE /admin/organizations/{orgID}/scim-targets/{slug}/groups/{group}": "Delete a group this deployment created at a target.",
 	"POST /admin/organizations/{orgID}/scim-targets/{slug}/sync":             "Converge a target on who should have an account there, or preview it.",
 
-	// A target that takes the authorization code grant (7.14).
+	// A target that takes the authorization code grant.
 	"POST /admin/organizations/{orgID}/scim-targets/{slug}/authorization":      "Start signing somebody in at a target that takes the authorization code grant.",
 	"POST /admin/organizations/{orgID}/scim-targets/{slug}/authorization/code": "Redeem the code that sign-in sent back, and keep the refresh token it issues.",
 
-	// Shared Signals (6.07).
+	// Shared Signals.
 	"GET /admin/organizations/{orgID}/ssf-streams":  "The relying parties' Shared Signals streams; never a receiver token.",
 	"POST /admin/organizations/{orgID}/ssf-streams": "Register a client's stream, pushed or polled.",
 	"PATCH /admin/clients/{clientID}/ssf-stream":    "Pause, disable or re-enable a client's stream, telling its receiver.",
@@ -360,7 +360,7 @@ var summaries = map[string]string{
 
 	"PUT /admin/organizations/{orgID}/ssf-sources/poll": "Pull a transmitter's events rather than wait for them, or stop.",
 
-	// Fine-grained authorization (6.07).
+	// Fine-grained authorization.
 	"GET /admin/organizations/{orgID}/authorization-model":   "The organisation's authorization model as written; none permits nothing.",
 	"PUT /admin/organizations/{orgID}/authorization-model":   "Store a model once its own tests pass.",
 	"GET /admin/organizations/{orgID}/authorization/explain": "How a question would come out on relations, and whose grant answers it.",
@@ -376,31 +376,31 @@ var summaries = map[string]string{
 	"PUT /admin/organizations/{orgID}/relation-delegations/{delegationID}/relations":    "As the grantee, hand a delegated relation to one of its own people.",
 	"DELETE /admin/organizations/{orgID}/relation-delegations/{delegationID}/relations": "As the grantee, take a delegated relation back.",
 
-	// Configuration as code (6.07).
+	// Configuration as code.
 	"POST /admin/organizations/{orgID}/config": "Plan a configuration file, or apply it in one transaction.",
 
-	// Remote-access connections (6.07).
+	// Remote-access connections.
 	"GET /admin/organizations/{orgID}/rac-connections":          "The machines people reach through the browser; never a credential.",
 	"POST /admin/organizations/{orgID}/rac-connections":         "Register a machine, sealing its credentials.",
 	"PATCH /admin/organizations/{orgID}/rac-connections/{slug}": "Take a connection out of service or back, or replace its guacd parameters.",
 
-	// Outposts (6.07).
+	// Outposts.
 	"GET /admin/organizations/{orgID}/outposts":                "The organisation's outposts, when each was last heard from, never a token.",
 	"POST /admin/organizations/{orgID}/outposts":               "Register an outpost; its token is shown once.",
 	"PATCH /admin/organizations/{orgID}/outposts/{name}":       "Take an outpost out of service or back, or set who may search through it.",
 	"DELETE /admin/organizations/{orgID}/outposts/{name}":      "Remove an outpost and its token.",
 	"POST /admin/organizations/{orgID}/outposts/{name}/rotate": "Replace an outpost's token; the new one is shown once and the old one stops at once.",
 
-	// Which groups an application is told of (6.07).
+	// Which groups an application is told of.
 	"GET /admin/clients/{clientID}/group-release":    "Which groups the application is told of in the groups claim.",
 	"PUT /admin/clients/{clientID}/group-release":    "Tell the application of these groups, or every group when none is named.",
 	"DELETE /admin/clients/{clientID}/group-release": "Tell the application of no group.",
 
-	// Its settings, the `instance` commands' (6.07).
+	// Its settings, the `instance` commands'.
 	"GET /admin/organizations/{orgID}/settings":   "The organisation's sign-in and session policy.",
 	"PATCH /admin/organizations/{orgID}/settings": "Change the settings named; the rest are left as they are.",
 
-	// Administrative roles (6.01).
+	// Administrative roles.
 	"GET /admin/organizations/{orgID}/approvals":                    "Changes waiting for a second person, and how recent ones were decided.",
 	"POST /admin/approvals/{approvalID}/approve":                    "Approve a change somebody else asked for: it is made now, as the approver.",
 	"POST /admin/approvals/{approvalID}/reject":                     "Turn down, or withdraw, a change waiting for a second person.",

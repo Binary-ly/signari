@@ -114,21 +114,13 @@ getting their own table. The rotation states, the root-key wrapping and the
 retirement sweep are already correct there. A second table would be a second copy
 of them that eventually drifts.
 
-Two things had to follow from that column, and only one was obvious:
+Two things follow from that column:
 
-- `LoadSet` now filters `purpose = 'oidc'`. Without it, generating a federation
-  key would have silently published it at `/oauth2/jwks`. That is the exact
-  conflation the separation exists to prevent, arriving as an accident rather
-  than a decision.
-- The `signing_keys_one_active` unique index had to become
-  `(instance_id, purpose, algorithm)`. It was `(instance_id, algorithm)`, which is
-  right for a table holding one kind of key. With two, an active ES256 federation
-  key collides with the active ES256 protocol key.
-
-The second was **found by running the command**, not by reading the migration.
-`signari federation enable` failed with a constraint violation on any instance
-that already had OIDC keys, which is every instance. Migration 0075 fixes it, and
-its comment says how it was found.
+- `LoadSet` filters `purpose = 'oidc'`, so a federation key is never published at
+  `/oauth2/jwks`. That is the conflation the separation exists to prevent.
+- The `signing_keys_one_active` unique index is
+  `(instance_id, purpose, algorithm)`, so an active ES256 federation key and the
+  active ES256 protocol key can both exist.
 
 ## Verified end to end
 
@@ -503,10 +495,6 @@ intended outcome for a policy describing a set nothing can satisfy.
 And `essential` runs **last**, so it judges the parameter as `default` left it, not
 as the entity published it. Moving it earlier refuses entities whose omission the
 policy was about to fix.
-
-Both were found by mutation, not by reading. A mutant moving `essential` to the
-front passed every policy operator test in the file, because nothing else there
-distinguishes its position.
 
 #### Ordering against the superior's own metadata
 

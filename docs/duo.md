@@ -168,11 +168,6 @@ so an accepted token is two implementations agreeing:
 | Duo is down, fail open, no other factor | signed in, `amr: [pwd]` only |
 | keys checked at `duo set` | wrong secret refused before anything is stored |
 
-One accident is worth recording. An early run reached **real Duo**, because
-`api-1234abcd.duosecurity.com` resolves. It answered `invalid_client`,
-correctly, which is a better test of the health-check path than the stand-in
-gave.
-
 ### The stand-in is not a production affordance
 
 `SIGNARI_DUO_BASE_URL` is refused unless `SIGNARI_INSECURE_ISSUER=1` is already
@@ -184,23 +179,10 @@ already allowed an insecure issuer; on a real deployment it would be a way to
 point the second factor at another server
 ```
 
-The first version of that gate read an environment variable that does not exist
-(`SIGNARI_ALLOW_INSECURE_ISSUER`). So the override never applied, and the engine
-logged an error the sign-in page never showed. That is exactly what the
-documented-but-absent sweep in [security scanning](security-scanning.md) looks
-for, and it is now clean.
+## Duo counts as a second factor
 
-## Duo counts as a second factor — and the gate now proves it
-
-Adding Duo took the bug the MFA gate has now had three chances at. The
-enrolment table was written and the challenge was wired up, but
-`HasSecondFactor` was not updated. So a person whose only factor was Duo would
-have signed in on a password alone.
-
-Worse, the test meant to catch that **passed**. It discovered factor tables by
-matching `%otp_credentials`, and Duo's table is `duo_enrollments`. A test that
-fails to look is not a weak test: it is a no-test that reports success.
-
-It now classifies every credential table explicitly, and fails when a new one
-appears that nobody has classified. That at once caught two more
-(`password_credentials`, `recovery_requests`) that needed a decision recorded.
+A person whose only second factor is Duo has one: `HasSecondFactor` counts a Duo
+enrolment, so the sign-in flow asks for Duo rather than signing them in on a
+password alone. The test that guards this names every credential table and what
+it is, and fails when a new table appears that nobody has classified, so a new
+kind of factor cannot be left out of the gate.

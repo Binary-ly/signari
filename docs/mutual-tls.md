@@ -157,18 +157,9 @@ and the credential endpoint answer `401` with `error="invalid_token"`. The token
 endpoint refuses the subject token. DPoP-bound tokens get the same check against
 the proof, through the same function.
 
----
+## A public client's refresh token is bound too
 
-## Lifecycle pass: the refresh token was not certificate-bound either
-
-This was found by running the same review over mutual TLS that had found the DPoP
-defect. The review follows one grant through every refresh, instead of
-checking each handler. The gap was the same one, in the other half of the
-product.
-
-## RFC 8705 §4
-
-The section says:
+RFC 8705 §4 says:
 
 > "When the authorization server issues a refresh token to such a client, it
 > SHOULD also bind the refresh token to the respective certificate and **check the
@@ -192,24 +183,15 @@ Migration 0084 puts the binding on the family rather than the token, for the sam
 reason as 0083. RFC 8705 §4's check happens "when the refresh token is
 presented", every time, not once.
 
-## Two things the tests got wrong first, both worth recording
+## Binding is chosen per application
 
-**The client must be registered for bound tokens.** `tls_bound_tokens` is off by
-default, and rightly so. Turning binding on breaks every caller not yet presenting
-its certificate at the resource server. That is a cutover, rather than a side
-effect of enabling mTLS.
-
-The first version of the test never set it, and received plain tokens. It would
-have passed vacuously against a completely unimplemented binding.
+**The application must be registered for bound tokens.** `tls_bound_tokens` is off
+by default. Turning binding on breaks every caller not yet presenting its
+certificate at the resource server, so it is a cutover, rather than a side effect
+of turning on mutual TLS.
 
 **A certificate-bound token is still `token_type: Bearer`.** Unlike DPoP, RFC 8705
-signals the binding with the `cnf.x5t#S256` claim and not the token type. The
-first guard asserted `token_type != "Bearer"`, and failed against correct code.
-Asserting on `cnf` is both correct and the thing that actually matters.
-
-Both mistakes share a shape: a test that checks a *proxy* for the property rather
-than the property. The proxy was wrong in one direction (never set) and wrong in
-the other (never true), and only one of those announces itself.
+signals the binding with the `cnf.x5t#S256` claim, not the token type.
 
 ## Mutation results
 
@@ -222,17 +204,3 @@ CAUGHT   cert binding: no-certificate bypass
 CAUGHT   cert binding lost after one rotation
 CAUGHT   cert binding never recorded at issuance
 ```
-
-## Three protocols, one seam
-
-The same gap turned up in three standards:
-
-| | RFC 9396 | RFC 9449 | RFC 8705 |
-|---|---|---|---|
-| Endpoint in isolation | correct | correct | correct |
-| Missing at refresh | granted details | DPoP key binding | certificate binding |
-| Symptom | constraint widened to `scope` | sender-constraint became bearer | bound token from an unbound credential |
-
-Every one of these was invisible to a review organised by endpoint, because at
-every endpoint the code was right. What they have in common is a property
-established at authorization, and consulted, or not, an hour later.

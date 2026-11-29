@@ -528,11 +528,11 @@ Client-Initiated Backchannel Authentication ([CIBA](glossary.md#ciba)) endpoints
 `jwt-bearer` and `client_credentials`, and none of it changes here.
 
 What declaring buys is that a scope stops being a word somebody typed twice.
-Before this, `hr_records` existed only because the same string appeared in a
+Undeclared, `hr_records` exists only because the same string appears in a
 client's registered list and in a claim mapper's `required_scope`. Nothing
-connected them, so a typo in either was silent. It was silent in the worst
-direction: the mapper waits for a scope no client can be granted, the claim is
-never released, and the configuration looks correct.
+connects them, so a typo in either is silent, and silent in the worst direction:
+the mapper waits for a scope no client can be granted, the claim is never
+released, and the configuration looks correct.
 
 It also gives the consent screen something to say. `hr_records` tells a person
 nothing. A screen that cannot explain what is being asked for collects a click

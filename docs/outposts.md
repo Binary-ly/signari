@@ -54,9 +54,6 @@ answer success without upgrading the connection. So clients connect with
 and logs a warning saying so. It exists for a listener bound to loopback behind
 something that terminates TLS, the same case `-admin-insecure` serves.
 
-Before this, plaintext was the only mode. So an outpost that ran without a
-certificate now needs one, or that flag.
-
 ## Why this is a small feature here
 
 `internal/ldapd` and `internal/radius` were written against a narrow

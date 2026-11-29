@@ -287,6 +287,13 @@ once the page describes only the rule. A date is given where the record had one.
 - **Mutual TLS: Signari's own resources did not check a certificate-bound token's
   certificate** (October 2026). Userinfo, the credential endpoint and the token endpoint
   now require the connection to present it.
+- **Mutual TLS: a public client's refresh token was not bound to its certificate**, so a
+  certificate-bound access token could be minted from a refresh token anybody could
+  present. Migration 0084 put the binding on the refresh family, checked at every
+  refresh.
+- **A pushed authorization request had no working size limit or rate limit** (until
+  October 2026). The 64 KiB limit was declared and applied to nothing, so a push was read
+  up to 10 MB, and a public client's pushes were not counted. Both are enforced now.
 - **Rich authorization requests: the details were dropped at the first refresh**, so a
   grant for one payment fell back to its scope with nothing logged. The refresh family
   stores them now.
@@ -346,6 +353,22 @@ once the page describes only the rule. A date is given where the record had one.
 - **Registering a newly added sign-in provider kind failed**, because the database's list
   of kinds was kept apart from the presets. `TestEveryProviderKindIsStorable` compares the
   two.
+- **A person whose only second factor was Duo would have signed in on a password
+  alone.** `HasSecondFactor` did not count Duo, and the test meant to catch it found
+  factor tables by a name pattern that `duo_enrollments` does not match. The test names
+  every credential table now, and fails on one nobody has classified.
+- **The Duo base URL override read an environment variable that does not exist**, so it
+  never applied. It reads `SIGNARI_INSECURE_ISSUER` now.
+- **A device with its host firewall off was reported compliant** (August 2026), though
+  the comment said every reported signal was checked. `SIGNARI_CHROME_REQUIRE_FIREWALL=1`
+  adds the signal, off by default because many managed fleets run without it.
+- **Sign-up by invitation failed in two ways at once.** The new tables' row-level
+  security hid the invitations from the engine, which nobody saw because development
+  connected as a superuser, and a CHECK constraint forbade claiming an invitation before
+  the account existed. Every policy is now tested to admit the engine, and an
+  unexpected error in a claim is logged rather than taken for a spent link.
+- **`prompt=create` was ignored, and so was any unknown `prompt` value** (until October
+  2026). An unknown value is an error now.
 
 ### Directories, groups and provisioning
 
@@ -364,9 +387,30 @@ once the page describes only the rule. A date is given where the record had one.
   writes `deactivated`.
 - **Releasing every group to an application failed**, because an empty list was sent as
   SQL `NULL`. Both kinds of release work.
+- **A SCIM source could take over an existing group** by sending a matching display
+  name: its people went in, everyone else was removed, and the group kept what it
+  granted. A source manages only the groups it creates now.
+- **Any account that could bind to the LDAP directory could list it** (until October
+  2026). A search is limited to the bound entry unless the binder is in
+  `SIGNARI_LDAP_SEARCH_GROUP`.
+- **The LDAP outpost served only plaintext** (until October 2026). It serves LDAPS, and
+  refuses to start without a certificate unless `-ldap-insecure` says otherwise.
 
 ### Other protocols
 
+- **The RADIUS listener did not exist, while the documentation described it.**
+  `internal/radius` was complete and tested, and nothing imported it, so `signari serve`
+  could not answer an Access-Request, and the page documented a `SIGNARI_RADIUS_CLIENTS`
+  variable that never existed. The listener was built, and the page corrected.
+- **An IPv4-mapped `::ffff:0.0.0.0/96` passed the RADIUS check against a network that
+  covers every address**, and outranked every real range. A mapped network is read as
+  the IPv4 network it means now.
+- **A RADIUS retransmission was answered as a new request**, so a retried wrong password
+  counted twice, a retried code was refused, and an access point that missed an Accept
+  was sent a Reject. The same bytes within thirty seconds get the same reply now.
+- **`signari federation enable` failed on every instance with OpenID Connect keys.** The
+  one-active-key index did not include the key's purpose, so a federation key collided
+  with the protocol key. Migration 0075 added the purpose to it.
 - **Signari's own Access-Accept failed RADIUS verification.** Its `Message-Authenticator`
   was not computed as RFC 3579 §3.2 says, so every device would have discarded it.
   `TestResponseCarriesMessageAuthenticatorFirst` verifies it as a device does.

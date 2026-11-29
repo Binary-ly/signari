@@ -13,7 +13,7 @@ use Tests\TestCase;
  * default, which would put a third-party request on the console's sign-in page
  * — telling that CDN the IP address of every operator who signs in, and when.
  * The panel therefore uses LocalFontProvider against files vendored into
- * public/fonts/instrument-sans/, and this is what keeps it that way.
+ * public/fonts/ibm-plex-sans/, and this is what keeps it that way.
  *
  * The sign-in page specifically, because it is the one page served to somebody
  * who is not yet authenticated, and the one whose failure mode is worst: a
@@ -95,15 +95,21 @@ class NoThirdPartyAssetsTest extends TestCase
          * nothing else here would notice.
          */
         foreach ([
-            'fonts/instrument-sans/index.css',
-            'fonts/instrument-sans/instrument-sans-latin-wght-normal.woff2',
-            'fonts/instrument-sans/instrument-sans-latin-ext-wght-normal.woff2',
-            'fonts/instrument-sans/LICENSE.txt',
+            'fonts/ibm-plex-sans/index.css',
+            'fonts/ibm-plex-sans/IBMPlexSans-Regular-Latin1.woff2',
+            'fonts/ibm-plex-sans/IBMPlexSans-Medium-Latin1.woff2',
+            'fonts/ibm-plex-sans/IBMPlexSans-SemiBold-Latin1.woff2',
+            'fonts/ibm-plex-sans/IBMPlexSans-Bold-Latin1.woff2',
+            'fonts/ibm-plex-sans/LICENSE.txt',
+            // The panel names these too, as its logo and favicon.
+            'brand/signari-wordmark-positive.svg',
+            'brand/signari-wordmark-reversed.svg',
+            'favicon.svg',
         ] as $path) {
             $this->assertFileExists(
                 public_path($path),
-                "Missing {$path}. The panel points at it, and a missing font ".
-                'file degrades silently to the fallback stack.',
+                "Missing {$path}. The panel points at it, and a missing font, logo ".
+                'or favicon degrades silently: a fallback face, a broken image, a blank tab.',
             );
         }
     }

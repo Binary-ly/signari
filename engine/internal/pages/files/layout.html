@@ -26,6 +26,19 @@
   consent screen and the two-factor challenge, the two pages where somebody is
   most explicitly being asked to check where they are.
 
+  The header says whose page this is, and only one owner at a time:
+
+    an operator's logo     the logo alone; a second mark beside it would read as
+                           a second owner
+    an operator's name     the name, as text: a product name replaces "Signari"
+    neither                the Signari wordmark, drawn inline
+
+  The wordmark is inline SVG because the policy has no img-src and no font-src:
+  it needs no request and cannot fail to load. Its letters take the page's text
+  colour; its red tail is the one red on the page. Two drawings ride along, the
+  positive for light and the reversed (3% lighter, for light-on-dark) for dark,
+  and the stylesheet shows the one that matches the theme.
+
   The shared stylesheet comes first and a page's own rules come second, so a page
   that wants a narrower column or a different button simply says so and wins on
   source order without needing to out-specify anything.
@@ -40,7 +53,7 @@
 <style>{{template "pagecss" .}}</style>
 {{template "style" .}}</head>
 <body>
-{{if .BrandLogo}}<img class="brand" src="{{.BrandLogo}}" alt="{{.BrandName}}">{{end}}
+<header class="top">{{if .BrandLogo}}<img class="brand" src="{{.BrandLogo}}" alt="{{.BrandName}}">{{else if .BrandName}}<span class="name">{{.BrandName}}</span>{{else}}<svg class="mark" viewBox="0 -1298 4907 1658" role="img" aria-label="Signari"><g class="l"><path fill="#C8102E" d="M1771 150C1742 199 1683 222 1575 222H1502C1039 222 575 231 112 248L0 360H1575C1736 360 1834 330 1889 269L1771 150Z"/><path fill="currentColor" d="M635 -705C635 -918 523 -1025 339 -1025C110 -1025 16 -859 16 -715C16 -560 126 -504 306 -435C427 -388 501 -354 501 -290C501 -250 473 -113 326 -113C232 -113 164 -169 164 -300H0C0 -84 131 25 326 25C576 25 665 -155 665 -290C665 -444 549 -502 359 -575C248 -618 180 -650 180 -715C180 -762 215 -887 339 -887C421 -887 471 -832 471 -705H635ZM774 0H934V-1000H774V0ZM774 -1138H934V-1298H774V-1138ZM1955 30V-1000H1505C1145 -1000 1055 -832 1055 -500C1055 -151 1206 25 1505 25C1626 25 1723 -4 1795 -61V30C1795 85 1787 128 1765 159L1882 276C1937 221 1955 140 1955 30ZM1795 -885V-177C1741 -134 1666 -113 1568 -113C1326 -113 1221 -230 1221 -500C1221 -753 1326 -862 1568 -862H1772L1795 -885ZM2115 0H2275V-812C2338 -863 2536 -887 2610 -887C2762 -887 2775 -788 2775 -559V0H2935V-555C2935 -867 2882 -1025 2618 -1025C2498 -1025 2352 -992 2275 -927V-1000H2115V0ZM3944 0V-1000H3494C3134 -1000 3044 -832 3044 -500C3044 -151 3195 25 3494 25C3615 25 3712 -4 3784 -61V0H3944ZM3784 -885V-177C3730 -134 3655 -113 3557 -113C3315 -113 3210 -230 3210 -500C3210 -753 3315 -862 3557 -862H3761L3784 -885ZM4104 0H4264V-812C4302 -863 4362 -887 4414 -887C4453 -887 4472 -874 4490 -845H4638C4602 -965 4521 -1025 4424 -1025C4353 -1025 4306 -992 4264 -927V-1000H4104V0ZM4747 0H4907V-1000H4747V0ZM4747 -1138H4907V-1298H4747V-1138Z"/></g><g class="d"><path fill="#C8102E" d="M1769 154C1740 203 1680 226 1570 226H1497C1034 226 572 234 109 251L0 360H1570C1731 360 1829 330 1884 269L1769 154Z"/><path fill="currentColor" d="M635 -705C635 -918 523 -1025 339 -1025C109 -1025 16 -856 16 -715C16 -562 126 -506 306 -437C430 -389 506 -355 506 -290C506 -250 477 -109 326 -109C229 -109 159 -167 159 -300H0C0 -84 132 25 326 25C577 25 665 -158 665 -290C665 -442 549 -500 359 -573C245 -617 175 -649 175 -715C175 -762 210 -891 339 -891C424 -891 476 -835 476 -705H635ZM774 0H929V-1000H774V0ZM774 -1138H929V-1293H774V-1138ZM1950 30V-1000H1500C1140 -1000 1050 -832 1050 -500C1050 -151 1201 25 1500 25C1624 25 1722 -5 1795 -65V30C1795 87 1787 131 1764 162L1877 276C1932 221 1950 140 1950 30ZM1795 -889V-175C1740 -130 1664 -109 1563 -109C1317 -109 1211 -227 1211 -500C1211 -756 1317 -866 1563 -866H1772L1795 -889ZM2110 0H2265V-810C2327 -866 2523 -891 2603 -891C2761 -891 2775 -791 2775 -559V0H2930V-555C2930 -867 2875 -1025 2611 -1025C2488 -1025 2342 -991 2265 -923V-1000H2110V0ZM3939 0V-1000H3489C3129 -1000 3039 -832 3039 -500C3039 -151 3190 25 3489 25C3613 25 3711 -5 3784 -65V0H3939ZM3784 -889V-175C3729 -130 3653 -109 3552 -109C3306 -109 3200 -227 3200 -500C3200 -756 3306 -866 3552 -866H3761L3784 -889ZM4099 0H4254V-810C4292 -865 4351 -891 4406 -891C4448 -891 4469 -876 4489 -845H4632C4596 -965 4513 -1025 4416 -1025C4343 -1025 4296 -991 4254 -923V-1000H4099V0ZM4741 0H4896V-1000H4741V0ZM4741 -1138H4896V-1293H4741V-1138Z"/></g></svg>{{end}}</header>
 <main>{{template "content" .}}</main>
 {{template "foot" .}}
 </body></html>

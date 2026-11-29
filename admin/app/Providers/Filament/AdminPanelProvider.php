@@ -50,40 +50,53 @@ class AdminPanelProvider extends PanelProvider
             ], isRequired: true)
             ->brandName('Signari')
             /*
-             * Laravel's own face, served from this deployment.
+             * The drawn wordmark, not the name set in a font: the identity's
+             * mark is outlined paths and renders the same with no font at all.
+             * Same-origin files, so the policy's img-src 'self' admits them.
+             * The dark file is the reversed drawing, 3% lighter for light on
+             * dark. 2.25rem tall makes it 107px wide, above the 100px minimum.
+             */
+            ->brandLogo(asset('brand/signari-wordmark-positive.svg'))
+            ->darkModeBrandLogo(asset('brand/signari-wordmark-reversed.svg'))
+            ->brandLogoHeight('2.25rem')
+            ->favicon(asset('favicon.svg'))
+            /*
+             * The identity's typeface, served from this deployment.
              *
              * LocalFontProvider, not the default: Filament's default provider
              * resolves a font name against the Bunny Fonts CDN, which would put
              * a third-party request on the console's sign-in page. Nothing an
              * operator signs in through should tell somebody else that they
-             * did. public/fonts/instrument-sans/index.css says the rest.
+             * did. public/fonts/ibm-plex-sans/index.css says the rest.
              *
-             * The latin file is preloaded because it is needed for the first
-             * paint of every page; latin-ext is not, because unicode-range
-             * means most deployments never fetch it at all.
+             * The regular Latin1 file is preloaded because it is needed for the
+             * first paint of every page; the other subsets are not, because
+             * unicode-range means most deployments never fetch them at all.
              */
             ->font(
-                'Instrument Sans',
-                url: asset('fonts/instrument-sans/index.css'),
+                'IBM Plex Sans',
+                url: asset('fonts/ibm-plex-sans/index.css'),
                 provider: LocalFontProvider::class,
-                preload: [asset('fonts/instrument-sans/instrument-sans-latin-wght-normal.woff2')],
+                preload: [asset('fonts/ibm-plex-sans/IBMPlexSans-Regular-Latin1.woff2')],
             )
             // Drawn here, for the same reason: the default sent each operator's
             // initials to ui-avatars.com on every screen with a user menu.
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             /*
-             * The engine's accent, so the console and the pages people sign in
-             * through are recognisably the same product. An operator moves
+             * The identity's palette, so the console and the pages people sign
+             * in through are recognisably the same product. An operator moves
              * between them constantly -- a client configured here is a consent
              * screen there -- and two palettes read as two systems.
              *
-             * gray is Filament's own default (Zinc) named explicitly, because
-             * it is load-bearing: it is what the engine's stylesheet derives
-             * its borders and muted text from, so leaving it to a default that
-             * could change is leaving the match to luck.
+             * primary is ink (#0e1013), as the engine's buttons and links are:
+             * the identity keeps its one red for the mark and for destructive
+             * actions, so red is danger here and nowhere else. gray is Zinc,
+             * named explicitly rather than left to a default that could change:
+             * its neutral, barely cool greys sit closest to the identity's own.
              */
             ->colors([
-                'primary' => Color::hex('#3e63dd'),
+                'primary' => Color::hex('#0e1013'),
+                'danger' => Color::hex('#c8102e'),
                 'gray' => Color::Zinc,
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')

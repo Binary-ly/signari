@@ -225,21 +225,32 @@ form:
 
 ```css
 :root{
-  --page-w:26rem;          /* how wide the card is */
-  --radius:10px;
-  --accent:#3e63dd;        /* links and focus rings */
-  --btn-bg:#18181b;        /* the primary button */
+  --page-w:26rem;          /* how wide the page column is */
+  --radius:0;              /* panels: square by default */
+  --radius-sm:4px;         /* inputs and buttons */
+  --accent:#0b5fff;        /* links and focus rings */
+  --btn-bg:#0b5fff;        /* the primary button */
 }
 ```
+
+The defaults are the Signari identity. Light is paper `#ffffff` with ink
+`#0e1013`, graphite `#5b616b` for secondary text, `#858b94` for input edges and
+`#e3e5e8` for rules. Dark is night `#0b0c0e` with night ink `#f2f3f5`,
+`#9aa0a9`, `#5c626b` and `#23262b`. Buttons and links are in the text colour.
+Red `#c8102e` is used only as the edge of an error and in the wordmark, never as
+text on a dark ground. Every error also says what went wrong in words. The
+typeface is the system's own, because the pages' Content-Security-Policy allows
+no web fonts.
 
 Light and dark are both defined. A page follows the reader's system setting
 unless `<html>` carries `data-theme="light"` or `data-theme="dark"`, which a
 layout override can set to pin one.
 
-The greys — borders, panel fills, muted text — are **mixed from the surface and
-text colours** rather than being fixed. That is what makes `signari brand set`
-produce a coherent palette instead of the default greys showing through
-somebody else's colours.
+The greys (borders, panel fills, muted text) are **mixed from the brand's
+background and text** once `signari brand set` has set both. That is what makes
+a custom palette coherent instead of showing the default greys through somebody
+else's colours. With no colours set, the page uses the identity's exact values
+above.
 
 ## Looking at what you changed
 

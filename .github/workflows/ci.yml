@@ -37,6 +37,9 @@ jobs:
       # internal/audit's checkpoint tests fork the audit chain; they get a
       # database of their own so nothing else ever reads that chain.
       SIGNARI_DESTRUCTIVE_TEST_DSN: postgres://postgres@localhost:5432/signari_destructive
+      # The other implementations installed below are here, so a test that would
+      # skip without one fails instead of quietly not running.
+      SIGNARI_REQUIRE_INTEROP: "1"
     defaults:
       run:
         working-directory: engine

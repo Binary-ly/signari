@@ -61,8 +61,8 @@ func throttleServer(t *testing.T) (*Server, context.Context) {
 // filled core.rate_limits enough to disturb the store package's concurrency
 // test running beside it.
 //
-// This is the shared-test-state failure docs/BUILD-LOG.md records, reproduced
-// faithfully. A unique address per run means the buckets cannot accumulate.
+// That is test state shared across runs failing a later run, and a unique
+// address per run means the buckets cannot accumulate.
 func freshRequest(t *testing.T, s *Server, ctx context.Context) *http.Request {
 	t.Helper()
 	r := httptest.NewRequest("POST", "/oauth2/token", nil)

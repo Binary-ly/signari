@@ -14,13 +14,12 @@ import (
 // # Why
 //
 // Reading other identity products' source is encouraged, and the record of
-// having done it stays out of every committed file (CLAUDE.md, "Studying
-// competitors"). TestNoCompetitorIsNamedInAPublishedFile enforces that by name.
-// It cannot see the record once the name is gone, and the name is the first
-// thing a careful writer removes. A published page carried this for three
-// months, with no product named anywhere near it:
-//
-//	`Profile.java:177` carries `SSF("Shared Signals Framework", ...)`
+// having done it stays out of every committed file.
+// TestNoCompetitorIsNamedInAPublishedFile enforces that by name. It cannot see
+// the record once the name is gone, and the name is the first thing a careful
+// writer removes. A published page once carried, for three months and with no
+// product named anywhere near it, a citation of the form `Foo.java:177` into
+// another product's tree.
 //
 // A file path and a line identify the product as exactly as its name does.
 //
@@ -94,8 +93,8 @@ func TestNoPublishedPageCitesSourceThisRepositoryDoesNotHold(t *testing.T) {
 		t.Errorf("%d source file(s) are cited on a committed page, and no file git tracks here has that path:\n  %s\n\n"+
 			"A path such as Foo.java:177 names a file somebody can open, so a file this repository does not hold "+
 			"is another project's source. Cited from an identity product, it is the record of a comparison, which "+
-			"CLAUDE.md keeps out of every committed file: state the rule on its own terms, and move the comparison "+
-			"to a local-only docs/competitor-review-*.md. If it is Signari's own file under an old name, cite the "+
+			"stays out of every committed file: state the rule on its own terms, and move the comparison "+
+			"to notes git does not publish. If it is Signari's own file under an old name, cite the "+
 			"new one. If it is a dependency's or a tool's file that the page has a reason to cite, add it to "+
 			"sourceCitationAllowed with that reason.",
 			len(found), strings.Join(found, "\n  "))

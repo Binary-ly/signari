@@ -371,24 +371,15 @@ An administrator's own service, called to extend a decision this engine makes. S
 |---|---|
 | `signari logout-test` | Prove Back-Channel Logout actually ends an application's session |
 
-## Why this page was wrong
+## How this page is kept complete
 
-In August 2026 this table listed **eight** commands that do not exist:
-`delete`, `google`, `entra`, `ldap`, `radius`, `rdp`, `vnc`, `ssh`. Seven of them
-were argument *values* — `dir add -kind google`, `rac add -protocol rdp` — written
-up as though they were commands. The eighth was never anything.
+Tests in the engine's `internal/docsync` package fail the build when the pages and
+the command line disagree, in either direction:
 
-Two tests exist to prevent precisely this, and both missed it for the same
-reason and a different one:
-
-- `TestEveryDocumentedCommandExists` matched invocations **anchored at the start
-  of a line**, so every row of this table — which begins `` | `signari … `` —
-  was invisible to it. The page whose entire job is to list every command was the
-  one page the check could not read.
-- It also treated **every** `case "…"` in `main.go` as a command, including
-  switches on unrelated strings. `case "delete":` belongs to an `-on-deactivate`
-  flag, and that alone made `signari delete` look real.
-
-Both are fixed. The lesson is the one this repository already had written down
-about discovery documents, arriving somewhere new: a check that cannot see the
-thing it is checking passes for the same reason a correct one does.
+- `TestEveryCommandIsDocumented`: a command the `signari` binary dispatches that no
+  published page mentions.
+- `TestEveryDocumentedCommandExists`: a command a page names that the binary does
+  not have. An argument's value, such as the `google` in `dir add -kind google`, is
+  not a command.
+- `TestEveryDocumentedFlagExists`: a flag in a documented invocation that the
+  command line does not define.

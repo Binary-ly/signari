@@ -70,7 +70,7 @@ The trail stores `subject_id`, never an email address, and never an IP address
 treated as identity. So an export says what happened to which account. Resolving an
 account to a person is a separate, deliberate step somebody has to take.
 
-## The bug this feature found on its first run
+## A defect the first export found
 
 This section is the record of a defect the first export found, and of how it was
 fixed.

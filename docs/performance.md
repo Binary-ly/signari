@@ -6,9 +6,8 @@ Before you depend on Signari, you want to know how much one server can do, and
 what changes as the number of people grows. This page answers that with
 measurements, not estimates.
 
-`signari` had never been run under sustained load before this. For a project that
-has found most of its bugs by running things, that was a real gap. Each run below
-also found something wrong, and the page says what.
+These were Signari's first runs under sustained load. Each run below also found
+something wrong, and the page says what.
 
 > [!NOTE]
 > These numbers are a floor and a shape, not a benchmark. Read [what this is
@@ -35,13 +34,14 @@ sign-in         p50 37ms   p95 53ms   p99 95ms
 token exchange  p50 1ms    p95 3ms    p99 8ms
 ```
 
-**51 complete sign-ins per second, zero failures.** Read the two latencies
-together. Sign-in is dominated by Argon2, the password hash, which is expensive on
-purpose. The token exchange, the operation a busy application actually repeats,
-is a millisecond.
+**51 complete sign-ins per second, none failed, with 41% of attempts refused by
+the rate limit.** Of 5,222 attempts, 3,099 finished and 2,123 were answered 429 by
+the global bucket, which refuses excess rather than queueing it. So 51 a second is
+what the limit and this laptop allowed together, not the most the laptop could do.
 
-The 2,123 shed responses are the global bucket refusing excess, rather than
-queueing it. That is the correct answer to more load than a box can serve.
+Read the two latencies together. Sign-in is dominated by Argon2, the password
+hash, which is expensive on purpose. The token exchange, the operation a busy
+application actually repeats, is a millisecond.
 
 ## What it left behind
 

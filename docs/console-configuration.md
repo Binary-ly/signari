@@ -3,7 +3,7 @@
 ## Introduction
 
 An administrator often needs to know what is configured, and whether any of it
-is broken. The console now has screens for groups, admin tokens and external
+is broken. The console has screens for groups, admin tokens and external
 sign-in providers. It also has screens for Security Assertion Markup Language
 ([SAML](glossary.md#saml)) providers and System for Cross-domain Identity
 Management ([SCIM](glossary.md#scim)) targets.

@@ -41,6 +41,14 @@ and its entry says how.
   Terraform provider's and the Admin API clients' pages say how to use them while
   none is published to a registry, and NOTICE.md names its dependencies' licences
   correctly.
+- **The Admin API clients are Apache-2.0.** `sdk/go` and `sdk/typescript` were
+  AGPL-3.0 like the rest, so a program importing one to automate Signari took on
+  AGPL's terms. The engine, console, operator and Terraform provider stay AGPL-3.0.
+- Each release will carry the licences of everything its binary links, as
+  `<binary>.licenses.txt`, written by the new `scripts/third-party-licenses.sh`. CI
+  runs it on every change, so a dependency without a licence fails then.
+- SECURITY.md says a report is acknowledged within five business days, and what to
+  do without access to GitHub's private reporting.
 
 ## v0.2.0 — 2026-11-25
 

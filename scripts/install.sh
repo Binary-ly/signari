@@ -18,7 +18,7 @@
 #   sh install.sh --dry-run        # every command it would run, and none run
 #   sh install.sh
 #
-# What it does, on Linux on amd64, the one platform v0.1.0 has a binary for:
+# What it does, on Linux on amd64, the one platform releases have a binary for:
 #
 #   1. names the release: --version, or the latest, printed so it can be pinned
 #   2. downloads the binary, SHA256SUMS and the binary's Sigstore bundle from

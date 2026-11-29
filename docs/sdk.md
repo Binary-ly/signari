@@ -37,6 +37,10 @@ go mod edit -require=signari.dev/sdk/go@v0.0.0 -replace=signari.dev/sdk/go=../si
 npm install ../signari/sdk/typescript
 ```
 
+Both are licensed under the Apache License 2.0, unlike the rest of Signari, so a
+program that imports one takes on none of the Affero General Public License's
+terms.
+
 ## Go
 
 This reads a group, then changes its display name, held to the version it read.

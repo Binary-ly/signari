@@ -179,6 +179,7 @@ Agreement; vulnerabilities go privately, as the [security policy](SECURITY.md) e
 [AGPL-3.0-only](LICENSE). Running Signari does not make your applications AGPL:
 an application that signs people in through it over OIDC is a separate program
 talking to it over a network protocol. The obligation applies to modifying Signari
-itself and offering that modified version to others over a network. See
-the [licensing notice](NOTICE.md), which also covers commercial licensing and the
-contribution terms that make it possible.
+itself and offering that modified version to others over a network. The two Admin
+API clients in `sdk/` are Apache-2.0, so automation that imports one is not bound
+by AGPL either. See the [licensing notice](NOTICE.md), which also covers commercial
+licensing and the contribution terms that make it possible.

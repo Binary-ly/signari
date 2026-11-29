@@ -4,8 +4,8 @@
   "description": "A client of the Signari Admin API, generated from its OpenAPI document",
   "type": "module",
   "exports": "./src/index.ts",
-  "files": ["src"],
-  "license": "AGPL-3.0-only",
+  "files": ["src", "LICENSE"],
+  "license": "Apache-2.0",
   "engines": { "node": ">=23.6" },
   "scripts": {
     "test": "node --test test/client.test.ts"

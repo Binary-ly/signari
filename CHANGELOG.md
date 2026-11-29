@@ -26,6 +26,21 @@ and its entry says how.
   its digest. `SECURITY.md` says how to check one.
 - The Helm chart is at 0.2.0 and deploys the engine's 0.2.0 image. Its page now says
   the console's images are not published yet, and how to give it your own.
+- **A Trust Anchor can set `trust_mark_owners` and `trust_mark_issuers`.**
+  `signari trust-mark owners` and `trust-mark issuers` refused both from every entity,
+  by a rule written before the engine served the `federation_fetch_endpoint` a Trust
+  Anchor must publish. They are now refused only from an entity with
+  `authority_hints`, which the specification says every reader must ignore them from.
+- The console's Symfony and league/csv dependencies are past the advisories published
+  on 25 November 2026, among them the mailer's `require_tls` bypass by a man in the
+  middle and URL generation to another host.
+- [Doctor](docs/doctor.md) lists all 41 of its checks, and a test fails the build
+  when a check and the page disagree, as the command and setting references already
+  did.
+- The console's README is a guide to running it, each quickstart has a README, the
+  Terraform provider's and the Admin API clients' pages say how to use them while
+  none is published to a registry, and NOTICE.md names its dependencies' licences
+  correctly.
 
 ## v0.2.0 — 2026-11-25
 

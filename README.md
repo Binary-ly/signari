@@ -9,9 +9,10 @@ beside it.
 
 > **Status: v0.2.0.** It runs, it is tested, and it is neither
 > certified nor independently audited yet. The OpenID Foundation's conformance plans
-> run whole in CI (`.github/workflows/conformance.yml`) and the suite has a runbook
-> here ([exposing a deployment for conformance](docs/runbook-public-conformance.md)),
-> but certification has not been obtained. Read the
+> run whole on a GitHub runner every week (`.github/workflows/conformance.yml`) and
+> the suite has a runbook here
+> ([exposing a deployment for conformance](docs/runbook-public-conformance.md)), but
+> certification has not been obtained. Read the maintainer's own
 > [OWASP ASVS 5.0 review](docs/security-review-asvs.md) and the
 > [FIPS 140-3 notes](docs/fips.md) before trusting it with anything that matters.
 
@@ -39,10 +40,22 @@ JWT bearer (RFC 7523), PAR (RFC 9126), DPoP (RFC 9449), rich authorization
 requests (RFC 9396), mutual-TLS (RFC 8705), dynamic registration (RFC 7591),
 introspection, revocation, and three logout mechanisms.
 
-**Everything else an estate actually has** — SAML 2.0 in both directions,
-WS-Federation, LDAP as a server and as a source, RADIUS with EAP-TLS,
-Kerberos/SPNEGO, SCIM in both directions, OID4VCI credential issuance, OpenID
-Federation, UMA 2.0, AuthZEN, and Shared Signals/CAEP.
+**Beyond OIDC** — SAML 2.0 in both directions, WS-Federation, LDAP as a server and
+as a source, RADIUS with EAP-TLS, Kerberos/SPNEGO, SCIM in both directions, OID4VCI
+credential issuance, OpenID Federation, UMA 2.0, AuthZEN, and Shared Signals/CAEP.
+
+## How each part is tested
+
+Not everything above has been checked the same way. In order of how independent
+the check is:
+
+| Checked by | What |
+|---|---|
+| The OpenID Foundation's conformance suite, every plan run whole each week ([results](deploy/conformance/README.md)) | OpenID Connect sign-in (the Basic, Config and Form Post plans); RP-initiated, front-channel and back-channel logout; FAPI 2.0, with PAR, DPoP, mutual TLS and signed requests; OID4VCI issuance and OID4VP presentation, whose plans are the suite's alphas |
+| Five client libraries in Chrome, whenever the engine changes | The authorization code flow with PKCE, and single sign-on, through Go's standard library, openid-client, Authlib, Spring Security and jumbojett's OpenIDConnectClient, the [quickstarts](examples) |
+| Another implementation, in every CI run | SAML signatures and encryption, and WS-Federation's tokens, by xmlsec1; the LDAP server, by OpenLDAP's `ldapsearch` and `ldapwhoami` |
+| Another implementation, run by hand | The SAML identity provider's artifact binding, with Shibboleth SP 3.4.1; RADIUS with EAP-TLS, with wpa_supplicant's `eapol_test` 2.10; LDAP as a source, with OpenLDAP's `slapd`; Kerberos, with MIT Kerberos's KDC. No ticket from Active Directory has been tried |
+| This repository's own tests | Refresh token rotation, client credentials, the device grant, CIBA, token exchange, JWT bearer, introspection, revocation, dynamic registration, SCIM in both directions, OpenID Federation, UMA 2.0, AuthZEN and Shared Signals/CAEP |
 
 ## Three things that are different here
 

@@ -67,14 +67,14 @@ attestation store and beside the binary as `.intoto.jsonl`. The signatures and t
 provenance are in Sigstore's public transparency log. To check a download:
 
 ```sh
-cosign verify-blob signari-v0.2.0-linux-amd64 \
-  --bundle signari-v0.2.0-linux-amd64.sigstore.json \
+cosign verify-blob signari-v0.2.1-linux-amd64 \
+  --bundle signari-v0.2.1-linux-amd64.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/Binary-ly/signari/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$'
-gh attestation verify signari-v0.2.0-linux-amd64 -R Binary-ly/signari
+gh attestation verify signari-v0.2.1-linux-amd64 -R Binary-ly/signari
 # or against the provenance file attached to the release, without GitHub's API:
-gh attestation verify signari-v0.2.0-linux-amd64 -R Binary-ly/signari \
-  --bundle signari-v0.2.0-linux-amd64.intoto.jsonl
+gh attestation verify signari-v0.2.1-linux-amd64 -R Binary-ly/signari \
+  --bundle signari-v0.2.1-linux-amd64.intoto.jsonl
 ```
 
 The provenance names the workflow run that rebuilt the binary, not the machine
@@ -90,11 +90,11 @@ anything. It signs the image by digest, under the same identity, and attests the
 binary's SBOM and SLSA build provenance to that digest. To check an image:
 
 ```sh
-cosign verify ghcr.io/binary-ly/signari:0.2.0 \
+cosign verify ghcr.io/binary-ly/signari:0.2.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/Binary-ly/signari/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$'
-gh attestation verify oci://ghcr.io/binary-ly/signari:0.2.0 -R Binary-ly/signari
+gh attestation verify oci://ghcr.io/binary-ly/signari:0.2.1 -R Binary-ly/signari
 ```
 
-v0.1.0 and v0.2.0 were released before the workflow published images. A tag
-released before then gets its image when the workflow is started by hand with it.
+v0.1.0 has no image. v0.2.0's was published after its release, by starting the
+workflow by hand with its tag, as any earlier tag can be.

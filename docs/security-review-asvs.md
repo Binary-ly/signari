@@ -422,8 +422,8 @@ So **no role that connects today was crossing organisations, and none could
 have.** The finding is real, and its severity is not what was first written.
 
 The correction is recorded instead of quietly restating the smaller claim. The
-error was the same one this session has caught three times elsewhere: asserting
-what a component does without reading the component.
+error was one the same review caught three times elsewhere: asserting what a
+component does without reading the component.
 
 ### What the fix is actually worth
 
@@ -696,8 +696,8 @@ and produced two annotations that will save the next reader an hour each.
 
 What it does not do is cover the classes gosec has no rule for — business-logic
 flaws, authorization gaps, the protocol-level defects that made up almost
-everything found this session. Those came from reading specifications against
-source, which no scanner does.
+everything the August 2026 review found. Those came from reading specifications
+against source, which no scanner does.
 
 
 ## V3 Web Frontend Security: thirty-one requirements (21 August 2026)
@@ -1493,13 +1493,13 @@ compliance table is worth exactly as much as the enumeration behind it.
 
 ---
 
-## Point-4 re-verification against current code — 24 August 2026
+## The highest-risk controls re-checked after the page rework — 24 August 2026
 
-ASVS 5.0.0 was swept end to end (345/345) in a prior session. This pass did the
-thing that sweep could not: re-verify the highest-risk controls **against current
-code, after the theming/i18n rework that landed later** — because a control that
-was present when swept can be dropped by a subsequent refactor of the pages and
-the engine's wiring. Read fresh, not trusted from the prior tally.
+ASVS 5.0.0 had been swept end to end (345 of 345) before the theming and
+translation rework landed. This check did what that sweep could not: it read the
+highest-risk controls again **in the code after the rework**, because a control that
+was present when swept can be dropped by a later refactor of the pages and the
+engine's wiring. Each was read again, not taken from the earlier tally.
 
 ### The controls most at risk from the page/server rework — all held
 
@@ -1524,11 +1524,11 @@ the engine's wiring. Read fresh, not trusted from the prior tally.
 
 - **NIST SP 800-63B-4 §3.1.1.2:** password floor **15** (revision 4's raised
   number), composition rules refused (SHALL NOT), both cited to revision 4.
-- **RFC 9700 §2** (prior turn): PKCE S256 + downgrade biconditional, exact redirect
-  matching, refresh rotation with reuse revocation, ROPC refused, CORS excluded
-  from the authorization endpoint by allow-list.
-- **FAPI 2.0** (prior turn): `codeTTL = 60s`, 10s clock-skew bounds, key-strength
-  floors, sender-constraining via `cnf`.
+- **RFC 9700 §2** (checked earlier the same day): PKCE S256 + downgrade
+  biconditional, exact redirect matching, refresh rotation with reuse revocation,
+  ROPC refused, CORS excluded from the authorization endpoint by allow-list.
+- **FAPI 2.0** (checked earlier the same day): `codeTTL = 60s`, 10s clock-skew
+  bounds, key-strength floors, sender-constraining via `cnf`.
 - **The 2026 crop of published identity-provider vulnerabilities**, replayed
   against Signari's code as adversarial tests rather than read as a list. None
   applies, and in every case the reason is structural — a mechanism Signari does
@@ -1537,5 +1537,5 @@ the engine's wiring. Read fresh, not trusted from the prior tally.
 
 **Verdict:** the ASVS controls most exposed to the recent rework are confirmed
 present in current code, and the four Aug-2026 security standards (ASVS 5.0.0,
-NIST 800-63B-4, RFC 9700, FAPI 2.0) are re-verified against current code and
-current text. No defect found in this pass.
+NIST 800-63B-4, RFC 9700, FAPI 2.0) were re-verified against the code and the
+standards' text of 24 August 2026. That check found no defect.

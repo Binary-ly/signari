@@ -14,8 +14,8 @@ import (
 // The first pass extracted all 143 normative uses across 36 sections and
 // concluded, from reading `Replace`, that three properties hold — `txn`, `sub`
 // and `aud` are immutable, scope only narrows, and a replacement never outlives
-// the token it came from. "Very harshly tested" is a different claim from
-// "carefully read", and this is the difference.
+// the token it came from. Tested is a different claim from carefully read, and
+// this is the difference.
 //
 // `Replace` is EXPORTED, and its own comment notes that "a future caller might
 // not verify first". So the generator here does not restrict itself to

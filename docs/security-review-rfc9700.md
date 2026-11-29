@@ -64,7 +64,7 @@ must be `http`, and the host must be the *same* loopback host (`127.0.0.1` and
 |---|---|---|
 | Support PKCE | MUST | yes |
 | Enforce `code_verifier` when a challenge was sent | MUST | yes |
-| Mitigate PKCE downgrade: verifier accepted only if a challenge was present | MUST | **fixed this session** — a `code_verifier` sent for a code whose authorization request had no `code_challenge` is refused with `invalid_request` |
+| Mitigate PKCE downgrade: verifier accepted only if a challenge was present | MUST | **yes, since 18 August 2026**, when this review found it missing — a `code_verifier` sent for a code whose authorization request had no `code_challenge` is refused with `invalid_request` |
 | Provide a way to detect PKCE support | MUST | `code_challenge_methods_supported` in metadata |
 | Prefer challenge methods that do not expose the verifier | SHOULD | S256 only; `plain` refused outright |
 | Detect constant PKCE challenge / nonce values | encouraged | challenges, yes; nonces, no — see below |
@@ -142,7 +142,7 @@ wildcard: RFC 9068 §4 requires the claim.
 | §4.5 Code injection | PKCE required by default | yes |
 | §4.6 Access token injection | no implicit grant; code flow only | yes |
 | §4.7 Cross-site request forgery (CSRF) | double-submit `__Host-` cookie, constant-time compare | yes |
-| §4.8 PKCE downgrade | verifier refused without a challenge | fixed this session |
+| §4.8 PKCE downgrade | verifier refused without a challenge | yes, since 18 August 2026, when this review found it missing |
 | §4.10.1 Stolen token misuse | DPoP and mTLS sender-constraining | yes |
 | §4.10.2 Audience restriction | enforced at our own resource | fixed above |
 | §4.11.2 AS as open redirector | redirect targets are registered, never request-supplied | yes |

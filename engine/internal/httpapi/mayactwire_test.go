@@ -18,8 +18,8 @@ import (
 //
 // The unit tests in internal/oauth prove CheckMayAct decides correctly. They
 // cannot prove it is reached with the right data — which is exactly the shape of
-// the WebAuthn defect found earlier this session, where a correct function was
-// fed a credential nobody had finished loading.
+// the WebAuthn defect found in August 2026, where a correct function was fed a
+// credential nobody had finished loading.
 //
 // So this drives POST /oauth2/token with a real subject token carrying may_act.
 func TestMayActIsEnforcedAtTheTokenEndpoint(t *testing.T) {

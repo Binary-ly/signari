@@ -116,7 +116,7 @@ func plantRegistrationToken(t *testing.T, pool *pgxpool.Pool, enabled bool,
 // the check and both decrement, leaving -1 and two clients registered from a
 // one-use token — and would widen with network latency or a loaded database. It
 // simply cannot be provoked here, and a test that cannot fail against the defect
-// it names is the thing this session has spent its time removing.
+// it names is not kept under that name.
 //
 // What the test does establish, and what it is kept for: a one-use token is
 // spent, an exhausted one is refused, and neither happens by accident.

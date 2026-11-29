@@ -268,13 +268,12 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
-// sessionHasMFA reports whether the session was established with more than one
-// factor.
+// sessionFactors reports what a session actually proved: whether it was
+// established with more than one factor, and its amr list.
 //
 // Read from the session's recorded acr/amr rather than inferred, and read at
 // decision time: a step-up that happened moments ago must count, and a policy
 // consulting a value captured at login would miss it.
-// sessionFactors reports what a session actually proved.
 //
 // Returns the amr list as well as the boolean, because a policy can now ask
 // about specific factors -- `phishing_resistant: true` and `factors_any_of`

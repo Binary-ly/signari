@@ -2594,20 +2594,6 @@ func keysRotate(ctx context.Context, conn *pgx.Conn, only string, rsaBits int, p
 	return tx.Commit(ctx)
 }
 
-// keysRetire removes passive keys that nothing can still be verifying against.
-//
-// This is the last step of the rotation machine, and the one that was documented
-// from the start and never built: passive keys stayed in the JWKS forever, so the
-// published set grew with every rotation and no key ever left.
-//
-// There is deliberately no `-now`. `keys rotate -now` exists because signing with
-// a compromised key is worse than some relying parties failing verification for a
-// few hours, and the operator sees that failure immediately. Retiring early
-// inverts both halves: it does not stop a compromised key being used -- demotion
-// already did that -- and the damage lands on tokens already in the field,
-// failing at verifiers this deployment does not run, weeks later. There is no
-// emergency that early retirement solves, so the flag would only ever be a way to
-// cause the problem the dwell exists to prevent.
 // keysRewrapRoot re-seals every root-wrapped secret under a new root key.
 //
 // # The dry run is the important part
@@ -2748,6 +2734,18 @@ func keysRewrapRoot(ctx context.Context, conn *pgx.Conn, dryRun bool) error {
 	return nil
 }
 
+// keysRetire removes passive keys that nothing can still be verifying against,
+// the last step of the rotation machine. Without it passive keys stayed in the
+// JWKS forever, so the published set grew with every rotation.
+//
+// There is deliberately no `-now`. `keys rotate -now` exists because signing with
+// a compromised key is worse than some relying parties failing verification for a
+// few hours, and the operator sees that failure immediately. Retiring early
+// inverts both halves: it does not stop a compromised key being used -- demotion
+// already did that -- and the damage lands on tokens already in the field,
+// failing at verifiers this deployment does not run, weeks later. There is no
+// emergency that early retirement solves, so the flag would only ever be a way to
+// cause the problem the dwell exists to prevent.
 func keysRetire(ctx context.Context, conn *pgx.Conn, dryRun bool) error {
 	instanceID, set, root, err := loadInstanceKeys(ctx, conn)
 	if err != nil {
@@ -4028,8 +4026,6 @@ func status(ctx context.Context, conn *pgx.Conn, format string) error {
 	return nil
 }
 
-// firstOrg returns the only organisation, creating a default one if the instance
-// has none. Development convenience; the admin API owns this in production.
 // errSlugTaken explains a refused identity provider slug. Unique across the
 // deployment, not per organisation (0129): the slug is the sign-in URL, and the
 // URL names no organisation.
@@ -4081,6 +4077,8 @@ func resolveOrg(ctx context.Context, conn *pgx.Conn, given string) (string, erro
 	return firstOrg(ctx, conn)
 }
 
+// firstOrg returns the only organisation, creating a default one if the instance
+// has none. Development convenience; the admin API owns this in production.
 func firstOrg(ctx context.Context, conn *pgx.Conn) (string, error) {
 	var orgID string
 	err := conn.QueryRow(ctx, `SELECT id::text FROM core.organizations ORDER BY created_at LIMIT 1`).Scan(&orgID)
@@ -4789,7 +4787,6 @@ func idpAdd(ctx context.Context, conn *pgx.Conn, orgID, slug, name, kind, client
 	return nil
 }
 
-// idpList shows configured providers.
 // idpCheck asks a provider what a sign-in would rely on. It exits non-zero when
 // something is wrong, so a deployment can check one.
 func idpCheck(ctx context.Context, conn *pgx.Conn, slug string) error {
@@ -4830,6 +4827,7 @@ func idpCheck(ctx context.Context, conn *pgx.Conn, slug string) error {
 	return nil
 }
 
+// idpList shows configured providers.
 func idpList(ctx context.Context, conn *pgx.Conn, format string) error {
 	out, err := newOutput(format)
 	if err != nil {
@@ -6421,7 +6419,6 @@ func ssfListStreams(ctx context.Context, conn *pgx.Conn, format string) error {
 	return out.flush()
 }
 
-// importAuthentik migrates users and groups from an authentik deployment.
 // printImportReport prints what an import did. Skipped entries are PRINTED,
 // never merely counted: a number tells an operator something went wrong, the
 // list tells them who cannot sign in.
@@ -6571,6 +6568,7 @@ func importZitadel(ctx context.Context, conn *pgx.Conn, path, orgID string, dryR
 	return nil
 }
 
+// importAuthentik migrates users and groups from an authentik deployment.
 func importAuthentik(ctx context.Context, conn *pgx.Conn, path, orgID, installID string, dryRun bool) error {
 	if path == "" || orgID == "" {
 		return fmt.Errorf("-file and -org are both required.\n\n"+
@@ -7021,7 +7019,6 @@ func dirAdd(ctx context.Context, conn *pgx.Conn, orgID, kind, slug, name, credPa
 	return nil
 }
 
-// dirSync runs one reconciliation.
 // dirTest reads a source as a sync would and changes nothing, a disabled source
 // too, since finding out before turning it on is the point. It exits non-zero when
 // the directory cannot be read, so a deployment can check one.
@@ -7057,6 +7054,7 @@ func dirTest(ctx context.Context, conn *pgx.Conn, givenOrg, slug string) error {
 	return nil
 }
 
+// dirSync runs one reconciliation.
 func dirSync(ctx context.Context, conn *pgx.Conn, givenOrg, slug string, apply bool) error {
 	if slug == "" {
 		return fmt.Errorf("give -slug")
@@ -7522,12 +7520,6 @@ func duoShow(ctx context.Context, conn *pgx.Conn) error {
 	return rows.Err()
 }
 
-// eapTLSFromEnv builds the EAP-TLS configuration, or nil when it is not wanted.
-//
-// All three settings or none. A partial configuration is refused rather than
-// half-applied: a listener with a server certificate and no client CAs would
-// complete handshakes with anybody holding any certificate, which is worse than
-// no EAP-TLS at all because it looks like it is working.
 // eapTunnelsFromEnv turns on EAP-TTLS with PAP inside and PEAP with EAP-GTC inside,
 // each when SIGNARI_EAP_TUNNELS names it (7.08), with the server certificate EAP-TLS
 // uses. Off unless named: they are password methods, and a supplicant that does not
@@ -7564,6 +7556,12 @@ func eapTunnelsFromEnv() (*radius.EAPTunnelConfig, error) {
 	return &cfg, nil
 }
 
+// eapTLSFromEnv builds the EAP-TLS configuration, or nil when it is not wanted.
+//
+// All three settings or none. A partial configuration is refused rather than
+// half-applied: a listener with a server certificate and no client CAs would
+// complete handshakes with anybody holding any certificate, which is worse than
+// no EAP-TLS at all because it looks like it is working.
 func eapTLSFromEnv(pool *pgxpool.Pool, orgID string) (*radius.EAPTLSConfig, error) {
 	certFile := os.Getenv("SIGNARI_EAP_TLS_CERT")
 	keyFile := os.Getenv("SIGNARI_EAP_TLS_KEY")

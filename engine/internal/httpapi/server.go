@@ -1183,17 +1183,6 @@ func (s *Server) renderLoginStatus(w http.ResponseWriter, r *http.Request, authz
 	s.writeBranded(w, r, pageOrg, "login", data, b)
 }
 
-// loginPage is deliberately minimal and server-rendered: no JavaScript, so it
-// works with autofill, password managers, and screen readers by default.
-// html/template escapes every interpolation, so the parked query string cannot
-// break out of the value attribute.
-// captchaWidget is the challenge markup, shared by every page that shows one.
-//
-// One copy, because there were two pages that needed it and the second was
-// written without it. A challenge configured by an operator was rendered on the
-// sign-in form and not on the sign-up form, so the control existed on the
-// endpoint that checks a password and not on the endpoint that creates accounts
-// and sends mail.
 // captchaFields adds the widget's template data when a challenge is due.
 //
 // `Required` rather than `Enabled`: the challenge is adaptive, and asking every

@@ -337,17 +337,6 @@ func checkSMS(r *Report) {
 	}
 }
 
-// checkNotificationChannels surfaces NIST SP 800-63B-4's two-notification-address
-// SHALL per deployment.
-//
-// The engine SUPPORTS two channels (an account email and a verified SMS number,
-// fanned out by internal/httpapi/notify.go), which is what the SHALL asks a CSP
-// to do. What it cannot do is make a given account HAVE two -- that depends on
-// whether users have enrolled and verified an SMS number. So the finding is
-// informational and counts the exposure: active accounts whose only notification
-// channel is the email address, where a compromised mailbox means a security
-// notice reaches nobody who can act on it. It is Info, not Warning, because
-// forcing a second channel is a lockout risk that is the operator's call.
 // checkAuthenticatorModels validates a configured FIDO metadata source.
 //
 // The feature is off by default and purely cosmetic -- it turns a stored AAGUID
@@ -506,10 +495,6 @@ func checkProviderHooks(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	return rows.Err()
 }
 
-// checkOutposts reports a running outpost the core has stopped hearing from. It
-// says hello once a minute whether or not anybody uses it, so its silence is not
-// a quiet branch office: the protocol it served has stopped answering somewhere
-// nobody is looking.
 // checkClientProfiles says which clients have left the security profile they are held
 // to, by a command that has never heard of one. Such a client is refused at the token
 // endpoint, safely and with no word to it of why, so this is where an operator hears.
@@ -538,6 +523,10 @@ func checkClientProfiles(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	return nil
 }
 
+// checkOutposts reports a running outpost the core has stopped hearing from. It
+// says hello once a minute whether or not anybody uses it, so its silence is not
+// a quiet branch office: the protocol it served has stopped answering somewhere
+// nobody is looking.
 func checkOutposts(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	r.ran("outposts")
 	rows, err := conn.Query(ctx, `SELECT DISTINCT o.id::text, o.slug
@@ -574,6 +563,17 @@ func checkOutposts(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	return nil
 }
 
+// checkNotificationChannels surfaces NIST SP 800-63B-4's two-notification-address
+// SHALL per deployment.
+//
+// The engine SUPPORTS two channels (an account email and a verified SMS number,
+// fanned out by internal/httpapi/notify.go), which is what the SHALL asks a CSP
+// to do. What it cannot do is make a given account HAVE two -- that depends on
+// whether users have enrolled and verified an SMS number. So the finding is
+// informational and counts the exposure: active accounts whose only notification
+// channel is the email address, where a compromised mailbox means a security
+// notice reaches nobody who can act on it. It is Info, not Warning, because
+// forcing a second channel is a lockout risk that is the operator's call.
 func checkNotificationChannels(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	r.ran("notification channels")
 

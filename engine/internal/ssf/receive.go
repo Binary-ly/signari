@@ -498,11 +498,6 @@ func Verify(ctx context.Context, f *KeyFetcher, src Source, raw string, now time
 	return out, nil
 }
 
-// subjectFrom reads the subject out of an event body.
-//
-// CAEP puts it in `subject`; some transmitters use the RFC 8417 `sub_id`. Both
-// are read, because a receiver that only understands one silently ignores half
-// the transmitters in the world.
 // rawSubject returns the subject object as sent, before parsing.
 // rawSubject returns the subject object as sent.
 //
@@ -613,6 +608,11 @@ func effectiveSubject(body map[string]any, top map[string]any) map[string]any {
 	return map[string]any{"sub_id": top}
 }
 
+// subjectFrom reads the subject out of an event body.
+//
+// CAEP puts it in `subject`; some transmitters use the RFC 8417 `sub_id`. Both
+// are read, because a receiver that only understands one silently ignores half
+// the transmitters in the world.
 func subjectFrom(body map[string]any) Subject {
 	var s Subject
 	// Same order as rawSubject, and for the same reason.

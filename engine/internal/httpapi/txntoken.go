@@ -29,7 +29,6 @@ import (
 //
 // See internal/txntoken for what the format is and why it matters.
 
-// handleTxnToken issues or replaces a Transaction Token.
 // txnSubjectRefused writes a refusal and reports true when a transaction token
 // may not name subject to the workload c: a person through the same
 // organisation and access-policy check as every non-interactive grant
@@ -61,6 +60,7 @@ func (s *Server) txnSubjectRefused(w http.ResponseWriter, r *http.Request, c *cl
 	return false
 }
 
+// handleTxnToken issues or replaces a Transaction Token.
 func (s *Server) handleTxnToken(w http.ResponseWriter, r *http.Request, c *clients.Client) {
 	ctx := r.Context()
 

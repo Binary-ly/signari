@@ -381,8 +381,6 @@ func (s *Server) handleSAMLSSO(w http.ResponseWriter, r *http.Request) {
 	s.deliverSAMLResponse(w, r, validated, provider, doc, relayState)
 }
 
-// policyDenied is an access-policy refusal, carried as an error so a caller
-// can answer it as a refusal rather than as a failure.
 // attributeValues is a value a provider answered in JSON as a SAML attribute's values.
 func attributeValues(value any) []string {
 	switch v := value.(type) {
@@ -742,7 +740,7 @@ func samlAuthnContext(amr []string) string {
 	return saml.AuthnContextPassword
 }
 
-// samlPostForm is the auto-submitting form the HTTP-POST binding requires.
+// postSAMLResponse writes the auto-submitting form the HTTP-POST binding requires.
 //
 // Every value is inserted through html/template, which escapes by context. The
 // SAMLResponse is base64 and RelayState is bounded and opaque, but "the input

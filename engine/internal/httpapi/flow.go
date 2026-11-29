@@ -736,7 +736,7 @@ func withRoles(ctx context.Context, q store.Querier, c *clients.Client, userID, 
 	return claims, nil
 }
 
-// mintHybridIDTokenissues the front-channel id_token for a hybrid response.
+// mintHybridIDToken issues the front-channel id_token for a hybrid response.
 //
 // It carries c_hash and NOT at_hash: no access token exists at this point, and
 // none will ever cross the front channel. Profile claims are left out for the
@@ -1636,13 +1636,6 @@ func containsScope(scopes []string, want string) bool {
 	return false
 }
 
-// handleRefreshGrant rotates a refresh token.
-//
-// Rotation without reuse detection is just churn: the value comes entirely from
-// what happens when an already-rotated token is presented. That means a leaked
-// token is detectable exactly once -- when the legitimate client and the thief
-// both try to use the same generation -- so the response is to destroy the whole
-// lineage rather than the single token.
 // addProfileClaims puts the identity claims in the ID token itself.
 //
 // These were advertised in claims_supported and only ever available from
@@ -1855,6 +1848,13 @@ func (s *Server) handleClientCredentialsGrant(w http.ResponseWriter, r *http.Req
 	})
 }
 
+// handleRefreshGrant rotates a refresh token.
+//
+// Rotation without reuse detection is just churn: the value comes entirely from
+// what happens when an already-rotated token is presented. That means a leaked
+// token is detectable exactly once -- when the legitimate client and the thief
+// both try to use the same generation -- so the response is to destroy the whole
+// lineage rather than the single token.
 func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 	c *clients.Client, req oauth.TokenRequest) {
 

@@ -42,9 +42,9 @@ reviewed baseline (`scripts/gosec-check.sh`). It also builds the binary twice an
 refuses unless the two are byte-identical, so anyone with the same toolchain can
 rebuild a release from its tag and compare.
 
-Each binary gets a CycloneDX SBOM beside it, `signari.cdx.json`, and the image
-gets one of its own, `signari.image.cdx.json`, because the binary inside it is
-built for another platform. Both are read from the build information the binary
+Each binary gets a CycloneDX SBOM beside it, `signari.cdx.json`, and an image the
+script builds with `-image` gets one of its own, `signari.image.cdx.json`, because
+the binary inside it is another build. Both are read from the build information the binary
 carries, so they list what was linked: every module with its hash, and the Go
 standard library with its version. The script refuses an SBOM that leaves out a
 module the binary names. Neither has a serial number, a timestamp or the hashes
@@ -77,3 +77,21 @@ gh attestation verify signari-v0.1.0-linux-amd64 -R Binary-ly/signari \
 The provenance names the workflow run that rebuilt the binary, not the machine
 that first built it. v0.1.0 was built on a throwaway Linux machine and signed
 after its release, once the workflow had rebuilt it to the same bytes.
+
+The same workflow then publishes the engine's container image, the one the Helm
+chart deploys, as `ghcr.io/binary-ly/signari:<version>`, the release's number
+without its `v`. It is not a second build: the binary the workflow has just
+compared goes into the tag's own distroless runtime stage, and the workflow checks
+that the image's `/signari` is that binary, byte for byte, before it pushes
+anything. It signs the image by digest, under the same identity, and attests the
+binary's SBOM and SLSA build provenance to that digest. To check an image:
+
+```sh
+cosign verify ghcr.io/binary-ly/signari:0.2.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/Binary-ly/signari/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$'
+gh attestation verify oci://ghcr.io/binary-ly/signari:0.2.0 -R Binary-ly/signari
+```
+
+v0.1.0 and v0.2.0 were released before the workflow published images. A tag
+released before then gets its image when the workflow is started by hand with it.

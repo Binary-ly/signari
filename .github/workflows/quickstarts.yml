@@ -76,7 +76,12 @@ jobs:
           SIGNARI_TLS_CERT=/tls/engine.crt
           SIGNARI_TLS_KEY=/tls/engine.key
           EOF
-          docker compose --profile first-run --profile demo up -d --build
+          # Maven Central and the other registries the images download from answer 429
+          # to a busy runner's address now and then, so the build is tried twice, a
+          # minute apart. A build that is broken fails both times.
+          build() { docker compose --profile first-run --profile demo build; }
+          build || { sleep 60; build; }
+          docker compose --profile first-run --profile demo up -d
 
       # Each quickstart reads the engine's discovery document as it starts, and those
       # that exit when it is not answering yet are restarted until it is.

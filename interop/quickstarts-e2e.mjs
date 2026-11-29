@@ -9,6 +9,9 @@
 //   by single sign-on  one context throughout: the password once, at the first,
 //                      and every one after it reached with no sign-in page at all.
 //
+// And then a third time, for each: a sign-in begun in one browser, its callback held
+// back and opened in another, which the application must refuse.
+//
 // One passes only on its own "Signed in as <email>" page. A Content Security Policy
 // violation on the way is printed, since it is why a browser stops where an HTTP
 // client goes on (form-redirect-e2e.mjs says more).
@@ -41,14 +44,22 @@ class CDP {
     this.ws = ws;
     this.id = 0;
     this.pending = new Map();
+    this.listeners = [];
     ws.addEventListener("message", (event) => {
       const msg = JSON.parse(event.data);
       if (msg.id && this.pending.has(msg.id)) {
         const { resolve, reject } = this.pending.get(msg.id);
         this.pending.delete(msg.id);
         msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
+      } else if (msg.method) {
+        for (const l of this.listeners) {
+          if (l.method === msg.method && l.sessionId === msg.sessionId) l.fn(msg.params);
+        }
       }
     });
+  }
+  on(method, sessionId, fn) {
+    this.listeners.push({ method, sessionId, fn });
   }
   send(method, params = {}, sessionId) {
     const id = ++this.id;
@@ -88,6 +99,23 @@ async function newBrowser(cdp) {
     go: (url) => S("Page.navigate", { url }),
     evalJS,
     close: () => cdp.send("Target.disposeBrowserContext", { browserContextId }),
+    // Holds back the first request to origin that carries a code and a state, the
+    // callback, so the application never sees it, and resolves with its address.
+    async stopAtCallback(origin) {
+      let caught;
+      const callback = new Promise((resolve) => { caught = resolve; });
+      cdp.on("Fetch.requestPaused", sessionId, ({ requestId, request }) => {
+        const u = new URL(request.url);
+        if (u.searchParams.has("code") && u.searchParams.has("state")) {
+          S("Fetch.failRequest", { requestId, errorReason: "Aborted" }).catch(() => {});
+          caught(request.url);
+        } else {
+          S("Fetch.continueRequest", { requestId }).catch(() => {});
+        }
+      });
+      await S("Fetch.enable", { patterns: [{ urlPattern: `${origin}/*`, requestStage: "Request" }] });
+      return callback;
+    },
   };
 }
 
@@ -142,6 +170,48 @@ async function signIn(tab, start) {
     }
   }
   return { arrived: false, typed, at: last };
+}
+
+// A sign-in begun in one browser and stopped at its callback, whose address is then
+// opened in a second browser that began nothing. RFC 6749 section 10.12 says a client
+// MUST protect its redirection URI from this, by a value that binds the request to
+// the browser: an application that signs the second browser in lets anybody sign
+// another person in to it as themselves, by sending them such a link.
+async function replayCallback(cdp, start) {
+  const first = await newBrowser(cdp);
+  const caught = first.stopAtCallback(new URL(start).origin);
+  let url = null, done = false;
+  caught.then((u) => { url = u; done = true; });
+  first.go(start).catch(() => {});
+  // The password and a consent page answered as in signIn, until the callback is caught.
+  let typed = false;
+  for (let i = 0; i < 120 && !done; i++) {
+    await sleep(250);
+    try {
+      const page = await look(first);
+      if (page?.password && !typed) {
+        typed = true;
+        await fillAndSubmit(first, { username: EMAIL, password: PASSWORD });
+      } else if (page?.consent) {
+        await first.evalJS(`document.querySelector('form[action*="consent"] button[value=allow]').click()`);
+      }
+    } catch { /* between documents, or the callback was caught mid-step */ }
+  }
+  await first.close();
+  if (!url) return { refused: false, why: "the sign-in never reached its callback" };
+
+  const second = await newBrowser(cdp);
+  await second.go(url);
+  let page;
+  for (let i = 0; i < 24; i++) {
+    await sleep(250);
+    page = await look(second);
+    if (page?.text.includes("Signed in as")) break;
+  }
+  await second.close();
+  return page?.text.includes("Signed in as")
+    ? { refused: false, why: `a browser that began no sign-in was signed in: ${page.text.slice(0, 120)}` }
+    : { refused: true, why: `refused: ${(page?.text || "").replace(/\s+/g, " ").slice(0, 120)}` };
 }
 
 // The one-time link's page takes a password and moves on; staying on it means refused.
@@ -239,6 +309,13 @@ try {
       : result.typed ? "asked for the password again" : "signed in with no sign-in page");
   }
   await tab.close();
+
+  console.log("a callback opened in a browser that did not begin the sign-in");
+  for (const start of STARTS) {
+    const result = await replayCallback(cdp, start);
+    if (!result.refused) failures++;
+    console.log(`  ${result.refused ? "PASS" : "FAIL"}  ${start}: ${result.why}`);
+  }
   ws.close();
 } catch (err) {
   failures++;

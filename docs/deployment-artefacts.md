@@ -33,6 +33,11 @@ its instance. Both are fixed. Continuous integration (CI) now installs and
 upgrades the chart on kind whenever the chart or the engine changes
 (`.github/workflows/helm.yml`). See `deploy/helm/signari/README.md`.
 
+The chart deploys the image each release publishes, `ghcr.io/binary-ly/signari`
+at the chart's `appVersion`. That image holds the release binary itself, and it is
+signed, with its SBOM and build provenance attested to its digest. The chart's own
+page says how to check it, and how to deploy it by digest.
+
 The chart deploys the engine, not PostgreSQL. A production identity provider's
 database wants backup, high availability (HA) and tuning that belong to your data
 platform, not to an application's chart. You bring the database, and give the

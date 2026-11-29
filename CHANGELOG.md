@@ -4,6 +4,17 @@ Each release, what it changes and what an operator should know before upgrading 
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## Unreleased
+
+- **The engine's container image is published** with each release, as
+  `ghcr.io/binary-ly/signari:<version>`, the image the Helm chart deploys. Until now
+  the chart named an image no release had published, so an install could not pull
+  it. The image holds the release binary itself, checked byte for byte, and is
+  signed with cosign, with the binary's SBOM and SLSA build provenance attested to
+  its digest. `SECURITY.md` says how to check one.
+- The Helm chart is at 0.2.0 and deploys the engine's 0.2.0 image. Its page now says
+  the console's images are not published yet, and how to give it your own.
+
 ## v0.2.0 — 2026-11-25
 
 - **`serve` refuses a privileged database role.** When `SIGNARI_DSN`, or

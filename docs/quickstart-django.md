@@ -94,3 +94,9 @@ against a running engine over Transport Layer Security (TLS). Ada signed in thro
 application said "Signed in as ada@staff.test". The engine's access log showed
 `/oauth2/jwks` fetched for the signature. A callback this browser never began was
 refused with Authlib's state check.
+
+Since 29 November 2026, continuous integration (CI) runs this example in the compose
+stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
+A new person signs in to it in Chrome, with a password and then by single sign-on,
+and the run fails unless the application says "Signed in as" them. The job is
+`.github/workflows/quickstarts.yml`.

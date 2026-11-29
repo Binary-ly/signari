@@ -83,3 +83,9 @@ Run against a running engine: discovery, PKCE `S256`, the sign-in, the code
 exchanged for tokens, and an ES256 ID token verified against the published key,
 ending in "Signed in as …". With the signature check broken on purpose, the same
 sign-in is refused with "no published key verifies it".
+
+Since 29 November 2026, continuous integration (CI) runs this example in the compose
+stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
+A new person signs in to it in Chrome, with a password and then by single sign-on,
+and the run fails unless the application says "Signed in as" them. The job is
+`.github/workflows/quickstarts.yml`.

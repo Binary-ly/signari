@@ -6,3 +6,4 @@ storage/
 bootstrap/cache/
 node_modules/
 public/build/
+.phpunit.result.cache

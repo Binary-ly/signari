@@ -141,7 +141,7 @@ the [Helm chart](deploy/helm/signari/README.md).
 
 ## Documentation
 
-**[The documentation home](docs/README.md)** indexes all ninety-odd pages by task.
+**[The documentation home](docs/README.md)** indexes every page by task.
 The three you will reach for first:
 
 | | |
@@ -150,8 +150,8 @@ The three you will reach for first:
 | [Command reference](docs/cli.md) | Every command |
 | [Doctor](docs/doctor.md) | Whether this deployment is sound |
 
-Those three cannot rot: the engine's `internal/docsync` package fails the build
-when a command or a setting exists in code and not on its page.
+The first two are kept complete by tests: the engine's `internal/docsync` package
+fails the build when a command or a setting exists in code and not on its page.
 
 ## Contributing
 

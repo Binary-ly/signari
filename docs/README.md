@@ -10,8 +10,8 @@ pages](documentation.md) gives every page in reading order.
 
 **Running it already:** [Configuration](configuration.md) for every setting,
 [Every command](cli.md) for every command, [Checking a deployment](doctor.md) to
-find out whether a deployment is sound. Those three are kept complete by tests
-rather than by discipline — the engine's `internal/docsync` package fails the
+find out whether a deployment is sound. The first two are kept complete by tests
+rather than by discipline: the engine's `internal/docsync` package fails the
 build when a command or an environment variable exists in code and not on its
 page.
 

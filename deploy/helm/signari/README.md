@@ -10,8 +10,8 @@ You bring the PostgreSQL database; this chart deploys the engine, not the
 database (a production identity provider's database wants backup, HA and
 tuning decisions that belong to your data platform, not to an app chart).
 
-Three things are required, and the chart refuses to render without the first two
-that would otherwise fail silently:
+Three things are required, and the chart refuses to render without any of them,
+since each would otherwise fail later and less clearly:
 
 - `issuer` — the public https URL clients reach the engine at. It is the `iss`
   claim in every token; changing it later breaks every relying party.
@@ -35,19 +35,31 @@ the database the chart will use:
 psql 'postgres://postgres@db:5432/signari' -c 'CREATE ROLE signari_engine LOGIN' -c '\password signari_engine'
 ```
 
-`\password` asks twice and sends only the password's hash. Then install, with
-that password in the engine's DSN:
+`\password` asks twice and sends only the password's hash.
+
+Next, migration 0001, which makes the schemas and the roles the others need, has
+to run once as a superuser. The chart's migration Job signs in with the DSN you
+give it, and the engine's DSN cannot apply 0001. So either run it yourself now,
+with the `signari` binary of the release you are installing:
 
 ```sh
+SIGNARI_DSN='postgres://postgres@db:5432/signari?sslmode=require' signari migrate bootstrap
+```
+
+or skip this and give the Job a superuser DSN in a Secret of your own, as in the
+production example below. Then install, with the password from the first step in
+the engine's DSN:
+
+```sh
+( umask 077; head -c 32 /dev/urandom | base64 > root.key )
 helm install signari ./deploy/helm/signari \
   --set issuer=https://auth.example.com \
   --set secret.dsn='postgres://signari_engine:<that password>@db:5432/signari?sslmode=require' \
-  --set secret.rootKey="$(head -c 32 /dev/urandom | base64)"
+  --set secret.rootKey="$(cat root.key)"
 ```
 
-This way the migration Job has only the engine's DSN, which cannot apply migration
-0001: run `signari migrate bootstrap` against the database once with a superuser
-first, or keep a superuser DSN in a Secret of your own, as below.
+Copy `root.key` somewhere safe, off this machine. Every upgrade needs the same
+key, and without it the signing keys cannot be opened.
 
 For production, manage the Secret yourself and reference it, so the root key and
 DSN never sit in a values file or Helm release history. Create `signari_engine`

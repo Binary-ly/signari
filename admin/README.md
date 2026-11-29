@@ -1,173 +1,146 @@
-# Laravel admin
+# The Signari console
 
-The Laravel skeleton and `app/Console/Commands/VerifyBoundary.php` are committed.
-## Status: boundary verified, read model and users table built
+The console is the web application administrators use to see and change what
+Signari holds: people, groups, applications and their sign-in settings. It is a
+Laravel and Filament application.
 
-Laravel 13.24 installed. `php artisan signari:verify-boundary` passes 6/6 against a
-migrated database.
+It reads the engine's data through the versioned `core_v1` views, signed in to
+PostgreSQL as the `signari_admin` role, and it makes every change through the
+engine's Admin API. The database enforces that split: `signari_admin` has no
+privilege on the engine's own tables at all, and the views return only the rows of
+the organisation a request is scoped to.
 
-**Network note for this machine:** `composer install` fails here because
-`github.com` and `codeload.github.com` (where every dist archive is served) time
-out, while `api.github.com` -- an adjacent IP in the same /24 -- answers in 1.5s.
-That is per-destination filtering upstream, not DNS and not composer. Install
-through a VPN, or on a host without the filtering, then copy `vendor/` across.
+## Run it with Docker Compose
 
-## Configuration
+The compose stack in `deploy/` runs the console on request, beside the engine:
 
-Point it at the engine's database AS THE ADMIN ROLE -- never as the superuser, or
-the checks pass vacuously:
+```sh
+cd deploy
+CONSOLE_APP_KEY=base64:$(head -c 32 /dev/urandom | base64) \
+SIGNARI_ADMIN_ADDR=:8081 SIGNARI_ADMIN_INSECURE=1 \
+  docker compose --profile console up -d
+docker compose exec engine /signari admin-token create -name console -org <org-uuid> \
+  -scopes users:write,clients:write,config:read
+# set SIGNARI_ADMIN_TOKEN to the token it printed, and run the first command again
+docker compose exec console php artisan signari:operator-create you@example.com --break-glass
+```
 
-    DB_CONNECTION=pgsql
-    DB_HOST=127.0.0.1
-    DB_DATABASE=signari_dev
-    DB_USERNAME=signari_admin
-    DB_PASSWORD=...        # set on the role out-of-band
+It is then at `http://localhost:8098/admin`. The last command makes the
+break-glass account and prints its password once; that account's first sign-in
+sets up its second factor. [Deployment artefacts](../docs/deployment-artefacts.md)
+says what the images hold, and the Helm chart runs the console too, when
+`console.enabled` is set.
 
-    php artisan signari:verify-boundary --org=<uuid>
+## Run it for development
+
+You need PHP 8.3 or later, Composer, Node.js and a PostgreSQL database the engine has
+migrated, with a password set on `signari_admin`.
+
+```sh
+composer install && npm install && npm run build
+cp .env.example .env && php artisan key:generate
+# in .env: DB_* as signari_admin, never a superuser, and SIGNARI_ADMIN_URL and
+# SIGNARI_ADMIN_TOKEN for the engine's Admin API
+php artisan migrate                 # the console's own tables, in the admin schema
+php artisan signari:operator-create you@example.com --break-glass
+composer dev                        # the server, the queue, the logs and Vite together
+```
 
 ## Signing in
 
-Every operator needs a second factor: an authenticator app, plus recovery
-codes. An operator who has not set one up is sent to do it before any other
-page. Their first sign-in after this change enrols them, so whoever knows that
-operator's password at that moment can enrol instead. Change any password that
-has been shared before the operator signs in again.
+Administrators sign in through Signari itself, with a second factor, once
+`SIGNARI_ISSUER` and the console's own client, `SIGNARI_CONSOLE_CLIENT_ID`, are
+set. [Signing in to the console through Signari](../docs/admin-tokens.md#signing-in-to-the-console-through-signari)
+sets that up. A password then admits only the break-glass account, the way in
+when Signari is what is down.
 
-Setting up, replacing or removing the factor ends every other session that
-operator holds, and every remember-me cookie issued before. Without that, a
-session opened with the password alone kept working after the second factor
-existed. The session doing the enrolment is kept. Sessions are ended this way
-only with the default `SESSION_DRIVER=database`. With another driver,
-remember-me cookies are still ended, but open sessions run to their expiry.
+Without those settings, administrators sign in with the console's own accounts.
+Every account that signs in with a password has a second factor, an authenticator
+app, and recovery codes, and an account without one is sent to set it up before
+any other screen. Setting the factor up, replacing it or removing it ends every
+other session that account holds, and every remember-me cookie issued before. The
+session doing it is kept. Open sessions are ended this way only with the default
+`SESSION_DRIVER=database`; with another driver, remember-me cookies are still
+ended, but open sessions run to their expiry.
 
-The session cookie is `Secure` whenever `APP_URL` is `https://`. Set
-`SESSION_SECURE_COOKIE` to override it either way. `.env.example` ships with
-`APP_DEBUG=false`, because a debug page shows the environment and the database
-credentials to whoever triggers an error.
+## Settings
 
-Every response is sent with a `Content-Security-Policy` that loads everything
-from the console's own origin (`default-src 'self'`, `connect-src 'self'`,
-`img-src 'self' data:`) and forbids framing, `<base>`, foreign form targets and
-plugins (`frame-ancestors 'none'; base-uri 'self'; form-action 'self';
-object-src 'none'`). With it go `X-Frame-Options: DENY`, `nosniff` and
-`Referrer-Policy: same-origin`, and over HTTPS, HSTS (one year, without
-`includeSubDomains`).
+The console reads its settings from its environment. `.env.example` lists them.
+These are the ones particular to Signari:
+
+| | |
+|---|---|
+| `DB_USERNAME`, `DB_PASSWORD` | `signari_admin` and its password. As a superuser, every boundary check would pass for the wrong reason |
+| `SIGNARI_ADMIN_URL`, `SIGNARI_ADMIN_TOKEN` | The engine's Admin API, and the token the console writes with |
+| `SIGNARI_ADMIN_CLIENT_CERT`, `SIGNARI_ADMIN_CLIENT_KEY` | A client certificate for the Admin API, when it asks for one |
+| `SIGNARI_ISSUER`, `SIGNARI_CONSOLE_CLIENT_ID`, `SIGNARI_CONSOLE_CLIENT_SECRET`, `SIGNARI_CONSOLE_REDIRECT_URI` | Signing in through Signari, as above |
+| `TRUSTED_PROXIES` | The proxies in front that end TLS, as addresses or CIDR ranges. Only a named proxy is believed when it says a request came over HTTPS |
+| `SESSION_SECURE_COOKIE` | The session cookie is `Secure` whenever `APP_URL` is `https://`; this overrides it either way |
+
+`.env.example` ships with `APP_DEBUG=false`, because a debug page shows the
+environment and the database password to whoever triggers an error.
+[Configuration screens in the console](../docs/console-configuration.md) describes
+what each screen shows.
+
+## Tests
+
+```sh
+composer test
+```
+
+The suite runs against PostgreSQL as `signari_admin`, never SQLite and never a
+superuser: row-level security, the `core_v1` views and the grants are what is most
+likely to be wrong, and none of them exist on SQLite or bind a superuser.
+`phpunit.xml` has the detail. Two commands check the boundary from the console's
+side, against a real database:
+
+```sh
+php artisan signari:verify-boundary --org=<uuid>    # signari_admin, core denied, core_v1 scoped
+php artisan signari:read-model-smoke --org=<uuid>   # every write path refused before it reaches the database
+```
+
+## What every response carries
+
+A `Content-Security-Policy` that loads everything from the console's own origin
+(`default-src 'self'`, `connect-src 'self'`, `img-src 'self' data:`) and forbids
+framing, `<base>`, foreign form targets and plugins (`frame-ancestors 'none';
+base-uri 'self'; form-action 'self'; object-src 'none'`), with
+`X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin` and, over HTTPS,
+HSTS for a year, without `includeSubDomains`.
 
 An inline script runs only when it carries the nonce of the response it came in,
 so a `<script>` injected into a screen does not run. Filament's views that write
 inline scripts are copied under `resources/views/vendor/` to carry it, and a test
-fails when they fall out of step with Filament ([why and how](resources/views/vendor/README.md)).
-`script-src` still allows `'unsafe-eval'`. The Alpine that Livewire 3 bundles
-compiles every expression with `new Function`, and Livewire runs Filament's
-`@script` blocks the same way, so every screen breaks without it. An injected
-attribute that Alpine reads as an expression is therefore not stopped by the
-nonce. Alpine's CSP evaluator was tried in its place, without `'unsafe-eval'`. It
-failed on all 23 screens: it refuses the object shorthand and globals Filament
-writes for every form field, action and table, so passing would mean forking
-Filament's rendering (`app/Http/Middleware/SecurityHeaders.php` has the detail).
-Styles keep `'unsafe-inline'`, because Filament writes `style` attributes, which
-no nonce covers.
+fails when they fall out of step with Filament
+([why and how](resources/views/vendor/README.md)).
 
-Behind a proxy that terminates TLS, name it in `TRUSTED_PROXIES` (addresses or
-CIDR ranges, comma separated). Requests then count as HTTPS when that proxy says
-they were, and HSTS is sent. Unset, every request reached PHP as plain HTTP,
-HSTS was never sent, and URLs were generated as `http`. A proxy that is not
-named is not believed.
+Two allowances remain, each because Filament needs it. `script-src` allows
+`'unsafe-eval'`: the Alpine that Livewire bundles compiles every expression with
+`new Function`, so an injected attribute that Alpine reads as an expression is not
+stopped by the nonce. Alpine's CSP build was tried in its place and failed on all
+23 screens. Styles allow `'unsafe-inline'`, because Filament writes `style`
+attributes, which no nonce covers. `app/Http/Middleware/SecurityHeaders.php` has
+the detail.
 
-## What that command proves
+## How a request is scoped to an organisation
 
-It asserts the boundary from the side that would benefit from cheating:
+`App\Http\Middleware\ScopeToOrganisation` wraps each request in a transaction and
+sets the organisation with `SELECT set_config('app.org_id', ?, true)`:
 
-- **ADR-004** direct read AND write of `core.*` are denied by GRANT, not by convention
-- **ADR-006** `core_v1.*` returns zero rows without `SET LOCAL app.org_id`, because the
-  view owner is subject to FORCE row-level security -- the admin is under the same
-  tenant isolation as the engine
-- **pooling safety** the org context does not survive the transaction, so a pooled
-  connection cannot hand the next request the previous tenant's scope
+- `set_config` and not `SET LOCAL app.org_id = ?`, because PostgreSQL takes no bind
+  parameters in `SET`, and writing the value into the statement would make the
+  organisation's id an injection point on the one call whose purpose is isolation.
+- In a transaction, because `is_local = true` lasts until the transaction ends.
+  Without one there is nothing for it to be local to, and the next request on the
+  pooled connection would inherit the scope.
+- From the administrator's own record, never a query string or header. A selector
+  the caller could set would be no boundary.
+- No organisation means no scope, and no scope means no rows. A missing scope never
+  widens what is visible.
 
-It also checks `current_user = signari_admin` first, because connecting as a superuser
-would make every other assertion pass for the wrong reason.
-
-## One thing this found
-
-`SET LOCAL app.org_id = ?` does not work: PostgreSQL accepts no bind parameters in
-SET. The tempting fix is to interpolate the value into the string, which would turn
-the org id into an injection vector on the single call whose entire purpose is
-tenant isolation. The correct form is:
-
-    SELECT set_config('app.org_id', ?, true)
-
-parameterisable, with `is_local = true` giving exactly SET LOCAL semantics.
-
-
-## Read model
-
-Filament v4.12.6 installed. `App\Models\EngineUser` points Eloquent at
-`core_v1.users` -- the versioned read-only view -- because ADR-004 leaves the admin
-no access to `core` at all. The view is a contract the engine holds stable while
-the physical tables move underneath it, which is the same mechanism that makes its
-zero-downtime migrations possible.
-
-`php artisan signari:read-model-smoke --org=<uuid>` asserts 7 properties, including
-that every write path throws rather than reaching the database. Postgres would
-refuse them regardless, but a raw PDO permission error surfacing from inside
-Filament is a poor way to learn an architectural rule -- the exception names
-ADR-004 and says writes go through the engine Admin API.
-
-`App\Http\Middleware\ScopeToOrganisation` sets the org context per request:
-
-- `set_config('app.org_id', ?, true)` -- NOT `SET LOCAL app.org_id = ?`, which
-  PostgreSQL rejects (no bind parameters in SET) and whose obvious workaround,
-  string interpolation, would make the org id an injection vector on the one call
-  whose entire purpose is tenant isolation.
-- The whole request is wrapped in a transaction, because `is_local = true` reverts
-  at commit -- with no transaction there is nothing for it to be local to, and it
-  leaks to the next request on that pooled connection.
-- The org comes from the authenticated admin's own record, never a query string or
-  header. A tenant selector an attacker can set is not a tenant boundary.
-- No organisation means no context, which means zero rows. A missing scope must
-  never widen access.
-
-
-## Users resource
-
-`App\Filament\Resources\EngineUsers` -- read-only, deliberately. There is no
-create, edit or delete page, and `canCreate`/`canEdit`/`canDelete` all return
-false, so Filament generates no routes, row actions or bulk actions for operations
-the database would refuse. A write form here would be a button that cannot work.
-
-The columns are chosen for what an operator actually needs to see:
-
-
-Filters: status, "imported hash not yet upgraded", and "ready for passwordless".
-
-The empty state says *"an empty table means no organisation context, not an empty
-database"* -- because under ADR-006 that is by far the more likely cause, and an
-operator who does not know that will go looking in the wrong place.
-
-
-## Clients resource, and a silent bug it surfaced
-
-`App\Filament\Resources\EngineClients` -- read-only on the same terms. The view
-deliberately omits `client_secret_hash`: a secret hash has no reason to reach the
-admin plane, and the surest way to keep it out of a screenshot, a log or a CSV
-export is for it never to arrive.
-
-Columns flag the things worth noticing rather than every column available:
-a public client with PKCE off (anyone holding the client_id can redeem a code),
-and a client with no back-channel logout endpoint (cannot be told its user signed
-out, and back-channel is the only logout that still works now browsers block
-third-party cookies).
-
-Building it found migration 0006. `redirect_uris` was a `text[]`, which the pgsql
-driver returns as the array LITERAL `{https://app.test/cb}`. Eloquent's array cast
-JSON-decodes that, fails, and yields an EMPTY LIST -- silently. A client with three
-redirect URIs rendered as having none, on the one field whose exact contents decide
-whether an authorization request succeeds.
-
-Two gotchas from fixing it, both worth knowing:
-
-- `CREATE OR REPLACE VIEW` cannot change a column's type. It needs DROP + CREATE,
-  and dropping takes the grants with it, so they are re-issued.
-- The migrations are `go:embed`ed, so editing SQL without rebuilding the binary
-  re-runs the OLD statement. The failure looks identical to the fix not working.
+Filament's own create, edit and delete pages are switched off for the engine's
+people and applications, since the database would refuse those writes. What the
+console changes, such as disabling an application or erasing a person, it changes
+with an action that calls the Admin API. The clients' view leaves out `client_secret_hash`:
+a secret's hash has no reason to reach the console, and the surest way to keep it
+out of a screenshot or an export is for it never to arrive.

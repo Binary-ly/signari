@@ -3,9 +3,9 @@
 ## Introduction
 
 Documentation stays clear only while it is written one way. When one editor does
-all the writing, that editor keeps the voice. Signari's pages are written by
-several people, some of them helped by coding agents, so the voice has to be
-written down instead.
+all the writing, that editor keeps the voice. Signari's pages are written by its
+maintainer with the help of coding agents, and by anyone who contributes, so the
+voice has to be written down instead.
 
 This page is that record. Each rule is stated so that a person can follow it and
 a test could later check it. The rules come from measuring the pages of a

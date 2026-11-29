@@ -1,0 +1,42 @@
+name: Something does not work
+description: Signari did something it should not, or did not do what its documentation says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If this lets somebody sign in as somebody else, read data they should not, or get past a check, do not file it here: report it privately, as the security policy says.
+  - type: textarea
+    id: version
+    attributes:
+      label: Version
+      description: What `signari version` prints, or the commit you built.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did
+      description: The commands, requests or steps, in order. Remove passwords, tokens and keys.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Include the engine's log lines from that moment and what `signari doctor` reports.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: And, where you can, the page of the documentation or the specification that says so.
+    validations:
+      required: true
+  - type: input
+    id: postgres
+    attributes:
+      label: PostgreSQL version
+      placeholder: "17.2"

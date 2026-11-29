@@ -6,6 +6,9 @@
   </picture>
 </h1>
 
+[![CI](https://github.com/Binary-ly/signari/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Binary-ly/signari/actions/workflows/ci.yml?query=branch%3Amain)
+[![OIDF conformance](https://github.com/Binary-ly/signari/actions/workflows/conformance.yml/badge.svg?branch=main)](https://github.com/Binary-ly/signari/actions/workflows/conformance.yml?query=branch%3Amain)
+[![Quickstarts](https://github.com/Binary-ly/signari/actions/workflows/quickstarts.yml/badge.svg?branch=main)](https://github.com/Binary-ly/signari/actions/workflows/quickstarts.yml?query=branch%3Amain)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16996/badge)](https://www.bestpractices.dev/projects/16996)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Binary-ly/signari/badge)](https://scorecard.dev/viewer/?uri=github.com/Binary-ly/signari)
 

@@ -1,0 +1,7 @@
+# Blank issues stay open: SECURITY.md and NOTICE.md send people to one for a private
+# channel or a commercial licence.
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/Binary-ly/signari/security/advisories/new
+    about: Privately, never in a public issue. It is acknowledged within five business days.

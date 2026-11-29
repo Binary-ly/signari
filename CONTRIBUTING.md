@@ -80,4 +80,5 @@ requests too.
 ## Conduct
 
 Be direct about the code and kind to the people. Disagreement about a change belongs
-in its pull request or issue, argued from what the change does.
+in its pull request or issue, argued from what the change does. The
+[code of conduct](CODE_OF_CONDUCT.md) says what is not accepted and how to report it.

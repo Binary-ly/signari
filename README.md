@@ -52,7 +52,7 @@ the check is:
 | Checked by | What |
 |---|---|
 | The OpenID Foundation's conformance suite, every plan run whole each week ([results](deploy/conformance/README.md)) | OpenID Connect sign-in (the Basic, Config and Form Post plans); RP-initiated, front-channel and back-channel logout; FAPI 2.0, with PAR, DPoP, mutual TLS and signed requests; OID4VCI issuance and OID4VP presentation, whose plans are the suite's alphas |
-| Five client libraries in Chrome, whenever the engine changes | The authorization code flow with PKCE, and single sign-on, through Go's standard library, openid-client, Authlib, Spring Security and jumbojett's OpenIDConnectClient, the [quickstarts](examples) |
+| Five client libraries in Chrome, whenever the engine changes | The authorization code flow with PKCE, and single sign-on, through Go's standard library, openid-client, Authlib, Spring Security and jumbojett's OpenIDConnectClient, the quickstarts in `examples/` |
 | Another implementation, in every CI run | SAML signatures and encryption, and WS-Federation's tokens, by xmlsec1; the LDAP server, by OpenLDAP's `ldapsearch` and `ldapwhoami` |
 | Another implementation, run by hand | The SAML identity provider's artifact binding, with Shibboleth SP 3.4.1; RADIUS with EAP-TLS, with wpa_supplicant's `eapol_test` 2.10; LDAP as a source, with OpenLDAP's `slapd`; Kerberos, with MIT Kerberos's KDC. No ticket from Active Directory has been tried |
 | This repository's own tests | Refresh token rotation, client credentials, the device grant, CIBA, token exchange, JWT bearer, introspection, revocation, dynamic registration, SCIM in both directions, OpenID Federation, UMA 2.0, AuthZEN and Shared Signals/CAEP |

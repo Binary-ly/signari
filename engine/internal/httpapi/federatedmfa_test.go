@@ -27,7 +27,7 @@ flows:
     on: authentication
     stages:
       # A provider is a way in of its own: a sign-in's proving stage must be
-      # the proof presented (2.49), so a flow naming only password refuses it.
+      # the proof presented, so a flow naming only password refuses it.
       - one_of:
           - {stage: federated, when: proved_by_federated}
           - {stage: password}

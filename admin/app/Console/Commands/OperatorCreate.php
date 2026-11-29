@@ -7,7 +7,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
 /**
- * Makes the console's break-glass account (6.06).
+ * Makes the console's break-glass account.
  *
  * Everyone else signs in through Signari, and their console account is made at
  * their first sign-in, so there is nothing to create for them here. This is the

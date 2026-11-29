@@ -10394,7 +10394,7 @@ func rarList(ctx context.Context, conn *pgx.Conn, format string) error {
 		       COALESCE(array_agg(c.client_id) FILTER (WHERE c.client_id IS NOT NULL), '{}')
 		FROM core.authorization_detail_types t
 		-- The organisation's own clients only: another's that allow a type of
-		-- the same name are not this type's (0.32).
+		-- the same name are not this type's.
 		LEFT JOIN core.client_authorization_detail_types c ON c.org_id = t.org_id AND c.type = t.type
 		GROUP BY t.org_id, t.type, t.fields, t.required, t.description
 		ORDER BY t.type`)

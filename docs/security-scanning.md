@@ -398,7 +398,7 @@ startup so that every outbound client trusts it, not only delivery. It is a new
 `G304`, because it still reads the older `SIGNARI_SCIM_CA_BUNDLE` when the general
 setting is unset.
 
-**78** with the OpenTelemetry Protocol (OTLP) exporter (3.09): seven `G115` in
+**78** with the OpenTelemetry Protocol (OTLP) exporter: seven `G115` in
 `internal/tracing/otlp.go`, all of them protobuf encoding. Two shift a field
 number and a wire type, both constants, into a key. Four write a length or a
 dropped count, none of which can be negative.
@@ -428,7 +428,7 @@ its value comes from, and nine went away:
   syntax; gosec reads `#nosec`. That covered the `x5t` SHA-1 thumbprint in
   federation token authentication. MPPE's `#nosec` on the md5 import sat above
   `"context"` once the imports were sorted, so it annotated the wrong line.
-  md5-crypt (4.09) now carries the same annotation as the other foreign-hash
+  md5-crypt now carries the same annotation as the other foreign-hash
   verifiers in `foreign.go`.
 - **The command line, 74 new and 111 in all.** Every `G304` and `G703` in `cmd/signari` is a
   path the administrator names with a flag, or a secret file the administrator's

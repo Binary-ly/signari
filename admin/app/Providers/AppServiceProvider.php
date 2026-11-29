@@ -26,7 +26,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         /*
-         * Signing in through Signari (6.06): every console request of an
+         * Signing in through Signari: every console request of an
          * operator who did is confirmed with the engine, Livewire's included
          * (persistent), and their second factor is the one Signari required,
          * not a console TOTP as well; a local account keeps the console's own.
@@ -87,7 +87,7 @@ class AppServiceProvider extends ServiceProvider
 
         /*
          * The Signari sign-in button above the password form, and a sign-out
-         * that gives up the console's refresh token (6.06).
+         * that gives up the console's refresh token.
          */
         // The words are given here rather than written in the view, where
         // LocalisationTest's scan of app/ would not find them.

@@ -133,7 +133,7 @@ func RotateRefreshToken(ctx context.Context, tx pgx.Tx, hash []byte) (*RefreshGr
 		  AND u.status = 'active'
 		  AND `+OrgInService("f.org_id")+`
 		  -- An offline grant within its own lifetime, or one bound to a session
-		  -- that is still live (5.10).
+		  -- that is still live.
 		  AND (f.offline_not_after > now() OR (s.revoked_at IS NULL AND s.not_after > now()))
 		RETURNING f.id::text, f.client_id, f.user_id::text,
 		          COALESCE(f.sid, ''), f.org_id::text, rt.scopes, rt.resources,

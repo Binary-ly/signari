@@ -84,7 +84,7 @@ func (a *EAPCertAuthenticator) AuthenticateCertificate(cert *x509.Certificate) (
 	err = a.db.QueryRow(ctx, `
 		SELECT id::text,
 		       -- An account of a suspended organisation is refused as an
-		       -- inactive one is (6.09).
+		       -- inactive one is.
 		       CASE WHEN `+store.OrgInService("org_id")+` THEN status ELSE 'org_suspended' END
 		FROM core.users
 		WHERE org_id = $1::uuid

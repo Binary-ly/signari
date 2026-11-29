@@ -103,7 +103,7 @@ var declaredCaches = []declaredCache{
 		delays: false,
 		why: "Trusted issuers' signing keys for the RFC 7523 jwt-bearer grant, " +
 			"providers' logout tokens and the ID tokens of a sign-in through a " +
-			"provider (E.30). Remote, same reasoning as ssfKeys.",
+			"provider. Remote, same reasoning as ssfKeys.",
 	},
 	{
 		symbol: "policies",
@@ -111,7 +111,7 @@ var declaredCaches = []declaredCache{
 		why: "Access policies, memoised by the digest of each organisation's " +
 			"document. The digest is read on every decision, so a new rule -- " +
 			"a deny rule included -- applies on the next request. It was a " +
-			"thirty-second reload until 1.10, invisible to this test because " +
+			"thirty-second reload once, invisible to this test because " +
 			"the field is not called anything-cache.",
 	},
 	{
@@ -135,7 +135,7 @@ var timeHeldButNotConfiguration = map[string]string{
 	"register":   "a rate-limit bucket: request counts per window, not configuration",
 	"federation": "a rate-limit bucket: request counts per window, not configuration",
 	"tokenCharges": "requests waiting on an organisation's budget statement, counted by the next " +
-		"one together (E.23): counts in flight, not configuration, and nothing once none are",
+		"one together: counts in flight, not configuration, and nothing once none are",
 	"captcha": "the captcha verifier, configured from the environment at startup; " +
 		"its time is a request timeout, and it reads nothing from the database",
 	"pwPolicy": "the password policy, configured from the environment at startup; " +

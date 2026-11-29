@@ -85,7 +85,7 @@ func (s *Server) newDeviceSignIn(ctx context.Context, r *http.Request, tx pgx.Tx
 	rows, err := tx.Query(ctx, `
 		SELECT DISTINCT user_agent FROM core.sessions
 		 WHERE user_id = $1::uuid AND created_at > now() - make_interval(secs => $2)
-		   -- Sessions from before user agents were kept (2.28) say nothing.
+		   -- Sessions from before user agents were kept say nothing.
 		   AND user_agent IS NOT NULL AND user_agent <> ''
 		 LIMIT 500`, userID, int(newDeviceWindow.Seconds()))
 	if err != nil {

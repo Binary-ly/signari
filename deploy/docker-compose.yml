@@ -125,7 +125,7 @@ services:
           # exactly, or every relying party rejects our tokens on the iss check.
           - signari-engine
 
-  # The console, on request, at http://localhost:8098/admin (3.25). Its own profile, so
+  # The console, on request, at http://localhost:8098/admin. Its own profile, so
   # the conformance flows sharing this file are not given one:
   #
   #   CONSOLE_APP_KEY=base64:$(head -c 32 /dev/urandom | base64) \
@@ -187,7 +187,7 @@ services:
     ports:
       - "8098:8080"
 
-  # Applications to sign in to, on request (6.21): the Go quickstart at
+  # Applications to sign in to, on request: the Go quickstart at
   # http://localhost:8097/login, and the same sign-in from each framework quickstart in
   # examples/, each registered as a public client by applying demo/client.yaml:
   #

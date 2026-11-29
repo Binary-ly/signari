@@ -84,7 +84,7 @@ class ConsoleHardeningTest extends TestCase
 
     /*
      * An inline script runs only when it carries the nonce of the response it came
-     * in (6.24). script-src had 'unsafe-inline', so a script injected into any
+     * in. script-src had 'unsafe-inline', so a script injected into any
      * screen ran with the operator's session. Every inline script a panel screen
      * writes, Filament's, Livewire's and the console's own, carries this
      * response's nonce, and no two responses share one.

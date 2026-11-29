@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * An operator who signed in through Signari is held to that sign-in on every
- * console request (6.06), Livewire's included.
+ * console request, Livewire's included.
  *
  * The engine is asked who the operator's token is for (GET /admin/me). It reads
  * the Signari session, the person, the console client's designation and the

@@ -1,5 +1,5 @@
 {{--
-    Signing in through Signari (6.06), above the password form, which from
+    Signing in through Signari, above the password form, which from
     here on admits only a break-glass account. Rendered only once Signari
     sign-in is configured; until then the page is the password form alone.
 --}}

@@ -446,7 +446,7 @@ func SubjectsWith(ctx context.Context, q Querier, orgID string, relations []stri
 			UNION
 			-- Group grants expand to their members: the question is about
 			-- people, and answering "group:finance" is true and useless. Members
-			-- of the groups inside it hold it too (11.09).
+			-- of the groups inside it hold it too.
 			SELECT m.user_id::text FROM direct d
 			  JOIN core.groups g ON g.name = d.subject_id AND g.org_id = $1::uuid
 			  CROSS JOIN LATERAL core.groups_below(g.id) b

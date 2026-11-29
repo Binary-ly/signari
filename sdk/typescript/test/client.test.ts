@@ -1,4 +1,4 @@
-// The generated TypeScript client (6.18): a method sends what its operation
+// The generated TypeScript client: a method sends what its operation
 // says and answers the body and the version; a refused precondition is an
 // error that says so; and, against a REAL Admin API when
 // SIGNARI_E2E_ENDPOINT, SIGNARI_E2E_TOKEN and SIGNARI_E2E_ORG_ID are set, a

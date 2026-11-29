@@ -25,6 +25,7 @@ var adminReadsWhole = map[string]string{
 	"admin_tokens":                  "made by hand, and listed without a page because nobody has hundreds",
 	"clients":                       "how many applications use an alias, on an operator's page; applications are thousands at most",
 	"config_version":                "one row",
+	"credential_configurations":     "made by hand, a handful an organisation, read for the instance's longest lifetime when its signing keys are listed",
 	"federation_trust_marks_issued": "each issued by an operator's command, and listed without a page",
 	"identity_providers":            "an organisation's, a handful, on an operator's page",
 	"instances":                     "the deployments on this database, a handful",

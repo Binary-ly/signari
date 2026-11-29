@@ -168,6 +168,7 @@
     - [Every outbound connection](egress-inventory.md)
     - [Third-party dependencies](dependencies.md)
 - ## Project
+    - [Design decisions](design-decisions.md)
     - [Writing the docs](writing-docs.md)
     - [Exposing Signari for the conformance suite](runbook-public-conformance.md)
     - [OIDF conformance testing](../deploy/conformance/README.md)

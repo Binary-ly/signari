@@ -67,7 +67,7 @@ func directorySession(conn io.ReadWriter, people int) error {
 
 // answerSearch sends the page the request's control asks for, or everybody without one.
 // A search of one entry (scope baseObject) is a client reading the root DSE or a schema
-// before it syncs, as some do on connecting (E.21): the root DSE says what this directory
+// before it syncs, as some do on connecting: the root DSE says what this directory
 // supports, and any other single entry is not here.
 func answerSearch(w io.Writer, packet *ber.Packet, id int64, people int) error {
 	if req := packet.Children[1]; len(req.Children) > 1 {

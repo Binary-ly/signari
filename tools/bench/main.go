@@ -162,7 +162,7 @@ func runCommand(args []string) error {
 	fs.StringVar(&c.AdminURL, "admin", "", "the Admin API's base URL, e.g. https://127.0.0.1:8090")
 	fs.StringVar(&c.AdminToken, "admin-token", "", "bearer token for the Admin API")
 	// Another product's administrative API lists its people elsewhere, and one of them
-	// takes the page it wants as a JSON query rather than in the URL (E.21).
+	// takes the page it wants as a JSON query rather than in the URL.
 	fs.StringVar(&c.AdminList, "admin-list", signariAdminList, "admin-list's path under -admin")
 	fs.StringVar(&c.AdminListBody, "admin-list-body", "", "a JSON body to POST to it; empty is a GET")
 	// A product with no realms keeps its MFA people apart from its password people by name.

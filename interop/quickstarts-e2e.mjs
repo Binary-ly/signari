@@ -182,19 +182,22 @@ const chrome = spawn(CHROME, [
   // sandbox is made of; the pages here are the repository's own.
   ...(process.env.CI ? ["--no-sandbox"] : []),
   "about:blank",
-], { stdio: "ignore" });
+], { stdio: ["ignore", "ignore", "pipe"] });
+// What Chrome says, kept for the one case it matters: when it never comes up.
+let chromeSaid = "";
+chrome.stderr.on("data", (chunk) => { chromeSaid = (chromeSaid + chunk).slice(-4000); });
 
 let failures = 0;
 try {
   let wsURL;
-  for (let i = 0; i < 40 && !wsURL; i++) {
+  for (let i = 0; i < 120 && !wsURL; i++) {
     await sleep(250);
     try {
       const r = await fetch(`http://127.0.0.1:${PORT}/json/version`);
       wsURL = (await r.json()).webSocketDebuggerUrl;
     } catch { /* not up yet */ }
   }
-  if (!wsURL) throw new Error("Chrome did not expose a debugging endpoint");
+  if (!wsURL) throw new Error(`Chrome did not expose a debugging endpoint in 30 seconds; it said:\n${chromeSaid}`);
   const ws = new WebSocket(wsURL);
   await new Promise((res, rej) => {
     ws.addEventListener("open", res, { once: true });

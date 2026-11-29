@@ -208,17 +208,16 @@ signari trust-mark issuers -trust-mark-file ./issuers.json
 signari trust-mark owners  -trust-mark-file ./owners.json
 ```
 
-Both are refused unless this entity is a Trust Anchor: a schema `CHECK` and a
-refusal in `oidfed.Build`, two gates for one rule. §3.1.2 says every reader **MUST
-ignore** these claims anywhere else. So publishing them from a subordinate writes
-down a federation policy that appears to be in force, and is applied nowhere.
+Both are refused unless this entity is a Trust Anchor, one with no
+`authority_hints`: by the command, by a schema `CHECK` and by `oidfed.Build`.
+§3.1.2 says every reader **MUST ignore** these claims anywhere else. So publishing
+them from a subordinate writes down a federation policy that appears to be in force,
+and is applied nowhere. `{}` clears either. A Trust Anchor serves the
+`federation_fetch_endpoint` it MUST publish; see [OpenID
+Federation](openid-federation.md#enabling-it).
 
-**And Signari cannot be a Trust Anchor yet**, so setting either is refused
-outright; `{}` still clears them. A Trust Anchor MUST publish a
-`federation_fetch_endpoint`, which is not built. So an anchor published here was
-one no resolver could fetch a Subordinate Statement from. See [OpenID
-Federation](openid-federation.md#enabling-it). The rest of this section describes
-the claims for when it can.
+Until November 2026 the command refused both from every entity, by a rule written
+before that endpoint was built.
 
 ### `trust_mark_issuers` and the empty array
 

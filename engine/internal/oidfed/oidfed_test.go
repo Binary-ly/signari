@@ -14,8 +14,8 @@ func good() Params {
 		EntityID:       "https://idp.example",
 		FederationJWKS: jwks,
 		Lifetime:       24 * time.Hour,
-		// A Superior: this engine cannot be a Trust Anchor until it serves a
-		// fetch endpoint (2.37).
+		// A Superior, so these parameters are a Leaf Entity's or an
+		// Intermediate's, not a Trust Anchor's.
 		AuthorityHints: []string{"https://anchor.example"},
 	}
 }

@@ -2,6 +2,8 @@ package docsync
 
 import (
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -31,9 +33,9 @@ import (
 // the same reason: this file is committed, and quoting them would reintroduce
 // what it exists to remove.
 //
-// Where the comparison belongs is a local-only review document — the
-// docs/protocol-review-*.md and docs/competitor-review-*.md families, which
-// .git/info/exclude keeps out of every commit.
+// Where the comparison belongs is in notes git does not publish. The scan reads
+// what git would publish, so such notes are left out by the same ignore rules that
+// keep them out of a commit, with no list of them here to fall out of step.
 func TestNoCompetitorIsNamedInAPublishedFile(t *testing.T) {
 	root := repoRoot(t)
 
@@ -70,32 +72,6 @@ func TestNoCompetitorIsNamedInAPublishedFile(t *testing.T) {
 	// nothing else, so it cannot be used to smuggle a comparison through.
 	migrationLine := regexp.MustCompile(`migrate-from-|import (keycloak|authentik|zitadel|auth0|okta)\b`)
 
-	// Prefixes of paths that are LOCAL-ONLY: never committed, so a competitor
-	// named inside one is exactly where it should be. Keep in step with
-	// .git/info/exclude.
-	private := []string{
-		"docs/protocol-review-",
-		"docs/competitor-review-",
-		"docs/comparison-matrix.md",
-		"docs/security-review-competitors.md",
-		"docs/security-review-defaults.md",
-		"docs/benchmark",
-		"docs/plan-",
-		"docs/gap-plan-",
-		"docs/roadmap",
-		"docs/research/",
-		"docs/BUILD-LOG.md",
-		"docs/adr/",
-		"BUILD-LOG.md",
-		"TODO-FOR-YOU.md",
-		"ROADMAP.md",
-		"PROGRESS.md",
-		"CLAUDE.md",
-		"deploy/benchmark/",
-		"tools/bench/rival_",
-		"specs/",
-	}
-
 	// Files where naming another product is the FEATURE, not a comparison.
 	// Migrating somebody off a product requires reading its export format, and a
 	// user looking for that page searches for the product by name.
@@ -113,32 +89,23 @@ func TestNoCompetitorIsNamedInAPublishedFile(t *testing.T) {
 		"engine/internal/docsync/competitornames_test.go",
 	}
 
-	skipDir := map[string]bool{
-		".git": true, "node_modules": true, "vendor": true, "bin": true,
-	}
-
 	var found []string
-	err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, relErr := filepath.Rel(root, p)
-		if relErr != nil {
-			return nil
-		}
-		if info.IsDir() {
-			if skipDir[info.Name()] {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		switch filepath.Ext(p) {
+	for _, rel := range publishedFiles(t, root) {
+		switch path.Ext(rel) {
 		case ".md", ".go", ".php", ".sql", ".yaml", ".yml", ".sh", ".tpl":
 		default:
-			return nil
+			continue
 		}
-		if hasAnyPrefix(rel, private) || hasAnyPrefix(rel, migration) {
-			return nil
+		// Somebody else's code, fetched into the tree rather than written here.
+		if strings.Contains("/"+rel, "/node_modules/") || strings.Contains("/"+rel, "/vendor/") {
+			continue
+		}
+		if hasAnyPrefix(rel, migration) {
+			continue
+		}
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if _, err := os.Stat(p); err != nil {
+			continue // tracked, and deleted in this working tree
 		}
 		// Read RAW, not through readSource.
 		//
@@ -168,22 +135,40 @@ func TestNoCompetitorIsNamedInAPublishedFile(t *testing.T) {
 				found = append(found, rel+":"+itoa(i+1)+"  "+m+" (a rival's advisory)  |  "+strings.TrimSpace(line))
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	if len(found) > 0 {
 		t.Errorf("a competitor is named in %d place(s) that would be published.\n\n"+
-			"Move the comparison into a local-only review document\n"+
-			"(docs/protocol-review-*.md or docs/competitor-review-*.md), and leave the\n"+
+			"Move the comparison into notes git does not publish, and leave the\n"+
 			"technical reasoning behind in the public file stated on its own terms --\n"+
 			"a rule is not made weaker by dropping the name of whoever got it wrong.\n\n"+
 			"If this is migration or import functionality, add the path to the\n"+
 			"`migration` allow-list above and say why.\n\n%s",
 			len(found), strings.Join(found, "\n"))
 	}
+}
+
+// publishedFiles is every file git would publish from this checkout: the tracked
+// ones, and the untracked ones no ignore rule covers, which the next `git add`
+// would take. A file kept out by .gitignore or .git/info/exclude is not among
+// them. Without git it fails rather than skips, since a guard that cannot look
+// and a guard that found nothing would otherwise report the same thing.
+func publishedFiles(t *testing.T, root string) []string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").Output()
+	if err != nil {
+		t.Fatalf("asking git which files it would publish: %v", err)
+	}
+	var files []string
+	for _, f := range strings.Split(string(out), "\x00") {
+		if f != "" {
+			files = append(files, filepath.ToSlash(f))
+		}
+	}
+	if len(files) < 100 {
+		t.Fatalf("git listed only %d files to publish, so the scan would see almost nothing", len(files))
+	}
+	return files
 }
 
 func hasAnyPrefix(s string, prefixes []string) bool {

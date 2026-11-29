@@ -37,8 +37,8 @@ Access Protocol (LDAP):
 | A Windows or Linux sign-in screen, or a kiosk | An outpost | [Desktop and workstation sign-in](desktop-login.md) |
 
 If the application speaks more than one, choose OpenID Connect. It is the most
-modern of the ways to sign in, and the OpenID Foundation's conformance plans run
-against Signari whole in its continuous integration.
+modern of the ways to sign in. The OpenID Foundation's conformance plans also run
+against Signari whole every week, on a GitHub runner.
 
 ## OpenID Connect and OAuth 2.0
 

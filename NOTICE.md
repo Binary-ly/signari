@@ -20,10 +20,11 @@ For an identity provider that is the correct choice for two reasons:
   as a service, and keep their changes private. Apache-2.0 or MIT would allow
   exactly that.
 
-**Using Signari does not make your applications AGPL.** Talking to it over OIDC
-is use, not derivation — the same way running PostgreSQL does not license your
-schema. The obligation applies to modifying *Signari itself* and offering that
-modified version to others over a network.
+**Using Signari does not make your applications AGPL.** An application that signs
+people in through it over OIDC, SAML or LDAP is a separate program talking to it
+over a network protocol, not a modification of it. The obligation applies to
+modifying *Signari itself* and offering that modified version to others over a
+network.
 
 ## `-only`, not `-or-later`
 
@@ -35,13 +36,25 @@ possible — it just becomes a decision rather than an automatic consequence.
 ## Commercial licensing
 
 The copyright holder can grant terms other than AGPL to anyone who needs them,
-which is the standard open-core arrangement. That option only survives while the
+which is dual licensing. To ask, open an issue on GitHub saying so; the
+conversation can move somewhere private from there. That option only survives while the
 copyright stays consolidated: **outside contributions need a CLA or copyright
 assignment before they are merged**, or dual licensing quietly becomes impossible.
 
+## The Admin API clients
+
+The two clients of the Admin API, `sdk/go` and `sdk/typescript`, are licensed under
+the Apache License 2.0 instead, each with its `LICENSE` beside it. A program that
+imports one to automate Signari takes on none of AGPL's terms. Everything else in
+this repository is `AGPL-3.0-only`.
+
 ## Dependencies
 
-Signari depends on MIT- and BSD-licensed libraries (Laravel, pgx, go-jose,
-go-webauthn, and others). Those licences are compatible with AGPL — permissive
-code may be used in a copyleft project. Their notices remain in
-`vendor/` and `go.sum` respectively.
+Signari's dependencies keep their own licences, all of which may be combined with
+AGPL-3.0: MIT (pgx, Laravel), BSD (go-webauthn, Go's `golang.org/x` modules),
+Apache-2.0 (go-jose, OpenTelemetry, the Kubernetes client libraries) and MPL-2.0
+(the Terraform plugin framework, in the Terraform provider only). Each module's
+licence is in its own source. A release's CycloneDX SBOM lists every module linked
+into the binary, with its version and hash, and from the release after v0.2.0 the
+release carries their licence texts too, beside the binary as
+`signari-<version>-linux-amd64.licenses.txt`, with Go's own first.

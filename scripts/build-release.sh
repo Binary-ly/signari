@@ -28,7 +28,9 @@
 # unless the two binaries are byte-identical. cyclonedx-gomod must be too: each
 # binary gets a CycloneDX SBOM beside it, <output>.cdx.json, and the image's its
 # own, <output>.image.cdx.json, since the binary in the image is built for another
-# platform.
+# platform. Each binary also gets the licences of everything it links,
+# <output>.licenses.txt, from scripts/third-party-licenses.sh, which needs the Go
+# toolchain's own LICENSE in GOROOT, as Go's release archives have it.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -159,6 +161,7 @@ fi
 echo "built $out, pinned" >&2
 check_fips "$("$out" version | module_of)" "$out"
 sbom_of "$out" "$out.cdx.json"
+"$here/scripts/third-party-licenses.sh" "$out" "$out.licenses.txt"
 
 if [ -n "$image" ]; then
     docker build \

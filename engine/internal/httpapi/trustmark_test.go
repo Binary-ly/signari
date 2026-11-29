@@ -644,3 +644,62 @@ func TestATrustMarkSurvivesTheRoundTripFromIssuerToReader(t *testing.T) {
 		t.Errorf("status = %q, want active", s)
 	}
 }
+
+// trust_mark_owners and trust_mark_issuers, which only a Trust Anchor may publish
+// (section 3.1.2), are taken from an entity with no Superior and refused from one
+// with authority_hints, whose Entity Configuration oidfed.Build would then refuse
+// to make. Until November 2026 the CLI refused both from every entity, by a rule
+// written before this engine served the fetch endpoint a Trust Anchor MUST publish.
+func TestOnlyATrustAnchorPublishesTrustMarkOwnersAndIssuers(t *testing.T) {
+	f := newTrustMarkFixture(t)
+	ctx := context.Background()
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO core.federation_config (instance_id) VALUES ($1::uuid)`, f.instanceID); err != nil {
+		t.Fatal(err)
+	}
+	ownerKeys := json.RawMessage(`{"keys":[{"kty":"EC","crv":"P-256","x":"a","y":"b","kid":"owner"}]}`)
+	owners := oidfed.TrustMarkOwners{tmType: {Subject: "https://owner.example", JWKS: ownerKeys}}
+	issuers := oidfed.TrustMarkIssuers{tmType: {"https://accreditor.example"}}
+
+	if err := store.SetTrustMarkOwners(ctx, f.pool, f.instanceID, owners); err != nil {
+		t.Fatalf("a Trust Anchor could not publish trust_mark_owners: %v", err)
+	}
+	if err := store.SetTrustMarkIssuers(ctx, f.pool, f.instanceID, issuers); err != nil {
+		t.Fatalf("a Trust Anchor could not publish trust_mark_issuers: %v", err)
+	}
+	cfg, err := store.FederationConfig(ctx, f.pool, f.instanceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg.TrustMarkOwners[tmType]; !ok {
+		t.Error("trust_mark_owners was accepted and not stored")
+	}
+	if len(cfg.TrustMarkIssuers[tmType]) != 1 {
+		t.Error("trust_mark_issuers was accepted and not stored")
+	}
+
+	// Clearing is always allowed: it is how such a claim is taken back, and the
+	// schema's CHECK lets an entity gain a Superior only once both are gone.
+	if err := store.SetTrustMarkOwners(ctx, f.pool, f.instanceID, nil); err != nil {
+		t.Fatalf("clearing trust_mark_owners was refused: %v", err)
+	}
+	if err := store.SetTrustMarkIssuers(ctx, f.pool, f.instanceID, nil); err != nil {
+		t.Fatalf("clearing trust_mark_issuers was refused: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `
+		UPDATE core.federation_config SET authority_hints = ARRAY['https://anchor.example']
+		WHERE instance_id = $1::uuid`, f.instanceID); err != nil {
+		t.Fatal(err)
+	}
+	// Refused with the reason, rather than with the CHECK's constraint name.
+	if err := store.SetTrustMarkOwners(ctx, f.pool, f.instanceID, owners); err == nil ||
+		!strings.Contains(err.Error(), "authority_hints") {
+		t.Errorf("an entity with a Superior published trust_mark_owners, or was refused "+
+			"without saying why: %v", err)
+	}
+	if err := store.SetTrustMarkIssuers(ctx, f.pool, f.instanceID, issuers); err == nil ||
+		!strings.Contains(err.Error(), "authority_hints") {
+		t.Errorf("an entity with a Superior published trust_mark_issuers, or was refused "+
+			"without saying why: %v", err)
+	}
+}

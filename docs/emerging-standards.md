@@ -71,8 +71,8 @@ are implemented correctly but that no test constrains — either because the tes
 was never written, or because one exists whose name claims the rule and whose
 assertion is satisfied by a different check entirely. The second kind is worse
 than no test, because it reports coverage.
-The second category is invisible to review and is where most of this session's
-findings came from.
+The second category is invisible to review, and it is where most of the August 2026
+review's findings came from.
 
 ## The two worth naming
 
@@ -725,7 +725,7 @@ different thing from one that quietly cannot happen.
 
 ---
 
-## In-session re-verification against fetched text — 24 August 2026
+## Re-verified against fetched text — 24 August 2026
 
 The re-verification was run again against the *published draft text*, not against notes, for the two
 standards most likely to have moved and the one whose failure is worst.
@@ -753,20 +753,20 @@ standards most likely to have moved and the one whose failure is worst.
 top level (§3.1), the §3.3 complex subject resolves through its `user` member, and
 `critical_subject_members` (§7.1) is decoded and enforced. Confirmed still present
 in `internal/ssf/receive.go`; these are the worst-consequence paths in the tree
-(a session-revocation naming nobody), so they are re-checked every pass.
+(a session-revocation naming nobody), so they are re-checked at every review.
 
-**Currency of all ten** was re-verified against publishers in the prior turn:
+**Currency of all ten** was checked against their publishers the same day:
 SD-JWT VC -18, Transaction Tokens -11, ABCA -10, OID4VCI 1.0 (1.1 unpublished,
 Q3/Q4 2026 target), OpenID Federation 1.0, SSF 1.0, AuthZEN 1.0 Final, plus
 WebAuthn L3 (advanced to Proposed Recommendation 20 July 2026) and RFC 9901.
-No standard Signari cites has been superseded since the last pass.
+None of the standards Signari cites had been superseded since the review before.
 
 ---
 
 ## The last two standards re-verified against current text (24 August 2026)
 
-The remaining two of the ten, deep-dived this session so every emerging standard
-has had a fresh pass:
+The remaining two of the ten, reviewed in depth the same day, so that by then every
+emerging standard had been reviewed against its current text:
 
 ### RFC 9901 SD-JWT (core) — issuer-side exact, verifier rejections present
 
@@ -792,12 +792,12 @@ uncited sections bind a *Verifier*, and Signari is issuer-only; re-confirmed.
 
 Final, 22 Feb 2025, no errata (current). All 14 authorization-server requirements
 were tabled in `security-review-fapi2.md`. The load-bearing ones were checked again
-against current code in this pass:
+against the code of 24 August 2026:
 
 - **§5.3.2.2** authorization-code lifetime ceiling: `codeTTL = 60s` (flow.go:32).
 - **§5.3.2.1 / §5.4.1** client-assertion clock skew: `MaxClockSkew = 10s`, an `iat`
   more than 10s in the future rejected, and a max-assertion-lifetime bound — the
-  two MUSTs an earlier pass found broken in both directions and fixed.
+  two MUSTs an earlier review found broken in both directions, since fixed.
 - **§5.4.1** client key-strength floors (RSA and EC minimums).
 - Sender-constraining conveyed via `cnf` (`jkt` for Demonstrating Proof of
   Possession (DPoP), `x5t#S256` for mTLS).
@@ -807,6 +807,6 @@ Pushed Authorization Requests (PAR) mandatory, sender-constrained-only) are prof
 provider correctly does not force by default. The two lifetime rules are ceilings
 Signari sits under, where holding them costs nothing.
 
-**All ten emerging standards now have a fresh deep pass this session.** There is
-no new defect in either of these two. Both are current, and both are conformant
-on the parts that apply to the roles Signari plays.
+**With these two, all ten emerging standards had been reviewed against their
+current text by 24 August 2026.** Neither of these two had a new defect. Both are
+current, and both are conformant on the parts that apply to the roles Signari plays.

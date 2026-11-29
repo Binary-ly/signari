@@ -287,7 +287,7 @@ The second mutation matters. A per-map limit is trivially doubled by splitting t
 payload across `tctx` and `rctx`. That is the obvious way to write it, and the
 wrong one.
 
-## Harsh review against draft-11 (August 2026)
+## Reviewed against draft-11 (August 2026)
 
 Currency first: **draft-ietf-oauth-transaction-tokens-11, 30 July 2026, In WG
 Last Call**. That was verified at the Datatracker, and it is the revision Signari

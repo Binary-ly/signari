@@ -10,8 +10,8 @@ You bring the PostgreSQL database; this chart deploys the engine, not the
 database (a production identity provider's database wants backup, HA and
 tuning decisions that belong to your data platform, not to an app chart).
 
-Three things are required, and the chart refuses to render without the first two
-that would otherwise fail silently:
+Three things are required, and the chart refuses to render without any of them,
+since each would otherwise fail later and less clearly:
 
 - `issuer` — the public https URL clients reach the engine at. It is the `iss`
   claim in every token; changing it later breaks every relying party.
@@ -35,19 +35,31 @@ the database the chart will use:
 psql 'postgres://postgres@db:5432/signari' -c 'CREATE ROLE signari_engine LOGIN' -c '\password signari_engine'
 ```
 
-`\password` asks twice and sends only the password's hash. Then install, with
-that password in the engine's DSN:
+`\password` asks twice and sends only the password's hash.
+
+Next, migration 0001, which makes the schemas and the roles the others need, has
+to run once as a superuser. The chart's migration Job signs in with the DSN you
+give it, and the engine's DSN cannot apply 0001. So either run it yourself now,
+with the `signari` binary of the release you are installing:
 
 ```sh
+SIGNARI_DSN='postgres://postgres@db:5432/signari?sslmode=require' signari migrate bootstrap
+```
+
+or skip this and give the Job a superuser DSN in a Secret of your own, as in the
+production example below. Then install, with the password from the first step in
+the engine's DSN:
+
+```sh
+( umask 077; head -c 32 /dev/urandom | base64 > root.key )
 helm install signari ./deploy/helm/signari \
   --set issuer=https://auth.example.com \
   --set secret.dsn='postgres://signari_engine:<that password>@db:5432/signari?sslmode=require' \
-  --set secret.rootKey="$(head -c 32 /dev/urandom | base64)"
+  --set secret.rootKey="$(cat root.key)"
 ```
 
-This way the migration Job has only the engine's DSN, which cannot apply migration
-0001: run `signari migrate bootstrap` against the database once with a superuser
-first, or keep a superuser DSN in a Secret of your own, as below.
+Copy `root.key` somewhere safe, off this machine. Every upgrade needs the same
+key, and without it the signing keys cannot be opened.
 
 For production, manage the Secret yourself and reference it, so the root key and
 DSN never sit in a values file or Helm release history. Create `signari_engine`
@@ -145,82 +157,48 @@ not select them.
   [the runbook](../../../docs/runbook-backup-restore.md#on-kubernetes-with-the-chart),
   whose restore CI drills on kind.
 
-## Installing, and what was wrong before
+## How it installs
 
-The migration Job runs `args: ["migrate", "all"]` against the image's
-`/signari` entrypoint, and the chart's Secret is itself a hook created before
-it. Until October 2026 the Job set `command:`, which replaced the entrypoint,
-and the Secret was an ordinary resource created after every pre-install hook,
-so the chart could not install. Because the Secret is a hook, `helm uninstall`
-leaves it behind; delete it by hand, or manage it yourself with
-`secret.existingSecret`. Readiness asks `/readyz`, which checks the database and
-the signing keys; it used to ask `/healthz`, which only says the process is up.
-The pod's `terminationGracePeriodSeconds` is derived from `shutdown.drainSeconds`
-and `shutdown.timeoutSeconds`, so the kubelet never kills a request the engine is
-still finishing; the chart refuses those two settings in `extraEnv`, where the
-grace period could not follow them. `helm test` runs `signari verify`. The image is pinned to the chart's
-`appVersion`, not `latest`.
+The migration Job runs `migrate all` against the image's `/signari` entrypoint.
+The chart's Secret is itself a hook, created before that Job, so `helm uninstall`
+leaves it behind: delete it by hand, or manage it yourself with
+`secret.existingSecret`. A second hook Job, after the migration, runs `signari
+instance create -issuer <issuer>`, since `serve` refuses to start until an
+instance names the issuer it serves. It is idempotent, so every upgrade runs it
+too. The image runs as `65532:65532`, a number `runAsNonRoot` can check.
 
-A second hook Job, after the migration, runs `signari instance create -issuer
-<issuer>`. `serve` refuses to start until an instance names the issuer it serves,
-and nothing else in an install makes one. The command is idempotent, so every
-upgrade runs it too.
+Readiness asks `/readyz`, which checks the database and the signing keys.
+Liveness waits five seconds a probe and six probes in a row: on Kubernetes'
+defaults, one second and three, a node short of CPU restarted every replica at
+once. The pod's `terminationGracePeriodSeconds` is derived from
+`shutdown.drainSeconds` and `shutdown.timeoutSeconds`, so the kubelet never kills a
+request the engine is still finishing, and the chart refuses those two settings in
+`extraEnv`, where the grace period could not follow them. `helm test` runs
+`signari verify`.
 
-### Run on a cluster
+With `networkPolicy.enabled`, name the pods that may reach the metrics port in
+`metricsFrom` and those that may reach the Admin API in `adminFrom`. Left empty,
+each port is closed to everybody, Prometheus and the console included. A policy
+turned on does not cut connections already open, so a scraper with a keep-alive
+connection goes on reading until it reconnects.
 
-The chart was installed on kind in November 2026 (Kubernetes from kind's own node
-image, postgres 17 beside it), with the Secret managed by hand as above. That run
-found two faults that rendering could not:
+## How it is tested
 
-- **No pod started.** The image named its user `nonroot:nonroot`, and
-  `runAsNonRoot` can only check a number, so the migration Job stopped at
-  `CreateContainerConfigError`. The image now runs as `65532:65532`.
-- **The engine never became ready.** With the user fixed, the migration completed
-  and both replicas crash-looped on `no instance with issuer`, which the
-  instance Job above now makes.
+CI installs the chart on kind whenever the chart or anything that goes into the
+image changes (`.github/workflows/helm.yml`), with PostgreSQL 17 beside it and the
+Secret made by hand, a superuser's DSN under its own key for the migration. It
+waits for two ready replicas, then checks that both hook Jobs ran, that `helm
+test` passed, and that `/readyz`, discovery naming the issuer, the key set and the
+`signari_` metrics are served through their Services. It upgrades to three
+replicas and checks both hooks ran again. A client inside the cluster asks for
+discovery every 50 ms while one pod is deleted, and the job fails if any request
+does. A Prometheus run by the Prometheus operator must find every replica up
+through the chart's ServiceMonitor. Last, it drills a backup and restore. The render
+tests are `TestTheHelmChartCanInstall` and `TestTheHelmChartRendersItsOptions`.
 
-After those fixes, the chart behaved as follows:
-
-- A fresh install completed both Jobs and both replicas were ready.
-- `helm test` ran `signari verify` and reported `schema ok`.
-- `helm upgrade` ran both Jobs again and scaled to three ready replicas.
-- Prometheus 3.5.0 scraped the metrics Service, with the target `up` and 20
-  `signari_` metrics.
-- The console's pod came up 2/2. Inside it, `signari:verify-boundary` and
-  `signari:read-model-smoke` passed every check once the organisation had a
-  person, and its token read the Admin API.
-
-Two settings changed because of that run:
-
-- **Liveness probe.** It now waits five seconds a probe and six probes in a row.
-  On the defaults, one second and three, a node short of CPU had every replica
-  restarted at once.
-- **Network policy.** With `networkPolicy.enabled`, an empty `metricsFrom` closed
-  the metrics port to Prometheus and an empty `adminFrom` closed the Admin API to
-  the console. Naming each pod opened its port again. A policy turned on did not
-  cut connections that were already open, so a scraper with a keep-alive
-  connection went on reading until it reconnected.
-
-The `ServiceMonitor` and the drain are exercised by CI on kind. The Prometheus
-operator from its v0.94.2 release and a Prometheus selecting the chart's
-ServiceMonitor by label found every replica up and the engine's series arriving (264
-of them in the first run). With three replicas and a client inside the cluster asking
-the Service for discovery every 50 ms, one pod was deleted. Its address left the
-Service's EndpointSlice within 100 ms while the pod was still terminating, and none
-of the 818 requests failed.
-
-The render tests are `TestTheHelmChartCanInstall`, which also checks the instance
-Job's place, and `TestTheHelmChartRendersItsOptions`.
-
-CI repeats the install on kind whenever the chart or anything that goes into the
-image changes (`.github/workflows/helm.yml`). It builds the image, starts
-PostgreSQL 17 beside the chart and creates the Secret by hand, with a superuser
-DSN under its own key for the migration. It then installs with metrics on and
-waits for two ready replicas. After that it checks that both hook Jobs ran, that
-`helm test` passed, and that `/readyz`, discovery naming the issuer, the key set
-and the `signari_` metrics were all served through their Services. Last, it
-upgrades to three replicas and checks that both hooks ran again. The console is
-not in that job, because building its images would double the job's time.
+The console is not in that job, because building its images would double the
+job's time. It was installed on kind by hand in November 2026: its pod came up
+2/2, and `signari:verify-boundary` and `signari:read-model-smoke` passed inside it.
 
 See `docs/configuration.md` for every environment variable; put optional ones
 (SMTP, SMS, GeoIP, audit streaming) under `extraEnv`.

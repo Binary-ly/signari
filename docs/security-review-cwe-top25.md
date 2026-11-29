@@ -29,7 +29,7 @@ line it names. [How it was done](#how-it-was-done) gives the method.
 | 7 | CWE-416 use after free | Not possible in managed memory, as for rank 5 |
 | 8 | CWE-125 out-of-bounds read | As for rank 5 |
 | 9 | CWE-78 OS command injection | Three subprocesses, each an argument vector with no shell: `kadmin` with the administrator's Kerberos realm, principal and keytab (`engine/internal/kerberos/sync.go:99`, recorded at `engine/gosec-baseline.txt:21`), `stty` around a password prompt, and `softhsm2-util` in a test helper package. No request reaches any of them |
-| 10 | CWE-94 code injection | Nothing is evaluated: extension is through out-of-process providers over HTTP (ADR-011), with no plugins, embedded expression language or WebAssembly. Sign-in flow and access policy conditions are a fixed vocabulary parsed into structures |
+| 10 | CWE-94 code injection | Nothing is evaluated: extension is through out-of-process providers over HTTP ([Extending Signari with your own service](extensibility.md)), with no plugins, embedded expression language or WebAssembly. Sign-in flow and access policy conditions are a fixed vocabulary parsed into structures |
 | 11 | CWE-120 buffer copy without checking size | As for rank 5 |
 | 12 | CWE-434 unrestricted upload of a dangerous type | Nothing is uploaded, to the engine or the console. A brand's logo is a URL (`engine/internal/adminapi/instances.go:35`), and the console has no file field |
 | 13 | CWE-476 NULL pointer dereference | A nil dereference in Go panics, and the engine recovers it per request (`engine/internal/httpapi/recovermw.go:51`), so one request fails and the process stays up. It cannot read or write memory it should not |

@@ -627,10 +627,9 @@ func TestNoPageOrCommentSaysTheVersionIsPolled(t *testing.T) {
 
 // The ADR must not describe the bus as though it exists.
 //
-// Skipped rather than failed when the file is absent: docs/adr/README.md is
-// local-only (.git/info/exclude), so it is not in a clone, and a committed test
-// that required it would pass here and fail for everyone else -- the exact trap
-// CLAUDE.md warns about for links.
+// Skipped rather than failed when the file is absent: the decision records are
+// not published, so they are not in a clone, and a committed test that required
+// them would pass on the maintainer's machine and fail for everyone else.
 func TestTheConfigBusIsNotDescribedAsBuilt(t *testing.T) {
 	root := repoRoot(t)
 	path := filepath.Join(root, "docs", "adr", "README.md")

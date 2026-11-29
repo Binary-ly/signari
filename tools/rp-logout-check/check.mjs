@@ -23,8 +23,9 @@
 //                  --username alice@example.com --password '...'
 //
 // Exit code 0 when your application is conformant, 1 when it is not.
+//
+// Needs Node 22 or later for the built-in WebSocket, and Chrome; nothing to install.
 
-import WebSocket from "ws";
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,8 +70,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 class CDP {
   constructor(ws) {
     this.ws = ws; this.id = 0; this.pending = new Map();
-    ws.on("message", (raw) => {
-      const m = JSON.parse(raw);
+    ws.addEventListener("message", (event) => {
+      const m = JSON.parse(event.data);
       if (m.id && this.pending.has(m.id)) {
         const { resolve, reject } = this.pending.get(m.id);
         this.pending.delete(m.id);
@@ -105,8 +106,11 @@ async function main() {
     }
     if (!wsURL) throw new Error("could not start Chrome");
 
-    const ws = new WebSocket(wsURL, { maxPayload: 256 * 1024 * 1024 });
-    await new Promise((res, rej) => { ws.once("open", res); ws.once("error", rej); });
+    const ws = new WebSocket(wsURL);
+    await new Promise((res, rej) => {
+      ws.addEventListener("open", res, { once: true });
+      ws.addEventListener("error", rej, { once: true });
+    });
     const cdp = new CDP(ws);
     const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });

@@ -34,10 +34,15 @@ Open it against `main`, one focused change per pull request. It is ready when:
 
   ```sh
   createdb signari_test
-  SIGNARI_DSN=postgres://$USER@localhost/signari_test go run ./cmd/signari migrate bootstrap   # as a superuser
-  SIGNARI_DSN=postgres://signari_engine@localhost/signari_test go run ./cmd/signari migrate up
-  SIGNARI_TEST_DSN=postgres://$USER@localhost:5432/signari_test go test -count=1 ./...
+  SIGNARI_DSN=postgres:///signari_test go run ./cmd/signari migrate bootstrap   # migration 0001, as a superuser
+  psql -d signari_test -c '\password signari_engine'                           # 0001 made the role with no password
+  SIGNARI_DSN='postgres://signari_engine:<that password>@localhost/signari_test' go run ./cmd/signari migrate up
+  SIGNARI_TEST_DSN=postgres:///signari_test go test -count=1 ./...
   ```
+
+  These run as you, over PostgreSQL's local socket, and assume you are a PostgreSQL
+  superuser, as Homebrew's PostgreSQL sets up. On Debian or Ubuntu, make yourself one
+  first with `sudo -u postgres createuser --superuser "$USER"`.
 
   The console's suite runs from `admin/` with `composer test`, also against PostgreSQL.
   A fix comes with a test that fails without it.

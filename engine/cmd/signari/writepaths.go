@@ -1853,8 +1853,6 @@ func proxyHostWrite(ctx context.Context, conn *pgx.Conn, orgID, host, event stri
 	return tx.Commit(ctx)
 }
 
-// proxyRelease says what a protected application is told beyond who: the groups it
-// may hear of, and whether it gets a signed statement. What is not given is kept.
 // proxyCookie says where a host's proxy cookie lives: `own`, on its own address through
 // a path its proxy routes here; `deployment`, for SIGNARI_PROXY_COOKIE_DOMAIN; or a
 // parent domain of its own, which the issuer has to be under as well.
@@ -1945,6 +1943,8 @@ func proxyRules(ctx context.Context, conn *pgx.Conn, orgID, raw, file string) er
 	return nil
 }
 
+// proxyRelease says what a protected application is told beyond who: the groups it
+// may hear of, and whether it gets a signed statement. What is not given is kept.
 func proxyRelease(ctx context.Context, conn *pgx.Conn, orgID, raw, groups, signed string, groupsGiven bool) error {
 	if orgID == "" {
 		return fmt.Errorf("give -org, the organisation the host is in")
@@ -3365,11 +3365,6 @@ var racReservedParameters = map[string]string{
 	"create-recording-path": "-recording-path",
 }
 
-// racSetParameters replaces a connection's guacd parameters (2.29): `security`,
-// `ignore-cert`, `color-depth` and the rest the protocol takes. Nothing could
-// set them, so every connection ran with guacd's defaults. Empty clears them.
-// guacd refuses a name it does not take for the protocol at the next connect,
-// by name, which is where the protocol's own list is known.
 // samlIdPInitiated says whether a sign-in to a provider can start here.
 func samlIdPInitiated(ctx context.Context, conn *pgx.Conn, org, entityID string, enabled bool, relayState *string) error {
 	if entityID == "" {
@@ -3424,6 +3419,10 @@ func racLimits(ctx context.Context, conn *pgx.Conn, orgID, slug string, maxConne
 	return nil
 }
 
+// racSetParameters replaces a connection's guacd parameters: `security`,
+// `ignore-cert`, `color-depth` and the rest the protocol takes. Empty clears them.
+// guacd refuses a name it does not take for the protocol at the next connect,
+// by name, which is where the protocol's own list is known.
 func racSetParameters(ctx context.Context, conn *pgx.Conn, orgID, slug, raw string) error {
 	orgID, err := resolveOrg(ctx, conn, orgID)
 	if err != nil {

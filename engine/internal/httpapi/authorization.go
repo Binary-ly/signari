@@ -9,13 +9,13 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"signari.dev/engine/internal/authzen"
 	"signari.dev/engine/internal/provider"
 	"signari.dev/engine/internal/safedial"
 	"signari.dev/engine/internal/store"
-	"strings"
 )
 
 // The OpenID AuthZEN Authorization API 1.0 endpoints.
@@ -43,7 +43,7 @@ import (
 // that is the difference between a decision about a person and a decision about
 // a claim.
 
-// authzEvaluate answers one question.
+// handleAuthzEvaluate answers one question.
 func (s *Server) handleAuthzEvaluate(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	orgID, ok := s.authzCaller(w, r)

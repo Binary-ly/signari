@@ -216,3 +216,9 @@ jobs:
         run: govulncheck ./...
       - name: gosec against the reviewed baseline
         run: scripts/gosec-check.sh
+      # Every module the engine links carries a licence, which a release ships beside
+      # its binary. Found here, a dependency without one is found the day it arrives.
+      - name: The licences of everything the engine links
+        run: |
+          (cd engine && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/signari" ./cmd/signari)
+          scripts/third-party-licenses.sh "$RUNNER_TEMP/signari" "$RUNNER_TEMP/licenses.txt"

@@ -30,7 +30,7 @@ the account still has.
 When it was their last second factor, their recovery codes go too. A recovery
 code stands in for a second factor that no longer exists.
 
-## What it is honestly worth
+## How strong it is
 
 **Weaker than TOTP, much weaker than a passkey**. The enrolment screen says so,
 instead of presenting three factors as equivalent in a dropdown:

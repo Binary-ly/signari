@@ -46,9 +46,8 @@ import (
 //
 // Every key here is unique per run. The suite shares one database and
 // `signin:fail:*` has a fifteen-minute window, so fixed identifiers would
-// accumulate across runs until a later run started at the ceiling -- the
-// shared-test-state failure docs/BUILD-LOG.md records, which these tests are
-// written to avoid rather than to rediscover.
+// accumulate across runs until a later run started at the ceiling, a failure of
+// test state shared across runs that these tests are written to avoid.
 
 func ldapAuthFixture(t *testing.T) (*LDAPAuthenticator, context.Context) {
 	t.Helper()

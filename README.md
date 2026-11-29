@@ -15,9 +15,10 @@ beside it.
 
 > **Status: v0.2.0.** It runs, it is tested, and it is neither
 > certified nor independently audited yet. The OpenID Foundation's conformance plans
-> run whole in CI (`.github/workflows/conformance.yml`) and the suite has a runbook
-> here ([exposing a deployment for conformance](docs/runbook-public-conformance.md)),
-> but certification has not been obtained. Read the
+> run whole on a GitHub runner every week (`.github/workflows/conformance.yml`) and
+> the suite has a runbook here
+> ([exposing a deployment for conformance](docs/runbook-public-conformance.md)), but
+> certification has not been obtained. Read the maintainer's own
 > [OWASP ASVS 5.0 review](docs/security-review-asvs.md) and the
 > [FIPS 140-3 notes](docs/fips.md) before trusting it with anything that matters.
 
@@ -45,10 +46,22 @@ JWT bearer (RFC 7523), PAR (RFC 9126), DPoP (RFC 9449), rich authorization
 requests (RFC 9396), mutual-TLS (RFC 8705), dynamic registration (RFC 7591),
 introspection, revocation, and three logout mechanisms.
 
-**Everything else an estate actually has** — SAML 2.0 in both directions,
-WS-Federation, LDAP as a server and as a source, RADIUS with EAP-TLS,
-Kerberos/SPNEGO, SCIM in both directions, OID4VCI credential issuance, OpenID
-Federation, UMA 2.0, AuthZEN, and Shared Signals/CAEP.
+**Beyond OIDC** — SAML 2.0 in both directions, WS-Federation, LDAP as a server and
+as a source, RADIUS with EAP-TLS, Kerberos/SPNEGO, SCIM in both directions, OID4VCI
+credential issuance, OpenID Federation, UMA 2.0, AuthZEN, and Shared Signals/CAEP.
+
+## How each part is tested
+
+Not everything above has been checked the same way. In order of how independent
+the check is:
+
+| Checked by | What |
+|---|---|
+| The OpenID Foundation's conformance suite, every plan run whole each week ([results](deploy/conformance/README.md)) | OpenID Connect sign-in (the Basic, Config and Form Post plans); RP-initiated, front-channel and back-channel logout; FAPI 2.0, with PAR, DPoP, mutual TLS and signed requests; OID4VCI issuance and OID4VP presentation, whose plans are the suite's alphas |
+| Five client libraries in Chrome, whenever the engine changes | The authorization code flow with PKCE, and single sign-on, through Go's standard library, openid-client, Authlib, Spring Security and jumbojett's OpenIDConnectClient, the quickstarts in `examples/` |
+| Another implementation, in every CI run | SAML signatures and encryption, and WS-Federation's tokens, by xmlsec1; the LDAP server, by OpenLDAP's `ldapsearch` and `ldapwhoami`; the engine's discovery document and signed tokens, by the `jose` library; Kerberos, with a ticket from MIT Kerberos's own KDC. No ticket from Active Directory has been tried |
+| Another implementation, run by hand | The SAML identity provider's artifact binding, with Shibboleth SP 3.4.1; RADIUS with EAP-TLS, with wpa_supplicant's `eapol_test` 2.10; LDAP as a source, with OpenLDAP's `slapd` |
+| This repository's own tests | Refresh token rotation, client credentials, the device grant, CIBA, token exchange, JWT bearer, introspection, revocation, dynamic registration, SCIM in both directions, OpenID Federation, UMA 2.0, AuthZEN and Shared Signals/CAEP |
 
 ## Three things that are different here
 
@@ -60,8 +73,9 @@ and absence never means deletion unless you ask for it.
 
 **Security-negative decisions are never cached.** Client disabled, user
 deactivated, session revoked, token revoked — all read from the database on the
-request path. That is the failure class behind a long row of identity-provider
-CVEs, and it is why there is no Redis here.
+request path. A cache that still says yes after the database says no is how a
+revoked session or a disabled account goes on working (CWE-613, insufficient
+session expiration), and it is why there is no Redis here.
 
 **It refuses to start rather than run wrong.** No root key, a schema the binary
 was not built for, a signing key it cannot unwrap, an issuer that would publish
@@ -147,7 +161,7 @@ the [Helm chart](deploy/helm/signari/README.md).
 
 ## Documentation
 
-**[The documentation home](docs/README.md)** indexes all ninety-odd pages by task.
+**[The documentation home](docs/README.md)** indexes every page by task.
 The three you will reach for first:
 
 | | |
@@ -156,8 +170,9 @@ The three you will reach for first:
 | [Command reference](docs/cli.md) | Every command |
 | [Doctor](docs/doctor.md) | Whether this deployment is sound |
 
-Those three cannot rot: the engine's `internal/docsync` package fails the build
-when a command or a setting exists in code and not on its page.
+All three are kept complete by tests: the engine's `internal/docsync` package fails
+the build when a command, a setting or a doctor check exists in code and not on
+its page.
 
 ## Contributing
 
@@ -167,9 +182,10 @@ Agreement; vulnerabilities go privately, as the [security policy](SECURITY.md) e
 
 ## Licence
 
-[AGPL-3.0-only](LICENSE). Running Signari does not make your applications AGPL —
-talking to it over OIDC is use, not derivation, the same way running PostgreSQL
-does not license your schema. The obligation applies to modifying Signari itself
-and offering that modified version to others over a network. See
-the [licensing notice](NOTICE.md), which also covers commercial licensing and the
-contribution terms that make it possible.
+[AGPL-3.0-only](LICENSE). Running Signari does not make your applications AGPL:
+an application that signs people in through it over OIDC is a separate program
+talking to it over a network protocol. The obligation applies to modifying Signari
+itself and offering that modified version to others over a network. The two Admin
+API clients in `sdk/` are Apache-2.0, so automation that imports one is not bound
+by AGPL either. See the [licensing notice](NOTICE.md), which also covers commercial
+licensing and the contribution terms that make it possible.

@@ -408,6 +408,9 @@ func SetTrustMarkIssuers(ctx context.Context, db TrustMarkDB, instanceID string,
 
 	var blob any
 	if issuers != nil {
+		if err := trustAnchorOnly(ctx, db, instanceID, "trust_mark_issuers"); err != nil {
+			return err
+		}
 		b, err := json.Marshal(issuers)
 		if err != nil {
 			return err
@@ -433,6 +436,9 @@ func SetTrustMarkOwners(ctx context.Context, db TrustMarkDB, instanceID string,
 
 	var blob any
 	if owners != nil {
+		if err := trustAnchorOnly(ctx, db, instanceID, "trust_mark_owners"); err != nil {
+			return err
+		}
 		b, err := json.Marshal(owners)
 		if err != nil {
 			return err
@@ -448,6 +454,31 @@ func SetTrustMarkOwners(ctx context.Context, db TrustMarkDB, instanceID string,
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("this instance has no federation configuration; run " +
 			"`signari federation enable` first")
+	}
+	return nil
+}
+
+// trustAnchorOnly refuses a claim only a Trust Anchor may publish (section 3.1.2)
+// on an entity with a Superior, the rule oidfed.Build applies when it assembles the
+// Entity Configuration: stored here, the claim would stop that configuration being
+// built. An entity whose authority_hints are empty is a Trust Anchor, and serves the
+// federation_fetch_endpoint every Trust Anchor MUST publish.
+func trustAnchorOnly(ctx context.Context, db TrustMarkDB, instanceID, claim string) error {
+	var hints []string
+	err := db.QueryRow(ctx, `
+		SELECT authority_hints FROM core.federation_config WHERE instance_id = $1::uuid`,
+		instanceID).Scan(&hints)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("this instance has no federation configuration; run " +
+			"`signari federation enable` first")
+	}
+	if err != nil {
+		return err
+	}
+	if len(hints) > 0 {
+		return fmt.Errorf("%s may only be published by a Trust Anchor (section 3.1.2), and "+
+			"this entity has authority_hints, so it has a Superior. Pass a file containing "+
+			"`{}` to clear the claim", claim)
 	}
 	return nil
 }

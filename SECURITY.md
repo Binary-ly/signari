@@ -7,7 +7,10 @@ discussion or pull request.
 ## How to report
 
 Use GitHub's private vulnerability reporting:
-<https://github.com/binary-ly/signari/security/advisories/new>.
+<https://github.com/binary-ly/signari/security/advisories/new>. It is the only
+channel: there is no security mailbox yet. If you cannot use it, open a public
+issue that says only that you have something to report privately, with no detail,
+and a private channel will be arranged with you.
 
 Include what you can of:
 
@@ -21,8 +24,8 @@ other people's data or degrade a service while doing so.
 
 ## What happens next
 
-The report is acknowledged in the advisory, the finding is reproduced, and a fix
-is developed in a private fork of the advisory. A disclosure date is agreed with
+The report is acknowledged in the advisory within five business days, the finding
+is reproduced, and a fix is developed in a private fork of the advisory. A disclosure date is agreed with
 you before anything is published. The advisory, published with the fixed
 release, credits you unless you ask otherwise.
 
@@ -64,14 +67,14 @@ attestation store and beside the binary as `.intoto.jsonl`. The signatures and t
 provenance are in Sigstore's public transparency log. To check a download:
 
 ```sh
-cosign verify-blob signari-v0.1.0-linux-amd64 \
-  --bundle signari-v0.1.0-linux-amd64.sigstore.json \
+cosign verify-blob signari-v0.2.0-linux-amd64 \
+  --bundle signari-v0.2.0-linux-amd64.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/Binary-ly/signari/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$'
-gh attestation verify signari-v0.1.0-linux-amd64 -R Binary-ly/signari
+gh attestation verify signari-v0.2.0-linux-amd64 -R Binary-ly/signari
 # or against the provenance file attached to the release, without GitHub's API:
-gh attestation verify signari-v0.1.0-linux-amd64 -R Binary-ly/signari \
-  --bundle signari-v0.1.0-linux-amd64.intoto.jsonl
+gh attestation verify signari-v0.2.0-linux-amd64 -R Binary-ly/signari \
+  --bundle signari-v0.2.0-linux-amd64.intoto.jsonl
 ```
 
 The provenance names the workflow run that rebuilt the binary, not the machine

@@ -284,15 +284,7 @@ func TestEveryWrittenInvocationUsesFlagsTheCommandTakes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, f := range m {
-			// The history of what was planned and built, which quotes flags as
-			// they were proposed, rather than instructions to run.
-			switch filepath.Base(f) {
-			case "ROADMAP.md", "BUILD-LOG.md", "PROGRESS.md":
-				continue
-			}
-			files = append(files, f)
-		}
+		files = append(files, m...)
 	}
 	subshell := regexp.MustCompile(`\$\([^)]*\)`)
 	if len(files) < 50 {

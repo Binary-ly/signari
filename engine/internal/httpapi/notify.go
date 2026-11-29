@@ -81,18 +81,9 @@ func (s *Server) accountChannels(ctx context.Context, userID string) ([]notifyCh
 	return chans, nil
 }
 
-// notifyAccount sends a security notice to every notification channel.
+// notifierFor is the message printer for a security notice to userID, in the
+// language of their account.
 //
-// emailBody is the full message; smsBody is the short form for the 160-character
-// medium and falls back to the subject when empty. A long, URL-heavy body
-// belongs in email; the SMS channel's job is to ALERT the independent address,
-// pointing at the email for any action -- so a compromised mailbox still cannot
-// keep the owner from learning something happened.
-//
-// One failing channel does not stop the others: reaching the OTHER channel is
-// the entire point when the requester controls one. The first error is returned
-// so a caller that needs to know "did anything get through" still can, while the
-// delivery to every reachable channel is attempted regardless.
 // # The language is the ACCOUNT HOLDER's, never the request's
 //
 // This is the half that looks like a detail and is a security property.
@@ -127,6 +118,18 @@ func (s *Server) notifierFor(ctx context.Context, userID string) *i18n.Printer {
 	return s.printerFor(ctx, orgID, *locale)
 }
 
+// notifyAccount sends a security notice to every notification channel.
+//
+// emailBody is the full message; smsBody is the short form for the 160-character
+// medium and falls back to the subject when empty. A long, URL-heavy body
+// belongs in email; the SMS channel's job is to ALERT the independent address,
+// pointing at the email for any action -- so a compromised mailbox still cannot
+// keep the owner from learning something happened.
+//
+// One failing channel does not stop the others: reaching the OTHER channel is
+// the entire point when the requester controls one. The first error is returned
+// so a caller that needs to know "did anything get through" still can, while the
+// delivery to every reachable channel is attempted regardless.
 func (s *Server) notifyAccount(ctx context.Context, userID, subject, emailBody, smsBody string) error {
 	chans, err := s.accountChannels(ctx, userID)
 	if err != nil {

@@ -131,7 +131,7 @@ so the gate can see it at all.
   one to every successful response is optional, and not done.
 - **Resource-server-side attestation** (§7.6, "as an additional security signal").
 
-## Harsh review against draft-10 (August 2026)
+## Reviewed against draft-10 (August 2026)
 
 Currency was verified at the datatracker first:
 **draft-ietf-oauth-attestation-based-client-auth-10, 6 July 2026**, the revision

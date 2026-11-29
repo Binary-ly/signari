@@ -2,17 +2,16 @@ package httpapi
 
 import (
 	"context"
-	"strings"
-
 	"net/http"
 	"net/url"
-	"signari.dev/engine/internal/rar"
+	"strings"
 
 	"signari.dev/engine/internal/audit"
 	"signari.dev/engine/internal/clients"
 	"signari.dev/engine/internal/i18n"
 	"signari.dev/engine/internal/oauth"
 	"signari.dev/engine/internal/oidc"
+	"signari.dev/engine/internal/rar"
 	"signari.dev/engine/internal/store"
 )
 
@@ -29,7 +28,7 @@ import (
 //  3. prompt=consent forces it regardless. A client that wants to re-confirm --
 //     before a payment, say -- must be able to.
 
-// scopeDescriptions turns scope names into something a person can act on.
+// describeScope turns a scope's name into something a person can act on.
 //
 // A screen listing `openid profile email offline_access` asks the user to
 // approve strings they have no way to evaluate. If we cannot say plainly what a

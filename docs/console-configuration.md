@@ -3,7 +3,7 @@
 ## Introduction
 
 An administrator often needs to know what is configured, and whether any of it
-is broken. The console now has screens for groups, admin tokens and external
+is broken. The console has screens for groups, admin tokens and external
 sign-in providers. It also has screens for Security Assertion Markup Language
 ([SAML](glossary.md#saml)) providers and System for Cross-domain Identity
 Management ([SCIM](glossary.md#scim)) targets.
@@ -77,8 +77,8 @@ remember-me cookie issued before.
 
 The screens read views in `core_v1`, through Eloquent models whose `save()`
 throws. Eloquent is Laravel's database layer, and the console is a Laravel
-application. The console has no privilege on schema `core` at all (architecture
-decision record ADR-004). Writes still go through the engine's Admin API or the
+application. The console has no privilege on schema `core` at all, by design.
+Writes still go through the engine's Admin API or the
 CLI. A second write path that could
 disagree with the engine would undo the thing that makes the boundary worth
 having.

@@ -296,7 +296,7 @@ existed, and the test that exists to catch exactly that could not see this table
 | `signari trust-mark issue` / `trust-mark revoke` / `trust-mark list` | Issue, withdraw and inspect OpenID Federation Trust Marks. See [Trust Marks](trust-marks.md) |
 | `signari trust-mark accept` / `trust-mark drop` | Publish, or stop publishing, a Trust Mark somebody granted this entity |
 | `signari trust-mark delegate` | Authorise another entity to issue a Trust Mark type this one owns (§7.2) |
-| `signari trust-mark issuers` / `trust-mark owners` | The Trust Anchor's two governing claims. Setting either is refused for now: this engine cannot be a Trust Anchor until it serves the `federation_fetch_endpoint` every anchor MUST publish, and every reader ignores them from an entity with a Superior. A file containing `{}` still clears them. See [OpenID Federation](openid-federation.md#enabling-it) |
+| `signari trust-mark issuers` / `trust-mark owners` | The Trust Anchor's two governing claims, set from `-trust-mark-file`. Refused from an entity with `authority_hints`, since every reader ignores them from one with a Superior. A file containing `{}` clears them. See [Trust marks](trust-marks.md) |
 | `signari client-metadata allow` / `client-metadata rules` / `client-metadata forget` | `-url-prefix <https://host/path/> -org <id> [-scopes a,b]`: let `client_id` URLs under a prefix sign people in, each with its own document standing in for a registration. Nothing is fetched until there is a rule, and `forget` deletes the clients it admitted. See [clients known by their URL](client-metadata-documents.md) |
 | `signari federation add-anchor` / `federation anchors` / `federation remove-anchor` | `-entity-id <id> -org <org> -jwks-file <keys> [-trust-marks <types>]`: whose word to take for an application with no registration here. Nobody is admitted with an empty list, and removing an anchor deletes the clients it admitted. See [whose word to take](openid-federation.md#whose-word-to-take) |
 | `signari federation add-subordinate` / `federation subordinates` / `federation remove-subordinate` | `-entity-id <id> -jwks-file <keys> [-metadata-policy-file <f>] [-max-path-length n] [-intermediate]`: speak for an entity in a federation, with the keys it gave you. See [speaking for other entities](openid-federation.md#speaking-for-other-entities) |
@@ -371,24 +371,15 @@ An administrator's own service, called to extend a decision this engine makes. S
 |---|---|
 | `signari logout-test` | Prove Back-Channel Logout actually ends an application's session |
 
-## Why this page was wrong
+## How this page is kept complete
 
-In August 2026 this table listed **eight** commands that do not exist:
-`delete`, `google`, `entra`, `ldap`, `radius`, `rdp`, `vnc`, `ssh`. Seven of them
-were argument *values* — `dir add -kind google`, `rac add -protocol rdp` — written
-up as though they were commands. The eighth was never anything.
+Tests in the engine's `internal/docsync` package fail the build when the pages and
+the command line disagree, in either direction:
 
-Two tests exist to prevent precisely this, and both missed it for the same
-reason and a different one:
-
-- `TestEveryDocumentedCommandExists` matched invocations **anchored at the start
-  of a line**, so every row of this table — which begins `` | `signari … `` —
-  was invisible to it. The page whose entire job is to list every command was the
-  one page the check could not read.
-- It also treated **every** `case "…"` in `main.go` as a command, including
-  switches on unrelated strings. `case "delete":` belongs to an `-on-deactivate`
-  flag, and that alone made `signari delete` look real.
-
-Both are fixed. The lesson is the one this repository already had written down
-about discovery documents, arriving somewhere new: a check that cannot see the
-thing it is checking passes for the same reason a correct one does.
+- `TestEveryCommandIsDocumented`: a command the `signari` binary dispatches that no
+  published page mentions.
+- `TestEveryDocumentedCommandExists`: a command a page names that the binary does
+  not have. An argument's value, such as the `google` in `dir add -kind google`, is
+  not a command.
+- `TestEveryDocumentedFlagExists`: a flag in a documented invocation that the
+  command line does not define.

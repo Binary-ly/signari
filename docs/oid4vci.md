@@ -791,7 +791,7 @@ member "MUST NOT be present" when the issuer does not require one
 one the proof is signed with is refused, for every key source.
 
 
-## Harsh review of SD-JWT against RFC 9901 (August 2026)
+## SD-JWT reviewed against RFC 9901 (August 2026)
 
 This section is the record of a review pass. It is kept as it was found.
 
@@ -831,7 +831,7 @@ something that does not exist.
 
 ### Reading found nothing; mutating found two things
 
-The review above was done by reading, and reading is not harsh testing. Every
+The review above was done by reading, and reading is not testing. Every
 guarantee in the package was then broken deliberately, to see whether a test
 noticed. Eight of ten mutants died. Two survived, and both were real.
 

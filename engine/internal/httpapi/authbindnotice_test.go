@@ -126,7 +126,7 @@ func TestAFailedNoticeIsAuditedRatherThanSwallowed(t *testing.T) {
 // Every registration must actually call it, after the commit.
 //
 // The unit tests above prove the notice is correct; they cannot prove it is
-// reached. This session has already found one defect that was exactly a correct
+// reached. A defect of exactly that shape was found in August 2026, a correct
 // function nothing invoked with the right data, so the call site is asserted
 // too — narrowly, and it fails on the edit that would remove it. Both ways to
 // register, the account page and an emailed link, go through one finish, which

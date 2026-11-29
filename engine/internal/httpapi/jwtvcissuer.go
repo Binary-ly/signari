@@ -2,11 +2,11 @@ package httpapi
 
 import (
 	"net/http"
-
 	"net/url"
+	"strings"
+
 	"signari.dev/engine/internal/oidc"
 	"signari.dev/engine/internal/store"
-	"strings"
 )
 
 func jwtVCIssuerPath(issuer string) string {

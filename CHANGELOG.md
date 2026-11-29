@@ -26,6 +26,29 @@ and its entry says how.
   its digest. `SECURITY.md` says how to check one.
 - The Helm chart is at 0.2.0 and deploys the engine's 0.2.0 image. Its page now says
   the console's images are not published yet, and how to give it your own.
+- **A Trust Anchor can set `trust_mark_owners` and `trust_mark_issuers`.**
+  `signari trust-mark owners` and `trust-mark issuers` refused both from every entity,
+  by a rule written before the engine served the `federation_fetch_endpoint` a Trust
+  Anchor must publish. They are now refused only from an entity with
+  `authority_hints`, which the specification says every reader must ignore them from.
+- The console's Symfony and league/csv dependencies are past the advisories published
+  on 25 November 2026, among them the mailer's `require_tls` bypass by a man in the
+  middle and URL generation to another host.
+- [Doctor](docs/doctor.md) lists all 41 of its checks, and a test fails the build
+  when a check and the page disagree, as the command and setting references already
+  did.
+- The console's README is a guide to running it, each quickstart has a README, the
+  Terraform provider's and the Admin API clients' pages say how to use them while
+  none is published to a registry, and NOTICE.md names its dependencies' licences
+  correctly.
+- **The Admin API clients are Apache-2.0.** `sdk/go` and `sdk/typescript` were
+  AGPL-3.0 like the rest, so a program importing one to automate Signari took on
+  AGPL's terms. The engine, console, operator and Terraform provider stay AGPL-3.0.
+- Each release will carry the licences of everything its binary links, as
+  `<binary>.licenses.txt`, written by the new `scripts/third-party-licenses.sh`. CI
+  runs it on every change, so a dependency without a licence fails then.
+- SECURITY.md says a report is acknowledged within five business days, and what to
+  do without access to GitHub's private reporting.
 
 ## v0.2.0 — 2026-11-25
 
@@ -116,9 +139,11 @@ and its entry says how.
   reachable. The workflows' actions are pinned by commit, the Node examples install
   from a lockfile with `npm ci`, and the Django example's requirements carry hashes.
   Dependabot proposes updates weekly.
-- A batch's walks take their first level from the rows of the step they share, so a
-  hundred documents in one deep folder cost that step and one walk up the folders:
-  46 to 162 batches a second at one client.
+- **Batched authorization questions are faster on deep folder trees.** When an
+  application asks `POST /access/v1/evaluations` about many documents in one folder,
+  the engine reads the folders above them once for the batch, rather than starting
+  each document's search up the folders afresh. A batch of a hundred documents in one
+  deep folder went from 46 to 162 batches a second at one client.
 - **A CLI write and an Admin API write at once no longer deadlock.** The operator CLI
   took the configuration version's row after the rows it wrote; the Admin API,
   `signari apply` and an SSF receiver changing its stream take it before. So a

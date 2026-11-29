@@ -27,21 +27,20 @@ signari client set-profile -client-id bank-api -security-profile fapi2
 This is refused until the client meets the profile, and the refusal says
 everything that is missing.
 
-**The OpenID Foundation's plan has been run against this**, using
-`private_key_jwt` with Demonstrating Proof of Possession ([DPoP](dpop.md)). It ran
-57 modules with one failure. A missing `code_verifier`, the secret behind Proof
-Key for Code Exchange (PKCE), was answered `invalid_request` where the suite wants
-`invalid_grant`.
+**The OpenID Foundation's FAPI 2.0 plans run against this, whole, every week**:
+`private_key_jwt` with Demonstrating Proof of Possession ([DPoP](dpop.md)), the two
+mutual Transport Layer Security (TLS) variants, with self-signed client certificates
+and with ones a certificate authority (CA) issued, and Message Signing. On 21
+November 2026 all four finished with no failed condition. [OIDF conformance
+testing](../deploy/conformance/README.md) has the numbers and how to repeat them.
+The profile is not certified.
 
-RFC 7636 §4.6 has a comparison that fails answered `invalid_grant`, and an absent
-verifier fails it. So since November 2026 that is the answer. The module, rerun
-alone against the changed engine, passes. Its first run found four defects, among
-them that no authorization code had been bound to a DPoP key.
-
-The mutual Transport Layer Security (TLS) variants have been run as well, with
-self-signed client certificates and with ones issued by a certificate authority
-(CA). They had the same one failure. [OIDF conformance
-testing](../deploy/conformance/README.md) has the numbers and how to repeat them. The profile is not certified.
+The plans' first run found four defects, all fixed, among them that no
+authorization code had been bound to a DPoP key. On 3 November 2026 one failure
+remained: a missing `code_verifier`, the secret behind Proof Key for Code Exchange
+(PKCE), was answered `invalid_request` where the suite wants `invalid_grant`. RFC
+7636 §4.6 has a comparison that fails answered `invalid_grant`, and an absent
+verifier fails it, so since November 2026 that is the answer.
 
 ## What a client has to be
 

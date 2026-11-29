@@ -141,8 +141,6 @@ func (a Ask) Validate() error {
 	return nil
 }
 
-// queryID is a credential query id: "a non-empty string consisting of
-// alphanumeric, underscore (_), or hyphen (-) characters".
 // validateMdoc holds an mdoc ask to what an mdoc query is: one document type,
 // doctype_value being REQUIRED (specs/oid4vp.txt:3166-3172), no vct_values, and every
 // claims path exactly two strings, a namespace and a data element identifier
@@ -174,6 +172,8 @@ func (a Ask) validateMdoc() error {
 	return nil
 }
 
+// queryID is a credential query id: "a non-empty string consisting of
+// alphanumeric, underscore (_), or hyphen (-) characters".
 func queryID(s string) bool {
 	if s == "" {
 		return false

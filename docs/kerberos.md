@@ -332,8 +332,11 @@ application:
 
 ## What has not been verified
 
-**No real KDC.** The keytab loading, principal mapping, encryption-type reporting
-and the SPNEGO challenge are all tested. Ticket validation is `gokrb5`'s, which is
-widely used. But no ticket from a real Active Directory has been through this.
-That needs a domain controller, and it is in the open-decisions list, not implied
-to be done.
+**MIT Kerberos, and not Active Directory.** Every CI run starts MIT Kerberos's own
+Key Distribution Center (KDC), takes a ticket from it, and checks that SPNEGO
+accepts it (`TestARealKDCsTicketIsAccepted`). It also checks a password against
+that KDC, and then against an impostor in its place that says yes to any password.
+The impostor must be refused (`TestAPasswordIsCheckedAgainstARealKDCAndNotAnImpostor`).
+The first ticket from a real MIT KDC found a defect. Its tickets carry a Privilege
+Attribute Certificate with no Windows logon block, and SPNEGO refused every one. No
+ticket from a real Active Directory domain controller has been through this.

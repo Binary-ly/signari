@@ -67,8 +67,9 @@ and absence never means deletion unless you ask for it.
 
 **Security-negative decisions are never cached.** Client disabled, user
 deactivated, session revoked, token revoked — all read from the database on the
-request path. That is the failure class behind a long row of identity-provider
-CVEs, and it is why there is no Redis here.
+request path. A cache that still says yes after the database says no is how a
+revoked session or a disabled account goes on working (CWE-613, insufficient
+session expiration), and it is why there is no Redis here.
 
 **It refuses to start rather than run wrong.** No root key, a schema the binary
 was not built for, a signing key it cannot unwrap, an issuer that would publish

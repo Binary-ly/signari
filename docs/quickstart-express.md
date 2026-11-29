@@ -68,10 +68,13 @@ It trusts the development CA under `deploy/tls` through `NODE_EXTRA_CA_CERTS`.
 1. **Discovery.** `client.discovery` reads `/.well-known/openid-configuration` and
    refuses an issuer there that is not the one configured.
 2. **The redirect out.** `/login` makes a fresh `state`, `nonce` and Proof Key for
-   Code Exchange (PKCE) verifier for this one sign-in and sends `code_challenge_method=S256`. Signari requires
+   Code Exchange (PKCE) verifier for this one sign-in, puts the `state` in a cookie
+   for the callback's path, and sends `code_challenge_method=S256`. Signari requires
    PKCE of every client by default, confidential ones included.
-3. **The callback.** It takes the `state` back once and refuses one it does not
-   hold. `authorizationCodeGrant` sends the code and the verifier, authenticating
+3. **The callback.** It takes the `state` back once, and only from the browser
+   whose cookie holds it. Without the cookie, somebody could begin a sign-in, stop
+   at the callback and send that link to you, and you would be signed in as them.
+   `authorizationCodeGrant` sends the code and the verifier, authenticating
    with `client_secret_basic`, and checks the ID token's issuer, audience, expiry
    and nonce.
 4. **The signature too.** openid-client does not check an ID token's signature by

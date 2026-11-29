@@ -58,12 +58,15 @@ Django, Spring Boot and Laravel quickstarts beside it, on ports 8091 to 8095.
    start when the issuer there is not the one configured. An application that
    took another issuer would accept tokens minted for someone else.
 2. **The redirect out.** `/login` makes a fresh `state`, `nonce` and PKCE
-   verifier for this one sign-in, keeps them, and sends the browser to the
+   verifier for this one sign-in, keeps them, puts the `state` in a cookie for
+   the callback's path, and sends the browser to the
    authorization endpoint with the verifier's SHA-256 as `code_challenge` and
    `code_challenge_method=S256`. Signari requires PKCE of every client by
    default, confidential ones included, and accepts only `S256`.
-3. **The callback.** It takes the `state` back once and refuses one it does not
-   hold. It sends the code, the same `redirect_uri` and the verifier to the token
+3. **The callback.** It takes the `state` back once, and only from the browser
+   whose cookie holds it. Without the cookie, somebody could begin a sign-in, stop
+   at the callback and send that link to you, and you would be signed in as them.
+   It sends the code, the same `redirect_uri` and the verifier to the token
    endpoint, authenticating with `client_secret_basic`, each half form-encoded
    first, as Signari decodes them.
 4. **The ID token.** It checks the signature with the key the token's `kid`

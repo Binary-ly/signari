@@ -156,7 +156,7 @@ Here is each step, as it happened in the example application:
 
 1. You opened `http://localhost:8097/login`. The application made up three
    random values for this one sign-in: a "state", a "nonce" and a "verifier". It
-   kept all three.
+   kept all three, and put the state in a cookie in your browser as well.
 2. The application sent your browser to Signari's address for sign-in,
    `https://localhost:8099/oauth2/authorize`. With it went the application's
    client ID, `demo`, and its redirect URI, `http://localhost:8097/callback`. The
@@ -169,7 +169,9 @@ Here is each step, as it happened in the example application:
 5. Signari asked whether to allow the Demo application, and you allowed it.
 6. Signari sent your browser back to the redirect URI, with the state and a
    one-time "authorization code". The code works once, for 60 seconds.
-7. The application checked that the state was the one it made in step 1. Then,
+7. The application checked that the state was the one it made in step 1, and
+   that your browser's cookie held it. So a link to the callback that someone
+   else began cannot sign you in as them. Then,
    from its own server and not through your browser, it sent the code and the
    verifier to Signari's token address, `https://localhost:8099/oauth2/token`.
 8. Signari checked that the code was issued to `demo` and not used before, and

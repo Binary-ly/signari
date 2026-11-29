@@ -1,0 +1,50 @@
+# Every page the engine renders, in each of its variants (the system's colours,
+# light, dark, an operator's brand, and Arabic right to left), written by
+# internal/pages' preview test and kept as the run's `pages` artifact, with a
+# contact sheet at index.html. A change to how a page looks is reviewed by looking
+# at it, and the test fails when a page has no sample data to render it with.
+name: pages
+
+on:
+  pull_request:
+    paths:
+      - engine/internal/pages/**
+      - engine/internal/brand/**
+      - engine/internal/i18n/**
+      - .github/workflows/pages.yml
+  push:
+    paths:
+      - engine/internal/pages/**
+      - engine/internal/brand/**
+      - engine/internal/i18n/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+
+      - name: Render every page
+        working-directory: engine
+        env:
+          SIGNARI_PAGE_PREVIEW_DIR: ${{ runner.temp }}/pages
+        run: go test -count=1 -run '^TestPreview$' -v ./internal/pages/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages
+          path: ${{ runner.temp }}/pages
+          retention-days: 30

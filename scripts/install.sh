@@ -1,18 +1,18 @@
 #!/bin/sh
 # signari-install-script
 #
-# Signari's installer, fetched from the repository until https://signari.dev
-# serves it (INSTALL_URL below is the one line to change when it does):
+# Signari's installer. https://signari.dev/install serves this file, as plain
+# text and from the same commit as the site's docs:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Binary-ly/signari/main/scripts/install.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/Binary-ly/signari/main/scripts/install.sh | sh -s -- --yes --issuer https://login.example.com --email you@example.com
+#   curl -fsSL https://signari.dev/install | sh
+#   curl -fsSL https://signari.dev/install | sh -s -- --yes --issuer https://login.example.com --email you@example.com
 #
 # The second line above marks the real script: a page served in its place,
 # such as a parked domain's HTML, lacks it, and nothing in this file can refuse
 # to run when this file is not what arrived. Read it before you run it.
 # Download it, check that line, see what it would do, then run it:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Binary-ly/signari/main/scripts/install.sh -o install.sh
+#   curl -fsSL https://signari.dev/install -o install.sh
 #   sed -n 2p install.sh           # signari-install-script
 #   less install.sh
 #   sh install.sh --dry-run        # every command it would run, and none run
@@ -69,9 +69,10 @@
 # short part way defines some of them and runs nothing.
 
 REPO="Binary-ly/signari"
-# Where this script is fetched from. The repository's copy until
-# https://signari.dev serves the script itself, with no page in its place.
-INSTALL_URL="https://raw.githubusercontent.com/$REPO/main/scripts/install.sh"
+# Where this script is fetched from: the site serves it as plain text, never a
+# page in its place. The repository's copy is at
+# https://raw.githubusercontent.com/Binary-ly/signari/main/scripts/install.sh.
+INSTALL_URL="https://signari.dev/install"
 RELEASES="https://github.com/$REPO/releases"
 ARCHIVES="https://github.com/$REPO/archive/refs/tags"
 # Who signs a release (.github/workflows/release.yml), as SECURITY.md checks it.

@@ -219,19 +219,20 @@ form:
 ```css
 :root{
   --page-w:26rem;          /* how wide the page column is */
-  --radius:0;              /* panels: square by default */
-  --radius-sm:4px;         /* inputs and buttons */
+  --radius:12px;           /* the card */
+  --radius-sm:8px;         /* inputs, buttons and notes */
   --accent:#0b5fff;        /* links and focus rings */
   --btn-bg:#0b5fff;        /* the primary button */
 }
 ```
 
-The defaults are the Signari identity. Light is paper `#ffffff` with ink
-`#0e1013`, graphite `#5b616b` for secondary text, `#858b94` for input edges and
-`#e3e5e8` for rules. Dark is night `#0b0c0e` with night ink `#f2f3f5`,
-`#9aa0a9`, `#5c626b` and `#23262b`. Buttons and links are in the text colour.
-Red `#c8102e` is used only as the edge of an error and in the wordmark, never as
-text on a dark ground. Every error also says what went wrong in words. The
+The defaults match signari.dev: each page is one white card on a light grey
+dotted ground. Light uses text `#171717`, secondary text `#737373` (4.74:1 on the
+card), input edges `#8a8a8a` (3.45:1) and rules `#e5e5e5`, on a `#fafafa` ground.
+Dark uses a `#171717` card on `#0a0a0a`, with text `#fafafa`, secondary text
+`#a3a3a3`, input edges `#737373` and rules `#2e2e2e`. Buttons and links are in the
+text colour. Red `#c8102e` is used only as the edge of an error and in the
+wordmark, never as text. Every error also says what went wrong in words. The
 typeface is the system's own, because the pages' Content-Security-Policy allows
 no web fonts.
 
@@ -241,8 +242,8 @@ layout override can set to pin one.
 
 The greys (borders, panel fills, muted text) are **mixed from the brand's
 background and text** once `signari brand set` has set both, so a custom palette
-does not show the default greys among its own colours. With no colours set, the page uses the identity's exact values
-above.
+does not show the default greys among its own colours. With no colours set, the
+page uses the exact values above.
 
 ## Looking at what you changed
 

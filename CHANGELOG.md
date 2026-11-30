@@ -1,6 +1,6 @@
 # Changelog
 
-Each release, what it changes and what an operator should know before upgrading to it.
+Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 

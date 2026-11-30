@@ -4,13 +4,15 @@
 
    # The default look
 
-   The Signari identity: paper and ink in light, night and night ink in dark,
-   one red, and the system's own typeface -- the policy on these pages has no
-   font-src, so a brand typeface is not an option and the system stack is the
-   design rather than a fallback. Square panels marked by a 2px rule, a 4px
-   radius on controls only, focus shown as a 2px ring in the text colour. Red is
-   the wordmark's tail and the edge of an error, never text on a dark ground and
-   never the only sign that something is wrong: every error is also words.
+   The same look as signari.dev: neutral greys, one card on a dotted ground,
+   8px controls and a 12px card, a near-black primary button that turns
+   near-white in dark. The policy on these pages has no font-src, so the system
+   typeface is the design rather than a fallback. Red marks the edge of an
+   error and is never text: every error is also words.
+
+   Contrast floors, in both themes: secondary text at least 4.5:1 on the card,
+   and the edge of anything a person must find (an input, a secondary button)
+   at least 3:1.
 
    # How an operator's colours get in
 
@@ -18,38 +20,38 @@
    --brand-background;--brand-text}` after this stylesheet, emitting only the
    values that were actually set.
 
-   So every brand variable is folded in HERE, at the point a token is defined,
+   So every brand variable is folded in here, at the point a token is defined,
    as `var(--brand-x, <our default>)`. Unset falls through to the default for
    the current theme; set wins in both themes, because the operator chose it and
    `signari brand check` is what verifies the pair for contrast.
 
    The greys are the same idea one step removed. Each is mixed from the
-   operator's own background and text, under a name that only exists when BOTH
+   operator's own background and text, under a name that only exists when both
    are set (a var() of an unset property makes the whole value invalid, and the
    token then takes its fallback). Set, a custom palette gets a matching set of
    greys instead of ours showing through underneath theirs; unset, the page gets
-   the identity's exact values rather than an approximation mixed from them. */
+   the default values exactly. */
 
 :root{
   color-scheme:light dark;
 
-  --page-w:23rem;          /* a wider page overrides this in its style block */
-  --radius:0;              /* panels are square, like the mark */
-  --radius-sm:4px;         /* controls */
+  --page-w:23.5rem;        /* a wider page overrides this in its style block */
+  --radius:12px;           /* the card */
+  --radius-sm:8px;         /* controls, notes, list rows */
 
   --surface:var(--brand-background,#fff);
-  --bg:var(--brand-background,#fff);
-  --text:var(--brand-text,#0e1013);
-  --accent:var(--brand-primary,#0e1013);
-  --accent-hover:var(--brand-primary,#0e1013);
+  --bg:var(--brand-background,#fafafa);
+  --text:var(--brand-text,#171717);
+  --accent:var(--brand-primary,#171717);
+  --accent-hover:var(--brand-primary,#171717);
 
-  --btn-bg:var(--brand-primary,#0e1013);
+  --btn-bg:var(--brand-primary,#171717);
   --btn-fg:var(--brand-on-primary,#fff);
 
   --danger:#c8102e;
   --success:var(--text);   /* no green: success is the text colour, an icon and words */
 
-  --shadow:none;
+  --shadow:0 1px 2px rgb(0 0 0 / .04),0 12px 32px -16px rgb(0 0 0 / .16);
   --ring:var(--text);
 
   --font:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
@@ -64,10 +66,11 @@
   --b-border-strong:color-mix(in srgb,var(--brand-background) 45%,var(--brand-text));
   --b-muted:color-mix(in srgb,var(--brand-text) 72%,var(--brand-background));
 
-  --surface-2:var(--b-surface-2,#f2f3f5);         /* a quiet panel */
-  --border:var(--b-border,#e3e5e8);               /* a rule; decorative */
-  --border-strong:var(--b-border-strong,#858b94); /* an edge that must be seen, 3.43:1 */
-  --muted:var(--b-muted,#5b616b);                 /* secondary text, 6.24:1 */
+  --surface-2:var(--b-surface-2,#f5f5f5);         /* a quiet panel */
+  --border:var(--b-border,#e5e5e5);               /* a rule; decorative */
+  --border-strong:var(--b-border-strong,#8a8a8a); /* an edge that must be seen, 3.45:1 */
+  --muted:var(--b-muted,#737373);                 /* secondary text, 4.74:1 */
+  --dot:var(--b-border,#e5e5e5);
 }
 
 /* Dark, in the two ways it can be asked for.
@@ -77,32 +80,36 @@
    tokens, so a page cannot be dark in one and half-dark in the other. */
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    --surface:var(--brand-background,#0b0c0e);
-    --bg:var(--brand-background,#0b0c0e);
-    --text:var(--brand-text,#f2f3f5);
-    --accent:var(--brand-primary,#f2f3f5);
-    --accent-hover:var(--brand-primary,#f2f3f5);
-    --btn-bg:var(--brand-primary,#f2f3f5);
-    --btn-fg:var(--brand-on-primary,#0b0c0e);
-    --surface-2:var(--b-surface-2,#15171b);
-    --border:var(--b-border,#23262b);
-    --border-strong:var(--b-border-strong,#5c626b);
-    --muted:var(--b-muted,#9aa0a9);
+    --surface:var(--brand-background,#171717);
+    --bg:var(--brand-background,#0a0a0a);
+    --text:var(--brand-text,#fafafa);
+    --accent:var(--brand-primary,#fafafa);
+    --accent-hover:var(--brand-primary,#fafafa);
+    --btn-bg:var(--brand-primary,#fafafa);
+    --btn-fg:var(--brand-on-primary,#0a0a0a);
+    --shadow:0 1px 2px rgb(0 0 0 / .4),0 16px 40px -16px rgb(0 0 0 / .7);
+    --surface-2:var(--b-surface-2,#212121);
+    --border:var(--b-border,#2e2e2e);
+    --border-strong:var(--b-border-strong,#737373);
+    --muted:var(--b-muted,#a3a3a3);
+    --dot:var(--b-border,#262626);
   }
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --surface:var(--brand-background,#0b0c0e);
-  --bg:var(--brand-background,#0b0c0e);
-  --text:var(--brand-text,#f2f3f5);
-  --accent:var(--brand-primary,#f2f3f5);
-  --accent-hover:var(--brand-primary,#f2f3f5);
-  --btn-bg:var(--brand-primary,#f2f3f5);
-  --btn-fg:var(--brand-on-primary,#0b0c0e);
-  --surface-2:var(--b-surface-2,#15171b);
-  --border:var(--b-border,#23262b);
-  --border-strong:var(--b-border-strong,#5c626b);
-  --muted:var(--b-muted,#9aa0a9);
+  --surface:var(--brand-background,#171717);
+  --bg:var(--brand-background,#0a0a0a);
+  --text:var(--brand-text,#fafafa);
+  --accent:var(--brand-primary,#fafafa);
+  --accent-hover:var(--brand-primary,#fafafa);
+  --btn-bg:var(--brand-primary,#fafafa);
+  --btn-fg:var(--brand-on-primary,#0a0a0a);
+  --shadow:0 1px 2px rgb(0 0 0 / .4),0 16px 40px -16px rgb(0 0 0 / .7);
+  --surface-2:var(--b-surface-2,#212121);
+  --border:var(--b-border,#2e2e2e);
+  --border-strong:var(--b-border-strong,#737373);
+  --muted:var(--b-muted,#a3a3a3);
+  --dot:var(--b-border,#262626);
 }
 :root[data-theme="light"]{color-scheme:light}
 
@@ -111,7 +118,7 @@
 body{
   margin:0;
   min-height:100vh;
-  padding:3rem 1.25rem 3.5rem;
+  padding:3.5rem 1rem 4rem;
   display:flex;
   flex-direction:column;
   align-items:center;
@@ -119,17 +126,19 @@ body{
   font-size:.9375rem;
   line-height:1.55;
   -webkit-font-smoothing:antialiased;
-  background:var(--bg);
+  background-color:var(--bg);
+  background-image:radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 0);
+  background-size:18px 18px;
   color:var(--text);
 }
 
 /* The header, in the layout and nowhere else: whose page this is. */
-.top{width:100%;max-width:var(--page-w);margin:0 0 1.5rem}
+.top{width:100%;max-width:var(--page-w);margin:0 0 1.25rem;padding:0 .25rem}
 .brand{display:block;max-height:2.25rem;width:auto}
-.name{display:block;font-size:1.125rem;font-weight:700;letter-spacing:-.015em}
-/* The wordmark: 120px wide, above the 100px minimum, letters in the text
+.name{display:block;font-size:1.125rem;font-weight:650;letter-spacing:-.02em}
+/* The wordmark: 104px wide, above the 100px minimum, letters in the text
    colour. The light drawing shows by default and the dark one in dark. */
-.mark{display:block;width:7.5rem;height:auto;color:var(--text)}
+.mark{display:block;width:6.5rem;height:auto;color:var(--text)}
 .mark .d{display:none}
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]) .mark .l{display:none}
@@ -138,27 +147,28 @@ body{
 :root[data-theme="dark"] .mark .l{display:none}
 :root[data-theme="dark"] .mark .d{display:inline}
 
-/* The page itself: no card, no shadow. A 2px rule in the text colour marks
-   where it starts, the way a rule starts a section of a form. */
+/* The page itself: one card. */
 main{
   width:100%;
   max-width:var(--page-w);
-  padding:1.5rem 0 0;
+  padding:1.75rem 1.75rem 1.875rem;
   background:var(--surface);
-  border-top:2px solid var(--text);
+  border:1px solid var(--border);
   border-radius:var(--radius);
+  box-shadow:var(--shadow);
 }
+@media (max-width:420px){main{padding:1.375rem 1.25rem 1.5rem}}
 
 h1{
   margin:0 0 1.25rem;
-  font-size:1.5rem;
-  font-weight:700;
-  letter-spacing:-.02em;
+  font-size:1.375rem;
+  font-weight:600;
+  letter-spacing:-.025em;
   line-height:1.25;
   text-wrap:balance;
 }
-h1 strong{font-weight:700}
-h2{margin:1.5rem 0 .5rem;font-size:1rem;font-weight:600;letter-spacing:-.01em}
+h1 strong{font-weight:650}
+h2{margin:1.5rem 0 .5rem;font-size:1rem;font-weight:600;letter-spacing:-.015em}
 p{margin:.75rem 0}
 p:last-child{margin-bottom:0}
 
@@ -172,13 +182,14 @@ label{
   display:block;
   margin:1rem 0 .375rem;
   font-size:.8125rem;
-  font-weight:600;
+  font-weight:500;
   color:var(--text);
 }
 
 input,select,textarea{
   width:100%;
-  padding:.5625rem .6875rem;
+  min-height:2.5rem;
+  padding:.5rem .75rem;
   font-family:inherit;
   font-size:.9375rem;
   line-height:1.4;
@@ -186,6 +197,7 @@ input,select,textarea{
   background:var(--surface);
   border:1px solid var(--border-strong);
   border-radius:var(--radius-sm);
+  box-shadow:0 1px 1px rgb(0 0 0 / .03);
 }
 input::placeholder{color:var(--muted)}
 input:focus,select:focus,textarea:focus{border-color:var(--text)}
@@ -194,10 +206,9 @@ summary:focus-visible{
   outline:2px solid var(--ring);
   outline-offset:2px;
 }
-input[type=checkbox]{width:auto;margin-right:.5rem;accent-color:var(--text)}
+input[type=checkbox]{width:auto;min-height:0;margin-right:.5rem;box-shadow:none;accent-color:var(--text)}
 
-/* One-time codes only. This used to sit on EVERY input, so a username field
-   was typeset like a six-digit code, letter-spaced and all. */
+/* One-time codes only, so a username field is not typeset like a code. */
 input[autocomplete="one-time-code"],input[name="user_code"],input[name="code"]{
   font-family:var(--mono);
   font-size:1.125rem;
@@ -207,27 +218,29 @@ input[autocomplete="one-time-code"],input[name="user_code"],input[name="code"]{
 button,.btn{
   display:block;
   width:100%;
+  min-height:2.5rem;
   margin-top:1.25rem;
-  padding:.6875rem 1rem;
+  padding:.5625rem 1rem;
   font-family:inherit;
   font-size:.9375rem;
-  font-weight:600;
+  font-weight:500;
   text-align:center;
   text-decoration:none;
   color:var(--btn-fg);
   background:var(--btn-bg);
   border:1px solid var(--btn-bg);
   border-radius:var(--radius-sm);
+  box-shadow:0 1px 2px rgb(0 0 0 / .08);
   cursor:pointer;
 }
 button:hover,.btn:hover{opacity:.88;text-decoration:none;color:var(--btn-fg)}
 
-button.secondary,button.deny,.secondary{
+button.secondary,button.deny,.secondary,.alt button{
   color:var(--text);
-  background:transparent;
+  background:var(--surface);
   border-color:var(--border-strong);
 }
-button.secondary:hover,button.deny:hover,.secondary:hover{
+button.secondary:hover,button.deny:hover,.secondary:hover,.alt button:hover{
   opacity:1;background:var(--surface-2);color:var(--text)}
 
 /* The consent pair sits side by side, Allow on the right where a confirm lives. */
@@ -236,17 +249,21 @@ button.secondary:hover,button.deny:hover,.secondary:hover{
 
 /* An external identity provider is a link that behaves like a button. */
 .ext{
-  display:block;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:2.5rem;
   margin-top:.5rem;
-  padding:.5625rem 1rem;
+  padding:.5rem 1rem;
   font-size:.9375rem;
-  font-weight:600;
+  font-weight:500;
   text-align:center;
   text-decoration:none;
   color:var(--text);
-  background:transparent;
+  background:var(--surface);
   border:1px solid var(--border-strong);
   border-radius:var(--radius-sm);
+  box-shadow:0 1px 1px rgb(0 0 0 / .03);
 }
 .ext:hover{background:var(--surface-2);color:var(--text);text-decoration:none}
 
@@ -254,21 +271,24 @@ button.secondary:hover,button.deny:hover,.secondary:hover{
 .alt{margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--border)}
 .alt p{margin:0}
 .alt button{margin-top:0}
+/* Alternatives that follow one another share the first one's rule. */
+.alt + .alt{margin-top:.5rem;padding-top:0;border-top:0}
 
 /* ---- messages ---- */
 
-/* An error is words on a quiet panel with a red edge. The text stays in the text
-   colour: red on a dark ground is too faint to read, and the edge plus the
-   words already say what happened. */
+/* An error is words on a tinted panel with a red edge. The text stays in the
+   text colour: red text on a dark ground is too faint to read, and the edge
+   plus the words already say what happened. */
 .err{
   margin:0 0 1rem;
   padding:.625rem .75rem;
   font-size:.875rem;
   font-weight:500;
   color:var(--text);
-  background:var(--surface-2);
-  border-inline-start:4px solid var(--danger);
-  border-radius:var(--radius);
+  background:color-mix(in srgb,var(--danger) 7%,var(--surface));
+  border:1px solid color-mix(in srgb,var(--danger) 35%,var(--surface));
+  border-inline-start:3px solid var(--danger);
+  border-radius:var(--radius-sm);
 }
 /* Secondary text: present, readable, and clearly not the main line. */
 .hint,.help,.muted,.meta,.ref,.scope,.none,.who{
@@ -279,19 +299,18 @@ button.secondary:hover,button.deny:hover,.secondary:hover{
 .hint,.help{margin:.5rem 0 0}
 .ref{margin:.5rem 0}
 
-/* A panel is something the page is TELLING you -- an administrator's reason for
+/* A note is something the page is telling you: an administrator's reason for
    forcing a password change, a warning that a factor is not active yet. The
-   panel is what marks it out, so the text inside stays full strength. Setting
-   these muted as well made an important sentence read like placeholder text in
-   a disabled field. */
+   panel marks it out, so the text inside stays full strength. */
 .note,.why,.notice{
   margin:1rem 0 0;
   padding:.625rem .75rem;
   font-size:.875rem;
   color:var(--text);
   background:var(--surface-2);
-  border-inline-start:4px solid var(--border-strong);
-  border-radius:var(--radius);
+  border:1px solid var(--border);
+  border-inline-start:3px solid var(--border-strong);
+  border-radius:var(--radius-sm);
 }
 .support{margin-top:1rem;font-size:.8125rem}
 
@@ -307,12 +326,12 @@ code{
   font-family:var(--mono);
   font-size:.8125em;
   padding:.125rem .3125rem;
-  /* A reference code a person is comparing against another screen must not be
-     broken across two lines -- that is exactly when a character gets lost. */
+  /* A reference code a person compares against another screen must not break
+     across two lines, which is when a character gets lost. */
   white-space:nowrap;
   background:var(--surface-2);
   border:1px solid var(--border);
-  border-radius:var(--radius);
+  border-radius:5px;
 }
 
 hr{margin:1.25rem 0;border:0;border-top:1px solid var(--border)}
@@ -327,27 +346,31 @@ hr:last-child{display:none}
   word-break:break-all;
   background:var(--surface-2);
   border:1px solid var(--border);
-  border-radius:var(--radius);
+  border-radius:var(--radius-sm);
 }
 ol{
   margin:1rem 0;
-  padding-left:1.25rem;
+  padding:.5rem .75rem .5rem 2rem;
   columns:2;
   font-family:var(--mono);
   font-size:.875rem;
   line-height:2;
+  background:var(--surface-2);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
 }
 
 .qr{margin:1rem 0;max-width:200px}
-.qr svg,.qr img{width:100%;height:auto;display:block;border-radius:var(--radius)}
+.qr svg,.qr img{width:100%;height:auto;display:block;border-radius:var(--radius-sm)}
 
 details{
   margin:1rem 0 0;
   padding:.625rem .75rem;
   background:var(--surface-2);
-  border-radius:var(--radius);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
 }
-summary{cursor:pointer;font-size:.8125rem;font-weight:600;color:var(--muted)}
+summary{cursor:pointer;font-size:.8125rem;font-weight:500;color:var(--muted)}
 details[open] summary{margin-bottom:.5rem}
 details p{font-size:.8125rem;margin:.5rem 0 0}
 
@@ -359,7 +382,8 @@ ul li{
   margin:.375rem 0;
   font-size:.875rem;
   background:var(--surface-2);
-  border-radius:var(--radius);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
 }
 .scope{display:block;margin-top:.125rem;font-family:var(--mono);font-size:.75rem}
 /* A secondary line inside a list row belongs under it, not trailing after it. */
@@ -371,10 +395,9 @@ li .hint,li .meta,li .scopes{display:block;margin:.125rem 0 0}
   padding:.75rem;
   background:var(--surface);
   border:1px solid var(--border);
-  border-radius:var(--radius);
+  border-radius:var(--radius-sm);
 }
-/* Labels in sentence case: capitals tracked out above every block read as
-   decoration, and this page is asking a person to read carefully. */
+/* Labels in sentence case: this page asks a person to read carefully. */
 .dtype{
   display:block;
   margin-bottom:.5rem;
@@ -397,7 +420,7 @@ li .hint,li .meta,li .scopes{display:block;margin:.125rem 0 0}
   text-decoration:none;
   background:var(--surface);
   border:1px solid var(--border-strong);
-  border-radius:var(--radius);
+  border-radius:var(--radius-sm);
   color:var(--text);
 }
 .tile:hover{border-color:var(--text);background:var(--surface-2);
@@ -412,15 +435,15 @@ li .hint,li .meta,li .scopes{display:block;margin:.125rem 0 0}
 .who{margin:0 0 1rem}
 .none{margin:1rem 0}
 
-/* A table's head sits on a 2px rule, its rows on 1px ones. */
+/* A table's head sits on a stronger rule than its rows. */
 table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.875rem}
 th{
   padding:.375rem .5rem .375rem 0;
   text-align:left;
   font-size:.75rem;
-  font-weight:600;
+  font-weight:500;
   color:var(--muted);
-  border-bottom:2px solid var(--text);
+  border-bottom:1px solid var(--border-strong);
 }
 td{padding:.5rem .5rem .5rem 0;border-bottom:1px solid var(--border);
   font-variant-numeric:tabular-nums}
@@ -432,12 +455,14 @@ td form{margin:0}
 td button,td .btn{
   display:inline-block;
   width:auto;
+  min-height:0;
   margin:0;
   padding:.3125rem .625rem;
   font-size:.8125rem;
   color:var(--text);
-  background:transparent;
+  background:var(--surface);
   border-color:var(--border-strong);
+  box-shadow:none;
 }
 td button:hover,td .btn:hover{background:var(--surface-2);opacity:1;color:var(--text)}
 

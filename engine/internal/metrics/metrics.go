@@ -5,8 +5,8 @@
 // `prometheus/client_golang` is the obvious choice and it was not taken. It
 // brings `prometheus/common`, `client_model`, `cespare/xxhash`, `beorn7/perks`,
 // `munnerz/goautoneg` and the protobuf runtime -- around eight modules -- into a
-// dependency graph that `docs/dependencies.md` keeps at thirteen direct entries
-// on purpose, and it puts a protobuf decoder in an identity provider for an
+// dependency graph that `docs/dependencies.md` keeps small on purpose (24 direct
+// entries in November 2026), and it puts a protobuf decoder in an identity provider for an
 // endpoint that in practice only ever emits text.
 //
 // The exposition format is a few lines of text per series. This package is the

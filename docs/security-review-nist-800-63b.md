@@ -403,7 +403,7 @@ biometric proves possession and nothing else. `amr_test.go`'s first case asserts
 that: `["user","hwk"]`, `acr` single-factor. If that yielded multi-factor, a tap
 would satisfy every MFA requirement in the system.
 
-### Account Notifications: one SHALL closed, one still open
+### Account Notifications: both SHALLs met
 
 > "When an authenticator is added, the CSP SHALL notify the subscriber via a
 > mechanism independent of the transaction binding the new authenticator"

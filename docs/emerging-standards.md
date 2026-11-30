@@ -196,7 +196,7 @@ ones: every finding came from a section a first pass never opened. That can be
 done mechanically: enumerate the specification's sections, enumerate the ones
 Signari's code and docs cite, and read the difference.
 
-Five standards swept so far.
+Six standards swept so far.
 
 | Standard | Sections | Cited | Never cited | Outcome |
 |---|---:|---:|---:|---|

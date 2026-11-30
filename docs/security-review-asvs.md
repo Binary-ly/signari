@@ -253,7 +253,7 @@ than a sample.
 
 ### V9.1.2, turned from a review into a standing check
 
-The engine parses signed tokens in eight places: access tokens, ID tokens,
+The engine parses signed tokens in nine places: access tokens, ID tokens,
 Demonstrating Proof of Possession (DPoP) proofs, SSF events, federation trust chains, upstream OIDC, Apple client secrets,
 `private_key_jwt`, ABCA attestations. Each passes its own allowlist to
 `jose.ParseSigned`. The library makes the list mandatory, so it cannot be
@@ -823,7 +823,7 @@ What was lost is everything around the panic:
 through the configured handler, and answers a generic 500 carrying a reference
 code.
 
-Three details are part of the requirement:
+Four details are part of the requirement:
 
 **The panic value never reaches the client.** V16.5.1 forbids exposing "stack
 traces, queries, secret keys, and tokens", and a pgx error carries the SQL it was

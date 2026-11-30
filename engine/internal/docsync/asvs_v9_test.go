@@ -18,15 +18,15 @@ import (
 //	must be supported, additional controls will be needed to prevent key
 //	confusion."
 //
-// This engine parses signed tokens in eight places — access tokens, ID tokens,
+// This engine parses signed tokens in nine places — access tokens, ID tokens,
 // DPoP proofs, SSF events, federation trust chains, upstream OIDC, Apple client
 // secrets, private_key_jwt, ABCA attestations. Each passes its own allowlist to
 // jose.ParseSigned, which is the right shape: the library makes the list
 // mandatory, so it cannot be forgotten.
 //
 // What it cannot do is stop a future edit adding jose.HS256 "so the test client
-// works" in one of the eight. A reviewer checking that file sees a plausible
-// list; nobody sees all eight at once. This test does.
+// works" in one of the nine. A reviewer checking that file sees a plausible
+// list; nobody sees all nine at once. This test does.
 //
 // Asymmetric-only, deliberately, and that is stronger than the requirement. With
 // no symmetric algorithm anywhere, the key-confusion attack the second half of

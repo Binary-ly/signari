@@ -49,10 +49,9 @@ Transmitting is the simpler half of Shared Signals: "a session was revoked here,
 tell the applications". Receiving means acting on another service's word about
 your own people, so this page is about checking that word before acting on it.
 
-## Conformance review against RFC 8417 and RFC 8935, August 2026
+## Conformance with RFC 8417 and RFC 8935
 
-This review was made against the RFC texts, not summaries. It found these
-defects, two of them MUSTs:
+Signari had these defects, two of them MUSTs:
 
 | Finding | Where | Status |
 |---|---|---|
@@ -111,24 +110,27 @@ The order:
 8. The source must be permitted to send this event type.
 9. Only then: resolve the subject, and act.
 
-## What was verified
+## What is refused
 
-Fourteen refusals, each breaking exactly one thing and leaving the rest correct:
+Each of these is refused, even when everything else about the token is correct:
 
 ```
 signed with a key we do not trust      typ is not secevent+jwt
 issuer does not match the source       audience is somebody else
 no jti                                 issued in the future
 an event type this source may not send a source configured with no events
-several events in one token            a token carrying its own key
-not a token at all                     an issuer we have no source for
+a token carrying its own key           not a token at all
+an issuer we have no source for
 ```
 
-The whole path was also run against a real database, with a real transmitter
-signing real tokens over Transport Layer Security ([TLS](glossary.md#tls)): three
-live sessions, one signed `session-revoked`, zero live sessions. The sessions
-ended with `revocation_reason = shared_signal`. That is named distinctly from a
-sign-out, because the two mean different things to whoever reads the audit trail.
+A token may carry several entries in `events` when they describe one event, as
+CAEP profiles do. Every entry must be one the source may send, and all of them
+are applied in one transaction.
+
+One signed `session-revoked` ends every live session of the person it names. The
+sessions end with `revocation_reason = shared_signal`. That is named distinctly
+from a sign-out, because the two mean different things to whoever reads the audit
+trail.
 
 ## Two organisations, one transmitter
 
@@ -191,17 +193,7 @@ are the sign of a misconfigured subject format.
 be able to revoke sessions. An empty list allows nothing, so an unfinished
 configuration does not read as permission for everything.
 
-## A note on the tests
-
-The embedded-key guard originally had a test that passed for the wrong reason. The
-rogue token was also signed by an untrusted key, so it was refused either way.
-Mutation testing caught it. The test now asserts *which* check refused it, so
-removing the guard fails the test.
-
-## What this implements, and what it does not (August 2026)
-
-This was checked against SSF 1.0 Final's own section list. The review above covers
-only RFC 8417 and RFC 8935, and the framework is larger than the SET format.
+## What this implements, and what it does not
 
 **Transmitting.** Streams exist: `core.ssf_streams` carries `endpoint_url`,
 `events_requested`, `auth_token` and a `status`. SETs are delivered through
@@ -240,16 +232,14 @@ Signari advertises only what is built. User-Managed Access
 ([UMA](glossary.md#uma)) follows the same rule: there is no claims gathering, so
 `need_info` is never returned.
 
-## Every normative clause, against the spec text
+## SSF 1.0 requirements
 
-The specification was parsed from its text: OpenID Shared Signals Framework 1.0,
-Standards Track (Final), **29 August 2025**. Every RFC 2119 keyword was extracted
-with its section. **265 keyword uses across 58 sections; 46 sections carry
-MUST/SHALL/REQUIRED.**
+The specification is OpenID Shared Signals Framework 1.0, Standards Track (Final),
+**29 August 2025**.
 
 ### The receiver's requirements
 
-`internal/ssf/receive.go`'s `Verify` was read in full against the extracted text:
+`internal/ssf/receive.go`'s `Verify` meets these:
 
 | Clause | Requirement | Ours |
 |---|---|---|
@@ -281,7 +271,7 @@ JWTs", is covered by all three of its checks.
 
 ### The transmitter's configuration metadata
 
-The same sweep found a gap on the other side. Signari transmits SETs, but
+Signari transmits SETs, but
 published no `/.well-known/ssf-configuration`, so §7.1's document did not exist
 here. A receiver had no way to learn Signari's issuer, signing keys or delivery
 method without an administrator telling it out of band.
@@ -340,10 +330,6 @@ rule exists for hosting many organisations on one host. A transmitter serving
 only the bare path cannot be discovered in those deployments. The route is
 registered only when the issuer has a path, so the ordinary deployment carries no
 duplicate.
-
-The tests include a check that follows Signari's own advertised `jwks_uri` back
-through the router, and confirms a key set comes back. Without it, a receiver
-might find a broken path only when it tries to verify its first event.
 
 ### What this receiver does not do yet
 
@@ -405,11 +391,9 @@ engine's own `POST /ssf/poll` wants. With none, it is a bearer token.
 `signari ssf poll-source -remove` stops and forgets it. Disabling a source stops its
 turns too.
 
-## Second pass: §3 Subject Identifiers, and a wire-format defect (21 August 2026)
+## §3 Subject Identifiers
 
-The first SSF pass covered §4.1.x, the twelve receiver-side SET validation MUSTs, and
-§7.1, the transmitter metadata document. It did not cover §3, which decides who
-an event is about.
+Section 3 of SSF 1.0 decides who an event is about.
 
 ### The defect: our events did not carry a top-level `sub_id`
 
@@ -430,10 +414,10 @@ That is the pre-1.0 CAEP shape. A receiver written against SSF 1.0 reads the top
 level, finds no `sub_id`, and cannot determine which principal the event concerns.
 So a session-revoked notice either fails validation, or revokes nothing.
 
-The first pass also made this worse. It added `spec_version: "1_0"` to the
-transmitter metadata, correctly, since omitting the field means a receiver
-assumes the `1_0-ID1` draft. So this engine began advertising conformance to
-Final, while still emitting draft-shaped subjects.
+Adding `spec_version: "1_0"` to the transmitter metadata made this worse. That was
+correct, since omitting the field means a receiver assumes the `1_0-ID1` draft. But
+this engine then advertised conformance to Final, while still emitting draft-shaped
+subjects.
 
 Fixed. `sub_id` is now a top-level claim carrying format, `iss` and `sub`.
 
@@ -460,26 +444,7 @@ outright, citing §3.1.4: "Each Subject Member MUST refer to exactly one Subject
 Principal." Both keys naming the *same* subject is what Signari emits, and stays
 acceptable.
 
-### Defects found in second passes
-
-The standards in this table include OpenID for Verifiable Credential Issuance
-([OID4VCI](glossary.md#oid4vci)):
-
-| Standard | Section the first pass skipped | Defects |
-|---|---|---|
-| AuthZEN | §8 Search APIs | 2 |
-| OID4VCI | §4 Credential Offer | 2 |
-| SSF | §3 Subject Identifiers | 2 |
-
-All six were in sections a first pass did not read, and none in code it read and
-misjudged. Here, the first pass changed the metadata's version claim without
-checking that the events matched it.
-
-## Reading the top-level subject (21 August 2026)
-
-This was found by the same sweep that produced the Lightweight Directory Access
-Protocol ([LDAP](glossary.md#ldap)) and Chrome-posture findings. That sweep looked
-for fields decoded off the wire and read by nothing. `setClaims.SubID` was one.
+## Reading the top-level subject
 
 SSF 1.0 puts the subject at the **top level** of the SET:
 
@@ -492,9 +457,8 @@ SSF 1.0 puts the subject at the **top level** of the SET:
 The existing event types are CAEP and RISC, which covers the events transmitters
 send.
 
-Signari's transmitter was fixed for this in an earlier pass. Its comment gives the
-reason. The subject used to travel inside the event object, in the pre-1.0 CAEP
-shape. So *"a conformant SSF 1.0 receiver reading the top level found nothing
+Signari's transmitter was fixed for this first. Its comment gives the reason. The
+subject used to travel inside the event object, in the pre-1.0 CAEP shape. So *"a conformant SSF 1.0 receiver reading the top level found nothing
 and could not tell who the event was about."*
 
 Signari's receiver had the same problem. It read `c.Events[type]` and nothing
@@ -525,11 +489,13 @@ Subject Member MUST refer to exactly one Subject Principal", was already enforce
 second place where the same contradiction can occur, so it is refused there too.
 Otherwise the subject Signari chose would decide who gets signed out.
 
+Because of that check, precedence between the two cannot be observed when both are
+present. Disagreement is refused, and agreement makes the choice moot.
+
 ### Comparing `iss` as well as `sub`
 
-The member-by-member comparison was extracted into `subjectsDiffer`, and given a test
-it did not have. A mutation that compared **only `sub`**, ignoring `iss`, survived
-every pre-existing test.
+The member-by-member comparison is `subjectsDiffer`, and it compares `iss` as well
+as `sub`.
 
 `iss_sub` is *issuer-scoped*: `user-42` at `transmitter.test` and `user-42` at
 `evil.test` are different people. A comparison blind to `iss` reads them as the
@@ -539,35 +505,7 @@ So a transmitter could name its own person in the event body, and somebody else'
 the top level. The pair would be accepted as consistent. The within-event check had
 the same flaw since it was written.
 
-### Mutation results
-
-The mutation pass caught three changes, and found one equivalent:
-
-```
-CAUGHT      ignore the top-level sub_id (the state before this pass)
-CAUGHT      skip the cross-level contradiction check
-CAUGHT      compare only `sub`, ignoring `iss` (the older defect)
-EQUIVALENT  make the top level win over the event body
-```
-
-The last was left as it is. Precedence between the two cannot be observed when
-both are present, because disagreement is refused, and agreement makes the choice
-moot.
-
-No conformant input could tell the difference, so a test of precedence would test
-an implementation detail. The contradiction check is what makes precedence not
-matter.
-
-## Sections earlier reviews did not cover (21 August 2026)
-
-Every finding of six second passes came from a section a first pass had not read,
-and none from code a first pass read and misjudged.
-
-So this pass listed the specification's sections, listed the ones Signari's code
-and docs cite, and read the difference.
-
-For SSF 1.0 that is **77 sections, 33 cited, 49 never referenced anywhere**. Two of
-the 49 mattered.
+## Complex subjects, subject removal and probing
 
 ### §3.3 Complex Subject Members
 
@@ -596,9 +534,9 @@ within a Complex Subject MUST represent attributes of the same Subject Principal
 As a whole, the Complex Subject MUST refer to exactly one Subject Principal."*
 They are attributes of one principal, and `user` is the one naming an account.
 
-Falling back to `device` or `tenant` when `user` is absent is refused, and
-tested. A device identifier that happens to collide with an account's identifier
-would otherwise revoke a real person's sessions.
+Falling back to `device` or `tenant` when `user` is absent is refused. A device
+identifier that happens to collide with an account's identifier would otherwise
+revoke a real person's sessions.
 
 #### Why reading only `user` is safe
 
@@ -612,9 +550,8 @@ Critical member it cannot process.
 application marks the member Critical, and the event is refused instead of
 over-applied.
 
-A test now covers that dependency. The mutation that adds every complex member
-name to `processableSubjectMembers`, which looks like completing the list, removes
-that safeguard. It fails both that test and a pre-existing one.
+Adding every complex member name to `processableSubjectMembers` looks like
+completing the list, but it would remove that safeguard.
 
 ### §9.3 Malicious Subject Removal
 
@@ -627,10 +564,8 @@ an **attacker** wants, because it blinds the receiver to that account while they
 it. A transmitter may therefore keep sending events for a removed subject. A receiver
 that answers 4xx teaches it to stop, which is what the attacker wants.
 
-Signari already did this: an unresolvable subject is recorded as
-`no_matching_user`, committed, and answered 202. No test covered it, and an event
-about no one can look like a client error. There is now a test, and the mutation
-that returns 400 fails it.
+Signari does this: an unresolvable subject is recorded as `no_matching_user`,
+committed, and answered 202.
 
 ### §9.1 Subject Probing
 
@@ -638,23 +573,14 @@ Its receiver-facing MUST NOT concerns what a receiver may infer from a 204 to an
 subject* request. Signari never calls one: `add_subject_endpoint` appears in this codebase
 only as an endpoint Signari serves as a transmitter.
 
-The mutation pass for these sections caught all four changes:
-
-```
-CAUGHT   ignore complex subjects (the state before this pass)
-CAUGHT   fall back to device/session/tenant when `user` is absent
-CAUGHT   mark every complex member processable (drops the §3.6 valve)
-CAUGHT   answer 400 for an event about a subject we cannot resolve
-```
-
-## Re-review against the Shared Signals Framework, August 2026
+## Where the profile is stricter than RFC 8417
 
 Signari's Shared Signals receiver accepts Security
 Event Tokens (SETs) from another service. A SET is a signed [JSON Web Token
 (JWT)](glossary.md#jwt) that describes one security event.
 
-Version checked first: **Shared Signals Framework Specification 1.0, published 29
-August 2025**. It is the current version, and the one implemented against.
+Signari implements **Shared Signals Framework Specification 1.0, published 29
+August 2025**, which is the current version.
 
 ### Two defects
 
@@ -696,29 +622,14 @@ Both are now refused outright. `Subject` is parsed as a `*string` so that
 `"sub": ""` is distinguishable from an absent claim: an empty string is still a
 `sub` claim.
 
-| Mutation | Test that caught it |
-|---|---|
-| Honour `exp` instead of refusing it | `TestASETCarryingExpIsRefused` |
-| Allow a top-level `sub` | `TestASETCarryingATopLevelSubIsRefused` |
-
-### Checking the profile
-
-The previous review of this code checked it against RFC 8417 and RFC 8935 and
-found five defects. It did not check it against the profile that governs it, and
-the profile is where both of these live.
-
 An implementation of a profiled specification has two documents to satisfy. The
 profile adds restrictions the base RFC calls optional.
 
-## Adversarial re-review, August 2026
+## Forged and malformed tokens
 
-This was the third pass over the receiver. It was made against the current
-**Shared Signals Framework 1.0 Final** text. It used hostile input, rather than
-one-field-wrong variations.
-
-This surface was chosen because accepting one forged Security Event Token ends a
-named person's sessions. Anybody who gets a SET past this code has a repeatable
-denial of service against any person in the organisation.
+Accepting one forged Security Event Token ends a named person's sessions. Anybody
+who gets a SET past this code has a repeatable denial of service against any
+person in the organisation.
 
 ### `aud` may be a single string
 
@@ -737,14 +648,9 @@ administrator connecting a conformant transmitter is told their token is
 malformed, with nothing pointing at the audience, while every event is dropped.
 
 Fixed with a custom unmarshaller that accepts both forms, and the string form is
-still *checked*. `TestAStringAudienceNamingSomebodyElseIsStillRefused` exists so the
-fix cannot become "accept any string".
+still *checked*.
 
-The base RFC and the profile had both been consulted, but the permissive part of
-the base RFC was overlooked, because the profile's own examples were not used as
-test vectors.
-
-### What the hostile inputs found
+### What is refused, accepted and ignored
 
 | Attack | Result |
 |---|---|
@@ -763,34 +669,22 @@ transmitter extension a breaking change.
 
 ### Which defences Signari enforces itself
 
-Mutation testing showed that, of four guards in the verification path, two are
-enforced by go-jose rather than by Signari:
+Of four guards in the verification path, two are enforced by go-jose rather than
+by Signari:
 
-| Guard | Removing it breaks a test? |
+| Guard | Enforced by Signari alone? |
 |---|---|
 | `iss` pinned to the source configuration | **yes** |
 | `jwk` / `jku` / `x5u` self-supplied keys refused | **yes** |
 | Explicit algorithm allow-list excluding HS256 | **no**: go-jose refuses an HS256 signature against an ECDSA key on type grounds |
 | Exactly one signature | **no**: `JSONWebSignature.Verify` declines a multi-signature object and requires `VerifyMulti` |
 
-Both survivors were investigated. Neither is a hole: the attacks are refused
-either way, as running them showed. But the comments in the test file now say
-which check fires. Two of the tests had implied that Signari's guard was doing
-work the library was doing.
+Neither is a hole: the attacks are refused either way.
 
 A change to the JOSE library, or a future need for `VerifyMulti`, would make
-Signari's guards the only defence. Without this record, nothing in the suite
-would show that those guards had never been tested.
+Signari's guards the only defence.
 
-## MUST-by-MUST sweep, August 2026: `critical_subject_members`
-
-This review used the method that found three unmet requirements in OpenID for
-Verifiable Credential Issuance ([OID4VCI](glossary.md#oid4vci)). The method extracts
-every `MUST` from the specification text, and checks each one against the code. It
-was applied to Shared Signals Framework 1.0 (29 August 2025, the current Final).
-
-94 `MUST` sentences; 49 of them touch streams, subjects or delivery. One was unmet,
-and the receiver did not mention it.
+## `critical_subject_members`
 
 ### §3.6 Receiver Subject Processing
 
@@ -837,38 +731,14 @@ discarded them.
 "unable to process". A member added to the parser without being added to that set
 would make Signari discard events it can process.
 
-### Mutation results
+### The other requirements
 
-The mutation pass caught three changes, and one survived:
-
-```
-CAUGHT   critical members never checked
-CAUGHT   absent critical member still discards
-CAUGHT   members we can process still discard
-SURVIVED check fires with nothing declared
-```
-
-The survivor was an early return for the empty case, and it was redundant, not
-only hard to test. Ranging over an empty slice already does nothing, and indexing
-a nil map already reports "not present". It was deleted rather than kept and
-labelled.
-
-Diagnostic-only branches elsewhere in this codebase also survive mutation, but
-they are kept because they produce a better error message. This one produced
-nothing.
-
-### The rest of the sweep
-
-The other 93 `MUST` sentences were checked, and are met. They include explicit
+Signari meets the specification's other 93 `MUST` sentences. They include explicit
 `typ` of `secevent+jwt` (§4.1.1), `iss` matching the stream configuration (§4.1),
 audience checking, and refusing a SET with no `jti`, without which there is no
 replay guard.
 
-## Re-verified against current SSF 1.0, 24 August 2026
-
-This pass re-read `internal/ssf/receive.go` against SSF 1.0 Final (29 August
-2025, current). This receiver is where a `session-revoked` SET once verified and
-named no one.
+## Subject shapes and receiver rules
 
 ### All three subject shapes are read
 
@@ -882,11 +752,7 @@ one ignores events about people it should be acting on.
 - **`iss_sub`**, compared issuer-scoped. So `user-42` at `transmitter.test` and
   `user-42` at `evil.test` are two different principals, not one.
 
-Verified by decoding real transmitted tokens, not only fixtures Signari made. A
-receiver tested only against its own encoder can share that encoder's mistakes
-about the wire format.
-
-### Receiver rules re-verified against the current spec text
+### Receiver rules
 
 - §4.1.2 `sub` MUST NOT be present, §4.1.7 `exp` MUST NOT: both refused, both for
   the stated defence-in-depth against JWT confusion (a SET carrying `sub`+`exp` is
@@ -898,6 +764,5 @@ about the wire format.
 - Per-type source authorization: a source allowed one event type may not smuggle
   another alongside it.
 
-No new defect was found. The receiver reads all three subject shapes the
-specification defines, and every receiver-side MUST has been re-verified against
-the current SSF 1.0 text.
+The receiver reads all three subject shapes the specification defines, and meets
+every receiver-side MUST in the current SSF 1.0 text.

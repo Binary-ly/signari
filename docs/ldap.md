@@ -39,6 +39,9 @@ People bind as `uid=<username>,<base-dn>`. A "DN", or distinguished name, is the
 full name of an entry in the directory. The "base DN" is the name at the top of
 the directory, which is `dc=example,dc=com` in this example.
 
+A bind DN must end in the base DN. A bare `uid=alice`, a relative distinguished
+name (RDN) with nothing after it, is refused.
+
 ## What the listener supports
 
 Signari's LDAP listener is a compatibility shim. It offers bind and search, so
@@ -48,6 +51,9 @@ Signari.
 Since August 2026, it can also be written to, with `add`, `modify`, `delete`
 and `modify DN` (RFC 4511 §4.6–§4.9), against an explicit schema. That is off by
 default, and takes two decisions to turn on. See [Writes](#writes) below.
+
+The listener works with `ldapsearch` and `ldapwhoami` from OpenLDAP, and with the
+`go-ldap` library.
 
 It is not a full directory. There is no replication, no directory information
 tree (DIT) structure rules, no aliases and no subordinate entries. The tree is
@@ -74,7 +80,7 @@ Empty passwords are refused. There is no configuration option to allow it. The
 refusal happens before the credential checker is reached, so it does not depend
 on a comparison failing.
 
-This was verified with `ldapwhoami`, not with Signari's own client:
+With `ldapwhoami`, a bind with an empty password gets this answer:
 
 ```
 $ ldapwhoami -x -H ldaps://... -D "uid=alice,dc=signari,dc=test" -w ""
@@ -337,17 +343,6 @@ code with the password instead: the `;123456` suffix above, or, over RADIUS, the
 Access-Challenge that [RADIUS](radius.md) describes. This setting decides only what
 happens to a bind that carries no code.
 
-## Verified against
-
-The listener is tested with `ldapsearch` and `ldapwhoami` from OpenLDAP, and with
-`go-ldap` in the test suite. These are separate implementations, by different
-authors. A test with Signari's own client alone could not catch a bug that
-Signari and its own client share.
-
-One bug came from that. A bind DN of `uid=alice` with no base suffix was
-accepted. The suffix check only ran when there was something after the leading
-relative distinguished name (RDN).
-
 ## Writes
 
 To allow writes to the directory, name the group whose members may write:
@@ -479,8 +474,7 @@ because afterwards there is no subject for the event to name.
 The entry is named by its subject ID, and the bound account by `actor_id`. A
 rename records that the username moved, not what to. Until October 2026, every row
 carried both usernames in its detail, in plaintext inside the hash chain, where
-erasure cannot reach. A test now fails on any audit event whose detail names a
-person.
+erasure cannot reach.
 
 A password set through this path gets its own event, separate from "the entry
 was modified". Somebody with directory write access can set any password, then

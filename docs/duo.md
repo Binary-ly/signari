@@ -56,8 +56,7 @@ The username travels inside the signed `request`, a
 GET /oauth/v1/authorize?client_id=…&request=<HS512 JWT>
 ```
 
-The test asserts that `duo_uname` is absent from the query string, and present
-inside the signature.
+`duo_uname` is absent from the query string, and present inside the signature.
 
 ## The health check goes before the redirect
 
@@ -88,26 +87,11 @@ unreachable:
 | `fail_open = true`, another factor enrolled | that factor is asked for instead |
 | `fail_open = true`, nothing else | signed in with **`amr: [pwd]`** and `acr: 1` |
 
-The third row took two attempts to get right. The first version returned
-"not handled", and let the caller render a code prompt. A person whose only
-factor is Duo cannot answer that. So it was fail-*closed* with a confusing page,
-in a setting named fail-open. The status code was 200, so this showed only when
-the flow was run.
-
-The second attempt failed in a different way. The fail-open path finished the
-sign-in by itself: it opened a transaction and handed over to the sign-in flow.
-That flow's `mfa` stage saw a password-only sign-in, and started the challenge
-again. So Duo was asked again, failed open again, and another transaction was
-opened while the last one was still held.
-
-Each level kept its database connection. Once the pool was empty, every sign-in
-in the deployment was waiting on the Duo outage, which is the situation fail-open
-is meant for.
-
-Now the challenge only *reports* that Duo failed open. The `mfa` stage records
-it in the sign-in's own transaction, and moves on. So Duo is asked once, one
-transaction is held, and one session is issued
-(`TestDuoFailingOpenSignsInOnceThroughThePasswordForm`, `…FromInsideTheFlow`).
+In the third row, a person whose only factor is Duo is signed in, not shown a
+code prompt they could not answer. The challenge only *reports* that Duo failed
+open. The `mfa` stage records it in the sign-in's own transaction and moves on,
+so Duo is asked once, one transaction is held, and one session is issued. An
+outage therefore never holds a database connection per waiting sign-in.
 
 The third row does **not** claim a second factor. `amr` carries only what was
 proven, so `acr` stays single-factor, and every policy asking for MFA still
@@ -150,11 +134,9 @@ Signari checks Duo's tokens with thirty lines of `crypto/hmac`. A JWT library
 would add a dependency to the authentication path, and this check only needs
 HS512.
 
-## Verified
+## What each step returns
 
-This was verified against a Duo stand-in that speaks the real protocol. The
-stand-in was built with Python's `hmac`/`hashlib`, not with this engine's code,
-so an accepted token means two separate implementations agree:
+Each step of a sign-in, and each failure, gets this answer:
 
 | | |
 |---|---|
@@ -165,9 +147,10 @@ so an accepted token means two separate implementations agree:
 | Duo is down, fail open, no other factor | signed in, `amr: [pwd]` only |
 | keys checked at `duo set` | wrong secret refused before anything is stored |
 
-### The stand-in works only outside production
+### A Duo stand-in works only outside production
 
-`SIGNARI_DUO_BASE_URL` is refused unless `SIGNARI_INSECURE_ISSUER=1` is already
+`SIGNARI_DUO_BASE_URL` points Signari at a Duo stand-in instead of Duo. It is
+refused unless `SIGNARI_INSECURE_ISSUER=1` is already
 set. That is, unless the deployment has already declared itself not production:
 
 ```
@@ -180,6 +163,4 @@ point the second factor at another server
 
 A person whose only second factor is Duo has one: `HasSecondFactor` counts a Duo
 enrolment, so the sign-in flow asks for Duo rather than signing them in on a
-password alone. The test that guards this names every credential table and what
-it is, and fails when a new table appears that has not been classified, so a new
-kind of factor cannot be left out of the gate.
+password alone.

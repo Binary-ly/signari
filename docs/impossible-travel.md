@@ -26,10 +26,8 @@ policies:
     message: This sign-in came from an unexpected place. Contact support.
 ```
 
-## Verified against a running engine
-
-These are two sign-ins checked against a running Signari, one refused and one
-allowed:
+With this policy, Signari refuses the first of these two sign-ins and allows the
+second:
 
 ```
 previous: London, 11 minutes ago  ->  400
@@ -106,8 +104,7 @@ impossible travel from the office.
 
 **`SIGNARI_GEOIP_DB`** names a MaxMind-format database, such as a GeoIP2 or
 GeoLite2 City file. Signari opens it once, at startup, and reads three fields for
-each address: the country, the latitude and the longitude. The reader is tested
-against MaxMind's own test database, which holds documentation ranges only.
+each address: the country, the latitude and the longitude.
 
 A path that cannot be read, or a file that is not a usable database, does not stop
 anybody signing in. Every check then reports that it did not run, and the reason

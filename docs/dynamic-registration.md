@@ -198,9 +198,9 @@ At registration, "not enabled here", "no token" and "bad token" also answer
 identically. Distinguishing them would let a caller map where registration is
 open.
 
-## Verified end to end
+## Example: a self-registered application signs in
 
-An application that registered itself completed a real sign-in:
+Here, an application registers itself and completes a sign-in:
 
 ```
 POST /oauth2/register            -> 201, client_id dyn_LoxEUrkC0B…
@@ -213,19 +213,18 @@ POST /oauth2/token (PKCE)        -> Bearer, scope "openid profile"
                                     id_token aud dyn_LoxEUrkC0B…
 ```
 
-In this example, `state` was preserved and the RFC 9207 `iss` was present. Proof
-Key for Code Exchange (PKCE, see the [glossary](glossary.md#pkce)) was enforced,
-and the audience was correct.
+In this example, `state` is preserved and the RFC 9207 `iss` is present. Proof
+Key for Code Exchange (PKCE, see the [glossary](glossary.md#pkce)) is enforced,
+and the audience is correct.
 
-The ceiling was tested by registering past it: `created`, then
+Registering past a ceiling of 5 answers `created`, then
 `this organisation has reached its limit of 5`.
 
 ## A note on the parked-return redirect
 
-While this was being tested, `&amp;` appeared in a `Location` header and looked
-like a bug. It was not. The `authz` value is HTML-escaped in the form, and a
-browser unescapes it before submitting, but `curl` does not. The test's extraction
-posted the escaped text, and Signari echoed it back.
+The `authz` value is HTML-escaped in the form. A browser unescapes it before
+submitting, but `curl` does not. A script that posts the escaped text gets `&amp;`
+back in the `Location` header, because Signari echoes what it was sent.
 
 The path does put data a person can influence into a `Location` header, so it
 is guarded by `parkedReturn`. It requires a same-origin path, and refuses `//host`, `/\host`, backslashes anywhere,

@@ -45,9 +45,6 @@ signari ssf add-stream -org <org-uuid> -client-id <client> -poll
 signari ssf list
 ```
 
-Until recently, a stream could only be created by hand-written SQL, which is how it
-was first tested.
-
 A stream is registered in its client's own organisation. It carries events about the
 people who signed in to that client. So a stream named under another organisation
 would send them to a receiver that organisation never chose.
@@ -223,7 +220,7 @@ A stream with no token still delivers. The SET is signed, so a receiver that cho
 not to issue one is not made less safe by its absence. And failing closed here would
 break every deployment that does not use stream tokens.
 
-## Verified against a running engine
+## What a receiver gets
 
 Sign in to a client with a registered stream, sign out, and the receiver gets:
 
@@ -262,8 +259,7 @@ person than that receiver was given.
 **Only events Signari emits are advertised.** A receiver subscribing to something
 Signari never sends would wait for an event that never comes.
 Credential-change was once advertised and accepted in `ssf add-stream -events` while
-nothing emitted it. So a test now walks a person through each change, and fails on
-any advertised event that never arrives.
+nothing emitted it.
 
 Four are offered. The account events come from Risk Incident Sharing and
 Coordination (RISC), a companion set of events to CAEP:

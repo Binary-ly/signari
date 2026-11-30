@@ -52,8 +52,7 @@ API that receives a call made during support access can tell. An application can
 refuse the request, label the record, or write its own log entry naming the
 administrator, without having to trust Signari's log.
 
-This was verified against a running engine. Both tokens carry `act`, and an
-ordinary sign-in by the same administrator carries none.
+An ordinary sign-in by the same administrator carries no `act`.
 
 ## The rules
 

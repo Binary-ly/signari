@@ -15,45 +15,42 @@ through guacd, the Apache Guacamole daemon.
 You run guacd beside the engine and point the engine at it with
 `SIGNARI_GUACD_ADDR`. Then you register each machine with `signari rac add`.
 
-## Status: usable, and run against a real guacd
+## Status: usable
 
 Read this before planning around it.
 
-**What works and is verified:** the Guacamole protocol, the guacd handshake and the
+**What works:** the Guacamole protocol, the guacd handshake and the
 authorization chain. So do the WebSocket proxy with instruction-aligned framing, the
 connection registry, session records, and the browser client. The browser client
 covers the machine list, the viewer page, rendering, and mouse and keyboard input.
 
-It was run end to end in November 2026 against guacd 1.5.5 and a Debian machine serving
-all three protocols, signed in through the engine in Chrome. An SSH shell, a VNC
-display and an RDP session were each drawn. A command typed in the browser ran on
-the machine, and its output came back on screen.
+It works with guacd 1.5.5, and with a Debian machine serving all three protocols.
+An SSH shell, a VNC display and an RDP session each draw in the browser. A command
+typed in the browser runs on the machine, and its output comes back on screen.
 
-A VNC connection holding no password asked for one in the viewer's form, and opened
-with the answer. An SSH connection holding nothing asked in the terminal. A wrong
-answer ended the session with guacd's reason on screen. An RDP host with a
+A VNC connection holding no password asks for one in the viewer's form, and opens
+with the answer. An SSH connection holding nothing asks in the terminal. A wrong
+answer ends the session with guacd's reason on screen. An RDP host with a
 self-signed certificate is refused until it is trusted; see [RDP and the host's
 certificate](#rdp-and-the-hosts-certificate).
 
-Rendering was checked by looking at it. A harness (see below) feeds
-the real client a real scene, and the vector drawing and the PNG image stream both
-appear. Mouse clicks arrive at the far end with coordinates translated into the
-remote display's space. Keystrokes arrive as X11 keysyms.
+The viewer draws both the vector drawing and the PNG image stream. Mouse clicks
+arrive at the far end with coordinates translated into the remote display's space.
+Keystrokes arrive as X11 keysyms.
 
 Until October 2026 no session opened through the engine itself. The harness
-serves the proxy without the engine's middleware. One of those middlewares, the
+described below serves the proxy without the engine's middleware. One of those middlewares, the
 panic recovery every request passes through, hid the connection a WebSocket upgrade
 takes over. So a signed-in person opening a connection got `501 Not Implemented`,
 and the session was recorded as `upgrade failed`, on every deployment.
 
-Checked against a running engine with a guacd stand-in, it now answers
-`101 Switching Protocols`, with metrics on or off. Every response wrapper passes the
-connection through, and a test fails on any that does not.
+A connection opened through the engine now answers `101 Switching Protocols`, with
+metrics on or off. Every response wrapper passes the connection through.
 
 **What is not done:**
 
-- **Not run against Windows.** The RDP host above was xrdp. A Windows host, and any
-  host that requires Network Level Authentication, has not been tried.
+- **Windows hosts.** The RDP host above is xrdp. A Windows host, and any host that
+  requires Network Level Authentication, is not known to work yet.
 - **No session replay.** Recordings can be written, because `recording-path` is
   passed through. But nothing plays them back, and who may watch one is an open
   policy question.
@@ -198,13 +195,13 @@ was.
 An SSH connection with neither asks in the terminal instead, inside the session,
 because that is where guacd asks. The form is for RDP and VNC.
 
-Against xrdp, which does not require Network Level Authentication, guacd asked
-nothing for RDP. The person signed in on the host's own sign-in screen instead. A
+Against xrdp, which does not require Network Level Authentication, guacd asks
+nothing for RDP. The person signs in on the host's own sign-in screen instead. A
 wrong answer ends the session with what guacd said, and nothing retries it. All of
-this was run against guacd 1.5.5.
+this describes guacd 1.5.5.
 
-guacd does not always say why. About half the refused RDP sessions against 1.5.5
-reached the browser with no reason at all. The viewer then says the session ended
+guacd does not always say why. With guacd 1.5.5, about half the refused RDP sessions
+reach the browser with no reason at all. The viewer then says the session ended
 before it started, rather than "Disconnected.", which reads like a session somebody
 closed.
 
@@ -215,8 +212,8 @@ reason. It wrote over the reason as the session closed. guacd's own log has the 
 
 guacd checks the certificate an RDP host presents. A host whose certificate it
 cannot verify is refused, and the viewer says "SSL/TLS connection failed
-(untrusted/self-signed certificate?)". xrdp's own self-signed certificate was refused
-so. Either give the host a certificate guacd can verify, or tell guacd not to check:
+(untrusted/self-signed certificate?)". xrdp's own self-signed certificate is refused
+this way. Either give the host a certificate guacd can verify, or tell guacd not to check:
 
 ```
 signari rac set-parameters -org <org-uuid> -slug finance-desk -rac-params ignore-cert=true

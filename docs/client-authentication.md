@@ -52,8 +52,7 @@ Signari's database holds only the public key. So if the database leaks, it
 discloses nothing that authenticates as that application. That is not true of a
 secret's hash, which can be attacked offline.
 
-Rotation is also one-sided: register both keys, switch, remove the old one. This
-is tested.
+Rotation is also one-sided: register both keys, switch, remove the old one.
 
 ## What the assertion must prove
 
@@ -83,9 +82,9 @@ Signari accepts both its issuer and its token endpoint URL as `aud`.
 Implementations differ about which to use. Either value names only Signari, so
 rejecting one would break applications without making anything safer.
 
-## Verified against a running engine
+## Example requests
 
-These six requests were sent to a running Signari, and each got the answer shown:
+Signari gives these six requests the answers shown:
 
 ```
 1. valid assertion, no secret anywhere -> ACCESS TOKEN ISSUED

@@ -13,14 +13,14 @@ tuning decisions that belong to your data platform, not to an app chart).
 Three things are required, and the chart refuses to render without any of them,
 since each would otherwise fail later and less clearly:
 
-- `issuer` — the public https URL clients reach the engine at. It is the `iss`
+- `issuer`: the public https URL clients reach the engine at. It is the `iss`
   claim in every token; changing it later breaks every relying party.
-- `secret.dsn` — the engine's PostgreSQL DSN, as `signari_engine`. The engine
+- `secret.dsn`: the engine's PostgreSQL DSN, as `signari_engine`. The engine
   refuses to start as a superuser, a `BYPASSRLS` role or one that may `SET ROLE`
   to either, which would hand a compromised engine powers over the database
   server it never needs (`SIGNARI_ALLOW_RLS_BYPASS=1` under `extraEnv` starts it
   anyway, with a warning).
-- `secret.rootKey` — 32 random bytes, base64 (`head -c 32 /dev/urandom | base64`).
+- `secret.rootKey`: 32 random bytes, base64 (`head -c 32 /dev/urandom | base64`).
   A generated-on-boot key would invalidate every stored signing key on restart,
   so it must be supplied and stable.
 
@@ -99,12 +99,12 @@ Releases before v0.2.0 published no image.
 
 ## Migrations
 
-Run as a `pre-install,pre-upgrade` Helm hook Job (`migrate all`), never on engine
-boot — N replicas migrating on startup would race, and rollback would be
-ambiguous about which version the schema is at. The Job runs before the engine
-pods and is deleted before the next run. `migrations.superuserDsnSecretKey` names
-a Secret key holding the superuser DSN migration 0001 needs, since the engine's
-own signs in as `signari_engine`.
+Migrations run as a `pre-install,pre-upgrade` Helm hook Job (`migrate all`),
+never on engine boot. N replicas migrating on startup would race, and after a
+rollback it would be unclear which version the schema is at. The Job runs before
+the engine pods and is deleted before the next run.
+`migrations.superuserDsnSecretKey` names a Secret key holding the superuser DSN
+migration 0001 needs, since the engine's own signs in as `signari_engine`.
 
 ## TLS
 
@@ -117,8 +117,8 @@ and `tls.key`.
 ## The admin API
 
 Off by default. When `adminApi.enabled`, it listens on its own port and gets its
-own ClusterIP Service — never routed through the public ingress, because it is
-the write surface for the entire identity provider. It serves TLS from
+own ClusterIP Service. It is never routed through the public ingress, because
+it is the write surface for the whole identity provider. It serves TLS from
 `tls.certSecretName`, and the chart refuses to render it without one unless
 `adminApi.insecure=true` asks for plaintext by name, as the engine does.
 

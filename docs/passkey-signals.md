@@ -8,8 +8,8 @@ know. It keeps offering the passkey at every sign-in, and the sign-in fails.
 
 WebAuthn, the browser standard behind passkeys, added "signals" in its Level 3,
 so that a site can tell a device which passkeys it still accepts. Signari sends
-those signals. This page also covers how they were checked against the
-specification, which authenticators an organisation can accept, and how a person
+those signals. This page also covers how they follow the specification, which
+authenticators an organisation can accept, and how a person
 can sign in without a password.
 
 Signals need passkeys to be configured for the instance, with an `rp_id`. The
@@ -48,11 +48,11 @@ Level 3 added three signals:
 They are in [WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/), a Candidate
 Recommendation dated **26 May 2026**.
 
-## Conformance review against WebAuthn L3, August 2026
+## How the signals follow the specification
 
-This was reviewed against the specification's text. The dictionaries match
-field for field (`AllAcceptedCredentialsOptions`, `CurrentUserDetailsOptions`),
-and ids are `Base64URLString` unpadded.
+The dictionaries match the specification field for field
+(`AllAcceptedCredentialsOptions`, `CurrentUserDetailsOptions`), and ids are
+`Base64URLString` unpadded.
 
 The script ignores results. §5.1.10 says that "signal methods do not indicate
 whether the operation succeeded", so the page does not branch on the outcome.
@@ -62,7 +62,7 @@ recommends: *"Perform a separate authentication step ... before
 initiating the WebAuthn authentication ceremony and exposing the user's
 credential IDs."*
 
-The review found one gap: `signalUnknownCredential` was not implemented.
+`signalUnknownCredential` is implemented too.
 
 §5.1.10.3 says to prefer `signalAllAcceptedCredentials` *"when the user is
 authenticated"*, and that is what Signari had. But a failed sign-in is when the
@@ -95,8 +95,6 @@ when Signari cannot name the credential.
 Signari decides this while it has the person's credentials in hand, by marking
 whether the presented one is among them. The library's error does not say which
 failure it was, so this cannot be worked out afterwards.
-`TestAKnownCredentialIsNeverSignalledAsUnknown` checks that the refusal looks at
-that mark before it sends the signal.
 
 ## The payload
 
@@ -112,9 +110,9 @@ that mark before it sends the signal.
 
 Field names are the specification's, so the page passes the object straight
 through. A mistyped field name does not cause an error: the call does nothing, in
-every browser. A test asserts the exact five names for that reason.
+every browser.
 
-This was verified against a running engine:
+For a person with three passkeys, the list changes like this as they are deleted:
 
 ```
 three registered:   3 credential(s): [MS-RKF4…, 96Qv5y…, MWS1Iu…]
@@ -147,15 +145,15 @@ times, so a browser without one is ordinary, not an error. Without the guards, a
 page could throw on an older browser and break a sign-in that worked.
 
 
-## Re-review against WebAuthn Level 3, August 2026
+## The version implemented
 
-The version was checked first: **W3C Candidate Recommendation Snapshot, 26 May
-2026**. That is current, and the version implemented against. W3C is the World
-Wide Web Consortium, which publishes WebAuthn.
+Signari implements the **W3C Candidate Recommendation Snapshot, 26 May 2026**,
+which is the current version. W3C is the World Wide Web Consortium, which
+publishes WebAuthn.
 
 ### Requirements met
 
-These requirements were met as written:
+Signari meets these requirements as written:
 
 | Requirement | Where | Result |
 |---|---|---|
@@ -172,10 +170,7 @@ cannot drift apart.
 
 ---
 
-## Third pass, August 2026: signature counter regressions
-
-This was re-read against the **W3C Candidate Recommendation Snapshot, 26 May
-2026**. That is still the current version.
+## Signature counter regressions
 
 ### The counter condition
 
@@ -211,7 +206,7 @@ does not implement counters, since this one was counting until this assertion.
 
 ### Why the old condition was wrong
 
-The deviation was deliberate. The test case carried this comment:
+The deviation was deliberate. A comment gave this reason:
 
 > A stored non-zero counter followed by zero is an authenticator that stopped
 > counting, not a clone — and rejecting it would lock out a user whose device was

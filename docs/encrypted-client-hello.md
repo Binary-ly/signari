@@ -73,10 +73,9 @@ So is a file whose configuration is not its own key's, and so are keys set for a
 listener with no certificate. In each case the engine does not start, rather than
 starting with the name in the clear.
 
-## Measured
+## What each client gets
 
-This was measured in November 2026, with the engine holding two keys, and a
-client that read the ClientHello off the wire through a relay:
+With the engine holding two keys, each kind of client gets this:
 
 | Client's configuration | On the wire | Signari saw | Result |
 |---|---|---|---|

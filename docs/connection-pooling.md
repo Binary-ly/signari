@@ -96,16 +96,15 @@ mode.
 
 ## Behind a real PgBouncer
 
-The suite was run with each mode against PostgreSQL directly, and that is what
-the table reports.
+In the table of pgx's modes, the last column is for each mode with PostgreSQL
+connected directly.
 
-Four `serve` instances of one issuer were also run behind PgBouncer 1.26.1, in
-November 2026. PgBouncer ran in `pool_mode = transaction`, with
-`default_pool_size = 16`. Each instance used
-`default_query_exec_mode=cache_describe`, and reached the database only through
-the pooler. A round-robin TCP proxy put them behind one address.
+`serve` works behind PgBouncer 1.26.1 in `pool_mode = transaction`, with
+`default_pool_size = 16`. Four `serve` instances of one issuer, each with
+`default_query_exec_mode=cache_describe`, reached the database only through the
+pooler. A round-robin TCP proxy put them behind one address.
 
-The bench tool (`tools/bench`) then ran twelve scenarios against them, with four
+The bench tool (`tools/bench`) ran twelve scenarios against them, with four
 workers each and eight seconds measured. The scenarios were discovery, the key
 set, client credentials, introspection, sign-in, refresh, userinfo, revocation,
 token exchange, device start and poll, and sign-out.
@@ -123,4 +122,4 @@ to one account run at once than the organisation's free attempts
 (`login_free_attempts`, three by default), they are throttled, because each
 attempt is charged before the password is checked, and handed back once it
 proves right. With six workers on one account, about one sign-in in forty was
-refused this way. That happened with the database connected directly too.
+refused this way, with or without a pooler in between.

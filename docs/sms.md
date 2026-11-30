@@ -165,8 +165,7 @@ works.
 Nor is it satisfied by the generic `mfa` value. A provider asserting `mfa` has
 said several factors were used, and nothing about which.
 
-This was verified against a running engine, not only in tests. A session proved
-with `pwd,sms` got these answers:
+For example, a session proved with `pwd,sms` gets these answers:
 
 ```
 GET /oauth2/authorize?client_id=thirdparty…   400
@@ -253,23 +252,13 @@ somebody noticed.
 A plaintext webhook URL is refused, because the body carries a live one-time
 code.
 
-## The MFA gate now tests itself
+## The MFA gate checks every factor
 
 `HasSecondFactor` is the single gate between a correct password and a session. A
-factor missing from it does not apply. The person turns on multi-factor
-authentication (MFA), sees it in their settings, and still signs in with a
-password alone.
+factor missing from it would not apply: the person would turn on multi-factor
+authentication (MFA), see it in their settings, and still sign in with a password
+alone.
 
-That bug has appeared twice. The function was once `HasConfirmedTOTP`. It
-checked time-based one-time passwords (TOTP) alone, and claimed in its own
-comment to report "a usable second factor". Adding email codes made it a bypass,
-and adding SMS created the same opportunity again.
-
-`TestEveryFactorTableIsChecked` now asks the database which tables hold
-credentials, and fails when the query does not mention one:
-
-```
-core.sms_otp_credentials holds second-factor credentials and HasSecondFactor
-does not consult it. A user whose only factor is in that table signs in with a
-password alone, while their account settings say MFA is on.
-```
+`HasSecondFactor` consults every table that holds second-factor credentials,
+`core.sms_otp_credentials` among them. So a verified number makes the sign-in flow
+ask for a code, rather than signing the person in on a password alone.

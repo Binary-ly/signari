@@ -59,10 +59,9 @@ longer had.
 If the QR code cannot be built, the page still renders with the key for manual
 entry, and logs a warning, so the person can still turn on a second factor.
 
-## Verified end to end
+## Example: enrolling from the QR code
 
-This was verified against the running engine, using only what the QR code
-carries:
+A person can enrol using only what the QR code carries:
 
 ```
 GET  /account/mfa/totp         -> introduction and a button; nothing is stored
@@ -72,59 +71,54 @@ derive a TOTP code from it     -> 6 digits
 POST /account/mfa/totp         -> "Two-factor authentication is on", 10 recovery codes
 ```
 
-The secret read out of the QR code matched the one shown for manual entry, and
-the code derived from it was accepted.
+The secret read out of the QR code matches the one shown for manual entry, and
+the code derived from it is accepted.
 
 ## Why the encoder is in this repo
 
 The usual Go library, `github.com/skip2/go-qrcode`, is archived and has not been
 updated since 2020. It would be an unmaintained dependency rendering the
-enrolment secret for the second factor. About 450 lines of code, checked
-exhaustively against a reference, are the better choice.
+enrolment secret for the second factor. About 450 lines of code that match a
+reference encoder are the better choice.
 
 Scope is deliberately narrow: **byte mode, error correction level M, versions 1
 to 12**. That covers every `otpauth://` address Signari produces, and nothing
 else. Those addresses run 90–160 bytes, and version 12 holds 288. Anything wider
 would be paths nothing here exercises.
 
-## How it is known to be right
+## Correctness
 
-Code like this can produce a plausible-looking square while being wrong, so it is
-not checked by inspection. There are three independent checks.
+**The output matches Python's `qrcode` module for module**, across six inputs ×
+all eight masks. Python's `qrcode` is the reference here. The match holds with two
+things fixed:
 
-**1. Module-for-module against Python's `qrcode`**, across six inputs × all
-eight masks. Two things had to be pinned for that comparison to mean anything:
-
-- the reference is forced into single-segment **byte mode**. Left alone, it
-  switches to alphanumeric for uppercase input. That is a denser, equally valid
-  encoding of different bits, which would show up as a difference that is not
-  an error.
-- the **mask is fixed** on both sides, because selection is a separate question
+- the reference in single-segment **byte mode**. Left alone, it switches to
+  alphanumeric for uppercase input. That is a denser, equally valid encoding of
+  different bits.
+- the **mask**, the same on both sides, because selection is a separate question
   (below).
 
-**2. Penalty scores match the reference's scorer exactly**, for every mask.
+**Penalty scores match the reference's scorer exactly**, for every mask.
 Penalty rule 3 looks for the finder-like pattern as the standard states it: one
 *eleven*-module window, `10111010000` or `00001011101`, inside the symbol. A
 position off the symbol is never counted as light, so a window that would run off
 the edge does not score. A wrong score lets a worse mask win, which gives a valid
 symbol that is harder to scan.
 
-**3. OpenCV's detector decodes the rendered image** back to the original
+**OpenCV's detector decodes the rendered image** back to the original
 address. That is the property that matters: a camera pointed at it recovers the
 secret.
 
 The 15-bit format field is written least-significant bit first along each arm.
 It is how a decoder learns which mask to undo. With its bits reversed, a symbol
 can have flawless finder patterns, correct timing and a perfect data region, and
-still no scanner can read it. Decoding the image is what shows that.
+still no scanner can read it.
 
 ### Where we differ from the reference, on purpose
 
 Python's `qrcode` sometimes scores mask 2 lowest, and then returns mask 5
 anyway. That is a quirk in its selection, not its scoring. The standard says the
-lowest penalty wins, which is what this package does. So the tests compare
-**scores**, not the chosen mask, and compare **matrices only with the mask
-pinned**.
+lowest penalty wins, which is what this package does.
 
 ## Rendering
 
@@ -137,8 +131,7 @@ The background is drawn explicitly white. On a dark-themed page, a transparent
 background puts dark modules on dark, and the symbol does not scan.
 
 It is inserted with `template.HTML`, which turns off escaping. That is only safe
-while the SVG is built entirely from integers and literals, and a test checks it.
-`TestSVGContainsNothingButGeneratedMarkup` feeds
-`</svg><script>alert(1)</script>...` through the encoder. It requires the output
-to contain exactly four opening and four closing brackets: the `<svg>`,
+while the SVG is built entirely from integers and literals, and it is. Fed
+`</svg><script>alert(1)</script>...`, the output still holds
+exactly four opening and four closing brackets: the `<svg>`,
 `<rect/>`, `<path/>` and `</svg>` this package emits, and nothing else.

@@ -41,9 +41,9 @@ straight to Signari, and from an authenticated client. What the browser carries
 is a handle that gives one code and expires in five minutes. It means nothing to
 anyone who captures it after use.
 
-## Verified against a running engine
+## What each request gets
 
-These requests were sent to a running Signari, and each got the answer shown:
+Each of these requests gets the answer shown:
 
 ```
 1. push, valid                    -> request_uri issued, expires_in=300
@@ -148,9 +148,6 @@ the first and ignoring the rest leaves a request open to "parameter pollution".
 Whether the first or the last wins differs between servers, proxies
 and libraries. So a request carrying two `redirect_uri` values can be validated
 against one and acted on with the other.
-
-This was found because a test accidentally sent two and got a success, since the
-valid one happened to come first.
 
 ---
 

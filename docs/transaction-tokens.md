@@ -101,7 +101,7 @@ Its body carries the transaction:
 
 ## The rules for a chain
 
-Verified against a running engine, two hops, gateway → orders:
+Each hop of a chain, such as gateway → orders, follows these rules:
 
 | | |
 |---|---|
@@ -113,7 +113,7 @@ Verified against a running engine, two hops, gateway → orders:
 | Scope only narrows | A service asking for more authority than it was given is the attack this format exists to stop |
 | A replacement never outlives its predecessor | Otherwise a chain extends its own life one hop at a time and a five-minute token becomes permanent across enough services |
 
-Eight attacks, all refused against the running engine:
+Signari refuses these eight attacks, each with the error shown:
 
 ```
 hop 2 widens scope back to profile              invalid_scope
@@ -138,7 +138,8 @@ party that authenticated them can make that statement reliably. A standalone
 service has to be *told*, and a token whose subject came from the request body
 proves nothing.
 
-This was verified against a running engine:
+For example, once the person signs out, the same unexpired subject token is
+refused:
 
 ```
 session live                                        ISSUED
@@ -238,9 +239,7 @@ The chain is bounded at 32 hops. It is built from the **previous token**, never
 from the request, so a caller cannot write its own history.
 
 It is also copied rather than appended in place. Otherwise one token replaced
-twice would have the two branches overwrite each other. The test for this
-gives the slice spare capacity, because with a literal slice `append` always
-reallocates, and the aliasing would not show.
+twice would have the two branches overwrite each other.
 
 ### The context never carries the presented token
 

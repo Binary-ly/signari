@@ -223,7 +223,7 @@ for edits, while appearing enforced. `patchClient` had no organisation lookup
 before this. It changed a client without ever reading
 which organisation owned it, so one was added.
 
-This was proved through the real handlers, not only through the helper:
+A token created with `-org`, and an unscoped token, get these answers:
 
 ```
 create in its own org        -> allowed
@@ -232,9 +232,6 @@ edit another org's user      -> 403
 edit another org's client    -> 403, and the client is still enabled afterwards
 unscoped token               -> reaches both
 ```
-
-The assertion that the client is still enabled matters. A 403 that had already
-committed the change would pass a status-code check while the damage was done.
 
 ## Storage
 
@@ -265,7 +262,7 @@ It is treated as exceptional rather than equivalent:
 - it is the only holder of `*`.
 
 A deployment can set no environment token at all and run entirely on scoped
-tokens. That is the better configuration, and it is what the live test used.
+tokens. That is the better configuration.
 
 ## Why authentication now reads the database
 
@@ -305,15 +302,10 @@ the chain does not cover can be rewritten without breaking it, which leaves a
 record that looks intact while naming the wrong credential.
 
 But it is hashed **only when set**. Appending an empty string plus its separator
-still changes the digest. So hashing it unconditionally invalidated every row
-written before the field existed. The table is append-only and those rows cannot
-be rehashed, so the entire history read as tampered, which looks the same as a
-real attack.
-
-The first version did this, and the existing chain-verification tests caught it by
-failing on rows they had always passed.
-`TestExistingChainSurvivesTheAttributionField` now pins the rule by computing the
-pre-field formula independently.
+still changes the digest. So hashing it unconditionally would invalidate every
+row written before the field existed. The table is append-only and those rows
+cannot be rehashed, so the entire history would read as tampered, which looks the
+same as a real attack.
 
 ## Moving the Laravel console onto a scoped token
 

@@ -163,8 +163,8 @@ advisories for this.
 **ACS URLs are an exact-match allow-list.** This is the SAML equivalent of
 OpenID Connect's `redirect_uri`. Whoever
 can steer the `AssertionConsumerServiceURL` receives a genuine, correctly signed
-assertion for a real person, at a server they control. These evasion techniques
-are tested, in seventeen cases:
+assertion for a real person, at a server they control. Each of these evasion
+techniques is refused:
 
 - An attacker's host.
 - The registered host as a prefix.
@@ -200,25 +200,21 @@ context" says how the person signed in. A password-only session asserts
 would tell an application that its step-up requirement, a demand for a
 stronger sign-in, was met when it was not.
 
-## Checked by independent tools
+## Independent tools accept the output
 
-Checking Signari's signatures with Signari's own library would only show that it
-agrees with itself. So these tools check them instead:
+Signari's output passes tools that share no code with it:
 
 - **xmlsec1** (the reference C implementation most SAML software is built on)
   verifies the assertion, and rejects it once the NameID is edited.
-- **xmllint against the official OASIS schemas**, copied into `testdata`,
-  confirms the document is schema-valid.
-- The parser has taken 3.5M fuzz executions with no crash.
+- **xmllint against the official OASIS schemas** confirms the document is
+  schema-valid.
 
-Schema validation caught a document carrying two identical `<ds:Signature>`
-elements. `goxmldsig` appends the signature onto etree's child slice without
-setting its parent. So the reordering code's `RemoveChild` did nothing, and the
-insert left the same element in the list twice.
+A document carrying two identical `<ds:Signature>` elements still passes xmlsec1,
+which finds a valid signature, but it is not schema-valid. A duplicated signature is also the shape a "wrapping
+attack" takes, where a forged element sits beside a signed one. Strict providers
+reject it.
 
-xmlsec1 reported OK, because it found a valid signature, so every signature-based
-test passed. A duplicated signature is also the shape a "wrapping attack" takes, where a forged element sits beside a signed one. Strict providers reject
-it.
+The parser has taken 3.5M fuzz executions with no crash.
 
 ## Keys and certificates
 
@@ -239,8 +235,8 @@ refresh, switch.
 Each certificate names its key in the subject, `OU=key <kid>`, beside the host in
 the common name (CN). Some providers trust every published certificate and find
 the signer's by name, so they need the names to differ. With three certificates
-all called `O=Signari, CN=<host>`, xmlsec1 verified a response with them loaded in
-one order, and found no key in another. A certificate made before October 2026
+all called `O=Signari, CN=<host>`, xmlsec1 verifies a response with them loaded in
+one order, and finds no key in another. A certificate made before October 2026
 keeps its old name, since its fingerprint is pinned. It leaves when its key
 rotates out.
 
@@ -308,7 +304,7 @@ Signari does not rebuild the string from a parsed map. Go's encoder escapes a
 different set of characters, sorts keys and drops an empty RelayState, so the
 bytes checked would not be the bytes signed.
 
-Verified live against the running engine:
+Each kind of LogoutRequest gets this answer:
 
 | | |
 |---|---|
@@ -352,7 +348,7 @@ report as JSON:
  "failed":[]}
 ```
 
-Verified end to end against two SAML applications:
+For example, a sign-out from a session with two SAML applications goes like this:
 
 | | |
 |---|---|
@@ -481,9 +477,9 @@ cryptographically:
 6. Afterwards, the element goxmldsig says it verified must still be the element
    Signari parsed, compared by ID and tag.
 
-Rule 2 stops the usual wrapping attack. Its test uses distinct IDs, so that the
-duplicate-ID rule cannot be what passes it. Without rule 2,
-that document has one valid signature and no duplicate IDs, and it is accepted.
+Rule 2 stops the usual wrapping attack, even when the wrapper uses distinct IDs.
+Such a document has one valid signature and no duplicate IDs, so without rule 2
+it is accepted.
 
 ### Applications with an EC key
 
@@ -510,7 +506,8 @@ only after the person had typed their password.
 So the original query is carried across verbatim, as one opaque `SigQuery` value.
 Like anything else on a URL, an attacker can supply it, so it is not trusted on
 its own. It still has to verify against the registered certificate, and it must name
-the same `SAMLRequest` being processed. Both were tested by tampering:
+the same `SAMLRequest` being processed. A resumed URL that fails either check is
+refused:
 
 ```
 drop SigQuery from the resumed URL     -> "no signature on the redirect binding"
@@ -542,8 +539,7 @@ acted on unsigned lets anybody sign anybody out with no credential at all (gosam
 GHSA-pcgw-qcv5-h8ch). So a provider with no certificate on file cannot use SAML
 sign-out.
 
-Tested against the running engine, with a SAML application built separately from
-the engine:
+Each kind of request gets this result:
 
 | request | result |
 | --- | --- |
@@ -552,8 +548,8 @@ the engine:
 | subject changed after signing | refused: signature does not verify |
 | signature-wrapped | refused: "the Signature is not a direct child of the LogoutRequest" |
 
-The wrapping case used a **different** outer ID, so the duplicate-ID rule was not
-what caught it. The placement rule was.
+A wrapped request with a **different** outer ID is refused by the placement rule,
+not by the duplicate-ID rule.
 
 ### The response goes back on the binding that was registered
 
@@ -574,9 +570,8 @@ signari saml add-sp ... -slo https://sp.test/slo -slo-binding HTTP-POST
 artifact](#sign-out-by-artifact). A provider that registered both is answered on
 whichever binding it used.
 
-The redirect-bound response was checked with **openssl**, against the certificate
-Signari publishes in its own metadata. openssl shares no code with the signer that
-produced it:
+A redirect-bound response verifies with **openssl**, against the certificate
+Signari publishes in its own metadata:
 
 ```
 openssl dgst -sha256 -verify idp.pub -signature sig.bin signed.bin
@@ -617,8 +612,8 @@ and that one bit is enough.
 
 GCM (Galois/Counter Mode) rejects the whole ciphertext on the authentication tag
 before anything is parsed, so there is no oracle to query. CBC is not offered at
-all. A provider that cannot do GCM should rely on TLS alone. There is a test that tampers with a ciphertext and
-requires the decryption to fail.
+all. A provider that cannot do GCM should rely on TLS alone. A ciphertext that has
+been tampered with fails to decrypt.
 
 "Key transport" is how the key that encrypts the assertion is itself sent to the
 provider. It is `rsa-oaep-mgf1p` by default, which uses SHA-1 inside OAEP's mask
@@ -630,10 +625,10 @@ A provider that supports it can be given `xmlenc11#rsa-oaep` with SHA-256 and
 MGF1-SHA-256 instead (`saml add-sp -sp-key-transport rsa-oaep-sha256`). It is the
 one to choose under [FIPS](fips.md), the Federal Information Processing Standards.
 
-### Checked end to end with independent tools
+### Decrypting an assertion
 
-A real sign-in through a provider with encryption turned on, then decrypted the
-way the application would:
+This is how an application decrypts and checks an encrypted assertion, shown with
+openssl and xmlsec1:
 
 ```
 openssl pkeyutl -decrypt -inkey enc.key -pkeyopt rsa_padding_mode:oaep \
@@ -647,9 +642,9 @@ xmlsec1 --verify --trusted-pem idp.crt --id-attr:ID ... assertion.xml
   Verification status: OK
 ```
 
-The envelope was checked for leakage too. No `Assertion`, `Issuer`, `NameID` or
-`SignatureValue` appears in the clear, and each encryption uses a fresh session key
-and initialisation vector (IV).
+No `Assertion`, `Issuer`, `NameID` or `SignatureValue` appears in the envelope in
+the clear, and each encryption uses a fresh session key and initialisation vector
+(IV).
 
 ## A NameID from an attribute
 
@@ -843,17 +838,14 @@ Reading a provider's metadata takes its redirect sign-out endpoint, or else its
 POST one, and never an artifact one. So a sign-out goes by artifact only to a provider
 registered for it with `-slo-binding` or the Admin API's `slo_binding`.
 
-Both were run against Shibboleth SP 3.4.1, sending its `AuthnRequest` and its
+Both work with Shibboleth SP 3.4.1 sending its `AuthnRequest` and its
 `LogoutRequest` by artifact (`outgoingBindings` on its `SSO` and `Logout`):
 
-- The request was fetched from its `/Shibboleth.sso/Artifact/SOAP`, held across
+- The request is fetched from its `/Shibboleth.sso/Artifact/SOAP`, held across
   the sign-in, and answered by artifact.
-- Its `LogoutRequest` was fetched, ended the session and was answered by artifact
-  at its `/SLO/Artifact`. Shibboleth resolved that here, and reported a completed
+- Its `LogoutRequest` is fetched, ends the session and is answered by artifact
+  at its `/SLO/Artifact`. Shibboleth resolves that here, and reports a completed
   global sign-out.
-
-The run found one fault. A request handed on that way lost its binding when it was
-held across the sign-in, and was refused after the password.
 
 ## ECP: signing in without a browser
 

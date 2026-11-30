@@ -80,8 +80,7 @@ Treating either as the other produces a server that works with one supplicant an
 not another. A small certificate fits in a single fragment, so the fault shows
 only with a full-size certificate chain.
 
-Both directions are tested, and the tests count fragments so they cannot pass
-without fragmenting:
+Fragmentation works in both directions. For example, with padded certificates:
 
 ```
 client sent 7 fragments        (a padded client certificate)
@@ -90,9 +89,7 @@ server 6 fragments, client 6   (both, which is the real deployment)
 ```
 
 Signari drops a RADIUS packet larger than 4096 bytes without answering, as an
-access point would. The first version of the fragmentation test sent a whole 6 KB
-certificate in one frame, and failed for that reason: the fault was in the test,
-not in Signari.
+access point would.
 
 ## A valid certificate is not a sign-in
 
@@ -166,12 +163,9 @@ At the cap, the **oldest** are dropped, rather than new ones being refused.
 Refusing would let an attacker who fills the table lock every legitimate person
 out.
 
-## Verified against a running binary
+## Example answers
 
-The in-process tests prove the protocol. A standalone supplicant over real UDP
-proves the wiring. It shows that `signari serve` reads the environment, opens the
-socket, unseals the client secret, runs the handshake, and looks the certificate
-up in the database:
+A supplicant with a valid certificate gets an answer like this one:
 
 ```
 RESULT: Access-Accept
@@ -181,7 +175,7 @@ RESULT: Access-Accept
   MSK derived: 64 bytes
 ```
 
-Each case gave this answer:
+Each case gets this answer:
 
 | | |
 |---|---|

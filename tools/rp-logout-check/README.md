@@ -10,8 +10,8 @@ signed in to the application until the session expires on its own.
 
 This tool does not look at the webhook. It signs in through your application,
 signs out **at the identity provider**, and then asks your application whether it
-still serves the protected page. That is the only question that matters, and it
-cannot be satisfied by a 200 from a handler that does nothing.
+still serves the protected page. A 200 from a handler that does nothing does not
+pass that check.
 
 ```
 node check.mjs \
@@ -25,8 +25,8 @@ Exit code 0 if your application is conformant, 1 if it is not.
 
 ## Why the probe works the way it does
 
-Two designs that look obvious are wrong, and both give a **false pass** — worse
-than shipping no tool at all:
+Two designs that look obvious are wrong, and both give a **false pass**, which is
+worse than having no tool at all:
 
 1. **Do not navigate to the protected page and see where you land.** While the
    IdP session is alive, an unauthenticated visit silently round-trips through
@@ -41,7 +41,7 @@ than shipping no tool at all:
 ## If it fails
 
 The reason is nearly always the same, and it is not that back-channel logout is
-hard. Look at `demo-rp.mjs` — the handler is about twenty lines. What most
+hard. Look at `demo-rp.mjs`: the handler is about twenty lines. What most
 client libraries never build is the index:
 
 ```js
@@ -63,5 +63,5 @@ exists to demonstrate the session-ending half, which is the half that is missing
 The checker and the demo RP are complete and the probe logic is correct. The
 browser driver currently fails to carry the session through `form.submit()`
 against a `__Host-` cookie over plaintext localhost, while the identical flow
-succeeds via `fetch` and via curl — so this is a harness bug, not a product one,
-and it is the next thing to fix here.
+succeeds with `fetch` and with curl. So this is a bug in the harness, not in the
+product, and it is the next thing to fix here.

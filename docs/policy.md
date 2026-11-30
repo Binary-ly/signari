@@ -110,8 +110,7 @@ default: deny
 
 The first design expected default-deny to be a rule with no `when`. But every
 matching rule applies, so such a rule also matched requests the earlier rules had
-approved, and denied them. Default-deny could not be written at all. The file's
-own tests caught it.
+approved, and denied them. Default-deny could not be written at all.
 
 **A rule can ask about a person's attributes**, as the directory holds them when
 the decision is made. It can ask for one of some values, or for any value at
@@ -258,15 +257,8 @@ rule for an application blocked its browser sign-ins, and still let through its
 smart-TV, SAML and CIBA ones. It also let through every refresh of a token
 already issued.
 
-The four grants in the last row of issuers were found later the same month. A
-test found them by following the code from every function that mints a token or
-builds an assertion back to its route. It fails where no check is on the way
-(`TestEveryIssuingPathAsksTheAccessPolicy`).
-
-That test lists the authorization code, device and CIBA redemptions with the
-place their check happens. It lists the client-credentials grant as asking
-nothing, because that grant has no person. A catch-all rule about people would
-refuse every machine client.
+The client-credentials grant does not ask the policy, because that grant has no
+person. A catch-all rule about people would refuse every machine client.
 
 **A refresh re-checks who the person is, not where they are.** Groups, deny
 rules and the factors the session recorded are evaluated again. Someone removed
@@ -308,9 +300,9 @@ Put the restriction in a rule for the client the browser uses, and give that
 server a client of its own. Here "client" is the protocol's word for an
 application's registration.
 
-## Verified against a running engine
+## What a refused person sees
 
-This is what a person saw under a rule requiring a `security-cleared` group:
+This is what a person sees under a rule requiring a `security-cleared` group:
 
 ```
 alice, not cleared  -> 400, no authorization code issued

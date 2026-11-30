@@ -52,7 +52,7 @@ The check detects:
 
 The score is based on a guess count, which is what an attacker spends.
 
-The default of 3 comes from measurement. At a floor of 2, `Password123!`,
+The default is 3 because, at a floor of 2, `Password123!`,
 `Summer2026!`, `admin123` and even the four-character `gT4v` all pass: they
 score exactly 2.
 
@@ -63,7 +63,7 @@ It runs before the network check. So the cheap structural test happens first,
 and the corpus is consulted only for passwords that already passed it.
 
 The check includes a word list of a few hundred entries. Without one,
-`p@ssw0rd` scored 4/4, because no structural pattern matches an English word,
+`p@ssw0rd` would score 4/4, because no structural pattern matches an English word,
 and the breach corpus is off by default. Structure detection and a small list
 catch what a corpus cannot: a password built from a cheap pattern that has never
 appeared in a leak.
@@ -87,9 +87,7 @@ changed when there is evidence it is compromised. With the breach check on, a
 password found in a breach corpus at sign-in is flagged. The person is asked to
 change it before the session is issued.
 
-Signari has no composition check and no expiry column. A change that adds either
-could look like it tightens security, so `TestNoCompositionRulesAreImposed` and
-`TestNoPasswordExpiresOnASchedule` fail the build if either appears.
+Signari has no composition check and no expiry column.
 
 This was recorded as a decision in October 2026. If a procurement checklist asks
 for either, the standard forbids what it asks for.
@@ -189,8 +187,3 @@ context checks need to know whose password this is.
 So "too short" is reported after the token is checked. A message about password
 length must never tell somebody holding a stale link that the link was otherwise
 valid.
-
-## Verification
-
-Nine tests cover this page. Each guard was checked by breaking it on purpose,
-and confirming that a test noticed.

@@ -62,7 +62,7 @@ claim lists how the person proved who they are. Device posture comes from
 evidence Signari checked. The application is not asked, so it cannot inflate
 them.
 
-This was verified against a running Signari:
+For example:
 
 - An application passing a session that proved only a password is refused for
   an action requiring MFA.
@@ -286,11 +286,10 @@ require:
       networks: ["10.0.0.0/8"]
 ```
 
-This was verified against a running Signari. The `owner` relation was intact, and
-the caller asserted `"subject_active": true` in the resource properties.
-Deactivating the account in Signari's directory still flipped the decision to
-deny. The forgery is ignored because the requirement is never read from the
-caller's half.
+For example, suppose the `owner` relation is intact, and the caller asserts
+`"subject_active": true` in the resource properties. Deactivating the account in
+Signari's directory still turns the decision to deny. The forgery is ignored
+because the requirement is never read from the caller's half.
 
 The trade-off is that conditions are a fixed set of checks, not a programming
 language.
@@ -737,8 +736,8 @@ These are the requirements it meets, and how:
 
 ## Currency of the emerging standards, August 2026
 
-These were checked against the texts on the publishers' sites. One row is built on a
-JSON Web Token (JWT) with selective disclosure, a Selective Disclosure JWT
+This table compares the version of each standard that Signari implements with the
+published text. One row is built on a JSON Web Token (JWT) with selective disclosure, a Selective Disclosure JWT
 ([SD-JWT](glossary.md#sd-jwt)). It is SD-JWT VC, SD-JWT-based Verifiable Digital
 Credentials:
 

@@ -141,11 +141,6 @@ common to a great deal of Python software. So an imported person's password
 verifies as it is on their first sign-in. It is replaced with Argon2id **in the
 same transaction**, so the foreign hash is kept only until that first sign-in.
 
-A test checks this.
-`TestTheHashFormatAuthentikStoresIsVerifiableHere` builds a hash the way Django
-does, and verifies it through the real hasher. It fails if the format ever stops
-being importable.
-
 ## Why a dumpdata file and not the API
 
 authentik's REST API never returns password hashes, because Django does not
@@ -176,7 +171,7 @@ decides whether a cutover needs a password reset. So it prints before the totals
 Whether a format is verifiable comes from `passwords.CanVerify`, not from a second
 list in the importer. A first version kept its own prefixes and got one wrong. It
 tested for `argon2` where the stored form is `$argon2id$`, so an importable hash
-was reported as unrecognised. A test now requires the two to agree.
+was reported as unrecognised.
 
 "Verifiable" also means affordable. A hash whose own parameters cost more than
 sign-in will spend is skipped and named, with the parameter that is too high:
@@ -230,12 +225,11 @@ When the rehash happens at a person's first sign-in, `migration_state` becomes
 `migration_source_id` stays NULL, because there was no delegated source: the hash
 came across in an export.
 
-## What this was tested against
+## Other versions of authentik
 
-This was built against authentik's models as of its source at the time of writing.
-It was tested with a synthetic export holding real Django PBKDF2 hashes, a TOTP
-device and a passkey. **It has not yet been run against an export from a live
-authentik deployment.**
+The importer reads authentik's models as they were in its source when the importer
+was written. **It has not yet been run against an export from a live authentik
+deployment.**
 
 A version that renames a field will show people in the skip list, rather than
 importing them without a credential. A record that does not parse is counted in the

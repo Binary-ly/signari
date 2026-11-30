@@ -28,16 +28,15 @@ Admin API does the same at `POST /admin/organizations/{orgID}/scim-sources`, and
 takes one out of service with `PATCH .../scim-sources/{slug}`. See
 [the Admin API](admin-api.md).
 
-## PATCH is where every implementation goes wrong
+## PATCH dialects
 
 A PATCH request changes part of a record. RFC 7644 §3.5.2 defines a small
-operation language for it, and the two upstreams that matter emit different
-dialects of it.
+operation language for it, and upstreams emit different dialects of it.
 
-Handling only the dialect you tested against fails **silently**. A PATCH that
+A server that handles only one dialect fails without an error. A PATCH that
 changes nothing still returns 200, and the upstream records a successful sync.
 
-All of these are accepted, and each is a shape seen in the wild:
+Signari accepts all of these, and each is a shape an upstream sends:
 
 ```json
 {"op":"replace","path":"active","value":false}
@@ -47,10 +46,9 @@ All of these are accepted, and each is a shape seen in the wild:
 {"op":"replace","path":"urn:ietf:params:scim:schemas:core:2.0:User:active", ...}
 ```
 
-The fourth is the one that causes real damage. Parsed with the ordinary rules of
-most languages, a non-empty string counts as true. So a **deactivation is
-applied as an activation**. The person who has left the company keeps their
-account, and the upstream shows a green tick.
+The fourth is the dangerous one. In many languages, a non-empty string counts as
+true. So a **deactivation is applied as an activation**. The person who has left
+the company keeps their account, and the upstream reports success.
 
 A value that is neither true nor false is **refused**, never guessed. The two
 possible guesses are "keep their access" and "remove it".
@@ -65,8 +63,8 @@ is created, and the person is locked out of everything they owned.
 A create without `externalId` is refused, with that reasoning in the message.
 
 The `displayName` a source sends is kept with its link to the person, not on the
-account. A name is a fact one upstream asserts, and two upstreams asserting
-different names would be a conflict with no correct resolution.
+account. Two upstreams could send different names for one person, with no way to
+choose between them.
 
 ## A source never takes over an administrator
 
@@ -82,9 +80,9 @@ a PUT or PATCH. Resending the address they already have is fine, and so is
 switching them off.
 
 A source is trusted to describe the people it manages. An administrator it
-adopted would have an address the upstream could change. That is one password
-reset away from an account that may become anybody. Every refusal is recorded
-as `scim.privileged_refused`.
+adopted would have an address the upstream could change, and a password reset
+sent to that address would hand over an account that may act as anybody. Every
+refusal is recorded as `scim.privileged_refused`.
 
 ## Retries are free
 
@@ -127,9 +125,9 @@ passing [forward auth](forward-auth.md) at once.
 
 ## Groups
 
-`/Groups` is the half an enterprise actually connects SCIM for. People would
-arrive on first sign-in anyway, but **membership would not**. And membership is
-what every authorization rule reads.
+People would arrive on first sign-in anyway, but their **group membership would
+not**, and membership is what every authorization rule reads. `/Groups` carries
+it.
 
 These are the group endpoints:
 
@@ -142,16 +140,15 @@ PATCH  /scim/v2/Groups/{id}
 DELETE /scim/v2/Groups/{id}
 ```
 
-### The failure this is shaped around
+### Member operations that cannot be read
 
-Almost nothing creates a group and leaves it alone. What arrives, continuously,
-is membership churn: one PATCH for each person joining or leaving. And a
-`remove` whose dialect a server does not understand, treated as an unsupported
-path, returns **200**.
+After a group is created, most of what arrives is membership changes: one PATCH
+for each person joining or leaving. A server that treats a `remove` in a dialect
+it does not understand as an unsupported path returns **200**.
 
-The upstream records the removal as done, and never sends it again. The person
-keeps the group and everything it grants, permanently, while the upstream's own
-console shows them as removed. Nothing anywhere is in a state that looks wrong.
+The upstream then records the removal as done, and never sends it again. The
+person keeps the group and everything it grants, while the upstream's own
+console shows them as removed, and nothing reports an error.
 
 So a member operation that cannot be read is a **400**. A refused PATCH is
 retried, and a misread one is not.
@@ -167,7 +164,7 @@ the removal of that one member, and none of them empties the group:
 {"op":"Remove","path":"members","value":[{"value":"abc-123"}]}   // Entra: in the value, capitalised
 ```
 
-Two more distinctions are silent when wrong:
+Two more distinctions cause no error when they are handled wrongly:
 
 - **`replace` on `members` is not `add`.** It sets the list, so everybody absent
   is removed. Read as an add, a departed employee stays in the group while the
@@ -220,15 +217,15 @@ People and groups differ in two deliberate ways:
 | | `/Users` | `/Groups` |
 |---|---|---|
 | `DELETE` | **deactivates** | **deletes** |
-| a member or person we do not know | — | **400 with the reason** |
+| a member or person Signari does not know | — | **400 with the reason** |
 
-Deleting a person destroys the audit trail of everything they did. That is the
-thing you most need about somebody who has recently left. A group holds no
-history of its own: who was added, and when, lives in the audit events. And a
-deprovisioned group that lingers keeps granting whatever it grants.
+Deleting a person destroys the audit trail of everything they did, which is often
+needed after somebody leaves. A group holds no history of its own: who was added,
+and when, lives in the audit events. And a deprovisioned group that lingers keeps
+granting whatever it grants.
 
 A member naming a person this source never provisioned is a 400 rather than
-a 500. An upstream retries a 500 unchanged forever, and acts on a 400.
+a 500. An upstream keeps retrying a 500 unchanged, and acts on a 400.
 
 ## What is not implemented, and therefore not advertised
 
@@ -239,10 +236,9 @@ these are not:
 |---|---|
 | sort, etag, changePassword | `ServiceProviderConfig` says `supported: false` |
 
-Advertising a capability that 404s is the failure this project sweeps for. That
-is why `/Groups` entered `/ResourceTypes` only when it was implemented. It is
-also why `ResourceTypes` now counts its own list, rather than carrying a number
-beside it that can drift.
+Signari does not advertise a capability that answers 404. So `/Groups` entered
+`/ResourceTypes` only when it was implemented, and `ResourceTypes` counts its own
+list, rather than carrying a number beside it that can drift.
 
 A list takes a filter in RFC 7644's grammar: `and`, `or`, `not`, brackets, and
 every attribute comparison of its Table 3, over what the two resources return.
@@ -265,7 +261,7 @@ identifier is opaque, and two that differ by case are two people. An attribute
 can be written with its schema. A person with no address is not equal to any
 address, and `eq null` finds them.
 
-`id eq` something that is not one of ours finds nobody, since an upstream may
+`id eq` something that is not one of Signari's finds nobody, since an upstream may
 hold ids from elsewhere. `co`, `sw` and `ew` take the value as text, so `%` is a
 percent sign.
 
@@ -322,8 +318,8 @@ with `PUT /admin/organizations/{orgID}/attributes`:
 | `department` | `department` |
 | `manager.value` | `manager` |
 
-Declaring is the whole decision. As for a value set any other way, the
-declaration says:
+The declaration decides how a value is handled. As for a value set any other
+way, it says:
 
 - whether a value is personal, and so sealed under the person's key and
   destroyed with it;
@@ -340,8 +336,8 @@ array of one, and its `displayName` is not kept. `remove`, `null` and an empty
 string clear a value.
 
 - An attribute that is not declared is **not stored and not refused**. The
-  request succeeds, as it does for a phone number, and the log names it. Nobody
-  has decided anything about such a value, so it has no erasure story.
+  request succeeds, as it does for a phone number, and the log names it. No
+  declaration says how such a value would be handled or erased.
 - A value that does not fit the declared type, or that would clear a required
   attribute, is a **400** with `scimType` `invalidValue`. Nothing in the request
   is applied.

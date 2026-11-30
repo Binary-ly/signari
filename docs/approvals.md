@@ -39,7 +39,7 @@ signari api POST /admin/approvals/<id>/approve                    # as somebody 
 signari api POST /admin/approvals/<id>/reject                     # or turn it down
 ```
 
-**The approver makes the change, as themselves.** Approving replays the request
+The approver makes the change, as themselves. Approving replays the request
 through the API as the approver. Their token, scopes and organisation apply, and
 so do the checks on privileged people, as if they had sent it. The change's own
 audit record names the approver, and `admin.approval_granted` names who asked.
@@ -48,15 +48,15 @@ So an approval can never reach further than its approver could alone. An approve
 without the scope gets the change's own refusal, and the request stays waiting
 for somebody who has it.
 
-**The one who asked cannot approve it.** A person signed in to the console is the
-person, whichever role binding they hold. A token is itself, so somebody who holds
-two tokens is two askers. Give each person their own credential.
+The one who asked cannot approve it. A person signed in to the console counts as
+one asker, whichever role binding they hold. Each token counts as one asker too, so
+somebody who holds two tokens counts as two askers. Give each person their own credential.
 
-**Turning one down** takes the scope the change needs. Otherwise a token with no
-right to erase anybody could stop every erasure. The one who asked may always
+Turning a request down takes the scope the change needs. Otherwise a token with no
+right to erase anybody could stop every erasure. The one who asked can always
 withdraw it.
 
-**Relaxing the rule waits too.** A request that takes a kind out of
+Relaxing the rule waits too. A request that takes a kind out of
 `approvals_required` answers `202`, and waits for a second person. The rest of
 the request waits with it. Otherwise one token could turn the rule off and
 then act alone. Adding a kind takes effect at once.

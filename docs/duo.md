@@ -32,7 +32,7 @@ written.
 
 ## Duo must have challenged the person signing in
 
-Duo returns an ID token whose `preferred_username` is **who Duo actually
+Duo returns an ID token whose `preferred_username` is **the person Duo
 challenged**. Checking the token's signature, issuer, audience and expiry is not
 enough. Those checks alone would accept a successful Duo authentication of
 *somebody else* as proof for the account being signed into.
@@ -61,12 +61,12 @@ inside the signature.
 
 ## The health check goes before the redirect
 
-Never after. Once the browser has left, a Duo outage leaves the person on a page
-that will not load. It also leaves the engine unable to apply its own fail-open
+Once the browser has left, a Duo outage leaves the person on a page that will
+not load. It also leaves the engine unable to apply its own fail-open
 decision, because there is nothing left to decide.
 
 `signari duo set` runs the same check before storing anything. So a wrong secret
-key is a message now, not a failed sign-in later:
+key is reported when you run the command, not as a failed sign-in later:
 
 ```
 checking these keys against Duo... failed
@@ -76,7 +76,7 @@ signature. (code 40103)
   Nothing has been stored.
 ```
 
-## Fail closed by default, and fail-open means what it says
+## Fail closed by default, or fail open
 
 To "fail closed" is to refuse the sign-in when Duo cannot be reached. To "fail
 open" is to let the sign-in continue. This is what happens when Duo is
@@ -84,15 +84,15 @@ unreachable:
 
 | Duo is unreachable | what happens |
 |---|---|
-| `fail_open = false` (default) | the sign-in is **refused**, with an honest message |
+| `fail_open = false` (default) | the sign-in is **refused**, with a message that says why |
 | `fail_open = true`, another factor enrolled | that factor is asked for instead |
 | `fail_open = true`, nothing else | signed in with **`amr: [pwd]`** and `acr: 1` |
 
-The third row is the one that took two attempts. The first version returned
+The third row took two attempts to get right. The first version returned
 "not handled", and let the caller render a code prompt. A person whose only
 factor is Duo cannot answer that. So it was fail-*closed* with a confusing page,
-in a setting named fail-open. Only running it showed the difference: the status
-code was 200, and nothing looked wrong.
+in a setting named fail-open. The status code was 200, so this showed only when
+the flow was run.
 
 The second attempt failed in a different way. The fail-open path finished the
 sign-in by itself: it opened a transaction and handed over to the sign-in flow.
@@ -101,18 +101,17 @@ again. So Duo was asked again, failed open again, and another transaction was
 opened while the last one was still held.
 
 Each level kept its database connection. Once the pool was empty, every sign-in
-in the deployment was waiting on the Duo outage. That is the one moment
-fail-open exists for.
+in the deployment was waiting on the Duo outage, which is the situation fail-open
+is meant for.
 
 Now the challenge only *reports* that Duo failed open. The `mfa` stage records
 it in the sign-in's own transaction, and moves on. So Duo is asked once, one
 transaction is held, and one session is issued
 (`TestDuoFailingOpenSignsInOnceThroughThePasswordForm`, `…FromInsideTheFlow`).
 
-Note what the third row does **not** do: claim a second factor. `amr` carries
-only what was proven, so `acr` stays single-factor, and every policy asking for
-MFA still refuses. Fail-open decides whether the sign-in continues. It does not
-get to invent a factor.
+The third row does **not** claim a second factor. `amr` carries only what was
+proven, so `acr` stays single-factor, and every policy asking for MFA still
+refuses. Fail-open decides only whether the sign-in continues.
 
 Both are audited, with their own event types:
 
@@ -124,10 +123,9 @@ mfa.skipped_duo_unavailable
 So "how often did we sign people in without a second factor?" is a question the
 audit trail can answer.
 
-The default is fail closed, and that costs something real: a Duo outage stops
-every enrolled person signing in. The other side is worse, in a way that is
-hard to see. An attacker who can stop one victim's traffic reaching Duo has
-removed their second factor, and blocking one host is not a high bar.
+The default is fail closed, so a Duo outage stops every enrolled person signing
+in. With fail-open, an attacker who can stop one victim's traffic reaching Duo
+has removed their second factor, and blocking one host is not difficult.
 
 ## Everything else that is checked
 
@@ -135,40 +133,39 @@ Signari also checks each of these in Duo's answer:
 
 | | |
 |---|---|
-| algorithm | fixed at HS512, never read from the header — `alg: none` is refused |
+| algorithm | fixed at HS512, never read from the header, so `alg: none` is refused |
 | issuer | `https://<api-host>/oauth/v1/token`; another Duo account is not ours |
 | audience | this integration's client id |
-| expiry | required — a token with no `exp` would be a permanent second factor |
+| expiry | required: a token with no `exp` would be a permanent second factor |
 | `auth_result.status` | a `deny` from Duo is a refusal, not a successful exchange |
 | state | 22–1024 characters, inside the signed request, **single-use** |
 | API host | must be `duosecurity.com` or `duofederal.com`, in code *and* in a database constraint |
 
-The host constraint is not fussiness. Every call carries a signed assertion
-naming this integration. A host somewhere else hands that assertion to whoever
-runs it.
+Every call carries a signed assertion naming this integration, so a host
+anywhere else would hand that assertion to whoever runs it.
 
 ## No JWT library
 
-Signari checks Duo's tokens with thirty lines of `crypto/hmac`. A JWT library in
-the authentication path is a supply chain in the authentication path, and this
-one only ever needs HS512.
+Signari checks Duo's tokens with thirty lines of `crypto/hmac`. A JWT library
+would add a dependency to the authentication path, and this check only needs
+HS512.
 
 ## Verified
 
 This was verified against a Duo stand-in that speaks the real protocol. The
 stand-in was built with Python's `hmac`/`hashlib`, not with this engine's code,
-so an accepted token is two implementations agreeing:
+so an accepted token means two separate implementations agree:
 
 | | |
 |---|---|
 | password → Duo | 303 to the prompt, challenge recorded, **no session yet** |
 | callback | `acr: 2`, `amr: [pwd, mfa]`, `mfa.duo_succeeded` audited |
 | Duo answers about another person | 400, no session |
-| Duo is down, fail closed | 400, honest message |
+| Duo is down, fail closed | 400, a message that says why |
 | Duo is down, fail open, no other factor | signed in, `amr: [pwd]` only |
 | keys checked at `duo set` | wrong secret refused before anything is stored |
 
-### The stand-in is not a production affordance
+### The stand-in works only outside production
 
 `SIGNARI_DUO_BASE_URL` is refused unless `SIGNARI_INSECURE_ISSUER=1` is already
 set. That is, unless the deployment has already declared itself not production:
@@ -184,5 +181,5 @@ point the second factor at another server
 A person whose only second factor is Duo has one: `HasSecondFactor` counts a Duo
 enrolment, so the sign-in flow asks for Duo rather than signing them in on a
 password alone. The test that guards this names every credential table and what
-it is, and fails when a new table appears that nobody has classified, so a new
+it is, and fails when a new table appears that has not been classified, so a new
 kind of factor cannot be left out of the gate.

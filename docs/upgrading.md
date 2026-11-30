@@ -18,8 +18,7 @@ signari verify                # whether this binary may serve this database
 ```
 
 There are no down migrations. A migration that dropped a column cannot give the
-data back, and a down script that pretends to would be untested on the one day
-it runs. Two things take their place: a release before a migration can be
+data back, and a down script that tried would be untested when it was needed. Two things take their place: a release before a migration can be
 allowed to keep running against it, and everything else is rolled back by
 restoring the backup taken before the upgrade.
 
@@ -126,15 +125,15 @@ author's to rule out.
 
 From v0.2.0, `serve` refuses to start when `SIGNARI_DSN`, or
 `SIGNARI_READ_DSN` when the Admin API has a read replica, signs in as, acts as or
-may `SET ROLE` to a superuser or a role with `BYPASSRLS`. The reason is not
-row-level security: the engine's own role, `signari_engine`, reads every
-organisation by design. It is that a superuser can run programs and read files on
+may `SET ROLE` to a superuser or a role with `BYPASSRLS`. Row-level security is
+not the reason, since the engine's own role, `signari_engine`, reads every
+organisation by design. The reason is that a superuser can run programs and read files on
 the database server (`COPY ... PROGRAM`, `pg_read_server_files`), change that
 database server's configuration (`ALTER SYSTEM`) and reach every database on the
 cluster, the console's `admin` schema among them, and a `BYPASSRLS` role passes every
 row-level policy on every table it may read. The engine needs none of that, so
-serving as either hands a compromised engine, or one SQL injection, powers it
-never uses. v0.1.0's README and its compose file both served as a superuser.
+serving as either would give a compromised engine, or a single SQL injection,
+powers the engine never uses. v0.1.0's README and its compose file both served as a superuser.
 
 v0.1.0's `signari doctor` cannot see this, so check before you upgrade with the
 connection the engine serves with now:

@@ -22,10 +22,10 @@ signari export audit -out audit.csv
 signari export audit -org <uuid> -from 2026-01-01 -until 2026-02-01
 ```
 
-## Any system can produce a CSV
+## Prove the export is complete
 
-The question a compliance reviewer cannot normally answer is whether the export is
-**complete and unedited**. A CSV is a text file. One row removed between the
+A compliance reviewer needs to know whether the export is **complete and
+unedited**. A CSV is a text file. One row removed between the
 database and the reviewer looks exactly like a row that never existed.
 
 This trail is hash-chained: each entry commits to its predecessor. So the export
@@ -34,12 +34,11 @@ carries the chain with it:
 - The chain is **verified before any rows are written**.
 - The verification and the rows are read from **one snapshot**, so a row written
   while the export runs is in neither.
-- `entry_hash` is a column, not a footnote.
+- Each row includes its `entry_hash` as a column.
 - The summary states the first and last hash of the range.
 
 Together, those let a reviewer confirm that the file they hold is the trail the
-database has. A later dispute can then be settled by recomputation, instead of
-trust.
+database has. A later dispute can then be settled by recomputing the hashes.
 
 At the end of an export, the summary looks like this:
 
@@ -52,26 +51,24 @@ At the end of an export, the summary looks like this:
 ```
 
 The summary goes to **stderr**. So redirecting stdout to a file still shows the
-administrator what they produced. It also means an integrity statement can never be
-mistaken for a row of data.
+administrator what they produced. It also keeps the summary out of the rows of
+data.
 
-A failed verification is stated loudly, and exits non-zero. An export that quietly
-omitted it would carry the appearance of integrity without the fact. That is worse
-than no export at all.
+A failed verification is reported, and the command exits non-zero.
 
 ## Pseudonymous by construction
 
 The trail stores `subject_id`, never an email address, and never an IP address
 treated as identity. So an export says what happened to which account. Resolving an
-account to a person is a separate, deliberate step somebody has to take.
+account to a person is a separate step.
 
 ## Entries outlive what they name
 
-An audit entry is not current state. It records what was true when it was
-written. So an entry keeps its `org_id` and `admin_token_id` after the
-organisation or the admin token they name is deleted. An entry naming an
-organisation or token that no longer exists is not dangling: that is the point.
-Referential integrity is a rule for current state.
+An audit entry records what was true when it was written, not current state. So
+an entry keeps its `org_id` and `admin_token_id` after the organisation or the
+admin token they name is deleted. An entry that names an organisation or token
+that no longer exists is expected. Referential integrity is a rule for current
+state.
 
 Both columns are inside the chain hash. A database rule that cleared them on a
 deletion would rewrite history, and every rewritten entry would then fail
@@ -79,11 +76,11 @@ verification. Revoking admin tokens is routine, so the chain would report
 tampering after ordinary administration.
 
 `TestRevokingATokenDoesNotRewriteHistory` asserts that no foreign key on
-`core.audit_events` can change a written entry, because adding one back looks
-like tidying.
+`core.audit_events` can change a written entry, because adding one back could
+look like a harmless clean-up.
 
 A hash chain cannot be re-sealed, since rehashing the affected entries would
-defeat the mechanism. If a chain is ever broken, the honest record is a
+defeat the chain. If a chain is ever broken, record a
 [checkpoint](audit-chain-fork.md#living-with-a-chain-that-is-already-broken)
 that says why, in the trail itself.
 

@@ -8,12 +8,10 @@ sign-in providers. It also has screens for Security Assertion Markup Language
 ([SAML](glossary.md#saml)) providers and System for Cross-domain Identity
 Management ([SCIM](glossary.md#scim)) targets.
 
-Everything those screens show was already working and was **CLI-only**: you could
-see it only from the command-line interface (CLI). An administrator who wanted to
-know what was configured had to connect to a server over Secure Shell (SSH). In
-practice nobody looked, and the half-configurations `signari doctor` reports are
-exactly the ones that go unnoticed for months. Each screen now leads with what is
-wrong.
+Each screen leads with what is wrong, such as the half-configurations that
+`signari doctor` reports. Before these screens, you could see this configuration
+only from the command-line interface (CLI), by connecting to a server over Secure
+Shell (SSH).
 
 > [!NOTE]
 > The screens are views. The few actions on them, like every other change, go
@@ -26,12 +24,12 @@ The console has a screen for each of these, and each answers one question:
 | Screen | Answers |
 | --- | --- |
 | SAML providers | which are registered, and which are half-configured |
-| Sign-in providers | which are enabled, and whether sign-up can actually succeed |
+| Sign-in providers | which are enabled, and whether sign-up can succeed |
 | Groups | membership, and who the group is released to |
 | Provisioning | whether SCIM is writing, and who is still active downstream |
-| Admin tokens | scopes, expiry, last use — for this organisation only |
+| Admin tokens | scopes, expiry and last use, for this organisation only |
 | Relations | who holds what on what, directly and in force. A relation held through a parent or a team has no row of its own, and the screen says so |
-| Authorization model | the file in force, as it was written. None means nothing is permitted, which is worth seeing before an application reports it |
+| Authorization model | the file in force, as it was written. None means nothing is permitted |
 | Scopes, Attributes, Claim mappers | what the organisation declares, so a token's contents can be read without a configuration file to hand |
 | Directories, Inbound SCIM | where people come from, and how the last sync went. Credentials are not in the views |
 | Sign-in journeys | every path through the flow in force, from the engine's own walker |
@@ -49,9 +47,9 @@ action is refused rather than made over it:
   `subjects:erase`.
 
 The console is one organisation's. There is no organisation switcher, because the
-organisation a request is scoped to comes from the administrator's own record. A
-selector the caller could set would be no boundary. Work across organisations is
-done through the Admin API.
+organisation a request is scoped to comes from the administrator's own record, so
+a caller cannot choose another one. Work across organisations is done through the
+Admin API.
 
 ## Signing in to the console
 
@@ -77,24 +75,22 @@ remember-me cookie issued before.
 
 The screens read views in `core_v1`, through Eloquent models whose `save()`
 throws. Eloquent is Laravel's database layer, and the console is a Laravel
-application. The console has no privilege on schema `core` at all, by design.
-Writes still go through the engine's Admin API or the
-CLI. A second write path that could
-disagree with the engine would undo the thing that makes the boundary worth
-having.
+application. The console has no privilege on schema `core`. Writes go through the
+engine's Admin API or the CLI, so there is no second write path that could
+disagree with the engine.
 
-That boundary is not theoretical. The first version of the test for these screens
+PostgreSQL enforces this. The first version of the test for these screens
 queried `core.saml_providers` directly to find a fixture, and PostgreSQL refused
 it: `permission denied for schema core`. The test was rewritten to go through the
 scoped view like everything else.
 
-## The gap this surfaced
+## Row-level security on admin tokens
 
-**`core.admin_tokens` had no row-level security.** Every other table that holds an
-organisation's data has it `FORCE`d, and that one was added without it. Nothing
-was exposed while only the engine read the table. The moment the console reads
-it, though, a missing policy means one organisation's screen lists every
-organisation's credentials, by name and scope.
+`core.admin_tokens` was added without row-level security, although every other
+table that holds an organisation's data has it `FORCE`d. Nothing was exposed while
+only the engine read the table. Once the console reads it, a missing policy would
+let one organisation's screen list every organisation's credentials, by name and
+scope.
 
 The table now has this policy:
 
@@ -103,9 +99,9 @@ CREATE POLICY admin_tokens_org_isolation ON core.admin_tokens
     USING (core.is_engine() OR org_id = core.current_org_id())
 ```
 
-`core.is_engine()` is load-bearing. The engine looks a token up **before** it
-knows which organisation the caller belongs to. Finding that out is the entire
-point of the lookup, so the engine has no organisation to match against. Without
+The policy depends on `core.is_engine()`. The engine looks a token up before it
+knows which organisation the caller belongs to, because the lookup is how it finds
+out. So the engine has no organisation to match against. Without
 the bypass, every Admin API request would fail with 401, and the failure would
 read as a credential problem rather than a policy one.
 
@@ -128,35 +124,33 @@ token after it is minted. A test asserts that the view exposes no column named
 
 ## What the screens are for
 
-Each one leads with **state**, not with a list, because the reason to open them is
-almost always "is anything broken". These are the problems they put first:
+Each one leads with state, not with a list, because you usually open them to find
+out whether anything is broken. These are the problems they put first:
 
 - Take a SAML provider that requires signed authentication requests, called
-  "AuthnRequests", with **no certificate on file**. It refuses every sign-in, and
+  "AuthnRequests", with no certificate on file. It refuses every sign-in, and
   looks correct in every individual column.
 - A generic OpenID Connect ([OIDC](glossary.md#oidc)) provider that allows sign-up
-  **without trusting its email verification** refuses every sign-up.
-- A SCIM target in **dry run** looks configured, reports no errors and writes
+  without trusting its email verification refuses every sign-up.
+- A SCIM target in dry run looks configured, reports no errors and writes
   nothing.
-- An admin token that **expires in nine days** takes the console down at 3am.
+- An admin token that expires in nine days stops the console working when it
+  expires.
 
-Navigation badges count the misconfigured rows, not the total. A badge showing
-"1,204 groups" is decoration. One showing "2" next to a warning is a number to act
-on.
+Navigation badges count the misconfigured rows, not the total.
 
-Group releases match on the group's **name**, so the groups screen shows
-`released_to_clients` and `released_to_saml`. Renaming a group silently removes it
-from every allow-list that mentioned it, and nothing reports an error.
+Group releases match on the group's name, so the groups screen shows
+`released_to_clients` and `released_to_saml`. Renaming a group removes it from
+every allow-list that mentioned it, and nothing reports an error.
 
 ## Tested with rows in them
 
 An empty list evaluates no "column closures" at all: the functions that fill each
-column only run when there is a row. So a screen that fails with a 500 error the
-moment real data appears looks perfectly healthy until the day it is needed.
+column only run when there is a row. So a screen that fails with a 500 error on
+real data can still pass a test against an empty list.
 
-That has already happened once in this console, with three closures whose
-parameters Filament, the library the console's screens are built with, could not
-inject. So the tests
-assert that a real provider's entity ID is visible, not merely that the page
+This happened once in this console, with three closures whose parameters Filament,
+the library the console's screens are built with, could not inject. So the tests
+assert that a real provider's entity ID is visible, not only that the page
 returns 200. Separately, they assert that an administrator in another
 organisation, or in none, cannot see it.

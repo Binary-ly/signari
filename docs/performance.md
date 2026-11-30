@@ -40,8 +40,8 @@ the global bucket, which refuses excess rather than queueing it. So 51 a second 
 what the limit and this laptop allowed together, not the most the laptop could do.
 
 Read the two latencies together. Sign-in is dominated by Argon2, the password
-hash, which is expensive on purpose. The token exchange, the operation a busy
-application actually repeats, is a millisecond.
+hash, which is expensive on purpose. The token exchange, which a busy
+application repeats most, takes about a millisecond.
 
 The global bucket is one of three limits on a sign-in:
 
@@ -63,7 +63,7 @@ job.
 
 ## What it left behind
 
-What the run left behind is more interesting than the throughput:
+The run left this state behind:
 
 ```
 audit chain     0 new forks across ~3,100 concurrent writes
@@ -71,9 +71,8 @@ codes           0 unconsumed
 connections     8
 ```
 
-The audit chain is the one worth dwelling on. It **forked whenever two events
-were written at once**, until the advisory lock went in. See [the audit chain
-fork](audit-chain-fork.md).
+Before the advisory lock was added, the audit chain forked whenever two events
+were written at once. See [the audit chain fork](audit-chain-fork.md).
 
 This "soak", a long run under steady load, is the first evidence the fix holds at
 scale. The only forks in that database are the two at rows 135/136 and 279/280
@@ -85,17 +84,16 @@ On a database created after the fix, the export verifies:
 Chain verified over all 279 entries.
 ```
 
-On the older one it refuses, correctly and permanently:
+On the older database, verification fails, and always will:
 
 ```
 WARNING: the audit chain is BROKEN at entry 136 (after checking 92).
 signari: the audit chain did not verify
 ```
 
-That is the honest cost of a chain. A deployment that hit the bug can never
-produce a verified export of that history again. There is no repair tool, because
-rewriting entries to close a fork is precisely the operation the chain exists to
-make detectable.
+A deployment that hit the bug can never produce a verified export of that history
+again. There is no repair tool. Closing a fork would mean rewriting entries, and
+the chain exists to make that detectable.
 
 ## A million people
 
@@ -120,9 +118,9 @@ refresh              4.56     20.2          3.05     11.3
 userinfo             1.50     6.52          1.12     5.45
 ```
 
-The size of the directory does not show in these. That is the result, and what it
-took to be able to say so is below. Everything was found by counting the rows read
-by sequential scan during the run, rather than by the clock:
+The size of the directory does not show in these figures. Getting there took the
+fixes below. Each problem was found by counting the rows read by sequential scan
+during the run, rather than by the clock:
 
 - **On every sign-in.** An organisation's budgets were read through the text of
   its key, which no index serves. The instance's first organisation was read and
@@ -132,8 +130,8 @@ by sequential scan during the run, rather than by the clock:
   trail, 3.4 s at five million events, every minute for the life of the
   deployment.
 
-The second list was longer than the seed could show. Five more sweeps had no
-index, on tables that were only cheap because nothing had been put in them.
+The janitor had more problems than the seed data could show. Five more sweeps had
+no index, on tables that were cheap only because they were empty.
 
 So the tests now run a real pass and a real sign-in past the planner. They ask of
 each statement whether any index could serve it, rather than keeping a list of
@@ -141,7 +139,7 @@ statements somebody remembered.
 
 This is one node on one machine, so read it for the shape. A sign-in makes many
 round trips, and what a network between the engine and its database does to it is
-not in these numbers. The next section is.
+not in these numbers. The next section measures that.
 
 ## Three nodes, a million people, the database across the network
 
@@ -180,8 +178,8 @@ A sign-in crosses the nodes. The authorization request, the password, the consen
 and the code each reach whichever node the balancer picks, and every one finished.
 It is Argon2id that sets its price, as on one machine.
 
-Two settings were changed for the run. Each refusal that led to them was the
-engine doing what it should:
+Two settings were changed for the run, because the engine refused requests as it
+was designed to:
 
 - **Sign-in took turns through 1,000 people.** With sixteen workers signing one
   person in together, every refusal in the audit trail was
@@ -259,10 +257,10 @@ once per mention. So a hundred questions cost twelve times what ten did, on the
 same five statements. Counting statements, which a test does, could not see it.
 The lists are made distinct now.
 
-Getting to a hundred thousand people found more than the measurements did,
-because it took over half an hour and was not finished. Bringing people in took
-time that grew with the square of how many, and only on a deployment that had
-never held any:
+Loading a hundred thousand people found more problems than the measurements did:
+it took over half an hour and did not finish. Bringing people in took time that
+grew with the square of how many, and only on a deployment that had never held
+any:
 
 | | before | after |
 |---|---|---|
@@ -327,16 +325,16 @@ table since it was filled, so the planner took 100,000 rows for a handful. A rea
 table has statistics by then, and a load test run straight after a bulk load does
 not. So analyse first.
 
-And a batch of three runs read a quarter of the others, for no reason anyone
-found. That is why two builds are measured in turn, and more than once, before
-anything is believed.
+A batch of three runs also read a quarter of the others, for no reason that was
+found. So two builds are measured in turn, more than once, before a result is
+trusted.
 
 Recording a token's use on every request looked like the cause of the 44. It was
 not. With it and without it, in turn, the runs overlap, and it stayed as it was.
 
 ## Everything else a deployment does
 
-None of this had ever been measured. It used the same machine and 100,000 people.
+None of this had been measured before. It used the same machine and 100,000 people.
 The engine ran against a real upstream built into the load driver: an OpenID
 provider, a SCIM server and a directory. There were two or three runs of each with
 no errors, but for the two long runs at the end:
@@ -369,15 +367,14 @@ paced at 6,000 a minute per client, which is 100 a second through one
 application. So those lines are short windows under that, and not rates to
 sustain.
 
-Measuring these found three things that were wrong, which is more than the
-numbers did.
+Measuring these found three problems:
 
 **A sign-in through a provider that began at an application ended at a 404.**
 After the upstream sign-in, the engine sent the person to `/authorize`. It serves
 `/oauth2/authorize`. Every earlier check of a provider stopped at
 the session. The test beside the code had the same wrong path written out, so it
 passed. It took a driver that insists on a redeemed code at the end. The router
-now vouches for every path written down for a browser.
+now checks every path written down for a browser.
 
 **Starting a device sign-in had no limit.** It answered 3,000 a second, each one a
 row that lives ten minutes. The client authenticates nothing when it is public. A pushed request had been fixed for exactly that, and this had not. It is
@@ -536,9 +533,8 @@ The harness is [the bench tool](../tools/bench/README.md), in `tools/bench`. It
 runs full flows, reports latency percentiles, and counts load shed separately from
 failures.
 
-That distinction matters. A 429 is the engine working, and counting it as a
-failure hides whether anything is actually broken. Until October 2026 the harness
-was a file in a session scratchpad that nobody else could run.
+A 429 means the engine is working as designed, and counting it as a failure would
+hide real failures.
 
 ## What this is not
 

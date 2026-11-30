@@ -1,4 +1,4 @@
-# CORS: which endpoints, and the one that must never have it
+# Calling Signari from a browser (CORS)
 
 ## Introduction
 
@@ -34,7 +34,7 @@ Each endpoint has one of three policies:
 In this table, `*` means any origin may read the answer. "Registered client
 origin" means only the origins of the application's own redirect URIs may.
 
-## The prohibition, and why it is a test rather than a comment
+## The authorization endpoint
 
 RFC 9700 §2.6 says:
 
@@ -48,22 +48,22 @@ cross-origin turns a redirect-based flow into a readable one.
 
 The policy is a `switch` whose `corsClientOrigin` case already lists several
 `/oauth2/...` paths. The natural way to add the next OAuth endpoint is to widen
-that case, which is exactly how the forbidden one would get added. So
-`TestTheAuthorizationEndpointNeverGetsCORS` asserts it, and the mutation that
+that case, and the authorization endpoint could be added the same way by mistake.
+So `TestTheAuthorizationEndpointNeverGetsCORS` asserts it, and the mutation that
 adds `oidc.PathAuthorize` to that case fails it.
 
 ## Where the allowed origins come from
 
-Signari allows the origins of the application's own **registered redirect URIs**.
-There is nothing else, and no new setting.
+Signari allows the origins of the application's own registered redirect URIs.
+No other origins are allowed, and there is no setting.
 
 Private-use scheme redirects (`com.example.app:/cb`) are skipped. A native
 application has no browser origin, so it cannot be the source of a cross-origin
 fetch.
 
 The set is cached for a minute. On a database error, the previous answer is served
-rather than an empty one. Returning nothing would refuse every SPA at once. And
-this list only ever widens what a browser may *read*, never what it may *do*.
+rather than an empty one. Returning nothing would refuse every SPA at once. The
+list only widens what a browser may read, never what it may do.
 
 ## Credentials are never allowed
 
@@ -72,15 +72,13 @@ enforces that it stays absent.
 
 OAuth clients authenticate with a secret or an assertion inside the request, not
 with ambient cookies. Signari's session cookie is `__Host-` prefixed and
-SameSite=Lax precisely so that it does not travel cross-site.
+SameSite=Lax so that it does not travel cross-site.
 
-Setting the credentials flag alongside a reflected origin would undo that, on the
-endpoints where it matters most. And it would buy nothing a real application
-needs.
+Setting the credentials flag alongside a reflected origin would undo that, and no
+application needs it.
 
-The test skips comment lines, because `cors.go` names the header in prose to
-record why it is absent. A check that cannot tell an explanation from an
-implementation would force the explanation to be deleted.
+The test skips comment lines, because `cors.go` names the header in a comment to
+record why it is absent.
 
 ## Verified against a running engine
 
@@ -89,7 +87,7 @@ These requests were made against a live Signari:
 | Request | Result |
 |---|---|
 | Preflight `POST /oauth2/token`, `Origin: https://app.example` (registered) | 204 with `Allow-Origin: https://app.example`, `Allow-Methods`, `Allow-Headers`, `Max-Age`, `Vary: Origin` |
-| Same, `Origin: https://evil.example` (not registered) | 204 with **no** CORS headers — the browser refuses the real request |
+| Same, `Origin: https://evil.example` (not registered) | 204 with **no** CORS headers, so the browser refuses the real request |
 | Preflight `GET /oauth2/authorize` from a registered origin | 204 with **no** CORS headers |
 | `GET /.well-known/openid-configuration` from any origin | `Allow-Origin: *` |
 

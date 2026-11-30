@@ -15,7 +15,7 @@ This follows the Client ID Metadata Document draft
 ([draft-ietf-oauth-client-id-metadata-document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/)).
 It is off until you add a rule with `signari client-metadata allow`.
 
-## Nothing happens until you say so
+## Allowing documents
 
 With no rule, no document is ever fetched. A URL for a `client_id` is then an
 unknown application like any other.
@@ -32,9 +32,8 @@ signari client-metadata forget -url-prefix https://mcp.example.com/
 A prefix has to name a host and end in `/`. So `https://good.example` cannot also
 cover `https://good.example.evil.test/`.
 
-There is no way to write "anybody". Letting any site on the internet ask your
-people to sign in is a decision about phishing. It would need more than a line
-here.
+You cannot write a rule that allows any URL. Letting any site on the internet ask
+your people to sign in would help phishing sites.
 
 Where several rules match, the longest wins. With no `-scopes`, an application
 gets `openid` and nothing else. Whatever a document asks for beyond the list is
@@ -66,8 +65,8 @@ The application serves something like this:
 
 From then on, it is an application like any other, in the rule's organisation.
 
-It shows on the consent page as `Example Tools (mcp.example.com)`. The name is
-anybody's to choose, and the host is the part that cannot be faked. It is never
+It shows on the consent page as `Example Tools (mcp.example.com)`. Any site can
+choose the name, but not the host. It is never
 "first-party", the kind of application that skips consent, so a person always
 sees that page. `logo_uri` is not read at all.
 
@@ -81,14 +80,14 @@ speak for another. The URL itself is https with a path. It has no userinfo (a na
 before the host, as in `name@host`), no fragment and no dot segments.
 
 A shared secret of any kind is refused, whether by `client_secret` or by an
-authentication method that needs one. There is no way to have agreed one.
+authentication method that needs one, since there has been no way to agree on one.
 So is any `grant_type` beyond `authorization_code` and `refresh_token`, and any
 `response_type` but `code`.
 
 **Redirects.** A `redirect_uris` entry has to be at the document's own origin, or
 on `http://127.0.0.1` or `http://[::1]`, where a native application listens.
 Without that, a document at evil.example could name a redirect at somebody else's
-application and ride on its name. The draft leaves that to Signari to refuse
+application and borrow its name. The draft leaves that to Signari to refuse
 (§8.1).
 
 A native application with a custom scheme is refused for the same reason, because

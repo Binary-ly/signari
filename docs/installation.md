@@ -392,7 +392,8 @@ settings it needs.
 ### Open the link
 
 Open the link in a browser and choose a password of at least 15 characters, such
-as four unrelated words. That makes the first account. The link works once, and is stored only as a hash, so nobody can show it again.
+as four unrelated words. That makes the first account. The link works once, and
+is stored only as a hash, so it cannot be shown again.
 
 If you lose it before it is used, run `signari bootstrap` with the environment
 file loaded. It withdraws the old link and prints a new one:
@@ -432,14 +433,14 @@ The root key encrypts every secret Signari stores. These include its signing key
 the secrets behind people's authenticator apps and directory passwords. They also
 include the secrets of Remote Authentication Dial-In User Service (RADIUS)
 devices.
-Signari never stores the root key in the database it protects. A database backup
-that contained its own key would protect nothing.
+Signari never stores the root key in the database it protects, so a copy of the
+database does not hold the key that decrypts it.
 
-That design has a cost. The database and the root key are one backup, and
-neither is any use without the other.
+As a result, the database and the root key are one backup, and neither is any use
+without the other.
 
 > [!WARNING]
-> Lose the root key, and every secret Signari sealed with it is gone for good.
+> Lose the root key, and every secret Signari sealed with it is lost permanently.
 > No token it signed can be checked, and every authenticator app stops working.
 > Keep a copy of the key off this machine today, beside your database backups.
 
@@ -497,8 +498,8 @@ signari uninstall -yes -delete-root-key -drop-database -confirm <code>
 ```
 
 > [!WARNING]
-> Deleting the root key and keeping the database leaves its secrets unreadable
-> for good, so uninstall asks you to type a sentence saying so.
+> Deleting the root key and keeping the database leaves its secrets permanently
+> unreadable, so uninstall asks you to type a sentence saying so.
 
 What uninstall keeps stays listed in the manifest, so a later run can remove it.
 

@@ -60,7 +60,8 @@ cd deploy && docker compose --profile first-run --profile demo up -d
 ```
 
 The image makes a `DJANGO_SECRET_KEY` each time it starts unless it is given one, so
-none is built into it. It trusts the development CA under `deploy/tls` through
+none is built into it. It trusts the development certificate authority (CA) under
+`deploy/tls` through
 `REQUESTS_CA_BUNDLE`.
 
 Python 3.13 and later hold a CA certificate to RFC 5280, which says one MUST carry

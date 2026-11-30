@@ -26,7 +26,7 @@ and how Signari meets it:
 | Implement OAuth 2.1 with measures for confidential and public clients | MUST | yes |
 | Provide OAuth 2.0 Authorization Server Metadata (RFC 8414) | MUST | yes, at `/.well-known/oauth-authorization-server` (inserted before the issuer's path, §3.1) as well as the OpenID location |
 | Support Dynamic Client Registration (RFC 7591) | SHOULD | yes, opt-in per deployment |
-| Only accept tokens valid for use with their own resources | MUST | yes — enforced at `/oauth2/userinfo` |
+| Only accept tokens valid for use with their own resources | MUST | yes, enforced at `/oauth2/userinfo` |
 | Rotate refresh tokens for public clients | MUST | yes, with reuse detection |
 | Validate exact redirect URIs against pre-registered values | MUST | yes |
 | Redirect URIs `localhost` or HTTPS only | MUST | yes |
@@ -34,15 +34,14 @@ and how Signari meets it:
 | Issue short-lived access tokens | SHOULD | 5 minutes by default; per client from one minute to an hour (`signari client set-lifetimes`) |
 | Honour RFC 8707 `resource` at both endpoints | — | yes, and it becomes `aud`, for an MCP server the organisation registered with `signari resource add` ([resource indicators](resource-indicators.md)) |
 
-Most of this was already true. Several rows became true earlier in this review,
-rather than by aiming at MCP. The audience enforcement at Signari's own resource
-came from RFC 9700 §2.3. The Proof Key for Code Exchange (PKCE, see the
-[glossary](glossary.md#pkce)) conformance fixes came from OAuth 2.1 §4.1.3.
+Several rows came from other work rather than from MCP. The audience enforcement
+at Signari's own resource came from RFC 9700 §2.3. The Proof Key for Code
+Exchange (PKCE, see the [glossary](glossary.md#pkce)) conformance fixes came from
+OAuth 2.1 §4.1.3.
 
-That is worth stating plainly. Being MCP-ready was mostly a consequence of being
-OAuth 2.1-correct. That is what the specification says MCP is: *"based on
-established specifications... but implements a selected subset of their
-features"*.
+MCP builds on OAuth 2.1, so conforming to OAuth 2.1 covers most of it. The
+specification describes MCP as *"based on established specifications... but
+implements a selected subset of their features"*.
 
 ## The gap: RFC 9728 Protected Resource Metadata
 
@@ -60,8 +59,7 @@ Signari is not only an authorization server. It is also a protected resource, fo
 its own `/oauth2/userinfo`, which takes an access token and returns claims.
 Neither the document nor the header existed.
 
-The consequence is not cosmetic. An MCP client's discovery flow **starts** with a
-401. The client reads `resource_metadata` from the challenge, fetches that
+An MCP client's discovery flow **starts** with a 401. The client reads `resource_metadata` from the challenge, fetches that
 document, and finds `authorization_servers`. Only then does it begin an OAuth
 flow. Without the header, a client that was never configured for Signari has
 nowhere to begin.
@@ -97,12 +95,12 @@ WWW-Authenticate: Bearer realm="signari",
 authorization and token endpoints, and
 `code_challenge_methods_supported: ["S256"]`.
 
-### Details worth noting
+### Other details
 
 The document is built from the **configured issuer, never the Host header**. It
-tells a client which authorization servers to trust for this resource. A caller
-who could influence that address would be choosing the answer to the question the
-document exists to answer. A test sends `Host: evil.example` and asserts it does
+tells a client which authorization servers to trust for this resource, so a
+caller who could influence that address could choose which authorization servers
+a client trusts. A test sends `Host: evil.example` and asserts it does
 not appear in the output.
 
 `dpop_signing_alg_values_supported` comes from the same allow-list `dpop.Verify`

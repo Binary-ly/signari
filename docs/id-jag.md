@@ -9,10 +9,9 @@ JSON Web Token (JWT, see the [glossary](glossary.md#jwt)) called an **Identity
 Assertion JWT Authorization Grant** (ID-JAG).
 
 It trades that grant at the other application's "authorization server", the
-service that issues its tokens, for an access token. The other application takes
-Signari's word for who Ada is. That is what a company's identity provider is for:
-an administrator decides which application may reach which, and nobody clicks
-through a popup.
+service that issues its tokens, for an access token. The other application accepts
+Signari's statement of who Ada is. An administrator decides which application can
+reach which, and Ada sees no popup.
 
 This follows
 [draft-ietf-oauth-identity-assertion-authz-grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/).
@@ -68,10 +67,10 @@ Signari checks all of these:
   somebody signed out or deactivated since gets nothing from an ID token that has
   not expired yet.
 - There is an entry for this application and that audience. A request for an
-  authorization server nobody here has a relationship with is `invalid_target`.
-  One that another application has an entry for is `access_denied`. So the
-  application can tell a wrong request from one to take up with whoever hands out
-  access.
+  authorization server that no application here has an entry for is
+  `invalid_target`. One that another application has an entry for is
+  `access_denied`. So the application can tell a mistaken request from one that
+  needs an administrator to grant access.
 - Each `resource` and `scope` is on the entry. Scopes mean what the other server
   says, so nothing on the entry is read as OpenID Connect's. Asking for none
   grants none.
@@ -89,8 +88,8 @@ The grant carries these claims:
 - `auth_time`, `acr` and `amr`, from the sign-in.
 
 Each grant issued is recorded as `oauth.id_jag_issued`, with its audience,
-resources and scopes. That is how an application reaching for somewhere new shows
-up.
+resources and scopes. These events show when an application starts reaching a new
+audience.
 
 The discovery document names `identity_chaining_requested_token_types_supported`
 once there is an entry.
@@ -114,19 +113,19 @@ A `typ` of `oauth-id-jag+jwt` adds to that:
   somebody else.
 - Each `resource` is one this organisation [governs](resource-indicators.md), and
   the access token is restricted to those.
-- `scope` buys no more than the application is registered for. `openid` is never
+- `scope` grants no more than the application is registered for. `openid` is never
   available, since nobody signed in here. With no `scope`, it gets the
   application's registration.
 
 No refresh token comes back. The grant is what an application presents again, and
-it can do that once, since each grant's `jti` is spent. Another grant is a token
-exchange away.
+it can do that once, since each grant's `jti` is spent. To get another, the
+application makes another token exchange.
 
 The discovery document names `authorization_grant_profiles_supported`. That says
 the profile is implemented, and nothing about whose grants are taken.
 
-**Who the person is here** comes from the provider's link to `sub`. So somebody
-who has never signed in through that provider is refused. No account is created
+Signari identifies the person from the provider's link to `sub`. So somebody who
+has never signed in through that provider is refused. No account is created
 from a grant's `email`.
 
 ## What is not here
@@ -135,8 +134,8 @@ from a grant's `email`.
   (SAML), as `subject_token`. The draft requires only that an identity assertion
   is taken, and ID tokens are. An application whose ID token has expired gets
   another by refreshing.
-- **`authorization_details`** in a grant, which is refused. Nothing here has a
-  policy for what to allow of them with no person looking.
+- **`authorization_details`** in a grant, which is refused. Signari has no policy
+  for which details to allow when no person is there to approve them.
 - **`actor_token`**, which the draft leaves to future work and which is ignored.
 - A **sender-constrained grant** (§9.11). Both ends always authenticate the
   application, and a grant carrying `cnf` is refused, since the proof it asks for

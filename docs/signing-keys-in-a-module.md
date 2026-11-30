@@ -86,9 +86,9 @@ With either one configured, every new signing key is made there. That includes
 the first keys `signari instance create` makes, each one `keys rotate` publishes,
 the successor the unattended rotation makes, and the federation key.
 
-There is no second switch for this. Keys made in software by a node with a module
-configured are the mistake a second switch would allow. A test fails if any of
-those paths makes a key any other way.
+There is no second switch for this, because one would let a node with a module
+configured make keys in software. A test fails if any of those paths makes a key
+any other way.
 
 Every node, and every `signari` command that touches keys, needs the same
 settings ([configuration](configuration.md#signing-keys-in-a-hardware-module)).

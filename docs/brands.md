@@ -40,14 +40,13 @@ It takes effect on the next page render. No restart.
 
 ## Tokens, never CSS
 
-The obvious way to build this is a text box holding custom CSS. It is also stored
-cross-site scripting aimed at the worst page in the product.
+Signari does not take custom CSS. A text box holding CSS would be stored
+cross-site scripting on the sign-in page.
 
 CSS can pull resources from anywhere. Attribute selectors with `url()`
 exfiltrate the page's own state a character at a time. And an administrator who
 can restyle the sign-in form can restyle it into one that looks identical and
-posts somewhere else — on the single page where people are asked to judge whether
-a site is genuine.
+posts somewhere else, on the page where people judge whether a site is genuine.
 
 So a brand is a fixed set of tokens. Every colour is validated as a hex literal
 before it is stored, again by a database constraint, and a third time before it
@@ -55,14 +54,11 @@ reaches the stylesheet. There is no path from a brand to arbitrary markup or
 arbitrary style rules, and a test feeds `#1a2b3c;} body{display:none` through
 the emitter to prove it.
 
-## Contrast is checked, not trusted
+## Contrast is checked
 
-Every deployment that offers colour customisation eventually has an organisation whose
-sign-in page is grey on white, because whoever chose the colours was matching a
-brand guide printed on paper and never looked at the result on a phone outdoors.
-
-The contrast ratio is arithmetic — WCAG 2.1 relative luminance — so it is
-checked when the colours are set:
+The contrast ratio is arithmetic, from the relative luminance defined in the Web
+Content Accessibility Guidelines (WCAG) 2.1, so it is checked when the colours are
+set:
 
 ```
 signari: button text on the button has a contrast ratio of 4.48:1, below the
@@ -70,19 +66,17 @@ signari: button text on the button has a contrast ratio of 4.48:1, below the
 or lighten the other
 ```
 
-`#777777` fails and `#767676` passes. One shade apart, and the difference
-decides whether error messages are legible. That is not a judgement anyone
-should be making by eye.
+`#777777` fails and `#767676` passes. They are one shade apart, which is too
+close to judge by eye.
 
 The threshold is 4.5:1, the level for body text, rather than the 3:1 allowed for
-large text — because the things that matter on these pages are field labels and
-the reason a sign-in was refused, and an error nobody can read becomes a call.
+large text. The text that matters on these pages is body text: field labels and
+the reason a sign-in was refused.
 
 ## All four colours or none
 
 A partial palette is refused. A custom background against a default text colour
-is the most common way a page becomes unreadable, and it happens because setting
-one colour feels like a small change.
+can make a page unreadable, so the four colours are set and checked together.
 
 ## An organisation's own
 
@@ -100,7 +94,7 @@ and on the console's Brand screen. Contrast is checked the same way on all of th
 
 What an organisation leaves out falls through to its instance: the name, the logo
 and the support link one at a time, the four colours together, because a background
-of one brand under the text of another is a pair nobody checked. Above, Bravo keeps
+from one brand under the text of another is a pair whose contrast was never checked. Above, Bravo keeps
 the instance's colours.
 
 A page takes the organisation of what it is answering, in this order:
@@ -176,7 +170,7 @@ signari theme check -theme-dir ./theme        # checks every organisation's too
 It lives on the deployment's own disk, not behind an organisation's token. It is
 read once at startup, and it follows every rule of a theme. A file that fails validation is refused for that
 page, and the deployment's page is served in its place. A directory that fails
-altogether costs that organisation its theme and nobody else anything. A directory
+altogether loses that organisation its theme, and affects no other organisation. A directory
 naming no organisation is logged at startup. Two instances served by one process
 read one theme directory, so organisations of theirs that share a slug share a
 directory.
@@ -192,13 +186,13 @@ Every page rendered by the engine: sign-in, consent, multi-factor authentication
 (MFA) enrolment and
 challenge, recovery, the device flow, the account page and the application
 portal. The colours are injected into the rendered page rather than referenced
-by each template, so a page cannot be missed — a sign-in page in default colours
-followed by a consent page in the customer's colours reads as though one of the
-two is not really theirs.
+by each template, so no page can be missed. A sign-in page in default colours
+followed by a consent page in the customer's colours would look as though one of
+the two was not theirs.
 
 The logo appears at the top of every page a person reads. The support link
-appears on the sign-in page too, but **only alongside a failure**, which is the
-moment it is worth anything.
+appears on the sign-in page too, but **only alongside a failure**, when the
+person may need help.
 
 The top of the page shows one owner at a time. A configured logo appears alone.
 A product name with no logo appears as text, because the product name is what
@@ -206,4 +200,4 @@ replaces "Signari". With neither, the page shows the Signari wordmark, drawn
 inline so it needs no request.
 
 `img-src https:` is added to the Content-Security-Policy only when a logo is
-actually configured. An unbranded deployment keeps `default-src 'none'`.
+configured. An unbranded deployment keeps `default-src 'none'`.

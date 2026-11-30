@@ -3,7 +3,7 @@
 ## Introduction
 
 When Ada signs out, she expects every Acme application she used to forget her as
-well. That is harder than it sounds. Some applications keep their session on
+well. Some applications keep their session on
 their own server, and some keep it in the browser. Applications that speak
 [SAML](saml.md) (Security Assertion Markup Language) are told in another way
 again.
@@ -28,7 +28,7 @@ reaches everything:
 | mechanism | reaches | reliability |
 |---|---|---|
 | **back-channel** (OIDC) | server-side sessions at applications | retried, parked failures surfaced |
-| **front-channel** (OIDC) | state the browser holds — cookies the application's server never sees, local storage, service workers | best effort, no completion signal |
+| **front-channel** (OIDC) | state the browser holds: cookies the application's server never sees, local storage, service workers | best effort, no completion signal |
 | **SAML front-channel chain** | SAML applications | sequential, per-provider result recorded |
 | **SAML SOAP** | SAML applications with a SOAP address, however the session ended | retried, parked failures surfaced |
 
@@ -124,7 +124,8 @@ person signed in to all of those.
 A person may sign in through another identity provider, such as their company's.
 After signing out of Signari, they are still signed in at that provider. Their
 next sign-in then goes straight through without asking them anything. On a shared
-machine, that is the wrong answer.
+computer, the next person to sign in through that provider would be signed in as
+them.
 
 An administrator can send them on to the provider to sign out there as well:
 
@@ -164,7 +165,7 @@ Signari has had it since the start. Its standard is called "Back-Channel Logout"
 
 What the back channel cannot reach is state the **browser** holds. An application
 might keep its session in a cookie its own server never inspects, in local
-storage, or in a service worker. After a perfect back-channel sign-out, that
+storage, or in a service worker. After a successful back-channel sign-out, that
 application is still signed in from the person's point of view. The front
 channel loads a URL in the browser that the application can act on.
 
@@ -181,10 +182,10 @@ Third-party cookie restrictions make it weaker still. A frame from another origi
 may be denied its own cookies, and then the application cannot identify the
 session to end.
 
-That is a real and growing limitation. The honest response is to say so, rather
-than report success because the frames were rendered.
+So Signari reports the front channel as best effort, and does not report success
+because the frames were rendered.
 
-## Details that are decisions
+## Design decisions
 
 **`iss` and `sid` are included** when the application asks for them. Without
 `sid`, an application holding several sessions for one person ends all of them or
@@ -204,7 +205,7 @@ out without their knowledge.
 
 **No JavaScript.** The page moves on with a `meta refresh`, because its Content
 Security Policy (CSP) forbids script entirely. Adding `'unsafe-inline'` to allow
-one would weaken the very page that renders third-party URLs.
+one would weaken the page that renders third-party URLs.
 
 **Frames load in parallel**, unlike the SAML chain, which must be sequential.
 SAML needs each application in the chain to redirect the browser onward, so those hops are
@@ -224,11 +225,11 @@ It depends on the identity provider's cookie being readable inside a third-party
 frame. Modern browsers block exactly that: Safari by default for years, Chrome
 through its third-party cookie work, and Firefox through Total Cookie Protection.
 
-The mechanism does not fail loudly when this happens. It reports "unchanged"
-forever, which is the worst possible failure for a session monitor.
+When this happens, the mechanism gives no error. It keeps reporting "unchanged",
+so the application never learns of the sign-out.
 
-So `check_session_iframe` is **absent from discovery**, not advertised and
-broken. Applications that need to detect a sign-out elsewhere should use
+So `check_session_iframe` is **absent from discovery**, rather than advertised
+while it does not work. Applications that need to detect a sign-out elsewhere should use
 the back channel, or short access token lifetimes with refresh. Both of those
 work.
 

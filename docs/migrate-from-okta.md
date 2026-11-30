@@ -41,8 +41,7 @@ again whenever you like. It duplicates nothing.
 
 Okta answers a password as a bare `{}`, which says that one exists and nothing
 more. A person here with no password and no way to sign in is refused, not
-created. An account nobody can use is worse than one that was refused. So a person
-comes across in one of two ways:
+created. So a person comes across in one of two ways:
 
 - **Checked at their first sign-in.** Where the organisation has a [migration
   source](password-migration.md), everybody comes in "pending": waiting for their
@@ -59,7 +58,7 @@ comes across in one of two ways:
 With neither, everybody is skipped and named.
 
 **Check one link before relying on them.** A link matches only if Okta sends the
-person's `id` as the ID token's `sub`. That is Okta's to say, and it was not tested
+person's `id` as the ID token's `sub`. Okta decides that, and it was not tested
 here. Sign in once, as one imported person, through the provider.
 
 A link that does not match finds nobody. Sign-in never matches an account by
@@ -89,7 +88,7 @@ Some things cannot come across:
   `signari dir add`, or register the provider with `signari idp add`.
 - **The subject.** An account here has an ID of its own, which is what
   applications are sent as `sub`. An application that keyed its accounts on the
-  `id` Okta gave a person meets them as a stranger, until it is told the new one.
+  `id` Okta gave a person treats them as a new person, until it is told the new ID.
 - **Other profile fields**, such as `mobilePhone`, `title` or a custom one. Each is
   counted in the report by name.
 - **Groups, factors and applications.** `GET /api/v1/users` does not list them

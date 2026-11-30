@@ -72,8 +72,7 @@ That is every call to an address somebody else chose:
 
 A call made while serving a request is a child of that request's span. One made
 by a background worker, such as the outbox delivering a sign-out notice, is a
-root
-of its own.
+root of its own.
 
 The background workers' queries are not traced. They have no request to belong
 to, and a span per janitor query would bury the requests. Neither are the
@@ -104,8 +103,8 @@ carries a message.
 
 ## What no span carries
 
-A span goes where a metric goes: into a store this system cannot reach, kept for
-as long as somebody else decides. That is outside the boundary that
+A span goes where a metric goes: into a store Signari cannot reach, kept for as
+long as whoever runs that store decides. That is outside the boundary that
 `subjects/{id}/erase` works on. So no span carries:
 
 - a URL, a path or a query string;
@@ -117,8 +116,7 @@ as long as somebody else decides. That is outside the boundary that
   SDK's panic event), which carries the panic's message and a stack trace, is
   turned off, and the exporter writes any event as dropped.
 
-This is held by structure and by test, not by care.
-`TestOnlyTracingImportsOpenTelemetry` fails if any package but `internal/tracing`
+Two tests enforce this. `TestOnlyTracingImportsOpenTelemetry` fails if any package but `internal/tracing`
 imports OpenTelemetry, so a handler cannot set an attribute of its own.
 
 `TestTheSignInIsTracedWithoutAnIdentifier` signs a person in to an application,
@@ -129,14 +127,13 @@ like an identifier, or if any key is one not in the table above.
 ## Trace context
 
 A caller's `traceparent` is recorded as a link on a new root span, never taken as
-its parent. Taken as the parent, it would let anybody choose this server's trace
-ids and its sampling decision. They could file its spans under a trace of their
-own. The
+its parent. Taken as the parent, it would let any caller choose Signari's trace
+ids and sampling decision, and file its spans under a trace of their own. The
 caller's `tracestate` is dropped, because it is the caller's free text.
 
 No `traceparent` is sent on a call to another server. The destinations are
-applications, providers and subscribers. A trace id handed to them would tie their
-logs to this one.
+applications, providers and subscribers, and a trace id handed to them would tie
+their logs to Signari's.
 
 ## Sampling and delivery
 

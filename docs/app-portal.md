@@ -46,22 +46,18 @@ assignment table cannot express:
 - whether the session used a passkey;
 - the time of day.
 
-The list a person sees is the list they can actually open at that moment. It is
-not a list of things they are nominally entitled to, and may still be refused.
+The list a person sees is the list they can open at that moment, not a list of
+entitlements that may still be refused.
 
-It also means there is one place to look. An assignment table and a policy
-engine will eventually disagree. When they do, nobody can tell you which one is
-in force.
+It also means there is one place to look. A system with both an assignment table
+and a policy engine can have the two disagree, and then you cannot tell which one
+is in force.
 
 ## Why blocked applications are shown
 
-Signari shows them because the alternative is a support ticket.
-
-Suppose the portal silently left out an application a person cannot reach.
-*"How do I get into Payroll?"* would become a question an administrator answers
-by hand. Yet the system already knows the answer, and would only have declined to
-say it. That is the most common identity support burden there is, and it exists
-only because the product chose not to speak.
+If the portal left out an application a person cannot reach, *"How do I get into
+Payroll?"* would become a question an administrator answers by hand, although
+Signari already knows the answer.
 
 So a blocked application is listed with the reason. The reason is taken from
 the policy's own `message` field, which is written for the person being
@@ -74,24 +70,22 @@ refused:
   message: Payroll is limited to the finance group. Ask your manager to be added.
 ```
 
-Write that message for the person who reads it, not for yourself. It is all
-that person ever sees of your access policy.
+Write that message for the person who reads it. It is the only part of your
+access policy that person sees.
 
-## The trade this makes, stated plainly
+## What listing a blocked application reveals
 
 Listing a blocked application tells the person that the application exists.
 
 For most organisations, that is not a secret. People know their employer runs a
-payroll system, and knowing its name gets nobody any closer to it. Where it *is*
-a secret, keep the application off the portal entirely:
+payroll system, and knowing its name does not give anyone access to it. Where it
+*is* a secret, keep the application off the portal entirely:
 
 ```sh
 signari client create -client-id skunkworks … -portal-hidden
 ```
 
-This is a real trade, not a default that is right for everyone. That is why it
-is configurable, and why the reasoning is written down here instead of being
-assumed.
+The default does not suit every organisation, so it is configurable.
 
 ## Registering an application for the portal
 
@@ -122,9 +116,8 @@ state survives. Suppose a tile pointed at Signari's authorization endpoint
 instead. Its link would sign the person in, then drop them on a blank dashboard
 instead of the page they wanted.
 
-An application with no launch address is still listed, marked as unlaunchable.
-Hiding it would hide the mistake. The person best placed to notice is the
-administrator, and they will not see it if the portal quietly leaves it out.
+An application with no launch address is still listed, marked as unlaunchable,
+so that an administrator can see the missing address and fix it.
 
 [Security Assertion Markup Language (SAML)](saml.md) calls an application a
 "service provider". A SAML application has a tile once
@@ -141,11 +134,10 @@ Three kinds of application never appear on the portal:
 - applications marked `-portal-hidden`;
 - applications that cannot start a browser flow.
 
-That last one matters more than it looks. Machine-to-machine applications are
-service accounts. A portal that listed them would publish the organisation's
-internal service inventory to every employee. Existing applications without
-the authorization code grant were hidden by the migration that introduced this,
-so upgrading does not suddenly disclose anything.
+Machine-to-machine applications are service accounts. A portal that listed them
+would show the organisation's internal service inventory to every employee.
+Existing applications without the authorization code grant were hidden by the
+migration that introduced this, so upgrading does not disclose any of them.
 
 Each of those exclusions has a test. Each test was checked by removing the
-condition and confirming that the test noticed.
+condition and confirming that the test failed.

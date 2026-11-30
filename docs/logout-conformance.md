@@ -7,7 +7,7 @@ It sends a signed token, the `logout_token`, to an address the application
 registered. This is OpenID Connect's Back-Channel Logout, described in [signing
 out](logout.md). If an
 application accepts that token without checking it, the session it was meant to
-end lives on, and nobody notices.
+end stays open, and nothing reports an error.
 
 `signari logout-test` checks an application's back-channel address for you. It
 sends one valid token and nine faulty ones, and reports which of the faulty
@@ -27,19 +27,17 @@ In this example, `-rp-url` is the address the application registered for
 Back-Channel Logout, its `backchannel_logout_uri`. When you leave out `-issuer`,
 the command uses the issuer in `SIGNARI_ISSUER`.
 
-## The obvious check, and why it proves nothing
+## Why a 200 response is not enough
 
-Back-Channel Logout is a part of OpenID Connect (OIDC) that fails silently, in both
-directions. The identity provider records a 200 and considers the session ended.
-The application returns that 200 from a handler that parsed nothing, verified
-nothing and deleted nothing. Every dashboard is green, and the session is still
-alive.
+Back-Channel Logout is a part of OpenID Connect (OIDC). When it fails, neither
+side reports an error. Signari records a 200 and considers the session ended. The
+application can return that 200 from a handler that parsed nothing, verified
+nothing and deleted nothing. The session is then still open.
 
-Delivering a valid `logout_token` and getting a 200 back is therefore close to
-meaningless. An endpoint that returns 200 unconditionally passes it.
+So a 200 for a valid `logout_token` proves little. An endpoint that returns 200
+unconditionally passes it.
 
-What separates a working application from a decorative one is whether it
-**refuses** what it should refuse.
+An application that checks the token also **refuses** what it should refuse.
 
 ## What this sends
 
@@ -52,7 +50,7 @@ way:
 | wrong issuer | a token from another identity provider ends sessions here |
 | no `events` claim | an ID token can be replayed as a sign-out |
 | `events` without the Back-Channel Logout event | a token for some other event ends a session |
-| contains a `nonce` | prohibited precisely so an ID token cannot be presented as one |
+| contains a `nonce` | the claim is prohibited so that an ID token cannot be presented as one |
 | expired | the replay window never closes |
 | neither `sub` nor `sid` | success is reported for a sign-out that ended nothing |
 | broken signature | anyone who can reach the endpoint can end any session |
@@ -95,8 +93,7 @@ integration (CI).
 
 **Only that the token was accepted or refused.** An application that validates
 everything correctly and then forgets to delete the session passes every check
-here. That limitation is printed with the results, rather than left for somebody
-to assume otherwise.
+here. The command prints that limitation with the results.
 
 ## Tokens are signed with the real key
 
@@ -104,6 +101,6 @@ The command signs its tokens with the instance's own active signing key. RS256
 (RSA with SHA-256) is preferred, falling back to ES256 (ECDSA with SHA-256). See
 [rotating signing keys](key-rotation.md) for both.
 
-A Back-Channel Logout endpoint is often a lightly maintained code path, and it may
-support only RS256. Testing with a key it cannot verify would report a failure
-that is Signari's rather than the application's.
+An application's Back-Channel Logout endpoint may support only RS256. Testing
+with a key it cannot verify would report a failure that is Signari's rather than
+the application's.

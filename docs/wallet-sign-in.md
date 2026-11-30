@@ -123,7 +123,7 @@ to be the key the credential is signed with, and name the issuer:
 - a URI subject alternative name that is the `iss` exactly, or
 - for an `iss` that is `https://<host>` and nothing more, a DNS subject alternative
   name that is that host. A host does not name an issuer at a path under it, since one
-  host may keep several, and a wildcard names nobody.
+  host may keep several, and a wildcard does not name an issuer.
 
 Any extended key usage is accepted, since an issuer's certificate is not a
 server's. A key usage that leaves out digital signatures is refused. The
@@ -204,7 +204,7 @@ network). It has to be:
 - served as `application/statuslist+jwt`, typed `statuslist+jwt`;
 - signed by one of the credential's own issuer's keys, pinned, from its metadata, or the
   key of the credential's own certificate. A list kept by a separate status issuer is not
-  believed, since nothing in Signari says who may speak for whom;
+  believed, since Signari has no record of which issuer it may speak for;
 - about this credential's list (`sub` the address the credential names), with an `iat`,
   not expired, not yet to come, and a positive `ttl` if it has one.
 
@@ -239,15 +239,16 @@ the wallet on a phone.
 The page waits, asking every two seconds whether the wallet has answered. It
 works without its script too, by a link.
 
-**Why it needs a second code.** A sign-in started on one screen and answered on
+It needs a second code because a sign-in started on one screen and answered on
 another cannot be told apart from an attack. In the attack, somebody starts a
 sign-in on their own screen and relays it to you with a story. Your wallet shows
 the real verifier's name, you share, and their browser is signed in as you.
 
-OpenID4VP says plainly that the verifier has no session context to detect this
+OpenID4VP states that the verifier has no session context to detect this
 (`direct_post` without a redirect, its section 14.2). The cross-device Best
 Current Practice (BCP) asks for a risk assessment first, and for mitigations that
-fit (draft-ietf-oauth-cross-device-security, sections 2 and 6.1). Here they are:
+fit (draft-ietf-oauth-cross-device-security, sections 2 and 6.1). Signari applies
+these:
 
 - **A code to the account's own address.** Once the wallet has answered, the account
   linked to the credential is emailed a six-digit code (ten minutes, five tries, bound

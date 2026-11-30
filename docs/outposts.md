@@ -67,8 +67,8 @@ the same binary as the engine, started with different flags.
 ## What an outpost token is worth
 
 It is a **password-verification oracle**. Whoever holds one can ask "is this
-password correct for this person" as fast as the core answers. That is unavoidable,
-because it is the entire function. So the work is in making it worth nothing else:
+password correct for this person" as fast as the core answers. That is what an
+outpost is for, so these controls keep a token from being used for anything else:
 
 - **Bound to one protocol.** A token issued for an LDAP outpost is refused for
   RADIUS. A leak costs one protocol rather than all of them.
@@ -134,9 +134,8 @@ issued for a different protocol -- a token created for one protocol is not
 accepted for another (core said 401 Unauthorized)
 ```
 
-An outpost that starts anyway, and discovers the problem when the first person tries
-to sign in, has turned a configuration error into an outage. And the person who
-finds out is someone trying to sign in, not an administrator.
+Otherwise a configuration error would appear as an outage, found by the first
+person who tries to sign in rather than by an administrator.
 
 ## An unreachable core is not a wrong password
 
@@ -144,14 +143,13 @@ If the core cannot be reached, the outpost says so. It does not refuse the
 credential: a bind or a search is answered `unavailable` (52), and a search does not
 come back empty.
 
-Answering "wrong password" during a network outage sends an entire office to reset
-passwords they typed correctly. That turns a five-minute outage into an afternoon.
-Until November 2026 that is what a bind did: the outpost knew the difference, and
-the directory in front of it did not.
+Answering "wrong password" during a network outage would send people to reset
+passwords they typed correctly. Until November 2026 that is what a bind did: the
+outpost knew the difference, and the directory in front of it did not.
 
 A RADIUS outpost that cannot ask the core answers nothing at all, so a device goes
 on to its next server. An Access-Reject would tell the person their password is
-wrong, and tell the device not to bother.
+wrong, and tell the device not to try another server.
 
 ## Liveness
 
@@ -164,8 +162,8 @@ signari outpost list -org <uuid>
   branch-2    radius  STALE                              last seen 41m0s ago from 198.51.100.4, running 1.3.2
 ```
 
-An outpost that stops calling is an outage nobody is otherwise told about. The
-protocol stops answering somewhere the administrator is not looking.
+An outpost that stops calling would otherwise be an outage that raises no alert,
+in a place the administrator is not watching.
 
 So a running outpost says hello to the core once a minute, whether anybody is using
 it or not, with the release it is. It logs when it loses the core, and when it gets
@@ -174,7 +172,7 @@ the Admin API, and by `signari doctor`. One that has never called, one taken out
 service, and the kinds nothing runs are not reported.
 
 It warns at start when it and its core are different releases, and starts anyway,
-since a rolling upgrade looks exactly like that.
+since that is expected during a rolling upgrade.
 
 ## Where a bind came from
 
@@ -185,7 +183,8 @@ and one host could go on guessing by changing usernames.
 Now the failed sign-in budget applies to that address, as it does on the engine's
 own listener. When it is spent, the client is answered `busy`.
 
-It is the outpost's word for it. Whoever holds a stolen token can name any address.
+The core takes the outpost's word for the address, so whoever holds a stolen
+token can name any address.
 That costs them that budget and nothing else: the budget on each account and the
 limit on the outpost still hold.
 
@@ -219,8 +218,8 @@ It listens on `:1812` unless `-addr` says otherwise, and answers password reques
 through the core.
 
 Each device's secret is in a local file, because a secret is a credential for that
-device. And this is the machine that is, by design, less trusted than the core. It
-holds the secrets of the devices it serves, and no others.
+device, and this machine is by design less trusted than the core. It holds the
+secrets of the devices it serves, and no others.
 
 The file is refused if anybody but its owner can read it. It is read once, at start,
 so restart the outpost after changing it.

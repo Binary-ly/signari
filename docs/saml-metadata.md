@@ -42,7 +42,7 @@ The same fields go in the Admin API's two registration routes. Give `metadata`,
 the document, or `metadata_url`, with `metadata_signer` or `metadata_unsigned`.
 The first route, for SAML applications, also takes `metadata_encrypt`.
 
-## A document is a decision
+## How a document is checked
 
 Metadata names where assertions are delivered, and which keys are believed. So it
 is treated the way a sign-in response is:
@@ -57,8 +57,8 @@ is treated the way a sign-in response is:
    changes nothing.
 
 **Unsigned metadata is refused.** To take a document anyway, say so by name with
-`-metadata-unsigned`. That is you vouching for where it came from, and only you
-can. Giving neither is refused, and so is giving both.
+`-metadata-unsigned`. With it, you vouch for where the document came from.
+Giving neither is refused, and so is giving both.
 
 The signer is a certificate you hold "out of band", obtained some other way than
 from the document. A document must not vouch for its own signature, so a
@@ -91,8 +91,8 @@ whenever it likes.
 
 **A key offered for encryption is not used until you say so.**
 `-metadata-encrypt` encrypts assertions to it. Encrypted assertions here are
-AES-256-GCM, and a provider that cannot read that loses every sign-in. So this
-stays a decision. A key with no stated `use` is taken as a signing key, so a
+AES-256-GCM, and every sign-in fails at a provider that cannot read that. So you
+turn it on yourself. A key with no stated `use` is taken as a signing key, so a
 provider's two keys are kept apart.
 
 A flag that would answer the same question as the metadata is refused, not
@@ -112,8 +112,8 @@ signari idp refresh-saml -slug corp
 ```
 
 **A refresh is something an administrator does. No timer does it.** A partner's
-metadata says where assertions go, and that should not change while nobody is
-looking. So the engine never reads it on its own. `-dry-run` shows what would
+metadata says where assertions go, and that should not change without an
+administrator seeing it. So the engine never reads it on its own. `-dry-run` shows what would
 change, certificates by their SHA-256 fingerprint, and changes nothing.
 
 A refresh is held to the terms of the import. It goes back to the same URL and
@@ -121,8 +121,8 @@ checks the same signer. It has to find the same entity ID, so a document for
 somebody else at that address is refused.
 
 A partner imported under a signature does not lose it by being asked again. An
-unsigned document is refused until `-metadata-unsigned` is given, and that drops
-the signer for good. A partner imported from a file needs `-metadata` again each
+unsigned document is refused until `-metadata-unsigned` is given, and that
+removes the stored signer. A partner imported from a file needs `-metadata` again each
 time, since nothing says where it came from. `-metadata-signer` replaces the
 signer, for when a federation rotates its key.
 

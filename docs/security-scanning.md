@@ -56,97 +56,95 @@ administrator configured, not a request parameter. `SignRedirectQuery`
 percent-encodes the RelayState it appends. It is the same class as the other
 eleven.
 
-Checking it did surface something real, though: `RelayState` was bounded on the
-single sign-on (SSO) path, and not on the Single Logout (SLO) path. That mattered
-little while every response went out as a form field. It matters now that it goes
-in a URL. Browsers and proxies silently truncate an oversized value there, and the
+Checking it found a defect: `RelayState` was bounded on the single sign-on (SSO)
+path, and not on the Single Logout (SLO) path. That mattered little while every
+response went out as a form field. It matters now that it goes in a URL. Browsers
+and proxies can truncate an oversized value there without an error, and the
 provider then receives a RelayState it never sent. It is now bounded at the
 specification's 80 bytes on both.
 
 Two of the first run's findings were **real** and are fixed:
 
-**G124 — cross-site request forgery (CSRF) cookie was not `HttpOnly`**. A CSRF
+**G124: cross-site request forgery (CSRF) cookie was not `HttpOnly`.** A CSRF
 token is sometimes kept in a readable cookie, so that a script can copy it into a
 header. Nothing here does: the token is rendered into the form server-side. So
-script access bought nothing and cost real defence. A cross-site scripting (XSS)
-flaw that can read the token can forge requests that pass the comparison. gosec
-was right.
+script access was not needed, and allowing it weakened the defence. A cross-site
+scripting (XSS) flaw that can read the token can forge requests that pass the
+comparison.
 
-**G115 — `signCount` truncated on a narrowing cast.** The WebAuthn counter is a
+**G115: `signCount` truncated on a narrowing cast.** The WebAuthn counter is a
 `uint32` on the wire and an `int64` in the database. A plain cast of an
 out-of-range value wraps to a small number, and this counter is the *cloning
 detector*. A wrapped value reads as "the counter went backwards", or lets a
 replayed assertion look like progress. It is now clamped.
 
 The cast is not reachable through the normal path, because what goes in came from
-a `uint32`. It is reachable through a corrupted row, which is exactly when a
-cloning detector should still behave.
+a `uint32`. It is reachable through a corrupted row, which is when a cloning
+detector most needs to work correctly.
 
 ## The 33 that remain, and why
 
-They are left visible, not suppressed. A report that converges to zero by
-annotation stops being evidence. This list is the baseline, and anything not on
-it is signal.
+They are left visible, not suppressed by annotation. This list is the baseline,
+and anything not on it needs review.
 
 | rule | count | assessment |
 |---|---|---|
-| G101 hardcoded credentials | 17 | **False.** Substring matches on protocol constants — `TypLogoutToken = "logout+jwt"`, `PathToken = "/oauth2/token"`, Security Assertion Markup Language (SAML) status URNs. No secrets. Excluded by flag rather than 17 annotations. |
-| G710 open redirect | 11 | **Guarded, in a different function.** Taint analysis cannot follow the validation. Each site checked by hand — see below. |
+| G101 hardcoded credentials | 17 | **False.** Substring matches on protocol constants: `TypLogoutToken = "logout+jwt"`, `PathToken = "/oauth2/token"`, Security Assertion Markup Language (SAML) status URNs. No secrets. Excluded by flag rather than 17 annotations. |
+| G710 open redirect | 11 | **Guarded, in a different function.** Taint analysis cannot follow the validation. Each site checked by hand (see below). |
 | G304 file inclusion | 7 | Transport Layer Security (TLS) certificate, key, CA-bundle, client-JWKS, policy-file and GeoIP-database paths from the administrator's configuration. Someone who can set them can already read any file the process can. |
 | G703 path traversal | 4 | `SIGNARI_CA_BUNDLE`, `SIGNARI_GEOIP_DB`, `SIGNARI_GEOIP_ASN_DB` and the policy file path, same reasoning. |
-| G203 no auto-escape | 1 | `template.URL` on the `otpauth://` enrolment URI. Deliberate: `html/template`'s URL sanitiser rewrites unknown schemes to `#ZgotmplZ`, producing a dead QR link with no error anywhere. It only bypasses the *URL* sanitiser — contextual attribute escaping still applies — and the scheme is fixed. |
+| G203 no auto-escape | 1 | `template.URL` on the `otpauth://` enrolment URI. Deliberate: `html/template`'s URL sanitiser rewrites unknown schemes to `#ZgotmplZ`, producing a dead QR link with no error anywhere. It bypasses only the *URL* sanitiser (contextual attribute escaping still applies), and the scheme is fixed. |
 
 ### Each open-redirect site
 
 | site | what validates it |
 |---|---|
 | `flow.go:916` | `resumeAfterSignIn` → `parkedReturn`, local paths only, tested |
-| `flow.go:975` | `oauth.ErrorRedirect`, reached only on `DispositionRedirect`, which is set only for a *registered* `redirect_uri` — asserted by the conformance preflight |
+| `flow.go:975` | `oauth.ErrorRedirect`, reached only on `DispositionRedirect`, which is set only for a *registered* `redirect_uri`, as the conformance preflight asserts |
 | `flow.go:1120,1123,1129` | `post_logout_redirect_uri` checked against `client_post_logout_redirect_uris` **for that client**; chain URLs come from registered SLO endpoints |
-| `forwardauth.go:240` | `validateProxyRedirect` — `core.proxy_hosts` allow-list |
+| `forwardauth.go:240` | `validateProxyRedirect`, against the `core.proxy_hosts` allow-list |
 | `federation.go:125` | the provider's own authorize endpoint, from registration/discovery |
 | `federation.go:348` | `validFederationReturn` → `parkedReturn`, stored server-side at flow start |
 | `samlchain.go:200` | `core.saml_slo_urls`, https-constrained by a CHECK |
 | `samlchain.go:228` | the already-validated sign-out target, stored when the chain began |
 | `consent.go:183` | a relative path on this origin |
 
-The pattern is deliberate. Validation happens once, in a named function with
-tests, and the redirect site receives a value already checked. That is the right
-shape, and it is invisible to taint analysis, so the finding is expected rather
-than dismissed.
+Validation happens once, in a named function with tests, and the redirect site
+receives a value already checked. Taint analysis cannot see that, so the finding
+is expected.
 
 ## Annotated in code
 
 Eight `#nosec` annotations, each with the reason at the site:
 
-- **md5 and sha1 in `internal/passwords/foreign.go`** — verifying hashes made by
+- **md5 and sha1 in `internal/passwords/foreign.go`**: verifying hashes made by
   *other systems* during a migration. Verifying a legacy hash requires the legacy
   algorithm. Nothing here creates one: every verified credential is immediately
-  re-hashed with Argon2id, which is the point.
-- **sha1 in `internal/mfa/totp.go`** — RFC 6238 specifies HMAC-SHA1 and every
+  re-hashed with Argon2id.
+- **sha1 in `internal/mfa/totp.go`**: RFC 6238 specifies HMAC-SHA1 and every
   authenticator app implements it. HMAC-SHA1 is unaffected by the collision
   attacks that retired SHA-1 for signatures, and choosing SHA-256 would produce
   codes Google Authenticator cannot generate.
-- **`InsecureSkipVerify` in `internal/proxycheck`** — administrator-selected via
+- **`InsecureSkipVerify` in `internal/proxycheck`**: administrator-selected via
   `-insecure`, and the report prints a line saying so whenever it is on.
-- **md5 and HMAC-MD5 in `internal/radius`** — RFC 2865 specifies MD5 for the
+- **md5 and HMAC-MD5 in `internal/radius`**: RFC 2865 specifies MD5 for the
   Response Authenticator and RFC 3579 specifies HMAC-MD5 for
   Message-Authenticator. There is no version of Remote Authentication Dial-In User Service
   (RADIUS) that uses anything else,
-  and the HMAC is precisely what defends against the MD5 collision attack
+  and the HMAC is what defends against the MD5 collision attack
   (CVE-2024-3596) that the bare construction is vulnerable to.
 - **Three integer conversions** bounded by their inputs.
 
 ## govulncheck
 
-**It was not clean, and this page had said it was.** Running it properly found
-**seven standard-library advisories** reachable from this code on Go 1.26.5:
+This page once reported govulncheck as clean. Running it properly found **seven
+standard-library advisories** reachable from this code on Go 1.26.5:
 
 | advisory | package | why it mattered here |
 |---|---|---|
 | GO-2026-6088 | `encoding/xml` | every SAML document is parsed with it |
 | GO-2026-6218 | `net/url` | every redirect and DN validation parses URLs |
-| GO-2026-6091 | `html/template` | every page we render |
+| GO-2026-6091 | `html/template` | every page Signari renders |
 | GO-2026-6090 | `crypto/tls` | every connection |
 | GO-2026-6089, GO-2026-5026 | `net/http` | reachable from the federation client |
 | GO-2026-5972 | `encoding/asn1` | reachable via certificate parsing |
@@ -160,22 +158,20 @@ the upgrade, govulncheck reported:
 Your code is affected by 0 vulnerabilities.
 ```
 
-The lesson is the same one this project keeps relearning: a tool reporting
-success is not the same as a tool having run. "govulncheck is clean" had been
-carried forward from an earlier run. It had not been run again after support for
-federation and Security Assertion Markup Language (SAML) was added. Nor had it run
-after System for Cross-domain Identity Management (SCIM) and Lightweight Directory
-Access Protocol (LDAP) arrived.
+The "clean" result had been carried forward from an earlier run. govulncheck had
+not been run again after support for federation and Security Assertion Markup
+Language (SAML) was added, nor after System for Cross-domain Identity Management
+(SCIM) and Lightweight Directory Access Protocol (LDAP) arrived.
 
 ### Seven weeks later: twelve more, and a module
 
-Nothing had changed in this code; the world had. The next run on go1.26.6 found
+The code had not changed, but new advisories had been published. The next run on go1.26.6 found
 twelve standard-library advisories reachable from the engine, and one in a
 module:
 
 | advisory | package | why it mattered here |
 |---|---|---|
-| GO-2026-6599, GO-2026-6600 | `html/template` | every page we render |
+| GO-2026-6599, GO-2026-6600 | `html/template` | every page Signari renders |
 | GO-2026-6603, GO-2026-6610, GO-2026-6611, GO-2026-6612, GO-2026-6617 | `net/http` (HTTP/2) | memory, CPU and crash in an HTTP/2 server; malformed framing accepted by the transport |
 | GO-2026-6605, GO-2026-6613 | `net/http` (HTTP/1) | connection desynchronisation around CONNECT |
 | GO-2026-6608 | `net/textproto`, `mime/multipart` | header-size limit bypass on every request |
@@ -190,8 +186,8 @@ intermediate certificates that have since been distrusted. It was reachable from
 the FIDO metadata check, which decides whether a security key's attestation is
 anchored. It is fixed in **go1.26.10**.
 
-The release script refused to build until the toolchain moved, which is what it is
-for. In November 2026 it refused again. On go1.26.10 it found **GO-2026-6859**, an
+The release script refused to build until the toolchain moved. In November 2026 it
+refused again. On go1.26.10 it found **GO-2026-6859**, an
 HTTP/1 server crash through a header race in `http.MaxBytesReader`. That function
 bounds request bodies on two dozen paths here. It is fixed in **go1.26.11**, now
 the floor in each module's `go.mod` and in every build image.
@@ -200,8 +196,8 @@ The Terraform provider had fifteen of its own, gRPC authorization bypass and
 memory exhaustion among them. They were fixed by the same toolchain and newer
 `grpc`, `x/net` and `x/text`.
 
-A clean result is only true on the day it was produced. So continuous integration
-(CI) runs govulncheck on every change, instead of this page recording a verdict.
+A clean result holds only for the day it was produced, so continuous integration
+(CI) runs govulncheck on every change instead of this page recording a result.
 
 ## CodeQL
 
@@ -219,7 +215,7 @@ was traced to its source by hand. None is a defect in shipped code. By rule:
 
 | Rule | Count | Why it is not a defect |
 |---|---|---|
-| `go/request-forgery` | 4 (critical) | The URL is a stranger's by design: a federation entity's statement, a `sector_identifier_uri`, a client ID metadata document, Duo's configured API host. Every one is fetched through `safedial`, which refuses private, loopback and link-local addresses at the moment of connection, after DNS, where taint analysis cannot see it. `Server.outboundHTTP`, the one way to swap the client, is set only by tests. |
+| `go/request-forgery` | 4 (critical) | The URL comes from outside by design: a federation entity's statement, a `sector_identifier_uri`, a client ID metadata document, Duo's configured API host. Every one is fetched through `safedial`, which refuses private, loopback and link-local addresses at the moment of connection, after DNS, where taint analysis cannot see it. `Server.outboundHTTP`, the one way to swap the client, is set only by tests. |
 | `go/email-injection` | 1 (critical) | Headers are built, not interpolated: CR and LF are stripped from every header value, the subject is RFC 2047 encoded, the recipient must parse as an address, and `net/smtp` refuses a line break in `MAIL` and `RCPT` itself. The HTML part is `html/template`. |
 | `go/clear-text-logging` | 43 | Each logs a client id, a grant type, a scope name or an error. A client id is not a secret. CodeQL taints the whole `Authorization` header the id was parsed from, secret included, and none of the errors carries the presented secret: client authentication's are fixed strings ("the client secret did not match"). `SecretRef.String` prints the reference (`$NAME` or a path), never the value, and a password-hash cost refusal names only the costs. |
 | `go/weak-sensitive-data-hashing` | 17 | MD5 and SHA-1 to verify the hashes of a directory being migrated off, never to make one, and a password that verifies is rehashed with Argon2id at once; and the MD5 constructions RFC 2865 §5.2 and RFC 2548 specify for RADIUS. |
@@ -242,7 +238,7 @@ reason at the line, instead of being excluded globally.
 The SHA-1 is inside RSA-OAEP's mask generation function, in the key transport
 algorithm `rsa-oaep-mgf1p`. That is the one every SAML application implements.
 MGF1 needs a pseudorandom function (PRF), not collision resistance, and SHA-1 is
-still a fine PRF.
+still suitable as a PRF.
 
 That is a different question from SHA-1 in a *signature*. There, chosen-prefix
 collisions are practical, and this package refuses SHA-1 outright, on both SAML
@@ -265,16 +261,15 @@ The SVG is generated entirely from integers and literals. The QR payload becomes
 matrix of booleans, and is emitted as `%d` path coordinates, so no text a person
 supplies reaches the markup.
 
-That is asserted rather than argued.
-`TestSVGContainsNothingButGeneratedMarkup` pushes
+A test asserts this: `TestSVGContainsNothingButGeneratedMarkup` pushes
 `</svg><script>alert(1)</script>` through the encoder. It requires exactly four
 opening and four closing brackets in the result. See `docs/totp-qr.md`.
 
 ## Sweeping for "built but unreachable"
 
-Two real bugs found in one session had the same shape: code that worked, was
-tested, and that nothing could actually reach. Both are mechanically detectable,
-so the checks are written down instead of left to luck.
+Two bugs found in one session had the same shape: code that worked, was tested,
+and that nothing could reach. Both can be detected mechanically, so the checks
+are written down here.
 
 **Packages nothing imports.** This is how the RADIUS listener was missing:
 `internal/radius` was complete, and imported by no file outside itself. To list
@@ -313,18 +308,16 @@ done
 
 All three are clean as of this writing, except for benign timestamps written by
 `DEFAULT now()` and read only by cleanup SQL. The last check is the noisiest, and
-still the most valuable: a stored setting nothing reads is a promise the system
-does not keep.
+the most useful: it finds stored settings that nothing reads.
 
-## The unread-column sweep earning its keep
+## What the unread-column sweep found
 
 The sweep was run against the tables added for the device flow, email codes and
 dynamic registration. It found one: `email_otp_credentials.enrolled_at`, sitting
 beside `created_at`, both with `DEFAULT now()`, and neither ever read.
 
-Two columns holding the same fact raise a question about which is authoritative.
-Everybody who reads the schema afterwards has to ask it. The column was dropped in
-migration 0042, the same day it was written.
+Two columns holding the same fact leave it unclear which is authoritative. The
+column was dropped in migration 0042, the same day it was written.
 
 ## When the baseline moves because the tool did
 
@@ -333,10 +326,9 @@ whole jump was two new taint-analysis rules in a newer gosec: **G703** (path
 traversal, 5) and **G710** (open redirect, 12). Three `G304` file reads in new
 code made up the rest.
 
-A tool upgrade that raises the number is the moment to check the findings, not to
-update the baseline. An open redirect in an authorization endpoint is precisely
-the bug worth being wrong about. So all twelve were verified against a running
-engine, not by reading:
+When a tool upgrade raises the number, check the findings before updating the
+baseline. An open redirect in an authorization endpoint is a serious bug, so all
+twelve were verified against a running engine, not by reading:
 
 ```
 unregistered redirect_uri + an invalid request   400, rendered here, no redirect
@@ -354,9 +346,8 @@ gosec's taint analysis cannot see through a database round trip, so it flags the
 query result as attacker-controlled. It is right that the value came from the
 request, and wrong that nothing checked it in between.
 
-The rules stay on. A false positive costs an hour of live verification, once.
-That is a better trade than switching off the rule that would have caught the real
-one.
+The rules stay on. A false positive costs an hour of live verification, once, and
+switching the rule off would hide a real open redirect.
 
 **Baseline: 53, all reviewed.** Verified against `signari serve`, not by reading.
 
@@ -365,18 +356,18 @@ one.
 The next run found 73. Twenty findings had arrived with new code and newer rules,
 and each was traced to its source instead of being added to the total:
 
-- **G116, Trojan Source — real.** `internal/i18n/printer.go` held its two isolate
+- **G116, Trojan Source: real.** `internal/i18n/printer.go` held its two isolate
   characters as raw bytes, and two test files held fifteen more invisible
   characters the same way. Now written as escapes, and
   `TestNoInvisibleFormattingCharacterIsWrittenRaw` fails the build on any raw
   bidirectional, zero-width or separator character in a tracked file.
-- **G114 — real, if minor.** The remote-access test harness served with no header
+- **G114: real, if minor.** The remote-access test harness served with no header
   deadline; it now has one.
-- **G115 ×3** in `internal/radius/authorization.go` — `taggedInteger` splits a
+- **G115 ×3** in `internal/radius/authorization.go`: `taggedInteger` splits a
   three-octet RFC 2868 value into bytes on purpose, and is called with constants.
-- **G705** — the trust-mark endpoint writes a JSON Web Token (JWT) under its own media type with
+- **G705**: the trust-mark endpoint writes a JSON Web Token (JWT) under its own media type with
   `nosniff`; no browser renders it as HTML.
-- **G117, G203, G204, G301, G306** — a protocol field named `access_token`;
+- **G117, G203, G204, G301, G306**: a protocol field named `access_token`;
   catalogue text marked safe only after every value is escaped; `kadmin` argv
   with no shell; ejected theme templates and a QR image written world-readable,
   none of them secrets.
@@ -548,8 +539,6 @@ as a call**. This codebase's style is a name, then a paragraph explaining it.
 Anything written that way was invisible to the sweep by construction. It reported
 four findings. With comments stripped, the same code reported twelve.
 
-A tool that cannot fail is not evidence.
-
 ### What the eight new findings were
 
 Four were `go-webauthn` interface methods, called through the interface. The
@@ -558,42 +547,39 @@ rest were real:
 | | |
 |---|---|
 | `PurgeSAMLSourceState` | written the same day and never wired into the janitor |
-| `GrantedScopes`, `WithdrawConsent` | **a missing feature** — nothing let a person see or revoke an application's access |
+| `GrantedScopes`, `WithdrawConsent` | **a missing feature**: nothing let a person see or revoke an application's access |
 | `Why` (geoip) | `SIGNARI_GEOIP_DB` could be set to an unusable path, every impossible-travel check would report "not checked", and nothing said so |
 | `ConstantTimeCodeEqual`, `FamilySize`, `HasEmailOTP`, `LoadEmailOTP` | speculative helpers, deleted |
 
-The consent one is the sharpest. Its doc comment reads: *"Without this a user
+The consent one is the most serious. Its doc comment reads: *"Without this a user
 can grant access and never see it again, which is consent as a formality rather
-than a control."* It was written above a function nothing called. The comment
-described the bug, and was filed as a justification.
+than a control."* It was written above a function nothing called, so the code had
+the bug its comment described.
 
 Two further bugs fell out of building the missing page, and no sweep could have
 found either:
 
 - **The consent screen showed the client id.** `client create -name` was
-  accepted and discarded — the INSERT wrote `$1` (the id) into `display_name`.
-  Every client ever created asked for a person's trust under a name like
+  accepted and discarded: the INSERT wrote `$1` (the id) into `display_name`.
+  Every client created until then asked for a person's consent under a name like
   `a7f3-crm-prod`.
 - **The consent POST read `client_id` from its own form field** while the
-  authoritative value sat in the parked authorization query beside it. Two
-  fields that must agree eventually do not: consent recorded for one client,
-  flow resumed for another. Now read from the query, with a mismatch refused.
+  authoritative value sat in the parked authorization query beside it. If the two
+  disagreed, consent was recorded for one client and the flow resumed for
+  another. Now read from the query, with a mismatch refused.
 
 ## The sweep that could not see Duo
 
 The exported-function sweep above found that `HasSecondFactor` was missing SMS. A
-companion test was written to keep it honest. It asks the database which tables
+companion test was written to check it. It asks the database which tables
 hold credentials, and fails when the gate does not consult one.
 
 It passed while Duo was a multi-factor authentication (MFA) bypass.
 
 The discovery query matched `%otp_credentials` and `totp_credentials`. Duo's
 table is `duo_enrollments`. The enrolment table was written and the challenge was
-wired up, but `HasSecondFactor` was not updated. The test that existed precisely
-to catch that reported success, because it never looked.
-
-A test that fails to look is not a weak test. It is a no-test that reports
-success, which is worse than no test at all: the absence of a test is visible.
+wired up, but `HasSecondFactor` was not updated. The test written to catch that
+reported success, because it never checked that table.
 
 The rewrite classifies every credential table **explicitly**, and checks the list
 against the live schema in both directions. Its failures read like this:
@@ -607,19 +593,18 @@ core.webauthn_credentials is classified as NOT a second factor, but
 HasSecondFactor consults it. One of the two is wrong.
 ```
 
-Broadening the discovery query immediately turned up two more tables nobody had
-decided about, `password_credentials` and `recovery_requests`. Each now carries a
-recorded reason for being excluded. A false positive costs one line; a false
-negative is an authentication bypass.
+Broadening the discovery query turned up two more tables that had not been
+classified, `password_credentials` and `recovery_requests`. Each now carries a
+recorded reason for being excluded.
 
 **Verified both ways**: with the fix in place the test passes, and with Duo
 removed from the query it fails, naming the table.
 
 ## A fifth sweep: expiry columns nothing compares
 
-An identity provider stores a lot of `expires_at`. A column written and never
-compared is a credential that never expires. Unlike a missing feature, it looks
-finished from every angle. To list every expiry-shaped column:
+Signari stores many `expires_at` columns. A column written and never compared
+means a credential that never expires, and nothing about it looks unfinished. To
+list every expiry-shaped column:
 
 ```sh
 # every expiry-shaped column, then: does anything compare it?
@@ -632,10 +617,7 @@ psql -tAc "SELECT table_name||'.'||column_name FROM information_schema.columns
 Match each against `<`, `>`, `<=`, `>=` in the Go source. **Do the matching in
 Python, not the shell**. The first attempt put a regex containing `|` and `(`
 inside a zsh `$(...)`, and every row came back "NO COMPARISON". That read as 22
-catastrophic findings, and was a quoting bug.
-
-A sweep that cannot fail is not evidence. A sweep that fails *loudly in one
-direction* is worse, because the noise buries the signal.
+serious findings, and was a quoting bug.
 
 ### The result
 
@@ -646,15 +628,14 @@ instead of assumed.
 One was real: **`core.signing_keys.certificate_not_after`**, stored and never
 read by anything.
 
-SAML certificates here are self-signed for ten years and reused forever, and that
-is deliberate. Regenerating one changes the fingerprint, and every SAML
-application pinning it starts rejecting assertions. That is the failure that looks
-like "SAML randomly stopped working for some users".
+SAML certificates here are self-signed for ten years and reused for all of them,
+deliberately. Regenerating one changes the fingerprint, and every SAML
+application pinning it starts rejecting assertions. To the people signing in,
+that looks like SAML failing at random.
 
-The consequence is a cliff nobody stands near until they fall off it. SAML
-applications that validate expiry begin refusing every assertion on a date chosen
-a decade earlier, and nothing had mentioned it. The column existed for exactly
-that check.
+The consequence is that SAML applications that validate expiry begin refusing
+every assertion on a date chosen a decade earlier, with no warning. The column
+existed for that check.
 
 `signari doctor` now reports it, at three levels:
 
@@ -666,14 +647,13 @@ that check.
 
 It says nothing at all beyond a year. Re-issuing is **not** automated. It has to
 be coordinated with every SAML application that pinned the old fingerprint, which
-is a conversation rather than a command. What this can usefully do is turn a
-morning into a year of notice.
+is a conversation rather than a command. What `signari doctor` can do is give a
+year of notice instead of none.
 
 ## The sweeps that became tests
 
-Five sweeps, run by hand and remembered, had found real bugs, and being run by
-hand is their weakness. Two are now tests, which is the difference between a
-discipline and a mechanism:
+Five sweeps, run by hand, had found real bugs, but a sweep run by hand depends on
+someone remembering to run it. Two are now tests:
 
 ```
 TestEveryEnvVarIsDocumented      a setting read by the engine, described nowhere
@@ -691,17 +671,14 @@ feeds, `device_compliant`, was documented. A rule could be written that nothing
 could ever satisfy.
 
 Both directions were checked by breaking them deliberately: by removing a
-documented setting, then adding an invented one. A test that cannot fail proves
-nothing.
+documented setting, then adding an invented one.
 
 ### Its own first version was wrong
 
 It scanned comments as well as code, so it reported `SIGNARI_RADIUS_CLIENTS`. That
-setting never existed. It is discussed at length in two documents *because* it
-never existed, including in this test's own comment saying so. A setting named in a
+setting never existed. It is discussed in two documents because it never
+existed, including in this test's own comment saying so. A setting named in a
 comment is not a setting the engine reads, so the scan strips comments.
 
-That is the fourth sweep here to be wrong on its first run. The pattern is
-consistent enough to write down as a rule: **write the sweep, then break the
-thing it checks and confirm it notices**. Every one of these that has been trusted
-without that step has been wrong.
+That is the fourth sweep here to be wrong on its first run. So the rule is:
+**write the sweep, then break the thing it checks and confirm it notices**.

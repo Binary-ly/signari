@@ -44,25 +44,24 @@ it the "user code". The device keeps `device_code` to itself and polls with it.
 seconds to wait between polls.
 
 Both URI forms are returned. The plain one is what a person types. The
-`_complete` variant carries the code, so a QR code on the screen means no typing
-at all. That is the difference between a usable television sign-in and a hated
-one.
+`_complete` variant carries the code, so a person who scans a QR code on the
+screen does not type anything.
 
-## The attack this is shaped around
+## Device code phishing
 
-**Device code phishing.** An attacker starts the flow on their own device and gets
+An attacker starts the flow on their own device and gets
 a code. They send it to a victim with a plausible story. The victim types it into
 the *real* identity provider, sees a *real* consent screen, and approves. Then the
 attacker's device receives the tokens. Nothing in the protocol is violated. The
 victim authorised the wrong device.
 
-Nothing can prevent that outright, so the design narrows it:
+Signari cannot prevent that outright, so it narrows it:
 
-- **Ten-minute expiry.** Some implementations allow hours. Nobody legitimately
-  takes an hour to type eight letters, and every extra minute is phishing window.
-- **The confirmation screen names the application**, and says plainly that a
+- **Ten-minute expiry.** Typing eight letters takes far less than ten minutes,
+  and each extra minute gives a phishing attempt more time.
+- **The confirmation screen names the application**, and says that a
   *device* is being authorised, with the scopes it will get. That screen is the
-  only place a phished person is told what they are actually approving.
+  only place a phished person is told what they are approving.
 - **Refusing is a first-class button**, and refusing says that somebody may have
   tried to phish them.
 - **The screen also says so explicitly**: *"Nobody legitimate will ask you to
@@ -71,9 +70,8 @@ Nothing can prevent that outright, so the design narrows it:
 ## The user code
 
 The code is eight characters from a 21-letter alphabet: A–Z without
-**B, I, O, S, Z**, and no digits at all. Every exclusion is a misreading people
-actually make when they copy a code off a screen across a room: I/1/l, O/0, S/5,
-Z/2, B/8.
+**B, I, O, S, Z**, and no digits at all. Each exclusion is a common misreading
+when people copy a code off a screen across a room: I/1/l, O/0, S/5, Z/2, B/8.
 
 That is ~35 bits, comfortably past the 20 RFC 8628 §5.1 asks for against a
 rate-limited endpoint.
@@ -81,8 +79,8 @@ rate-limited endpoint.
 Normalisation forgives case, hyphens, spaces and underscores, and **nothing
 else**. A draft mapped "confusable" characters to what the reader supposedly
 meant. It rewrote `L`, which *is* in the alphabet, and mapped `Z` to a character
-that is not. That silently corrupts a correct code into one that can never match,
-producing a failure nobody can reproduce.
+that is not. That turns a correct code into one that can never match, and the
+failure is hard to reproduce.
 `TestNormalizeDoesNotRewriteAlphabetCharacters` now pins the rule.
 
 ## Rate limiting, and the counter that was removed
@@ -101,39 +99,37 @@ answer is `429` with `Retry-After`.
 
 A per-record attempt counter was drafted first: `failed_attempts` on the table,
 with the record destroyed after five wrong guesses. It was removed before it
-shipped, because **it cannot work**. When somebody types a wrong code, there is no
+shipped, because it cannot work. When somebody types a wrong code, there is no
 record to charge it to, since Signari cannot know which one they were aiming at.
 
-It would have been a column nothing increments and a function nothing calls. That
-is the exact defect this project keeps finding in itself, as [security
-scanning](security-scanning.md) describes.
+It would have been a column nothing increments and a function nothing calls, the
+kind of unreachable code described in [security scanning](security-scanning.md).
 
 ## What is checked, in what order
 
-Order matters here, and getting it wrong was a real bug in the first version.
+The order matters. The first version got it wrong.
 
 The client ID is verified **inside the polling transaction, before anything is
 consumed**. Originally the caller checked it *after* `PollDeviceCode`, which marks
 an approved code redeemed. So anyone holding a leaked device code could present
-any client ID and have the approval burned. The legitimate device was then left
-stuck on `expired_token` forever: a denial of service against a completed sign-in.
+any client ID and have the approval burned. The legitimate device then received
+only `expired_token`: a denial of service against a completed sign-in.
 
 The full order: client ID → expiry → already-redeemed → polling interval →
 status.
 
 The polling interval is checked *before* the status. So a device that hammers the
 endpoint is slowed whether or not the person has approved yet. Checking it after
-would apply the rule only to the boring case.
+would apply the rule only while approval is still pending.
 
 `slow_down` adds five seconds to the stored interval and persists it, per RFC 8628
-§3.5. So the requirement is real, rather than a suggestion the application may
-ignore.
+§3.5. So the longer interval is enforced, not only advised.
 
 ## The client must be registered for the grant
 
-This was found while wiring OpenID for Verifiable Credential Issuance (OID4VCI,
-see [OID4VCI](oid4vci.md)), which needed the same check: **the device grant was
-gated nowhere.**
+This check was added while wiring OpenID for Verifiable Credential Issuance
+(OID4VCI, see [OID4VCI](oid4vci.md)), which needed the same one. Until then, the
+device grant was not gated anywhere.
 
 RFC 6749 §5.2 names the error for it. `unauthorized_client` is *"The
 authenticated client is not authorized to use this authorization grant type"*.
@@ -144,17 +140,17 @@ Three grants were gated individually:
 
 The device grant was gated in none of them. So any registered application could
 run a device flow, whatever it was registered for. The column default,
-`{authorization_code,refresh_token}`, does not include it. So this was not a case
-of the registration being permissive: it was not consulted.
+`{authorization_code,refresh_token}`, does not include it. So the registration
+was not permissive: it was not consulted.
 
-Gating each grant inside the handler that happens to serve it is how one gets
-missed. So the check now lives in one place that every grant passes through, plus
-the device **authorization** endpoint.
+Gating each grant in the handler that serves it let one be missed. So the check
+now lives in one place that every grant passes through, plus the device
+**authorization** endpoint.
 
 Both are needed. The token-endpoint check alone would let an application that may
 not finish a device flow still start one. It could therefore still display a code
-to a person, and ask them to approve it. That is where a device flow's phishing
-value actually is.
+to a person, and ask them to approve it, which is the step device code phishing
+relies on.
 
 Token exchange is excluded from the shared check on purpose. It is authorised by
 its own `may_exchange` column, together with the audiences the client may
@@ -181,13 +177,13 @@ shown:
 | unknown device code | `expired_token` |
 | type the code signed in | confirmation naming **Group Test (grouptest)**, scopes `openid`, `profile` |
 | approve, then poll | tokens issued |
-| **replay the same device code** | `expired_token` — single use |
+| **replay the same device code** | `expired_token`, single use |
 
-The ID token was checked rather than assumed:
+The ID token was checked:
 
 - `sub` matches the person who approved;
-- `amr`, the methods they signed in with, is `["pwd"]`, which is truthfully what
-  they did;
+- `amr`, the methods they signed in with, is `["pwd"]`, which matches how they
+  signed in;
 - `sid` binds it to the browser session that granted it.
 
 ## Single credential path
@@ -195,12 +191,11 @@ The ID token was checked rather than assumed:
 Tokens are minted through `mintSet`, the same function every other grant uses. So
 a device grant gets the same Demonstrating Proof of Possession ([DPoP](dpop.md))
 binding, [resource indicators](resource-indicators.md), group claims and audit
-trail. A second minting path would be a second place for those to be
-forgotten.
+trail. A second minting path could leave one of them out.
 
 Unknown, expired and already-redeemed device codes all answer `expired_token`.
-Telling a caller their code was once real narrows a guess.
+Telling a caller that a code once existed would help them guess.
 
 Abandoned authorizations are swept by the janitor, Signari's clean-up job, an hour
-after expiry. Each row holds two code hashes, and a television sign-in nobody
-finished should not leave them behind.
+after expiry. Each row holds two code hashes, so an unfinished sign-in does not
+leave them behind.

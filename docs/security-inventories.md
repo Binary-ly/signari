@@ -8,9 +8,9 @@ every way to authenticate, the session rules, what bounds a deployment's
 resources, and what data there is. This page is that list, with where each entry
 can be checked.
 
-Each of these was true before this page, in the code and scattered across reviews.
-Each was recorded as partial in the [OWASP ASVS review](security-review-asvs.md)
-for that reason. Nothing here is a new rule.
+Nothing here is a new rule. Each entry was already true in the code, but scattered
+across reviews, so the [OWASP ASVS review](security-review-asvs.md) recorded each
+requirement as partial.
 
 The page is for an auditor checking Signari against ASVS, and for an administrator
 who wants one page that says what Signari protects and how. Each section names the
@@ -133,10 +133,10 @@ subject](erasure.md).
 
 | Needs | For | Without it |
 |---|---|---|
-| Cookies, `Secure`, `HttpOnly`, `SameSite=Lax`, with a `__Host-` prefix on the session's | Every sign-in | Nothing signs in, and that is the only safe answer. The session cookie needs HTTPS |
+| Cookies, `Secure`, `HttpOnly`, `SameSite=Lax`, with a `__Host-` prefix on the session's | Every sign-in | Nothing signs in. The session cookie needs HTTPS |
 | Content-Security-Policy | Containing what an injection could do | Sign-in works, with one defence fewer |
 | `Sec-Fetch-Site`, `Sec-Fetch-Dest` | Knowing a form started a navigation, so that a redirect to an application survives `form-action` | The plain redirect, which Chrome then stops at a strict policy. A proxy stripping these brings that back |
 | JavaScript | Passkeys, and a form that posts itself | A password sign-in needs none. A form posting to an application shows a button |
 | WebAuthn | Passkeys | Not offered where the instance has no RP ID |
 
-Proved in Chrome 156. Firefox and Safari have not been driven.
+Tested in Chrome 156. Firefox and Safari have not been tested.

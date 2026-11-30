@@ -10,12 +10,11 @@ federated to Active Directory Federation Services (ADFS) before SAML 2.0 was the
 default. [Which protocol do I
 need?](protocols-explained.md#ws-federation) explains it in plain words.
 
-**This is a compatibility shim for an estate being migrated, not a protocol to
-choose**. It is here so that moving off ADFS does not have to mean rewriting
-every application first.
+This is a compatibility layer for applications being migrated, not a protocol to
+choose for new work. It lets you move off ADFS without rewriting every
+application first.
 
-You register a WS-Federation application exactly as you register a SAML
-application. There is nothing else to configure.
+You register a WS-Federation application as you register a SAML application. There is nothing else to configure.
 
 ## Configuration
 
@@ -34,7 +33,7 @@ calls an application a "realm". `wreply` must be one of the registered reply URL
 the addresses the token can be sent to.
 
 One registration serves both protocols. So an application configured for
-WS-Federation is released, policy-gated and audited exactly like a SAML one. It
+WS-Federation is released, policy-gated and audited like a SAML one. It
 gets the same attributes, the same access policy and the same audit trail.
 
 To set up the application, give it Signari's metadata at this address:
@@ -69,10 +68,11 @@ Signari serves WS-Federation at these addresses:
 A request can arrive in the URL or as a form. A form is sent straight back as a
 `GET`, because of the session cookie. It is `SameSite=Lax`, so the browser leaves
 it behind on a POST from another site. Answered where it landed, the request would
-read as nobody signed in, and a sign-out would end nothing while saying it had.
+look as if no one were signed in, and a sign-out would report success without
+ending the session.
 
-Each parameter can be given once, wherever it comes from, and twice is refused. A
-`wreply` in both places is two answers to where the token goes.
+Each parameter can be given once, wherever it comes from, and twice is refused.
+For example, a `wreply` in both places would give two destinations for the token.
 
 These are the parameters Signari reads:
 
@@ -102,8 +102,9 @@ token that lives longer.
 
 `wreq` and `wreqptr` are refused with `400`. Either carries a WS-Trust token
 request, which the specification makes the authoritative source of the request's
-parameters. Nothing here reads one. A token issued past it would answer a request
-the application did not make. Until November 2026, both were passed over.
+parameters. Signari does not read one, so a token issued while ignoring it would
+answer a request the application did not make. Until November 2026, both were
+ignored.
 
 The request is not signed, so anyone holding the browser can edit these off the
 URL. An application that depends on them reads the authentication instant in the
@@ -122,11 +123,10 @@ is disabled. A disabled application is refused before the sign-in page, so nobod
 is asked to authenticate for an application that will be turned away anyway.
 
 The SAML endpoint makes the same two checks, and so does the function that signs
-the assertion for both protocols. This endpoint was originally written with
-neither check. A session in one organisation could get a signed token for another
-organisation's application, or for one its administrator had switched off. The check
-inside the signing function exists so that a third caller cannot repeat that
-mistake.
+the assertion for both protocols. This endpoint was first written with neither
+check, so a session in one organisation could get a signed token for another
+organisation's application, or for one its administrator had switched off. The
+check inside the signing function also covers any caller added later.
 
 ## wreply is matched exactly
 
@@ -139,10 +139,9 @@ matched exactly, because anything looser would let a link decide where a signed
 assertion is delivered
 ```
 
-Leaving out `wreply` is normal, and safest: the registered default reply URL is
-used. A prefix match would turn this endpoint into a redirector, one that delivers
-a signed assertion wherever a crafted link points. That is how this class of
-endpoint is usually broken.
+Leaving out `wreply` is normal: the registered default reply URL is used. A
+prefix match would turn this endpoint into a redirector, one that delivers a
+signed assertion wherever a crafted link points.
 
 ## Signing out
 
@@ -179,22 +178,20 @@ the browser lets it. The browser does not send a session cookie that is
 `SameSite=Lax` or `Strict` in a frame from another site. An application with such a
 cookie keeps its session until the session runs out.
 
-And the page is not shown at all when the session also holds a SAML application
+The page is not shown at all when the session also holds a SAML application
 with Single Logout. That application's chain takes the browser from one
 provider to the next instead. In that case the OpenID Connect applications' frames
 are not shown either. Until November 2026, nothing was sent at all.
 
 ## The token
 
-The token is a `RequestSecurityTokenResponse` containing a **signed SAML 2.0
-assertion**. It is built by the same code path that builds one for a SAML 2.0
+The token is a `RequestSecurityTokenResponse` containing a signed SAML 2.0
+assertion. It is built by the same code path that builds one for a SAML 2.0
 response.
 
-That reuse is deliberate. A second assertion builder would be a second place for
-an audience restriction, a subject confirmation or an authentication context to be
-forgotten. Everything that makes the SAML side safe is in the code this reuses.
-Assertion encryption works here too, without this endpoint containing a line about
-encryption.
+So the audience restriction, the subject confirmation and the authentication
+context are set in one place for both protocols. Assertion encryption works here
+too, with no encryption code in this endpoint.
 
 Every namespace prefix the `RequestSecurityTokenResponse` uses, `wsu` among them,
 is declared on that root element. A prefix declared on the element that first uses
@@ -205,7 +202,7 @@ application.
 The token is always signed. `saml signing -sign-assertions=false` is a choice
 between the assertion and the Response around it. A WS-Federation answer has no
 Response, so that setting is not read here. A provider set that way was once sent
-a token with a signature on nothing.
+a token with no signature.
 
 ## SAML 1.1
 

@@ -31,26 +31,23 @@ The diagram for an example policy looks like this:
 
 ![An example policy rendered as a diagram](img/policy-example.svg)
 
-## The trade, stated plainly
+## Why the diagram is drawn from the file
 
-The usual shape for access rules is a graph builder, a canvas you draw them on.
 [Access policy](policy.md#why-not-a-graph-builder) explains why Signari's rules
-are a file instead. This is the opposite trade: the file comes first, and the
-picture is drawn from it.
+are a file rather than a graph drawn on a canvas. The diagram follows from that:
+the file comes first, and the picture is drawn from it.
 
-The picture cannot drift from the behaviour, because it is not a second
-representation. It is a rendering of the first one, produced from the same
-parsed structure the engine evaluates. A builder has the opposite property, and
-that is where "the diagram says one thing and production does another" comes
-from.
+The picture cannot differ from the behaviour, because it is rendered from the
+same parsed structure the engine evaluates. It is not a second copy of the rules
+that could fall out of step with the first.
 
-The cost is real and worth naming: you cannot assemble a policy by dragging
-boxes. You write nine lines of YAML and its tests.
+The cost is that you cannot assemble a policy by dragging boxes. You write nine
+lines of YAML and its tests.
 
 ## Why nothing in the diagram points at anything
 
-The layout is a claim about how the rules apply. **Arrows would mean sequence,
-and there is no sequence.**
+The layout shows how the rules apply. Arrows would mean the rules run in
+sequence, and they do not.
 
 A request names one application. What applies is the universal rules *plus* that
 application's rules, together, not in order.
@@ -60,9 +57,8 @@ beneath, and nothing points at anything.
 
 ## A condition that is enforced and not drawn
 
-A condition that is enforced but not drawn is a lie of omission. Somebody reads
-the diagram, sees no device requirement, and cannot work out why their sign-in is
-refused.
+If a condition were enforced but not drawn, a reviewer could read the diagram,
+see no device requirement, and not work out why a sign-in is refused.
 
 `TestEveryConditionIsDrawn` walks the `Conditions` struct by reflection, and sets
 each field alone. It fails when one draws nothing, with a message like this:
@@ -89,7 +85,7 @@ It renders in a browser, in a README, in a pull request comment, and in any
 terminal that can show an image. Nothing is fetched, and nothing executes.
 
 Rule names are text an administrator supplies, going into markup, so they are
-escaped. That is tested with a rule literally named `break <svg> & "quotes"`.
+escaped. A test checks this with a rule named `break <svg> & "quotes"`.
 
 ## Text that fits
 
@@ -102,15 +98,14 @@ name that says what the rule does, is cut only where its card runs out of room.
 `policy graph` parses the file rather than reading it, and parsing runs the
 file's own tests. A policy whose tests fail cannot be drawn.
 
-Putting a picture of something that cannot deploy in front of a reviewer is
-worse than showing them nothing.
+So a reviewer never sees a diagram of a policy that could not be deployed.
 
 ## Not in the console
 
-This is deliberate, for now. The command line writes a file you commit, attach
-to a pull request, or paste into a review. That is where the argument about a
-policy actually happens.
+The diagram is not in the console for now. The command line writes a file you
+commit, attach to a pull request, or paste into a review, which is where a policy
+change is discussed.
 
-A console page showing the *live* policy is worth adding, and is a different
-job. It needs to say which version is loaded and when. Otherwise, it becomes
-another thing that can silently disagree with production.
+A console page showing the live policy would be a different job. It would need to
+say which version is loaded and when, or it could disagree with production without
+anyone noticing.

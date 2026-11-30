@@ -46,26 +46,21 @@ Callers authenticate with a `pdp` outpost token, which is scoped to one
 organisation. You make one with `signari outpost create -kind-outpost pdp`, as
 for any [outpost](outposts.md), and give its token to the application that asks.
 
-The organisation comes from the **token**, never from the request. An
-organisation ID supplied in the body would be a body-supplied answer to "whose
-data may I ask about".
+The organisation comes from the token, never from the request, so a caller cannot
+ask about another organisation by naming it in the body.
 
 ## Why this belongs in the identity provider
 
-A standalone policy decision point is *told* about the subject by the calling
-application. It has to be, because it has no other source. So an application
+A standalone policy decision point has to be told about the subject by the
+calling application, because it has no other source. It believes an application
 that says "this person is in group finance, and they used multi-factor
-authentication (MFA)" is believed. Every authorization decision is then only as
-trustworthy as the least careful service that makes one.
+authentication (MFA)".
 
-Signari already knows. Groups come from its own directory. Whether a second
-factor was proved comes from the `amr` on the session **Signari** issued. That
+Signari has these facts itself. Groups come from its own directory. Whether a
+second factor was proved comes from the `amr` on the session Signari issued. That
 claim lists how the person proved who they are. Device posture comes from
-evidence that was actually checked. The application is not asked, so it cannot
-inflate them.
-
-That is the difference between a decision about a person and a decision about a
-claim. It is not something a separate PDP can retrofit.
+evidence Signari checked. The application is not asked, so it cannot inflate
+them.
 
 This was verified against a running Signari:
 
@@ -113,24 +108,23 @@ signari authz test -model-file model.yaml               # no database, for CI
 signari authz set-model -org <uuid> -model-file model.yaml
 ```
 
-**Parsing runs the tests.** A model whose own examples fail does not load, so it
-cannot be stored and discovered wrong in production. It is the same rule as the
-access policy: a security control nobody can check is a security control nobody
-has checked. `authz test` is that parse with nothing behind it, so passing it
-and loading are the same statement.
+Parsing runs the tests. A model whose own tests fail does not load, so a wrong
+model cannot be stored and found wrong in production. The access policy follows
+the same rule. `authz test` runs the same parse without a database, so a model
+that passes it also loads.
 
-These are refused at parse time, each because it would otherwise load and be
-quietly wrong:
+These are refused at parse time, because each would otherwise load and give
+wrong answers without an error:
 
 | | |
 |---|---|
-| A permission granted by no relation | Not a restriction — a permission nobody can ever hold. Almost always a half-finished edit |
-| A permission granted to a relation that does not exist | Grants to nobody, reads like it grants to somebody |
+| A permission granted by no relation | Not a restriction but a permission nobody can hold, usually from a half-finished edit |
+| A permission granted to a relation that does not exist | Grants to nobody, but reads as if it grants to somebody |
 | A condition on an action that does not exist | Never runs, reads as a restriction that is in force |
 | A relation cycle | Refused rather than bounded: a bound turns a broken model into a slow one instead of a rejected one |
 | `parent->viewer` through a relation the type does not have, or to one no type has | Would read as an inheritance and carry nothing |
 | `also` or `except` on an action that does not exist, or naming a relation that does not | Same as a condition: never runs, reads as in force |
-| A misspelled key | `permisions:` silently dropped leaves a type granting nothing, which at a glance looks exactly like one granting everything |
+| A misspelled key | `permisions:` ignored without an error leaves a type granting nothing, which at a glance looks like one granting everything |
 
 ## Relations held through something else
 
@@ -197,9 +191,9 @@ twice, which makes a folder that is its own parent an answer rather than a hang.
 Only the data can make that loop, so the model cannot refuse one. An expired link
 carries nothing, at any depth.
 
-**Past sixteen levels, or two thousand rows in one, is an error and not a no.**
-The question was not answered. So the caller is told the decision could not be
-made, as for any other failure, rather than told something false about the graph.
+A walk past sixteen levels, or past two thousand rows in one level, is an error
+and not a denial. The caller is told the decision could not be made, as for any
+other failure, rather than told something false about the graph.
 
 A search has to agree with a decision, and a document held through its folder
 has no row naming the person. So where a model walks, or an organisation has any
@@ -217,20 +211,20 @@ ALLOWED user:bo may read document:42
 ## Paging through search results
 
 A search answers in pages. A response that does not hold the entire result set
-carries a `next_token`, as §8.2.2 requires. For an authorization search, a
-truncated answer would be worse than an error, because it looks complete.
+carries a `next_token`, as §8.2.2 requires. A truncated answer without one would
+look complete.
 
 Search results are paged by keyset, not by `OFFSET`. `OFFSET` re-reads and
 re-sorts everything skipped. So the last page of a large set costs the most, and
 a row inserted mid-walk shifts every later page.
 
 The token is the last ID of the previous page, in base64url so that it is
-**opaque**, as §8.2 requires. A caller who could construct one by hand could
-start walking somebody else's result set from the middle.
+opaque, as §8.2 requires. A caller who could construct one by hand could start
+walking somebody else's result set from the middle.
 
-One row more than asked for is fetched, which is how "is there another page" is
-*known* rather than guessed. Guessing wrong gives either an empty final page or,
-far worse, a silent truncation.
+Signari fetches one row more than asked for, so it knows whether there is another
+page rather than guessing. A wrong guess gives either an empty final page or a
+truncated result.
 
 Paging through seven documents, three to a page, gives this:
 
@@ -249,15 +243,15 @@ Signari publishes its PDP metadata, as §9 defines it, at this address:
 GET /.well-known/authzen-configuration
 ```
 
-It lists the five endpoints. Their presence *is* the capability declaration. The
+It lists the five endpoints, and their presence declares the capabilities. The
 spec says "the absence of any of these parameters is sufficient for the PEP to
 determine that the PDP is not capable".
 
 The `policy_decision_point` identifier exists "to prevent Policy Decision Point
-mix-up attacks". It is built from the configured issuer, **never from the
-request's Host header**. The spec requires it to match the identifier the
-well-known URI was derived from (§9.2.3). A Host an attacker controls is exactly
-how a mix-up attack starts.
+mix-up attacks". It is built from the configured issuer, never from the request's
+Host header. The spec requires it to match the identifier the well-known URI was
+derived from (§9.2.3), and a Host header an attacker controls is how a mix-up
+attack starts.
 
 Signari is only ever a PDP, never a PEP. So §9.2.3's obligation on whoever reads
 this metadata does not apply to it: "If these values are not identical, the data
@@ -298,25 +292,25 @@ Deactivating the account in Signari's directory still flipped the decision to
 deny. The forgery is ignored because the requirement is never read from the
 caller's half.
 
-The cost is that this is not a programming language. That is the trade.
+The trade-off is that conditions are a fixed set of checks, not a programming
+language.
 
 ### Time windows are on Signari's clock
 
-A time restriction an application can lie about is a comment. `zone` is
-**required** whenever `from`/`to` are set, because "09:00" without one is nine
-o'clock somewhere. Windows can wrap midnight: `22:00`–`06:00` is one window, not
-none.
+A time window is checked against Signari's clock, not a time the application
+sends. `zone` is required whenever `from`/`to` are set, because "09:00" without a
+zone does not name one moment. Windows can wrap midnight: `22:00` to `06:00` is
+one window, not none.
 
-A model with a time window **will not load unless its tests pin the clock** with
-`at:`. A test that passes or fails depending on when continuous integration (CI)
-runs is worse than no test.
+A model with a time window does not load unless its tests pin the clock with
+`at:`, so a test does not pass or fail depending on when continuous integration
+(CI) runs.
 
 ### An omitted assertion is not a satisfied one
 
 If a policy requires `classification` and the caller does not send it, the
-decision is **deny**. Treating "the caller did not mention it" as "it is fine"
-means a caller bypasses any rule by leaving the field out. That is the easiest
-bypass there is.
+decision is deny. Otherwise a caller could bypass any rule by leaving the field
+out.
 
 ### Refused at parse time
 
@@ -330,9 +324,8 @@ Signari refuses these when it parses the model:
 - an `asserted:` block requiring nothing;
 - a resource requirement allowing no values.
 
-At evaluation time, the only safe response to a broken condition is to refuse.
-And a typo that silently denies everything is worse than one that refuses to
-deploy.
+At evaluation time, a broken condition could only refuse. Refusing it at parse
+time stops a typo from being deployed and denying every request.
 
 ### What the session showed
 
@@ -355,8 +348,8 @@ browser behind it to ask. Pass the session in the request, as for `mfa`:
 {"subject": {...}, "action": {...}, "resource": {...}, "context": {"sid": "<sid>"}}
 ```
 
-With no live session of that subject named, all three refuse. No score is not a
-low one, and no device is not a managed one.
+With no live session of that subject named, all three refuse: a missing score is
+not treated as a low one, and a missing device is not treated as a managed one.
 
 The score runs from 0 to 100 and has two rungs today. **50** is the first sign-in
 from a country, for a person whose history is elsewhere. **80** is a sign-in that
@@ -396,8 +389,8 @@ a session would also have to show, rather than guess at it. They do not call a
 [provider](glossary.md#provider).
 
 A grant with `-expires-in` stops counting at that moment. The expiry is checked
-in the query that reads it, rather than swept up later. So temporary access is
-temporary without anyone having to remember it. Granting the same tuple again
+in the query that reads it, rather than swept up later. So temporary access ends
+without anyone having to remove it. Granting the same tuple again
 replaces the expiry, and granting it without `-expires-in` removes it.
 
 A grant to an address or a username means the person who held it. When they
@@ -426,19 +419,18 @@ organisation. Several writes that must stand or fall together go through
 [`POST /admin/batch`](admin-api.md).
 
 A relation is `(subject, relation, object)`. Roles are the special case where the
-object is the whole application. They collapse the moment somebody asks "who can
-edit **this** document", which is the question that actually gets asked. The
-shape is Zanzibar's, because that model has held up.
+object is the whole application, and they cannot answer "who can edit this
+document". The shape is Zanzibar's.
 
 Relations compose transitively: `owner` grants `read` through editor → viewer,
-without anybody writing that edge. Expansion goes **upward only** — `delete:
-[owner]` does not become "every viewer may delete".
+without that edge being written. Expansion goes upward only: `delete: [owner]`
+does not become "every viewer may delete".
 
-Grants can expire (`expires_at`). An expired grant stops working **at the moment
-it expires**, because the check is in the query rather than in a sweep. An
-expiry swept by a janitor means temporary access lasts until the next pass.
+Grants can expire (`expires_at`). An expired grant stops working at the moment
+it expires, because the check is in the query rather than in a sweep. With a
+sweep, temporary access would last until the next pass.
 
-**Deleting a person or a group deletes their grants**, in the same statement,
+Deleting a person or a group deletes their grants, in the same statement,
 however the deletion happens. That covers the Admin API, `signari apply`, an LDAP
 (Lightweight Directory Access Protocol) write, a directory or SCIM (System for
 Cross-domain Identity Management) source, and [erasure](erasure.md).
@@ -453,11 +445,11 @@ is granted ahead of the sync that creates the group. `signari doctor`
 warns about each one, since a group created under that name receives it.
 
 Signari resolves group grants itself: the caller does not say which groups the
-subject is in. `search/subject` expands a group grant to its **members**, because
-"who can read this" is a question about people. Answering `group:finance` is
-true and useless.
+subject is in. `search/subject` expands a group grant to its members, because
+"who can read this" is a question about people, and `group:finance` alone does
+not answer it.
 
-**Every search result is one an evaluation of the same question allows.** Each
+Every search result is one an evaluation of the same question allows. Each
 candidate the relation graph finds is evaluated in full, through the same
 function. That covers the action's `require` condition, `subject_active`, the
 administrator's provider veto, and everything `/access/v1/evaluation` checks.
@@ -557,20 +549,18 @@ session facts, and a condition that wants one fails. These relations go into no
 token. A person signs in to their own organisation's applications, and an
 application's `roles` claim is read from the organisation it belongs to.
 
-## Things the wire format gets wrong elsewhere
+## The wire format
 
 **A denial is `200 {"decision": false}`.** Not 403. The HTTP status says whether
 the request was processed, and the body says what the answer was.
 
-A PDP that returns 403 for "no" is indistinguishable from one refusing to talk to
-the caller at all. So a client cannot tell an authorization decision from its own
-credentials having expired. It either retries, or treats it as a transport error
-and falls back to allowing.
+A 403 for "no" would look the same as a refusal of the caller's own credentials.
+A client could not tell a denial from expired credentials, and might retry, or
+treat it as a transport error and fall back to allowing.
 
 **A malformed request is `400`, not a denial.** "No" and "that question was
-malformed" are different answers. Returning false for both teaches callers that a
-denial might only mean they sent the wrong shape, after which nobody trusts a
-denial.
+malformed" are different answers. Returning false for both would leave a caller
+unable to tell a denial from a request of the wrong shape.
 
 An evaluation without `resource.id` is malformed, because the specification
 marks the field REQUIRED, and its answer is a `400` naming the field. A question
@@ -579,8 +569,8 @@ about a type rather than one resource belongs to the resource search.
 **Unknown JSON fields are ignored**, as §10.1.1 requires, so a PEP speaking a
 later revision of the specification is still answered. A caller who sends
 `subjects` instead of `subject` is told that `subject` is missing, with a `400`,
-rather than receiving a confident denial about a subject we never saw. The cost
-is that a typo in an *optional* field is silent. That is the trade the
+rather than receiving a denial about a subject Signari never saw. The cost is
+that a typo in an optional field is ignored without an error, a trade-off the
 specification makes deliberately.
 
 **A body with a duplicate member is refused** with a `400`, at any depth: at the
@@ -619,7 +609,7 @@ for `name` finds nothing.
 
 **`X-Request-ID` is echoed** when the caller sends one.
 
-## Two reasons, never one
+## Denial reasons
 
 Every denial carries two reasons, one for the administrator and one for the
 person:
@@ -634,10 +624,9 @@ person:
 }
 ```
 
-Collapsing them means one of two failures. Either the person is told which policy
-refused them, which tells an attacker what to change. Or the administrator is
-told "insufficient privileges", which tells them nothing. Every PDP that logs one
-string has picked one of those failures.
+With a single reason, either the person is told which policy refused them, which
+tells an attacker what to change, or the administrator is told only
+"insufficient privileges".
 
 ## Batch
 
@@ -655,12 +644,11 @@ every entry:
 
 Top-level fields are **defaults**, merged field by field. An entry naming only
 `resource.id` still inherits `resource.type`. An all-or-nothing merge would leave
-it typeless, and produce a confident denial about a resource of no kind.
+it with no type, and deny it.
 
-Short-circuit semantics stop **after** appending the deciding entry, so the
-answer that ended the batch is in the response. A batch is bounded at 256
-entries: an unbounded batch is a denial of service with a JSON array in front of
-it.
+Short-circuit semantics stop after appending the deciding entry, so the answer
+that ended the batch is in the response. A batch is bounded at 256 entries, so
+one request cannot carry an unbounded amount of work.
 
 One malformed entry does not fail the batch. The others are answerable, and
 refusing all of them hides which one was wrong.
@@ -683,12 +671,12 @@ along the path it found, or not held anywhere it looked. That answers the next
 question of the same subjects. So a hundred documents in one folder walk the
 folders above it once, and not a hundred times.
 
-And the questions a batch has to walk take their first step together, in one
-statement. Some questions have nothing behind them at all: no row of their own,
-and nothing a rewrite goes through. Such a question is settled there and walks
-no further. Take a
-hundred questions under a model with a rewrite, half of them about documents
-nobody asking holds. That half no longer costs a statement each.
+The questions a batch has to walk take their first step together, in one
+statement. Some questions have nothing behind them: no row of their own, and
+nothing a rewrite goes through. Such a question is settled there and walks no
+further. Take a hundred questions under a model with a rewrite, half of them
+about documents that none of the subjects asked about hold. That half no longer
+costs a statement each.
 
 The rest take their first level from the rows that statement read, and ask only
 what lies beyond it. So a hundred documents in one deep folder cost that
@@ -721,9 +709,8 @@ follow the same rule.
 ## No model means nothing is permitted
 
 An organisation with no model denies everything, with an administrator reason
-naming the command to fix it. An unconfigured authorization layer that says *yes*
-is worse than no authorization layer at all, because the application believes it
-has one.
+naming the command to fix it. If it allowed everything instead, an application
+would act as if it were protected before any model existed.
 
 ## Conformance with Authorization API 1.0
 
@@ -750,8 +737,7 @@ These are the requirements it meets, and how:
 
 ## Currency of the emerging standards, August 2026
 
-These were checked against the publishers rather than against notes, because a
-review is only as current as the text it was written from. One row is built on a
+These were checked against the texts on the publishers' sites. One row is built on a
 JSON Web Token (JWT) with selective disclosure, a Selective Disclosure JWT
 ([SD-JWT](glossary.md#sd-jwt)). It is SD-JWT VC, SD-JWT-based Verifiable Digital
 Credentials:

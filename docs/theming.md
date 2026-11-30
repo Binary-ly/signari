@@ -12,14 +12,11 @@ organisations, or a single page. Signari checks each replacement when it starts,
 and keeps serving its own version of any page whose replacement would break
 sign-in.
 
-Until now they were Go string literals inside twenty-two source files. Changing
-a heading meant forking the repository and shipping a binary nobody had audited.
-
 > [!NOTE]
 > To change only the product name, the logo and the colours, you do not need a
 > theme. Use a [brand](brands.md) instead.
 
-## The thirty-second version
+## A theme in four commands
 
 Copy Signari's own layout into a folder, change it, check it, and serve it:
 
@@ -37,21 +34,20 @@ SIGNARI_THEME_DIR=./theme signari serve
 There are two units you can replace, and the smaller one is the one most
 deployments want.
 
-**`layout.html` is the chrome** — the `<head>`, the logo, the footer, the shared
-stylesheet — for all thirty-three pages at once. Every form, every hidden field
-and every button stays ours. This is the safe case, and it is safe *structurally*:
-it cannot drop a cross-site request forgery (CSRF) token, because it never
-contained one.
+**`layout.html` is the chrome**: the `<head>`, the logo, the footer and the shared
+stylesheet, for all thirty-three pages at once. Every form, hidden field and
+button stays Signari's. This is the safe case: the layout cannot drop a cross-site
+request forgery (CSRF) token, because it never contained one.
 
-**An individual page is that page's content** — the form, the buttons, the
-wording. Much more control, and the reason the validator below exists.
+**An individual page is that page's content**: the form, the buttons and the
+wording. It gives much more control, which is why the validator below exists.
 
 If what you want is your logo, your colours and your typeface, override
 `layout.html` and stop there.
 
 ### What the layout must contain
 
-Three placeholders, and the page will not be accepted without them:
+The layout must contain three placeholders, or it is refused:
 
 | | |
 |---|---|
@@ -64,8 +60,7 @@ single page needs) and `foot` (anything after the content).
 
 `.BrandLogo`, `.BrandName` and the brand colours are supplied by
 `signari brand set`, so an administrator can change the logo without touching a file
-at all. A theme that hardcodes an image is a theme that has quietly turned that
-command off.
+at all. In a theme that hardcodes an image, that command has no effect.
 
 ## Overriding a page
 
@@ -93,13 +88,12 @@ A page is three blocks:
 The shared stylesheet is emitted before your `style` block, so a rule you write
 wins on source order without having to out-specify anything.
 
-## What validation actually checks
+## What validation checks
 
 A page override is compared against **the built-in page it replaces**, rendered
 side by side under fourteen different datasets. The requirements are not a list
-somebody maintains by hand — they are read out of our own page every time the
-binary is built, so a field added to a form next month is protected in your theme
-without anyone remembering to write it down.
+maintained by hand: they are read out of Signari's own page every time the binary
+is built, so a field added to a form later is protected in your theme too.
 
 Three things must survive:
 
@@ -111,25 +105,25 @@ Three things must survive:
   cannot go somewhere else.
 - **Every hidden input.** By count as well as by name.
 
-Dropping any of them is not a cosmetic mistake. It is the specific failure that
-still *looks correct on screen* — a sign-in form missing its CSRF field renders
-beautifully and submits, right up until it is submitted by somebody else's page.
+A page missing any of them can still look correct on screen. A sign-in form
+without its CSRF field renders and submits normally, and can also be submitted by
+another site's page.
 
-Fourteen datasets rather than one because a page like the consent screen shows a
+Fourteen datasets are used rather than one because a page like the consent screen shows a
 different form depending on what was asked for; a single render would only ever
 walk one branch of the `if`, and the requirement in the other branch would be
 invisible. Fields read inside a `{{range}}` are probed too.
 
 Two more properties are checked: the page must parse, and it must render without
-crashing on empty data. The second matters because an error page is reached
-*precisely when* something did not get filled in, and a theme that assumes a
-value is present turns a handled error into a blank response.
+crashing on empty data. The second matters because an error page is reached when
+something did not get filled in, and a theme that assumes a value is present
+turns a handled error into a blank response.
 
 ## What is not checked
 
-Contrast, spelling, whether the button is visible, whether the copy is
-accurate, and whether your CSS puts the form behind a header. Nothing here is a
-substitute for loading the page. Run `signari brand check` for contrast, and open
+Validation does not check contrast, spelling, whether the button is visible,
+whether the copy is accurate, or whether your CSS puts the form behind a header.
+It does not replace loading the page. Run `signari brand check` for contrast, and open
 `/login`, `/consent` and `/mfa` in a browser before you ship.
 
 ## When a theme is wrong
@@ -145,19 +139,19 @@ REFUSED  the login page no longer renders the CSRF value, the CSRFField value,
          the page in a way that still looks correct on screen
 ```
 
-**On a running server**, nothing stops. The bad page is refused *individually*,
-the built-in is served in its place, and a warning is logged. Your other
-overrides — including the layout — stay in force.
+**When Signari starts**, nothing stops. The bad page is refused on its own, the
+built-in is served in its place, and a warning is logged. Your other overrides,
+including the layout, stay in force.
 
-That asymmetry is deliberate. Refusing to start would hand anyone editing a theme
-the ability to lock everyone out of every application by mistyping a filename
-at four in the afternoon. The cost is that a refused theme's symptom is a page
-that looks *normal*, which is why `signari doctor` reports refusals, and why
-`theme check` belongs in the deploy, before the restart.
+This difference is deliberate. If Signari refused to start, a mistyped filename
+in a theme would lock everyone out of every application. The cost is that a
+refused page looks normal, which is why `signari doctor` reports refusals, and
+why `theme check` belongs in the deploy, before the restart.
 
 ## The pages
 
-Thirty-three, plus three shared fragments (`layout`, `pagecss`, `captcha`).
+There are thirty-three, plus three shared fragments (`layout`, `pagecss`,
+`captcha`).
 
 | | |
 |---|---|
@@ -173,8 +167,8 @@ Thirty-three, plus three shared fragments (`layout`, `pagecss`, `captcha`).
 The four bridges are the exception to everything above, for two different
 reasons.
 
-`saml`, `formpost` and `wsfed` are auto-posting forms — the SAML POST binding,
-the `form_post` response mode, WS-Federation — that a browser submits inside a
+`saml`, `formpost` and `wsfed` are auto-posting forms (the SAML POST binding,
+the `form_post` response mode and WS-Federation) that a browser submits inside a
 redirect. The only time a person sees one is with scripting off, which is why
 each carries a small self-contained stylesheet and nothing more: a logo there is
 two extra requests in the middle of a sign-on, and a shared stylesheet is one
@@ -185,7 +179,7 @@ what fills it is somebody else's desktop; chrome around that competes with the
 content, so it styles itself, stays dark in both themes, and carries no logo.
 
 It also has a contract no other page has. `/rac.js` reads three element ids from
-it — `screen`, `status`, `disconnect` — and the machine to connect to from
+it (`screen`, `status` and `disconnect`), and the machine to connect to from
 `data-slug` on `#screen`. The validator cannot see any of that: to it, those are
 divs with no hidden input in them. Renaming one leaves a page that renders,
 validates, and shows a black rectangle. If you override `racview`, keep the ids
@@ -198,7 +192,7 @@ of, and a link to continue if one of them hangs. The hidden iframes are its
 machinery; the page around them is read, so it carries the brand like every
 other page a person sees.
 
-## Changing what a page SAYS without touching a page
+## Changing what a page says without touching a page
 
 A theme directory has a `locales/` subdirectory, and a file in it overrides
 messages key by key:
@@ -207,14 +201,13 @@ messages key by key:
 { "login.heading": "Sign in to Example Corporation" }
 ```
 
-That is a complete `locales/en.json`. `login.html` stays ours, so it keeps
+That is a complete `locales/en.json`. `login.html` stays Signari's, so it keeps
 receiving upstream fixes, and everything you did not mention keeps coming from
 the built-in catalogue.
 
-**Wording goes here. Structure goes in a page override.** Overriding a whole
-page to change one sentence is a fork of that page's form — including its CSRF
-field — and this is the cheaper thing that does not have that cost. It is also
-how a language is added; [Languages](i18n.md) covers plurals, text direction and
+Change wording here, and structure in a page override. Overriding a whole page to
+change one sentence forks that page's form, including its CSRF field, and a
+locale file does not. A locale file is also how a language is added; [Languages](i18n.md) covers plurals, text direction and
 how `ui_locales` is honoured.
 
 ## The look, and changing it without touching a page
@@ -247,9 +240,8 @@ unless `<html>` carries `data-theme="light"` or `data-theme="dark"`, which a
 layout override can set to pin one.
 
 The greys (borders, panel fills, muted text) are **mixed from the brand's
-background and text** once `signari brand set` has set both. That is what makes
-a custom palette coherent instead of showing the default greys through somebody
-else's colours. With no colours set, the page uses the identity's exact values
+background and text** once `signari brand set` has set both, so a custom palette
+does not show the default greys among its own colours. With no colours set, the page uses the identity's exact values
 above.
 
 ## Looking at what you changed
@@ -262,16 +254,15 @@ from the engine's source tree:
 SIGNARI_PAGE_PREVIEW_DIR=/tmp/pages go test ./internal/pages/ -run Preview
 ```
 
-That writes every page rendered with realistic sample data, in four variants —
-your system setting, light, dark, and one carrying brand colours — with an
+That writes every page rendered with realistic sample data, in four variants
+(your system setting, light, dark, and one carrying brand colours), with an
 `index.html` showing all of them at once. Serve the directory and open it.
 
 ## Reading, and when
 
-Once, at startup. Not per request.
+Signari reads a theme once, at startup, not on each request.
 
-A directory somebody is editing spends part of its life holding half-written
-files, and these are the pages people sign in through; serving one mid-save is
-worse than asking for a restart. It also means a theme cannot slow down a
-sign-in, and that what is being served is fixed for the life of the process —
-which is a thing you can reason about during an incident.
+A directory being edited can hold half-written files, and serving the sign-in
+pages from one mid-save would break sign-in, so a change needs a restart. Reading
+once also means a theme cannot slow down a sign-in, and that the pages served are
+fixed for the life of the process, which helps during an incident.

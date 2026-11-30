@@ -55,8 +55,7 @@ A dry run is the import itself, run in a transaction that is rolled back.
 ## No password comes across
 
 Entra ID exports none. A person here with no password and no way to sign in is
-refused, not created. An account nobody can use is worse than one that was
-refused. So a person comes across in one of two ways:
+refused, not created. So a person comes across in one of two ways:
 
 - **Entra ID itself, with `-via`.** Everybody is linked to the provider `-via`
   names, by their object ID. They sign in through Entra ID while the move lasts.
@@ -87,15 +86,12 @@ Each field of a person's record becomes this in Signari:
 
 | In Entra ID | Here |
 |---|---|
-| `objectId` / `id` | The account's own id. An object ID is a UUID, which an id here is, so an application that knew a person by it keeps knowing them |
+| `objectId` / `id` | The account's own id. An object ID is a universally unique identifier (UUID), which an id here is, so an application that knew a person by it keeps knowing them |
 | `userPrincipalName` | The username |
 | `mail` | The address, unverified: nothing in the export says it was confirmed |
 | `givenName`, `surname`, `displayName` | The names |
 | `accountEnabled` | Disabled people are skipped and named |
 | `userType` | Guests come across like members, as people of this organisation. The report counts them |
-
-An object ID is a universally unique identifier (UUID), the same kind of ID an
-account here has.
 
 ## What does not, and why
 

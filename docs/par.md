@@ -62,11 +62,11 @@ it, back from a second factor and back from the consent screen. Software that
 fetches a link to see what is there arrives too.
 
 So a handle is spent in the transaction that issues the code, and nothing before
-that uses it up. It used to be spent by the first page. That looked exactly like
-single use, and meant nobody who was not already signed in could finish a pushed
-request.
+that uses it up. It used to be spent by the first page. That looked like single
+use, but meant that a person who was not already signed in could not finish a
+pushed request.
 
-**Line 8 is the rule that makes it worth having.** When `request_uri` is
+**Line 8 is the rule that protects the parameters.** When `request_uri` is
 present, the pushed parameters *replace* the query entirely. Only `client_id`
 survives, because it is needed to find the handle. Merging the two would undo the
 feature: whoever controls the browser could append `scope=admin` to a URL whose
@@ -91,15 +91,14 @@ begin an authorization. This schema hashes every credential it stores.
 redemptions cannot both succeed.
 
 **Client authentication credentials are never stored** with the pushed
-parameters. They authenticate the push, and have no business surviving into the
-authorization. There they would sit in a `jsonb` column, being a credential
-nobody remembers is there.
+parameters. They authenticate the push and are not needed after it. Stored, they
+would be a credential left in a `jsonb` column.
 
 **A `private_key_jwt` assertion can name the endpoint it is sent to.** Its
 audience can be the issuer, the token endpoint, or the endpoint being called, so
 an application authenticating here can address `/oauth2/par`. Each of these
-names Signari and nobody else, which is what the audience check is for.
-Insisting on one of Signari's own addresses over another would protect nothing,
+names Signari and no other party, which is what the audience check is for.
+Requiring one of Signari's own addresses over another would add no protection,
 and would refuse working applications.
 
 **A pushed request may not itself contain `request_uri`** (§2.1). Chained handles
@@ -116,16 +115,16 @@ The application can also set it itself at dynamic registration, under that
 RFC 9126 §6 name.
 
 It is off by default, since turning it on breaks any integration that has not
-moved. But without it, PAR is advisory. An application that can also send a plain
-request has gained an option, not the integrity property. With it on, a plain
-request from such an application is refused, and no session or code comes of it.
+moved. Without it, a plain request in the application's name is still accepted,
+so whoever controls the browser can skip the push. With it on, a plain request
+from such an application is refused, and no session or code comes of it.
 
 **A push is at most 64 KiB**, refused with `413` past it, because a pushed request
 is a handful of parameters.
 
 **Sixty pushes per address per minute for a public client.** Every push is a
 stored row, and a public client authenticates nothing here, so without the limit
-a stranger could have Signari write rows without end. A browser pushes one per
+anyone could have Signari write rows without end. A browser pushes one per
 sign-in.
 
 **6,000 per minute per confidential client**, counted after it authenticates and
@@ -139,14 +138,14 @@ The per-client ceiling still limits what a leaked secret can make Signari store.
 A failed authentication stores nothing, and is metered by the
 client-authentication budgets.
 
-A request over either limit gets `429` with `Retry-After`. A database error is
-refused rather than waved through.
+A request over either limit gets `429` with `Retry-After`. On a database error,
+the push is refused, not let through.
 
 ## Duplicate parameters are refused
 
-RFC 6749 §3.1 says a request must not include a parameter more than once. The
-tempting behaviour is to take the first and ignore the rest. That is "parameter
-pollution". Whether the first or the last wins differs between servers, proxies
+RFC 6749 §3.1 says a request must not include a parameter more than once. Taking
+the first and ignoring the rest leaves a request open to "parameter pollution".
+Whether the first or the last wins differs between servers, proxies
 and libraries. So a request carrying two `redirect_uri` values can be validated
 against one and acted on with the other.
 
@@ -155,14 +154,14 @@ valid one happened to come first.
 
 ---
 
-## Three properties worth knowing
+## Three more properties
 
 - **The `request_uri` lifetime is a fixed five minutes**, not configurable, and it
   covers the whole sign-in. A person has that long from the application's redirect
   to the code, a second factor and a consent screen included. RFC 9126 §2.2 says
   only "short-lived" and names no value, and FAPI 2.0 asks for under 600 seconds.
-  A fixed default removes the trap of an administrator setting it long enough to
-  matter.
+  A fixed value keeps an administrator from setting it long enough for a
+  captured handle to be useful.
 - **What a page reads from the push decides nothing.** `login_hint`, `ui_locales`
   and `acr_values` travel beside the handle so the sign-in page can use them. They
   are replaced from the push on every arrival. A `prompt` is answered in the stored

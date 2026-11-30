@@ -25,7 +25,7 @@ and not on its page.
 | [How Signari works](how-signari-works.md) | Instances, organisations, applications, sessions, tokens and keys, in plain words |
 | [Which protocol do I need?](protocols-explained.md) | Which protocol each kind of application or device needs |
 | [Glossary](glossary.md) | Every term these pages use, in one or two lines |
-| [Writing the docs](writing-docs.md) | The house style these pages are written in |
+| [Writing the docs](../contributing/writing-docs.md) | The house style these pages are written in |
 
 ## Running it
 
@@ -34,7 +34,7 @@ and not on its page.
 | [Configuration](configuration.md) | Every environment variable, in one place |
 | [Every command](cli.md) | Every command the `signari` binary dispatches |
 | [Checking a deployment](doctor.md) | The pre-flight check: what is wrong with this deployment |
-| [Configuration as code](config-as-code.md) | `signari plan` / `apply` — clients, groups and providers from a file |
+| [Configuration as code](config-as-code.md) | `signari plan` and `apply`: clients, groups and providers from a file |
 | [Pinning a build to its schema](schema-pinning.md) | Pinning a release binary to the schema it was built for |
 | [Upgrading](upgrading.md) | Upgrading, rolling back, and which migrations the previous release may run against |
 | [Troubleshooting](troubleshooting.md) | What a refusal means, quoted as the server writes it, and what to do about it |
@@ -47,8 +47,8 @@ and not on its page.
 | [Schema versions](schema-versions.md) | What each schema version changed, newest first, generated from the migrations |
 | [Connection pooling](connection-pooling.md) | The two pools a node opens, and running behind PgBouncer |
 | [Running several copies of Signari](high-availability.md) | Several servers on one database and one issuer, with no leader election, cache invalidation or sticky sessions to arrange |
-| [Kubernetes and other artefacts](deployment-artefacts.md) | The Helm chart, and what is deliberately not built |
-| [Backup and restore](runbook-backup-restore.md) | Backup and restore, and why the root key changes everything |
+| [Kubernetes and other artefacts](deployment-artefacts.md) | The Helm chart, and what is not built |
+| [Backup and restore](runbook-backup-restore.md) | Backing up the database together with its root key |
 | [Running the conformance suite](runbook-public-conformance.md) | Exposing a deployment to the OIDF conformance suite |
 | [Performance](performance.md) | What one instance does under load |
 | [Tracing](tracing.md) | OpenTelemetry spans to a collector, and what no span carries |
@@ -67,10 +67,10 @@ and not on its page.
 | [Password policy](password-policy.md) | One gate, called by every path that sets a password |
 | [CAPTCHA](captcha.md) | Off by default, adaptive when on |
 | [Theming the pages](theming.md) | Every page is an HTML file you can replace |
-| [Brands: name, logo and colours](brands.md) | Product name, logo, colours — with WCAG contrast enforced |
+| [Brands: name, logo and colours](brands.md) | Product name, logo and colours, with WCAG contrast enforced |
 | [Email](mail.md) | Both parts of every message, no buttons, and an organisation's own sender |
 | [Languages](i18n.md) | Adding a language is adding one file |
-| [The application portal](app-portal.md) | `/apps` — what a user can reach, and why not the rest |
+| [The application portal](app-portal.md) | `/apps`: the applications a person can reach |
 
 ## Second factors
 
@@ -79,7 +79,7 @@ and not on its page.
 | [Passkeys](passkey-signals.md) | WebAuthn Level 3 signals, keeping authenticators in step |
 | [Authenticator apps](totp-qr.md) | TOTP enrolment and the QR code |
 | [Email codes](email-otp.md) | A six-digit code by email |
-| [SMS codes](sms.md) | The weakest factor here, and the page says so |
+| [SMS codes](sms.md) | Six-digit codes by text message, and their limits |
 | [Duo](duo.md) | Duo Universal Prompt |
 
 ## OAuth 2.0 and OpenID Connect
@@ -87,25 +87,25 @@ and not on its page.
 | | |
 |---|---|
 | [How an application proves who it is](client-authentication.md) | How a confidential client proves who it is |
-| [Certificates for applications (mutual TLS)](mutual-tls.md) | RFC 8705 — certificate-bound tokens |
-| [Encrypted Client Hello](encrypted-client-hello.md) | RFC 9849 — the name a browser asks for, encrypted |
+| [Certificates for applications (mutual TLS)](mutual-tls.md) | RFC 8705: certificate-bound tokens |
+| [Encrypted Client Hello](encrypted-client-hello.md) | RFC 9849: the name a browser asks for, encrypted |
 | [Client attestation](attestation-based-client-auth.md) | Client attestation, current draft |
-| [Pushed authorization requests](par.md) | RFC 9126 — Pushed Authorization Requests |
+| [Pushed authorization requests](par.md) | RFC 9126: Pushed Authorization Requests |
 | [Signed authorization requests](jar.md) | Signed authorization requests (RFC 9101), by value or pushed, and requiring them |
 | [Signed authorization responses](jarm.md) | Signed authorization responses, and holding a client to them |
 | [Signed and encrypted responses](response-encryption.md) | Signed userinfo, and encrypting ID tokens, userinfo and authorization responses to a client's key |
-| [Tokens tied to a key (DPoP)](dpop.md) | RFC 9449 — sender-constrained tokens |
-| [Limiting which APIs a token reaches](resource-indicators.md) | RFC 8707 — which APIs a token may be audienced to |
+| [Tokens tied to a key (DPoP)](dpop.md) | RFC 9449: sender-constrained tokens |
+| [Limiting which APIs a token reaches](resource-indicators.md) | RFC 8707: which APIs a token may be audienced to |
 | [Opaque access tokens](opaque-access-tokens.md) | Access tokens that say nothing to whoever holds them, introspected per client |
 | [A different identifier for each application](pairwise-subjects.md) | A subject that means nothing outside the application it was given to, so applications cannot compare notes |
 | [The FAPI 2.0 security profile](fapi2.md) | Holding a client to the FAPI 2.0 Security Profile, and what that changes |
-| [Devices with no browser](device-flow.md) | RFC 8628 — televisions, CLIs, headless boxes |
+| [Devices with no browser](device-flow.md) | RFC 8628: televisions, command-line tools and headless boxes |
 | [Approving on another device (CIBA)](ciba.md) | Backchannel authentication |
 | [Applications that register themselves](dynamic-registration.md) | RFC 7591/7592 |
 | [Older response modes](response-modes.md) | `form_post` and hybrid, for migrations |
 | [Your own sign-in page](headless-sign-in.md) | A sign-in page of the application's own, walked over JSON |
-| [Detailed permissions in a request](rich-authorization-requests.md) | RFC 9396 — when a scope string is not enough |
-| [Machine sign-in with a signed assertion](jwt-bearer.md) | RFC 7523 §2.1 — GitHub Actions, Kubernetes |
+| [Detailed permissions in a request](rich-authorization-requests.md) | RFC 9396: when a scope string is not enough |
+| [Machine sign-in with a signed assertion](jwt-bearer.md) | RFC 7523 §2.1: GitHub Actions and Kubernetes |
 | [Transaction tokens](transaction-tokens.md) | Per-transaction tokens inside a call chain |
 | [MCP servers and agents](mcp-authorization.md) | Acting as an authorization server for MCP |
 | [Rotating signing keys](key-rotation.md) | next → active → passive → retired |
@@ -114,8 +114,8 @@ and not on its page.
 | [Several accounts in one browser](accounts.md) | Several accounts in one browser, and `prompt=select_account` |
 | [Authorization request parameters](oidc-parameters.md) | `login_hint`, `id_token_hint`, `display` and the `claims` parameter |
 | [Sign-ins from a new device](new-device-sign-in.md) | Telling a person their account was signed in to from somewhere new |
-| [Proving sign-out works](logout-conformance.md) | Proving a relying party actually honours it |
-| [CORS](cors.md) | Which endpoints, and the one that must never have it |
+| [Proving sign-out works](logout-conformance.md) | Checking that an application honours a sign-out request |
+| [CORS](cors.md) | Which endpoints a page in a browser can call, and which it cannot |
 | [Draft standards implemented](emerging-standards.md) | Every non-settled specification implemented, with its draft status |
 
 ## Verifiable credentials and federation

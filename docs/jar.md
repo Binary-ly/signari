@@ -76,8 +76,8 @@ that carries on without the object.
 ## In a push
 
 A request object can be pushed, which is what Financial-grade API (FAPI) 2.0
-Message Signing asks for (see [FAPI 2.0](fapi2.md)). It also gives the most:
-signed, and never through a browser at all. The push looks like this:
+Message Signing asks for (see [FAPI 2.0](fapi2.md)). The request is then signed
+and never passes through a browser. The push looks like this:
 
 ```
 POST /oauth2/par
@@ -86,8 +86,8 @@ client_id=app&client_assertion=...&request=eyJhbGciOiJFUzI1NiIs...
 
 ## Requiring it
 
-Until an application has to sign, the signature is something an attacker leaves
-off. That is the downgrade §10.5 describes. To require signing for an
+Until an application has to sign, an attacker can send its requests unsigned.
+That is the downgrade §10.5 describes. To require signing for an
 application, run:
 
 ```sh
@@ -120,5 +120,5 @@ fetch a Request Object from a URL an application names. That would be an address
 somebody else chose for Signari to connect to. So
 `request_uri_parameter_supported` is `false`.
 
-**An encrypted Request Object is refused.** Signing is what gives the integrity.
+**An encrypted Request Object is refused.** Signing gives the integrity.
 Encryption would keep the parameters from the browser, which a push does already.

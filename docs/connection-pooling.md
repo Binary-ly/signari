@@ -118,9 +118,9 @@ Every advisory lock `serve` takes is held for one transaction, so a transaction
 pooler cannot hand it to someone else. That covers the janitor's turn, the audit
 stream's pump, and key rotation. `migrate`'s is the only lock held for a session.
 
-One thing that looks like a pooling failure is not one. Take more concurrent
-sign-ins to one account than the organisation's free attempts
-(`login_free_attempts`, three by default). They are throttled, because each
+Refused sign-ins under load can look like a pooling failure. When more sign-ins
+to one account run at once than the organisation's free attempts
+(`login_free_attempts`, three by default), they are throttled, because each
 attempt is charged before the password is checked, and handed back once it
 proves right. With six workers on one account, about one sign-in in forty was
 refused this way. That happened with the database connected directly too.

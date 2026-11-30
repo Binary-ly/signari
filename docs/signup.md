@@ -45,16 +45,16 @@ not yield working passwords.
 
 **Bind it to an address.** Without `-email`, anyone holding the link can use it.
 Emailed links leak in ordinary ways: forwarded threads, shared mailboxes, and
-mail scanners that follow links. A bound invitation that leaks is useless to
+mail scanners that follow links. A bound invitation that leaks cannot be used by
 whoever finds it.
 
 **Groups are checked when the invitation is issued**, not when it is accepted.
 Otherwise, a group named here that does not exist would produce an account with
-fewer permissions than intended. Nobody would find out until the person could
-not reach something.
+fewer permissions than intended. The mistake would show only when the person
+could not reach something.
 
-**Expiry is capped at 90 days.** An invitation that outlives the reason it was
-sent is a way in that stays open.
+**Expiry is capped at 90 days.** An invitation that is never used stays valid
+until it expires, so the cap keeps unused invitations from staying open.
 
 `signari invite list -org <uuid>` shows which invitations are outstanding, used,
 expired or revoked. `signari invite revoke` closes one.
@@ -80,15 +80,15 @@ forwarded link at the same moment, they cannot both succeed. The second finds
 no row.
 
 The claim happens **before** the account is created. So a crash between the two
-leaves the invitation spent, not reusable. For a credential, that is the correct
-direction to fail in.
+leaves the invitation spent, not reusable. For a credential, that is the safer
+way to fail.
 
 A sign-up can then fail for an ordinary reason, such as an address that is
 taken or a password that is too short. It can also fail because the address
-does not match the binding. Signari then puts the invitation **back**. A typo should not cost somebody the invitation
-they were sent.
+does not match the binding. Signari then puts the invitation **back**, so a typo
+does not cost the person their invitation.
 
-## Self-signup is a rule, not a switch
+## Self-signup rules
 
 To let people sign themselves up, give the organisation a self-signup rule. This
 one accepts addresses at two domains, and adds each new account to the `staff`
@@ -103,11 +103,8 @@ default, so you do not have to choose it.
 
 `-domains` is required. Open sign-up with no restriction lets anyone on the
 internet create an account in the organisation. Signari does not let you turn
-that on by leaving a flag off. If it is genuinely what you want, pass
-`-domains '*'`, so that it appears in the shell history of whoever did it.
-
-"Anyone may sign up" is almost never what an organisation means. "Anyone with an
-`@acme.com` address" usually is, and a checkbox cannot express the difference.
+that on by leaving a flag off. If it is what you want, pass `-domains '*'`, so
+that it appears in the shell history of whoever did it.
 
 A self-signup never joins a group whose members may act as other people, which
 is called "impersonation" (see [support access](impersonation.md)). This holds
@@ -115,7 +112,7 @@ even when `-groups` names such a group. The rule's groups go to anyone at an
 allowed domain, so that group would hand impersonation to whoever signs up.
 Signari creates the account without that membership, and the engine logs an
 error naming the group. The `user.created` audit record lists only the groups
-that were actually joined.
+that were joined.
 
 An invitation names one person and is sent by an administrator, so its groups
 are joined as written.
@@ -124,7 +121,7 @@ are joined as written.
 
 With `signup enable -require-approval`, every account that self-signup makes
 stays **pending** until an administrator lets it in. A pending account exists
-and holds its password, but it signs nobody in. Every way in reads
+and holds its password, but it cannot be used to sign in. Every way in reads
 `status = 'active'`. That covers the sign-in form, an emailed code, a passkey
 and a reset link. It also covers binds over the
 [Lightweight Directory Access Protocol (LDAP)](ldap.md) and the
@@ -140,7 +137,7 @@ offers no sign-in. An administrator approves the account in one of three ways:
 Signari then tells the person by mail that they can sign in.
 
 Accounts made by invitation or by an administrator are never pending, because
-somebody already chose them. `user.created` records `pending`, so a
+an administrator already chose them. `user.created` records `pending`, so a
 subscription to it can tell whoever approves (see
 [event subscriptions](events.md)). Until
 October 2026, an organisation that wanted to look first could only turn
@@ -174,8 +171,8 @@ You can turn the check off with `-verify-email=false`:
 signari signup enable -org <uuid> -domains acme.com -verify-email=false
 ```
 
-New accounts then sign straight in on an address nobody has proved, and their
-tokens say `email_verified: false`.
+New accounts then sign straight in on an unproved address, and their tokens say
+`email_verified: false`.
 
 ### Changing the address later
 
@@ -215,14 +212,13 @@ with a note that accounts cannot be created there.
 The discovery document lists `prompt_values_supported`: `none`, `login`,
 `consent`, `select_account` and `create`. Signari refuses a prompt value outside
 that list with `invalid_request`, and the case must match too. So
-`prompt=Login` is an error, not a request that silently re-authenticates
-nobody.
+`prompt=Login` is an error, not a value that is accepted and ignored.
 
 ## Rate limiting
 
 Signari accepts ten sign-ups per network address per hour. This endpoint writes
-rows and, where mail is configured, sends messages. Ten is far above what a
-person needs, and far below what makes a useful flooding tool.
+rows and, where mail is configured, sends messages. Ten is far more than a
+person needs, and too few to be useful for flooding the endpoint.
 
 An invitation that cannot be claimed because of an error, rather than because it
 was spent or has expired, is logged as that error. The person still sees "that

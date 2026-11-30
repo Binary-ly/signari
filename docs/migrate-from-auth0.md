@@ -43,8 +43,7 @@ request, as a file encrypted with Pretty Good Privacy (PGP), whose layout Auth0 
 not document. So this import does not read one.
 
 That decides how people arrive. A person here with no password and no way to sign
-in is refused, not created. An account nobody can use is worse than one that was
-refused. So a person comes across in one of these ways:
+in is refused, not created. So a person comes across in one of these ways:
 
 - **Checked at their first sign-in.** Where the organisation has a [migration
   source](password-migration.md), everybody comes in "pending": waiting for their
@@ -65,7 +64,7 @@ refused. So a person comes across in one of these ways:
 Anyone with none of these is skipped and named.
 
 **Check one link before relying on them.** A link matches only if Auth0 sends the
-person's `user_id` as the ID token's `sub`. That is Auth0's to say, and it was not
+person's `user_id` as the ID token's `sub`. Auth0 decides that, and it was not
 tested here. Sign in once, as one imported person, through the provider.
 
 A link that does not match finds nobody. Sign-in never matches an account by
@@ -93,8 +92,8 @@ Some things cannot come across:
 - **Second factors.** The export holds no secret of a person's. They enrol again.
 - **The subject.** An account here has an ID of its own, a universally unique
   identifier (UUID), which is what applications are sent as `sub`. An application
-  that keyed its accounts on the identifier Auth0 gave a person meets them as a
-  stranger, until it is told the new one. The report says how many people this
+  that keyed its accounts on the identifier Auth0 gave a person treats them as a
+  new account until it is told the new one. The report says how many people this
   applies to.
 - **Other fields.** A nickname, picture or phone number, and any `user_metadata`
   value that is not text. Each is counted in the report.

@@ -62,16 +62,15 @@ address has to be named in `SIGNARI_OUTBOUND_ALLOW_PRIVATE`.
 
 ## Why off by default
 
-A CAPTCHA is a tax on real people. Everybody pays it, every time, to
-inconvenience a population that increasingly solves them more reliably than
-people do. It falls hardest on someone using a screen reader, an old browser, or
-a connection that looks unusual.
+A CAPTCHA costs every person who meets it time and effort, and automated
+solvers often pass them more reliably than people do. It is hardest on someone
+using a screen reader, an old browser, or a connection that looks unusual.
 
-So it is a decision an administrator makes, not a default they inherit.
+For these reasons, turning it on is left to the administrator.
 
-## Adaptive is the mode worth having
+## Adaptive mode
 
-A person signing in normally **never sees a challenge**. A script working
+A person signing in normally never sees a challenge. A script working
 through a password list sees one after a handful of attempts from the same
 address.
 
@@ -87,39 +86,35 @@ challenge an "oracle": a signal for which usernames are worth guessing.
 ### What adaptive does not do
 
 It does not stop a distributed attack. An attacker with a pool of addresses gets
-a fresh allowance from each, and that is a real limit, not an oversight.
+a fresh allowance from each.
 
-What bounds the distributed case is the per-account throttle, and the global
+The distributed case is limited by the per-account throttle, and by the global
 rate limit in front of Argon2, the function that checks passwords. Neither of
-them depends on this.
-
-This is stated plainly, so that nobody mistakes this check for more than it is.
+them depends on the CAPTCHA.
 
 ## Checked before the password
 
-The challenge is verified **before** the credential lookup. So a solved
-challenge is a precondition for spending an Argon2 evaluation, not a second
-opinion afterwards.
+The challenge is verified before the credential lookup. So Signari spends an
+Argon2 evaluation only after a challenge has been solved.
 
 A failed challenge also counts as a sign-in failure. Otherwise an attacker could
-hold an address's counter still by submitting blank challenges forever, and
-adaptive mode would never escalate.
+hold an address's counter still by submitting blank challenges, and adaptive
+mode would never escalate.
 
 ## Fail open, by default
 
 When the provider cannot be reached, the sign-in proceeds and the failure is
 logged. `SIGNARI_CAPTCHA_FAIL_CLOSED=1` reverses that.
 
-This check sits **in front of** a password, not instead of one. Failing open
-degrades to exactly the posture of having no CAPTCHA. Failing closed turns
-somebody else's outage into a total authentication outage on an identity
-provider. That is a defensible choice, and it should be the administrator's.
+The challenge is checked in addition to the password, not instead of it.
+Failing open gives you the same protection as having no CAPTCHA. Failing closed
+means that while the provider is down, no one can sign in. The choice is yours.
 
-## The CSP cost, paid only where it is owed
+## The Content Security Policy
 
-A challenge widget is third-party script running on the sign-in page, the one
-page where an injection is worth most. So the Content-Security-Policy is widened
-**only when a challenge is configured**, and only to that provider's own
+A challenge widget is third-party script running on the sign-in page, where an
+injected script would do the most harm. So the Content-Security-Policy is
+widened only when a challenge is configured, and only to that provider's own
 origins:
 
 ```
@@ -127,8 +122,7 @@ off:      script-src 'self'
 turnstile: script-src 'self' https://challenges.cloudflare.com
 ```
 
-A blanket relaxation would leave the hole open for every deployment, including
-the ones that never turn this on.
+A deployment that does not turn on a CAPTCHA keeps the stricter policy.
 
 ## Misconfiguration refuses to start
 
@@ -145,9 +139,8 @@ SIGNARI_CAPTCHA_MODE=adaptive, no keys
      empty box and refuses every sign-in
 ```
 
-A typo that silently disables a security control is the worst outcome
-available: the administrator believes they have something they do not. Both are
-refused at startup.
+Without this check, a typo in the mode would turn the CAPTCHA off while you
+believe it is on.
 
 ## Verified
 

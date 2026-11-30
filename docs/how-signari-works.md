@@ -163,8 +163,8 @@ rotation](key-rotation.md).
 The private signing keys are stored in the database, encrypted with the "root
 key". The root key is 32 random bytes that you keep outside the database, in an
 environment variable or a file. Without it, the secrets sealed in the database
-cannot be read. That is the point: a stolen database backup does not reveal the
-signing keys, or anything else sealed with the root key. It also means that
+cannot be read. So a stolen database backup does not reveal the signing keys, or
+anything else sealed with the root key. It also means that
 losing the root key loses every one of those secrets.
 
 > [!WARNING]

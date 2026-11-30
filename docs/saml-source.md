@@ -47,19 +47,15 @@ metadata    : <issuer>/saml/source/corp/metadata
 
 Give the upstream the **metadata URL** rather than typing the entity ID and ACS
 URL into its console by hand. A mistyped audience produces an assertion that
-Signari refuses, correctly and unhelpfully. The same goes the other way: an
+Signari refuses, with an error that does not point to the typo. The same goes the other way: an
 upstream that publishes metadata can be [registered from it](saml-metadata.md),
 and read again when its key rotates.
 
 ## Consuming an assertion is a security boundary
 
-Issuing an assertion is arithmetic. Consuming one is not. The document arrives
-from a browser under an attacker's control, and every field is a claim by
-whoever sent it until proven otherwise.
-
-Each check below has been the cause of a published vulnerability, a CVE (Common
-Vulnerabilities and Exposures entry), in some other implementation. Signari
-makes every one of them:
+The document arrives through a browser, which an attacker may control, so no
+field in it is trusted until it is checked. Signari makes every one of these
+checks:
 
 | Check | Why skipping it is a full bypass |
 |---|---|
@@ -87,10 +83,9 @@ from, and the person's identifier there. Never on email.
 ## Signature wrapping, tested five ways
 
 XML signature wrapping (XSW) attacks work by making the verifier and the
-application look at different elements. The defence is structural.
-`ConsumeResponse` returns the assertion **inside the element goxmldsig
-verified**. Reading a different subtree is then not a discipline somebody has to
-remember. Here goxmldsig is the XML signature library the engine uses.
+application look at different elements. `ConsumeResponse` returns the assertion
+**inside the element goxmldsig verified**, so the code that follows cannot read a
+different subtree. Here goxmldsig is the XML signature library the engine uses.
 
 Each of these five forged documents is refused:
 
@@ -103,12 +98,11 @@ duplicate IDs                                      refused
 ```
 
 The test runs each **twice**: once normally, and once with the outermost guard
-switched off. A layered defence claimed in a comment is not a layered defence.
+switched off, to show that the inner checks refuse it too.
 
-That experiment corrected the claim originally written here. Without the
-assertion-count guard, no payload yields the forged subject, but one is
-*accepted* while returning the honest one. That is harmless in itself, and a
-malformed document accepted is where the next bug starts. The guard stays.
+Without the assertion-count guard, no payload yields the forged subject, but one
+is accepted while returning the genuine one. That is harmless in itself, but a
+malformed document should not be accepted, so the guard stays.
 
 ### Where a signature may be
 
@@ -131,7 +125,7 @@ request this browser made. That means a valid assertion captured from a log, a
 proxy or a shared machine can be posted into a victim's session.
 
 Some portals only sign people in that way, so `-allow-unsolicited` exists. It
-prints a warning that says exactly that.
+prints a warning that says so.
 
 ## Transient NameIDs are refused
 
@@ -149,55 +143,52 @@ assertion was posted to the running ACS endpoint. It was signed by an
 independent implementation (`lxml` + `cryptography`), with a different
 canonicaliser and different cryptography from the engine's `goxmldsig`.
 
-So the claim that Signari works with other software is agreement between two
-implementations, rather than one library agreeing with itself. Each case, and
-what Signari did:
+So the result shows two implementations agreeing, rather than one library
+agreeing with itself. Each case, and what Signari did:
 
 | | |
 |---|---|
 | valid assertion | account created, linked, session issued, `amr: ["fed"]` |
-| the same assertion again | refused — no sign-in in progress |
-| replayed against a fresh request | refused — answers a different request |
-| same assertion ID, fresh request, re-signed | refused — **already used** |
+| the same assertion again | refused: no sign-in in progress |
+| replayed against a fresh request | refused: answers a different request |
+| same assertion ID, fresh request, re-signed | refused: **already used** |
 | no RelayState (unsolicited) | refused |
-| subject tampered, signature untouched | refused — signature |
+| subject tampered, signature untouched | refused: signature |
 
-Each was refused for a *different* reason, which is the point of running them.
-The last one is the only proof that the replay table fires at all. The first
-three were caught earlier in the chain, by `InResponseTo`.
+Each was refused for a different reason. The re-signed case is the only one
+that shows the replay table refusing anything. The first three were caught
+earlier in the chain, by `InResponseTo`.
 
-### The disagreement worth having
+### When the two signers disagreed
 
 The first signature the Python signer produced was **rejected**. The cause was
 whitespace: `lxml`'s `remove()` takes the element *and its tail text*, while the
 enveloped-signature transform removes only the element. So the signer digested a
 document the verifier would never see.
 
-Two independent implementations disagreeing is exactly what this exercise is
-for. The bug was in the test harness, but it took a real signature to find out
-which side was wrong.
+The bug was in the test harness. It took a signature from a second
+implementation to find which side was wrong.
 
 ## Email addresses are recorded as verified
 
 A SAML assertion has no `email_verified` field, and there is nowhere to put one.
 So the deployment answers the question, and for an enterprise upstream the
-honest answer is yes. The organisation's own directory authenticated the person
-and stated their address, which is the premise of federating to it at all.
+answer is yes. The organisation's own directory authenticated the person and
+stated their address, which is the reason to federate to it.
 
-Left off, a newly registered source refuses every sign-in, with a message about a
-claim the protocol cannot make. That would be a dead feature, and the first
-deployment to hit it would reasonably conclude the software is broken.
+Left off, a newly registered source would refuse every sign-in, with a message
+about a claim the protocol cannot make.
 
 This is safe to default on **only because** the address is never used to find or
 match an account. It is recorded, displayed and used for notifications. The
-attack that makes trusting email dangerous elsewhere is closed one level up, by
+attack that makes trusting an email address dangerous is prevented separately, by
 [never matching on email](#no-email-matching-at-any-setting).
 
 ## This deployment's keys toward an upstream
 
 Signari can sign the requests it sends an upstream. Each upstream gets keys of
-its own, kept apart from the keys that sign tokens, so one partner's certificate
-is nobody else's.
+its own, kept apart from the keys that sign tokens, so no two partners share a
+certificate.
 
 The keys are made in Signari and sealed under the
 [root key](glossary.md#root-key), and only the certificate ever leaves. These
@@ -244,8 +235,9 @@ a change of this kind is rolled out without an outage.
 
 `EncryptedAssertion`, `EncryptedID` and `EncryptedAttribute` are all read, the
 last as the attribute it holds. When no key is configured, an assertion carrying
-an encrypted attribute or NameID is refused, not read without it. An address
-dropped quietly would match the person on less than the upstream sent.
+an encrypted attribute or NameID is refused, not read without it. If an
+encrypted address were dropped, the person would be matched on less than the
+upstream sent.
 
 The table names two ways of using the AES cipher: GCM (Galois/Counter Mode) and
 CBC (cipher block chaining). Signari takes and refuses these algorithms:
@@ -304,9 +296,9 @@ It ends every Signari session of the person it names that came through a
 provider.
 
 No record is kept that could match its SessionIndex to one of them. The upstream
-signed them all in, and it has said they are signed out. A name nobody in
-Signari is linked to is answered with success, that being the state it asked
-for. The answer is signed and goes back by redirect.
+signed them all in, and it has said they are signed out. A name that no account
+in Signari is linked to is answered with success, since there is no session to
+end. The answer is signed and goes back by redirect.
 
 ### With no browser
 
@@ -329,5 +321,5 @@ happened either way. A request refused is answered with a SOAP fault.
 A sign-out address that takes only HTTP-POST is left out, with a note, because a
 sign-out from Signari reaches an upstream as a redirect.
 
-It is absent from the metadata document as well as from the code. A capability
-advertised and not implemented is the failure this project sweeps for.
+It is absent from the metadata document as well as from the code, so it is never
+advertised.

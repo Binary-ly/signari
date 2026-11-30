@@ -1066,7 +1066,7 @@ works](how-signari-works.md#how-the-database-keeps-organisations-apart).
 ### Root key
 
 **Signari term.** The secret that encrypts every sensitive value Signari stores,
-kept outside the database. Lose it, and those values are gone for good. See
+kept outside the database. If you lose it, those values cannot be recovered. See
 [backup and restore](runbook-backup-restore.md).
 
 ### RPT

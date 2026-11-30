@@ -1,7 +1,7 @@
 # The house-style rules each page still breaks, one line per page and rule.
 #
 # TestTheDocsFollowTheHouseStyle (housestyle_test.go) holds every published
-# page to docs/writing-docs.md's "Rules a test could check". A fault on a page
+# page to contributing/writing-docs.md's "Rules a test could check". A fault on a page
 # and rule listed here is allowed for now. A fault that is not listed fails the
 # test, and so does a line whose page now passes its rule.
 #

@@ -18,10 +18,9 @@ through the [Admin API](admin-api.md).
 > [!NOTE]
 > To provision into a SCIM 2.0 server, see [SCIM provisioning](scim.md).
 
-**Google Workspace and Entra targets are part of Signari, not an add-on.** The
-hard part of provisioning is the "reconciliation", which compares what a target
-holds with what it should hold, and that was already written for SCIM. Adding two
-more targets was implementing one small interface twice.
+Google Workspace and Entra targets are part of Signari, not an add-on. They use
+the same "reconciliation" as SCIM, which compares what a target holds with what it
+should hold. Each target implements one small interface.
 
 ## Registering
 
@@ -45,8 +44,8 @@ account acts as, and `-target-domain` is the domain new accounts are created
 under.
 
 Credentials are sealed with the [root key](glossary.md#root-key). A service
-account's JSON file is a credential to somebody's entire directory, and a
-database read must not yield one.
+account's JSON file gives access to a whole directory, so a read of the database
+must not reveal one.
 
 The Admin API registers these targets too, at
 `POST /admin/organizations/{orgID}/scim-targets`. It takes `"kind": "google"` or
@@ -57,14 +56,13 @@ The Admin API registers these targets too, at
 
 Neither Google nor Entra accepts SCIM as a server.
 
-Entra is a SCIM **client**: it pushes accounts out to other systems, and does not
+Entra is a SCIM client: it pushes accounts out to other systems, and does not
 accept pushes in. Google has no SCIM surface at all. Signari writes to both
 through their own APIs: Google's Directory API and Microsoft Graph.
 
-What sits above them is unchanged: one `Provisioner` interface with five
-methods, one reconciliation, one deactivation policy and one dry run. A second
-sync engine for each target is how "deactivate" comes to mean something slightly
-different for Google than it does for everything else.
+What sits above them is shared: one `Provisioner` interface with five methods,
+one reconciliation, one deactivation policy and one dry run. So "deactivate" means
+the same for Google and Entra as for every other target.
 
 ## It is a dry run until you say otherwise
 
@@ -83,12 +81,11 @@ the calendar. Deleting an Entra account recycles it for thirty days, and then
 does the same.
 
 `-on-deactivate deactivate` is the default, and means suspend. Deletion is
-available for deployments that genuinely want it. It is a choice somebody has to
-make, rather than a default they inherit.
+available, but you have to choose it.
 
 ## The safety limit
 
-A run that would deactivate more than **25%** of managed accounts is refused:
+A run that would deactivate more than 25% of managed accounts is refused:
 
 ```
 this would deactivate 60 of 100 managed accounts (60%), over the 25% limit.
@@ -98,32 +95,32 @@ what you want
 ```
 
 A filter that accidentally matches nothing produces a plan to deprovision
-everybody. That plan is identical to a correct plan for a company that has
-genuinely all left. Nothing in the data distinguishes them, so the limit does.
+everybody. Nothing in the data distinguishes that plan from a correct plan for a
+company whose people have all left, so the limit refuses both unless you pass
+`-force`.
 
 ## Accounts Signari did not create are never touched
 
 A directory always contains accounts that Signari did not create, such as
 service accounts, contractors and the founder's original account. They are
-reported as `unmanaged` and left alone. A sync that removes what it does not
-recognise is a sync that removes those.
+reported as `unmanaged` and left alone.
 
 ## Passwords at creation
 
 Both providers require a password when an account is created. A long random
-password is generated and **discarded without being recorded**. Sign-in happens
-through Signari, and an account whose password nobody knows is safer than one
-with a placeholder. Somebody would reuse that placeholder across a "tenant", the
-provider's word for an organisation's whole directory.
+password is generated and discarded without being recorded. Sign-in happens
+through Signari, so no person needs that password. A fixed placeholder password
+would be the same across a whole "tenant", the provider's word for an
+organisation's whole directory.
 
 ## What is tested, and what is not
 
 The API shapes are tested against fake Google and Graph servers. The tests cover
-the verbs and fields each provider actually requires: `PUT` with `suspended` for
+the verbs and fields each provider requires: `PUT` with `suspended` for
 Google, and `PATCH` with `accountEnabled` for Graph. They also cover paging
-across multiple pages, and check that a provider's error message survives into
-ours.
+across multiple pages, and check that a provider's error message reaches
+Signari's own error.
 
-**Nothing has run against a real Google or Entra organisation.** That needs
-credentials nobody should hand to a test suite. It is listed in the
-open-decisions list, rather than implied to be done.
+Nothing has run against a real Google or Entra organisation, because that would
+need real administrator credentials in a test suite. It is listed in the
+open-decisions list.

@@ -55,8 +55,8 @@ unpinned one compares it with the one the ledger recorded when the latest
 migration was applied.
 
 The version counter catches the ordinary case: a binary ahead of its database. The
-fingerprint catches the case a counter cannot see, which the package comment
-states plainly: *"two databases can both claim version 7 and disagree, if someone
+fingerprint catches the case a counter cannot see, as the package comment
+says: *"two databases can both claim version 7 and disagree, if someone
 hand-patched one of them."*
 
 ## What the fingerprint covers
@@ -77,12 +77,11 @@ organisation boundary those tables rest on:
 
 Until October 2026 it covered only columns and constraints. So a policy dropped
 by hand left the digest as it was. So did FORCE ROW LEVEL SECURITY turned off, a
-view given to a role that bypasses it, or a table granted to the console. Every
-hand change that opens one organisation's rows to another passed the check that
-exists to notice hand changes.
+view given to a role that bypasses it, or a table granted to the console. So
+every hand change that opens one organisation's rows to another passed the check.
 
-An index added for speed is left out on purpose. Refusing to start over one would
-punish an administrator for tuning.
+An index added for speed is left out on purpose, so that an administrator can
+tune the database without the engine refusing to start.
 
 Names are read with only `pg_catalog` on the search path. So they render
 schema-qualified, whatever the session's search path is. The migrations set
@@ -138,7 +137,7 @@ performs:
                     rewritten along with it
 ```
 
-## What the difference actually looks like
+## What the difference looks like
 
 Take one database at version 101, with one column added by hand. It has the same
 version, and a different shape:
@@ -159,23 +158,22 @@ That was before the ledger comparison. An unpinned binary now refuses with
 
 The fingerprint is read from a live schema, because that is what the engine
 compares against at boot. Deriving it by parsing the migration SQL instead would
-mean two implementations of "what this schema is". The one that mattered would be
-the one nobody tested.
+mean two implementations of "what this schema is", which could disagree.
 
 `scripts/schema-fingerprint.sh` therefore migrates into a throwaway database, and
 reads the digest back. It uses `SIGNARI_FINGERPRINT_DSN` if you set one. Otherwise
 it starts and removes a `postgres:17-alpine` container.
 
-It cannot run inside `docker build`, because there is no database there. That is
-why the Dockerfile takes the value as a build argument, rather than computing it.
+It cannot run inside `docker build`, because there is no database there. So the
+Dockerfile takes the value as a build argument, rather than computing it.
 
 ## Why `migrate fingerprint` exists separately from `migrate status`
 
 `migrate status` prints the version, the pending list and the fingerprint in a
-layout meant for a person. A build script capturing the digest from that would be
-one cosmetic change away from pinning a binary to the string `pending`. The
-failure would be a fingerprint mismatch at every boot, which reads as schema drift
-rather than as a broken build.
+layout meant for a person. If a build script captured the digest from that, a
+change to the layout could pin a binary to the string `pending`. The failure
+would be a fingerprint mismatch at every boot, which reads as schema drift rather
+than as a broken build.
 
-`migrate fingerprint` prints one value and nothing else. `$(signari migrate
-fingerprint)` is the whole contract.
+`migrate fingerprint` prints one value and nothing else, so a script can capture
+it with `$(signari migrate fingerprint)`.

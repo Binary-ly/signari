@@ -10,11 +10,11 @@ them together.
 This page shows how to take that backup, by hand or with the Helm chart, and how
 to restore it. It also shows how to recover the database as it was at a chosen
 moment. After a restore, `signari restore finalize` ends the sessions the backup
-brought back, and three commands prove that the restore worked.
+brought back, and three commands check that the restore worked.
 
-## The thing that makes this different from every other database backup
+## Back up the root key with the database
 
-**The root key is not in the database, and a backup without it is worthless.**
+The root key is not in the database, and a database backup is of no use without it.
 
 The root key, `SIGNARI_ROOT_KEY`, encrypts every signing key in
 `core.signing_keys`, every time-based one-time password ([TOTP](glossary.md#totp))
@@ -22,24 +22,19 @@ secret, and every migration source's client secret. The engine reads that key
 from its environment, or from the file `SIGNARI_ROOT_KEY_FILE` names, which only
 its owner may read. It reads the key from nowhere else.
 
-It deliberately never reads the key from the database it protects. A backup that
-contains the key that decrypts it is not encryption; it is filing. Keep the value
-in a secret store you can reach when the database is gone.
+It never reads the key from the database it protects, so a copy of the database
+does not hold the key that decrypts it. Keep the value in a secret store you can
+reach when the database is gone.
 
-A root key held in a key management service (KMS) is not built yet. This page
-once said that the engine reads neither a file nor a KMS. It reads a file.
-
-What follows from this is the part people discover too late:
+Signari cannot yet read a root key held in a key management service (KMS).
 
 > [!WARNING]
 > Restoring the database without the matching root key gives you a running
-> Signari that cannot decrypt a single signing key. Every token you have ever
-> issued becomes unverifiable, every enrolled authenticator stops working, and
-> there is no recovery: the plaintext does not exist anywhere else.
+> Signari that cannot decrypt any signing key. Issued tokens cannot be verified,
+> enrolled authenticators stop working, and the data cannot be recovered.
 
-So the root key and the database are **one backup artefact**, and they must be
-restore-tested **together**. The most common way this goes wrong is to back them
-up separately, to systems with different retention.
+So treat the root key and the database as one backup, and test restoring them
+together. Do not back them up separately, to systems with different retention.
 
 ## What to back up
 
@@ -86,9 +81,8 @@ chmod 0400 signari-rootkey-*.b64
   printf '%s' "$SIGNARI_ROOT_KEY_REF" > "signari-rootkey-$(date -u +%Y%m%dT%H%M%SZ).ref"
 ```
 
-Keep a **second copy of the root key somewhere a database compromise cannot
-reach**. A password manager is fine. It is the copy that saves you when the
-backup host is what failed.
+Keep a second copy of the root key somewhere a database compromise cannot reach,
+such as a password manager. You need that copy if the backup host itself fails.
 
 ### On Kubernetes, with the chart
 
@@ -117,8 +111,7 @@ The volume is a PersistentVolumeClaim you make, named by
 `backup.persistence.existingClaim`, and the chart refuses to render without one. A
 claim the chart made would hold `helm install --wait` until it bound. A storage
 class that binds on first use, as kind's and most clouds' do, binds it only when
-the first backup runs. The first continuous integration (CI) run of this recipe
-hung for exactly that reason.
+the first backup runs, so the install would hang.
 
 After that, three things are yours to decide. They are where the claim is copied
 to, how often the CronJob runs, and how long you keep what it writes. The defaults are a
@@ -129,13 +122,13 @@ section. Give the key file mode `0400` before the engine reads it. A volume with
 `fsGroup` can add group bits to the file, and the engine refuses a root key file
 anybody else can read.
 
-CI runs this on kind for every change to the chart or the engine
-(`.github/workflows/helm.yml`). The CronJob runs once, and its newest dump is
+Continuous integration (CI) runs this on kind for every change to the chart or the
+engine (`.github/workflows/helm.yml`). The CronJob runs once, and its newest dump is
 restored into a fresh database. The engine is given the key and the label that
 were written beside the dump. It then passes `verify`, `keys list` and
-`audit verify`, then `restore finalize`. Its first run restored the key without
-its label, and the engine refused every signing key: *"key … was wrapped with
-root key "k8s" but "" is configured"*.
+`audit verify`, then `restore finalize`. If the key is restored without its label,
+the engine refuses every signing key: *"key … was wrapped with root key "k8s" but
+"" is configured"*.
 
 ## Restore
 
@@ -156,10 +149,10 @@ pg_restore --dbname="postgres://superuser@host/signari_restore" \
            --clean --if-exists signari-TIMESTAMP.dump
 ```
 
-This page used to restore first and bootstrap after. Followed on a fresh cluster,
-that order gave 296 errors and no `signari_engine` role. The bootstrap did not
-create the role, because the restored ledger already recorded 0001. The order
-above restored with none, and the checks below passed.
+Do not restore first and bootstrap after. On a fresh cluster, that order gave 296
+errors and no `signari_engine` role. The bootstrap did not create the role,
+because the restored ledger already recorded 0001. The order above restored with
+no errors, and the checks below passed.
 
 ## Point-in-time recovery
 
@@ -231,20 +224,16 @@ a Back-Channel Logout notice and a Continuous Access Evaluation Profile
 ([CAEP](glossary.md#caep)) session-revoked event for each application that wants
 one, and records `restore.finalized`.
 
-Everybody signs in again. That is the price of not bringing back a session
-somebody ended.
+Everybody has to sign in again, so that no session somebody ended comes back.
 
 Run it before the engine serves the restored database, so that no session created
 afterwards is ended with them. `-confirm` must repeat the database's name: run
 against the wrong database, it signs everybody out of production.
 
-Until October 2026 this runbook stopped at the checks below, and the restored
-sessions stayed live.
+## Verifying a restore worked
 
-## Verifying a restore actually worked
-
-A restore that "completed" proves nothing. These three commands prove it, run
-with the restored database and the root key from the same backup:
+A restore can complete and still be unusable. Run these three commands with the
+restored database and the root key from the same backup:
 
 ```sh
 export SIGNARI_DSN="postgres://…/signari_restore"
@@ -270,8 +259,8 @@ signari audit verify
 
 > [!WARNING]
 > If step 2 fails with *"unwrapping subject key (is the root key correct?)"*, the
-> dump and the key file are from different eras. **Do not proceed**: find the
-> matching key. There is no way to recover the data without it.
+> dump and the key file are from different backups. Stop and find the matching
+> key: the data cannot be recovered without it.
 
 `signari audit verify` judges the chain as an export does: the whole of it, or
 everything since a declared checkpoint, and it says which. Step 3 used to be
@@ -288,8 +277,8 @@ signari doctor -json | jq -r '.findings[] | "\(.severity) \(.area): \(.summary)"
 
 ## Restore-testing on a schedule
 
-An untested backup is a hypothesis. Run the three checks above against the most
-recent dump **monthly**, and record when it last succeeded:
+Run the three checks above against the most recent dump every month, and record
+when it last succeeded:
 
 ```sh
 signari verify && signari keys list >/dev/null && signari audit verify \
@@ -297,11 +286,10 @@ signari verify && signari keys list >/dev/null && signari audit verify \
   && date -u +%Y-%m-%dT%H:%M:%SZ > /var/lib/signari/last-restore-test
 ```
 
-Surfacing that timestamp where administrators see it is the point. A backup
-system whose last successful restore was fourteen months ago is not a backup
-system. The only way anyone finds out is by being told the date.
+Show that timestamp where administrators will see it, so that a backup that has
+not passed a restore test for months is noticed.
 
-A drill on a copy proves what `restore finalize` does. Sign in and keep the
+A drill on a copy shows what `restore finalize` does. Sign in and keep the
 browser's cookie, take the dump, sign out everywhere, then restore the dump. The
 old cookie is signed in again. Run `restore finalize`, and it is not:
 
@@ -314,11 +302,11 @@ old cookie is signed in again. Run `restore finalize`, and it is not:
 
 ## What a restore does not bring back
 
-**Sessions are not on this list, and that is the danger.** Sessions are rows, so
-they come back as they were at the dump. A browser holding one is signed in again.
-A session ended after the dump is live again. `signari restore finalize`, above,
-ends them all. This page once said that everyone signs in again, which is not what
-happens: a restore of a copy brought back its nine live sessions.
+Sessions are not on this list. Sessions are rows, so they come back as they were
+at the dump. A browser holding one is signed in again, and a session ended after
+the dump is live again. `signari restore finalize`, above, ends them all. A restore
+alone does not sign people out: a restore of a copy brought back its nine live
+sessions.
 
 A restore does not bring back these:
 
@@ -326,7 +314,7 @@ A restore does not bring back these:
   screen of sign-out deliveries after a restore.
 - **A person erased before the backup was taken.** The [erasure](erasure.md)
   destroyed their key and removed their account first, so the backup holds
-  neither. That is the feature working, not a restore failure.
+  neither. This is how erasure is meant to work.
 
 A backup taken *before* an erasure is different. It still holds the person's
 account, and their key, wrapped under the root key that opens it. Restoring it

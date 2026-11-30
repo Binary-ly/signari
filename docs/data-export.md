@@ -32,8 +32,8 @@ same document however it is asked for:
 Each export is recorded before the document leaves. It is recorded as
 `account.exported` for the person and `admin.subject_exported` for an
 administrator, with which way it went and who. The record holds a row count,
-never the contents. Who was handed a person's data is what an inquiry into a
-disclosure asks first.
+never the contents, so an inquiry into a disclosure can see who was given a
+person's data.
 
 ## What is in it
 
@@ -57,7 +57,7 @@ given. They are also the consents, the profile, group memberships and
 permissions, provisioning links, and the audit entries about them.
 
 Every table is present even when it holds nothing of theirs. So an empty list
-says there is nothing there, rather than that nobody looked.
+means there is nothing there, not that the table was skipped.
 
 `attributes` are their attribute values. A personal attribute is sealed under
 the person's own key, so the document unseals it. `readable: false` means the
@@ -99,7 +99,7 @@ Those rows belong to the people they are about, and an invitation carries the
 invitee's address. A person's export does not include them. A person's own
 entries in the trail, the ones about their account, are included.
 
-## It cannot quietly miss a table
+## How every table is found
 
 A test holds the list of places the export looks to the database schema. It
 derives every place a person's rows can be kept:

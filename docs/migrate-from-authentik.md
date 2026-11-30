@@ -34,7 +34,7 @@ signari import authentik -file authentik.json -org <org-uuid> -install-id <id>
 signari import authentik -file authentik.json -org <org-uuid> -install-id <id> -apply
 ```
 
-**Nobody resets a password.** People sign in with the password they already had.
+People sign in with the password they already had, without a reset.
 
 A version of authentik that lacks one of those models keeps its data in an older
 shape, and `dumpdata` refuses to name the model. Leave it out of the command. The
@@ -63,7 +63,7 @@ provider registered here:
 | WebAuthn devices | Saved under the relying party ID each was registered with, each key checked as a COSE key. Needs `-install-id` (see below) and a deployment that serves the same relying party ID |
 | Links to a source | Kept, where a provider with the same slug as the source is registered here first. A person whose only way in is such a link is imported with no password |
 | Attributes | Written where the organisation declares an attribute of that name, when the value is text |
-| OAuth2 providers | Clients with the client ID and secret they hold, named after their application, with the grants this server implements, the strict redirect URIs and the post-logout ones |
+| OAuth2 providers | Clients with the client ID and secret they hold, named after their application, with the grants Signari implements, the strict redirect URIs and the post-logout ones |
 | SAML providers | Service providers, keyed by the audience, with the HTTPS ACS URL, the NameID format and each person's persistent NameID (see below) |
 
 **Everything else is named in the report** under `not carried`, with the reason.
@@ -92,7 +92,7 @@ reference each other by primary key, in no particular order.
 ## What applications know people by
 
 An application keys its accounts on what the provider sends it. If that value
-changes at cutover, the application meets every person as a stranger. Three such
+changes at cutover, the application treats every person as a new account. Three such
 values come across:
 
 - **The subject.** An account here sends its ID as `sub`, and an imported person
@@ -139,17 +139,17 @@ pbkdf2_sha256$<iterations>$<salt>$<base64 hash>
 `internal/passwords` has verified that format from the beginning, because it is
 common to a great deal of Python software. So an imported person's password
 verifies as it is on their first sign-in. It is replaced with Argon2id **in the
-same transaction**. The foreign hash is transitional, never permanent.
+same transaction**, so the foreign hash is kept only until that first sign-in.
 
-That claim is asserted, not assumed.
-`TestTheHashFormatAuthentikStoresIsVerifiableHere` builds a hash exactly the way
-Django does, and verifies it through the real hasher. It fails if the format ever
-stops being importable.
+A test checks this.
+`TestTheHashFormatAuthentikStoresIsVerifiableHere` builds a hash the way Django
+does, and verifies it through the real hasher. It fails if the format ever stops
+being importable.
 
 ## Why a dumpdata file and not the API
 
-authentik's REST API never returns password hashes. Django does not expose them,
-and it is right not to. `dumpdata` is Django's own documented management command,
+authentik's REST API never returns password hashes, because Django does not
+expose them. `dumpdata` is Django's own documented management command,
 and the portable export that does include them.
 
 ## The census comes first
@@ -170,14 +170,13 @@ found, and names each person it skipped:
     here; they must use recovery or delegated sign-in)
 ```
 
-"We imported 400 people" means nothing if 380 carry a format nothing here can check.
-The census is the number that decides whether a cutover needs a password reset, so
-it prints before the totals.
+The census shows how many people can sign in with the password they have, which
+decides whether a cutover needs a password reset. So it prints before the totals.
 
-The verifiable or not verdict comes from `passwords.CanVerify`, not from a second
+Whether a format is verifiable comes from `passwords.CanVerify`, not from a second
 list in the importer. A first version kept its own prefixes and got one wrong. It
-tested for `argon2` where the stored form is `$argon2id$`, so a perfectly
-importable hash was reported as unrecognised. A test now requires the two to agree.
+tested for `argon2` where the stored form is `$argon2id$`, so an importable hash
+was reported as unrecognised. A test now requires the two to agree.
 
 "Verifiable" also means affordable. A hash whose own parameters cost more than
 sign-in will spend is skipped and named, with the parameter that is too high:
@@ -199,11 +198,10 @@ imported, and then refused at every attempt.
 Some records are left out on purpose:
 
 - **Inactive people**, named in the skip list. Importing them as active would
-  silently re-enable accounts somebody turned off on purpose.
+  re-enable accounts that were turned off.
 - **People with no usable password** (`!`, Django's marker for federated-only
   accounts) and no link to a source registered here. They are named, rather than
-  imported without a credential. An account nobody can sign in to is worse than one
-  that was refused out loud.
+  imported without a credential as accounts that cannot be signed in to.
 - **The rest of authentik's own model**: tokens, flows, stages, policies and the
   like. Their records are counted in the report by model.
 - **`is_superuser` on a group.** Groups come across, and the flag does not, because
@@ -213,12 +211,11 @@ Some records are left out on purpose:
   that reproduces what authentik's flag did.
 
   Dropping it **fails closed**. A group of authentik administrators arrives as an
-  ordinary group, and nobody gains privilege by being migrated. That is the safe
-  direction, and it is deliberate. But it is worth stating out loud, rather than
-  leaving it to be discovered: **after a migration, nobody is an administrator by
-  virtue of their old group membership**. Grant whatever capabilities those groups
-  need, explicitly, before you decommission the authentik instance. Otherwise you
-  would have to go back to it to find out what they were.
+  ordinary group, and nobody gains privilege by being migrated. So **after a
+  migration, nobody is an administrator by virtue of their old group
+  membership**. Grant whatever capabilities those groups need before you
+  decommission the authentik instance. Otherwise you would have to go back to it
+  to find out what they were.
 
 ## Migration state
 
@@ -230,10 +227,10 @@ When the rehash happens at a person's first sign-in, `migration_state` becomes
 `complete` and `migrated_at` is stamped. A person who never signs in stays
 `pending`, with the Django hash.
 
-`migration_source_id` stays NULL, accurately: there was no delegated source, and the
-hash came across in an export.
+`migration_source_id` stays NULL, because there was no delegated source: the hash
+came across in an export.
 
-## Honesty about what this was tested against
+## What this was tested against
 
 This was built against authentik's models as of its source at the time of writing.
 It was tested with a synthetic export holding real Django PBKDF2 hashes, a TOTP
@@ -242,8 +239,8 @@ authentik deployment.**
 
 A version that renames a field will show people in the skip list, rather than
 importing them without a credential. A record that does not parse is counted in the
-report. The preview prints exactly what the import would do, so the first real run
-is informative rather than destructive. Run it without `-apply` first.
+report. The preview prints what the import would do and writes nothing, so run it
+without `-apply` first.
 
 ## Issuer aliasing, for the applications you cannot reconfigure
 
@@ -257,8 +254,7 @@ change, instead of a code change.
 
 Signari's own userinfo and introspection accept both. A database trigger validates
 the alias at write time against the instance's registered aliases. So a value that
-reaches the token path has already been proven to be one this deployment
-legitimately claims.
+reaches the token path is one this deployment has registered.
 
 Register the old issuer as an alias, pin the application's client to it, list the
 aliases, and retire one when the move is done:
@@ -270,7 +266,7 @@ signari instance aliases
 signari instance retire-alias -alias https://auth.example.com/application/o/wiki
 ```
 
-It is for cutover, not for serving several organisations for good, so give an alias
+It is for cutover, not for serving several organisations permanently, so give an alias
 a `-retire-after`. Aliases are read per request. One registered is accepted from the
 next request. One past its retirement is refused from the next, and pinned clients
 are minted under the deployment's own issuer from then on.

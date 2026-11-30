@@ -54,11 +54,11 @@ before it is stored; see [the Admin API](admin-api.md).
 **A flow that could issue a session without proving who the subject is does not
 load.**
 
-That is checked when the file is parsed — by `signari flow test` in CI, and again
+That is checked when the file is parsed: by `signari flow test` in CI, and again
 by the engine before it serves anything. It is not a warning and cannot be
 waived.
 
-### The flow this exists to refuse
+### A flow that proves nothing
 
 The simplest flow that must never load has two steps:
 
@@ -68,16 +68,12 @@ stages:
   - session
 ```
 
-Two steps. It asks for a username, finds the account, and signs them in. Nothing
-was proved: knowing a username is not evidence of owning it.
+It asks for a username, finds the account, and signs the person in. Nothing was
+proved: knowing a username is not evidence of owning it.
 
+### A flow that enrols a factor before checking one
 
-Both ask the right question. Both ask it of a configuration that has already been
-saved, published and served, with somebody waiting on the answer.
-
-### The subtler one
-
-This one looks safer, and is not:
+This flow looks safer, and is refused too:
 
 ```yaml
 stages:
@@ -87,15 +83,14 @@ stages:
   - session
 ```
 
-Read quickly it enrols a factor and then demands it — two factors' worth of
-words. What it does is let a stranger name an account, attach their own
-authenticator to it, present that authenticator, and be signed in as its owner.
-The `mfa` stage passes honestly. It is proof of possession of a secret created
-two steps earlier by the person being asked.
+It appears to enrol a factor and then ask for it. In fact it lets a stranger name
+an account, attach their own authenticator to it, present that authenticator,
+and be signed in as its owner. The `mfa` stage passes, because it proves
+possession of a secret that the person being asked created two steps earlier.
 
 So there is a second rule: **a stage that changes a credential may not run before
-one that checks a credential.** Same for `password_change`, which is the older
-and more obvious version of the same bug.
+one that checks a credential.** The rule covers `password_change` as well, which
+has the same flaw.
 
 ## The file
 
@@ -104,18 +99,18 @@ and more obvious version of the same bug.
 | `on:` | what it is | rules | endpoint |
 |---|---|---|---|
 | `authentication` | signing in | must prove the subject before a session | `/login` |
-| `enrolment` | creating an account | exempt from proof — and may not reach a session | `/signup` |
+| `enrolment` | creating an account | exempt from proof, and may not reach a session | `/signup` |
 | `recovery` | restoring lost access | must prove the subject, from a **narrower** set of factors | `/recover`, `/recover/reset` |
 | `unenrolment` | deleting one's own account | must prove the subject before `done` | `/account/delete` |
 
 **All four run.** `unenrolment` is the person deleting their own account from
 `/account/delete`. The page needs a recent sign-in, refuses an impersonation
-session, and has the person type their address or username to confirm; the
-proving stage is that sign-in, each proof counting only for itself as at sign-in,
-and `done` erases the account exactly as `signari erase subject` does — the key
-their data is sealed under destroyed, every session ended with each application
-told through Back-Channel Logout, the account deleted, audited `account.deleted` — and
-the address is sent one last message. An unenrolment's `done` is held to the
+session, and has the person type their address or username to confirm. The
+proving stage is that sign-in, each proof counting only for itself as at sign-in.
+`done` erases the account as `signari erase subject` does: the key their data is
+sealed under is destroyed, every session is ended with each application told
+through Back-Channel Logout, and the account is deleted, audited
+`account.deleted`. The address is then sent one last message. An unenrolment's `done` is held to the
 proof rule a `session` is held to, so `[done]` is refused. The built-in flow
 accepts every way in; `stages: [deny]` closes self-service deletion, and
 `stages: [passkey, done]` lets only a passkey sign-in delete. Until October 2026
@@ -144,18 +139,17 @@ factor in place of waiting, and the reset is recorded as waived by it
 (`account.recovery_factor_proven`, then `account.password_reset` with
 `waived_by`). Until October 2026 the waiver existed and nothing called it.
 
-A stage the engine cannot execute in a recovery journey — `sms_otp` as the
-proving channel, `passkey` recovery — **refuses the file** when
+A stage the engine cannot execute in a recovery journey, such as `sms_otp` as
+the proving channel or `passkey` recovery, **refuses the file** when
 it is parsed, like any stage a journey does not run (see [Stages](#stages)).
-Skipping it would reset the password having proved less than the file requires,
-which is the failure the flow engine exists to prevent. A flow that reaches the
+Skipping it would reset the password having proved less than the file requires.
+A flow that reaches the
 journey some other way still stops it with a 501 before anything is written, so
 the credential is left untouched.
 
 The `captcha` stage at `/recover` reads the **default** organisation's flow, not
-the account's. That is deliberate: `/recover` answers identically whether or not
-an account exists, and a journey that varied by account would be an enumeration
-oracle wearing a configuration setting.
+the account's. `/recover` answers identically whether or not an account exists,
+and a journey that varied by account would reveal which accounts exist.
 
 Requests at `/recover` are paced whatever the flow says. An account gets at most
 one reset link a minute and five an hour, and one address may make twenty
@@ -165,20 +159,21 @@ attacker cannot keep a victim's link from ever working by asking again every
 few seconds. It answers with the same page as any other request, so the pace
 gives nothing away.
 
-Recovery counts fewer factors on purpose. A flow that resets a password by asking
-for the password is not a recovery flow, and one that asks for the second factor
-from the phone that was lost is a support ticket. What counts: `email_otp`,
+Recovery counts fewer factors on purpose. Asking for the password cannot recover a
+forgotten one, and asking for a second factor on a phone that was lost cannot
+succeed. What counts: `email_otp`,
 `sms_otp`, `passkey`, `certificate`, `kerberos`, `federated`, of which a recovery
 journey runs `email_otp` today.
 
-Enrolment is exempt from the proof rule because there is nobody yet to prove. It
-pays for that by not being allowed to issue a session: sign-up decides who
-exists, and an authentication flow decides who is signed in. Collapsing the two
-is how a self-service form becomes an account-creation-and-sign-in endpoint.
+Enrolment is exempt from the proof rule because there is no account yet to
+prove. In exchange it may not issue a session: sign-up decides who exists, and an
+authentication flow decides who is signed in. A sign-up that issued a session
+would turn a self-service form into an endpoint that creates an account and signs
+in to it.
 
 ### Stages
 
-Proving — establish the subject:
+Proving (these establish the subject):
 
 `password`, `passkey`, `mfa`, `email_otp`, `sms_otp`, `certificate`, `kerberos`,
 `federated`, `delegated`
@@ -188,21 +183,20 @@ Not proving:
 `identify`, `captcha`, `consent`, `prompt`, `password_change`, `enrol_mfa`,
 `verify_email`, `create_user`, `invitation`, `external_factor`
 
-Terminal — a flow ends in exactly one, and it must be last:
+Terminal (a flow ends in exactly one, and it must be last):
 
 `session` (issues one), `done` (finished, no session), `redirect` (finished, no
 session, and the browser sent to the step's `to`), `deny` (refused)
 
-`identify` sitting in the second list is the whole design. `password_change` is
-there too, and for a reason worth stating: it takes a password, but it *sets* a
+`identify` is in the second list because naming an account proves nothing.
+`password_change` is there too, because it takes a password but *sets* a
 credential rather than checking one.
 
 **A flow may name only the stages its journey runs.** A sign-in used to walk
 past every stage it did not act on, so `password, kerberos, session` read as two
 proofs and was a password sign-in. A sign-up or recovery stopped at such a
-stage with a 501 the first time somebody tried it. Either way the administrator was
-the last to find out, so the file is refused when it is parsed, naming the
-stage.
+stage with a 501 the first time somebody tried it. Neither told the administrator,
+so the file is now refused when it is parsed, naming the stage.
 
 | `on:` | stages it runs |
 |---|---|
@@ -244,7 +238,7 @@ be an `https` URL with no credentials in it, or a path on this server starting
 with a single slash. Another scheme, `//elsewhere`, and `to` on any stage but a
 redirect are refused by name. A sign-up an application asked for with
 `prompt=create` still ends on the page that leads back to that application,
-which is owed its answer. A sign-in may not end in a redirect, since its end is
+which is waiting for its answer. A sign-in may not end in a redirect, since its end is
 the session the parked request resumes from. Nor may an unenrolment, whose
 `done` is where the account is erased; that `done` is also the stage that
 deletes a person, so the language has no second one.
@@ -377,7 +371,7 @@ is the contract.
 ### Signing in with an emailed code
 
 No built-in flow takes a code to the mailbox as the whole sign-in, because it
-is worth no more than the mailbox. A flow that names it turns it on, and the
+is no more secure than the mailbox. A flow that names it turns it on, and the
 sign-in page then offers **Email me a code instead**:
 
 ```yaml
@@ -401,7 +395,7 @@ parsed.
 ### Conditions
 
 A `when:` is one condition, optionally negated with `not`. There is no `and` or
-`or` — a flow needing two facts writes two steps.
+`or`: a flow needing two facts writes two steps.
 
 `user_has_second_factor`, `user_has_passkey`, `user_is_new`,
 `password_change_required`, `prompts_pending`, `consent_required`,
@@ -411,9 +405,9 @@ A `when:` is one condition, optionally negated with `not`. There is no `and` or
 `proved_by_password`, `proved_by_passkey`, `proved_by_kerberos`,
 `proved_by_federated`, `proved_by_email`, `invited`, `provider_condition`
 
-The list is closed, and a condition outside it is refused at parse. That is what
-makes a typo an error rather than a stage that silently never runs. It is also
-what makes the analysis possible: these are the only things a flow can branch on,
+The list is closed, and a condition outside it is refused at parse. So a typo is
+an error, not a stage that never runs. The closed list also makes the analysis
+possible: these are the only things a flow can branch on,
 so "every path" is a set that can be walked.
 
 **A flow may branch only on what its journey evaluates.** A condition the
@@ -465,8 +459,8 @@ A group of branches, of which exactly one runs, is written like this:
 ```
 
 Exactly one branch runs: the first whose condition holds, and the last branch has
-no condition, so there is always one. **The last branch must be the default** —
-that is what makes the group total.
+no condition, so there is always one. **The last branch must be the default**,
+so that the group always has a branch to run.
 
 Written instead as two conditional stages:
 
@@ -477,24 +471,23 @@ Written instead as two conditional stages:
 
 …the file is refused. A person reads those two conditions as exhaustive; the
 analysis cannot, so it must consider the path where both are false, and that path
-reaches a session having proved nothing. `one_of` is the author making the same
-claim in a form that can be *checked* rather than believed.
+reaches a session having proved nothing. `one_of` states the same thing in a form
+the analysis can check.
 
-This is the one place the analysis refuses something safe. It is sound — it never
-admits an unsafe flow — and deliberately incomplete, because the cost of a false
-refusal is an error message and the cost of a false acceptance is a stranger
-holding a session.
+This is the one place the analysis refuses something safe. It is sound (it never
+admits an unsafe flow) and deliberately incomplete: a false refusal costs an
+error message, and a false acceptance gives a stranger a session.
 
 ### Tests are required
 
 A flow file with no `tests:` does not load, and the cases run every time the file
-is parsed — not only under `flow test`. A flow whose stated intent disagrees with
-its behaviour is refused rather than deployed. Same rule as
+is parsed, not only under `flow test`. A flow whose stated intent disagrees with
+its behaviour is refused rather than deployed. The same rule applies to
 [policy files](policy.md).
 
-`expect:` is the exact ordered sequence, not a set. A flow that runs an extra
-stage nobody expected is as wrong as one that skips a required stage, and the
-second kind is the kind that gets somebody in.
+`expect:` is the exact ordered sequence, not a set. A test fails on a flow that
+runs a stage it did not expect, and on one that skips a required stage, which is
+the kind of fault that lets someone in.
 
 ## `flow paths`
 
@@ -516,9 +509,10 @@ $ signari flow paths
     ...
 ```
 
-Every journey the file admits, and the situation that produces each. A flow file
-is read one step at a time and lived one journey at a time; the gap between those
-two readings is where a misconfiguration hides, and enumerating removes it.
+It prints every journey the file admits, and the conditions that produce each. A
+file is written one step at a time, but people go through it one journey at a
+time, and listing the journeys shows a misconfiguration that reading the steps
+can miss.
 
 
 ## Defaults
@@ -534,18 +528,17 @@ captcha (if required) -> password, passkey, kerberos or federated (whichever was
 
 `signari flow show` prints that file verbatim, to start from. It is parsed by the
 same `Parse`, so the safety analysis and its own test cases run against it in CI:
-the default journey is held to exactly the rules an administrator's file is held to,
-rather than being trusted because it shipped.
+the default journey is held to the same rules as an administrator's file.
 
 ## What the flow controls today
 
 Applied with `flow apply`, the file drives the live sign-in:
 
-- **whether a second factor is demanded** — `when: user_has_second_factor`
+- **whether a second factor is demanded**: `when: user_has_second_factor`
   reproduces the old behaviour; unconditional demands one of everybody; `when:
   client_requires_mfa` demands one only when an application sends
   `acr_values=2`, or the client requires it (below)
-- **which of the post-authentication stages run, and in what order** — the
+- **which of the post-authentication stages run, and in what order**: the
   prompt and the forced password change
 - **refusing outright**, with `deny`
 
@@ -633,10 +626,10 @@ until somebody applies one.
 ## Not a graph
 
 Flows are a list, `when` is one condition, and the only branching construct
-states its own exhaustiveness. Those three restrictions are why the safety
-question is decidable at all — with arbitrary expressions and a general graph it
-becomes satisfiability, and the honest options at that point are to solve it or
-to stop claiming the guarantee.
+states its own exhaustiveness. Those three restrictions keep the safety question
+decidable. With arbitrary expressions and a general graph it would become a
+satisfiability problem, which Signari would have to solve or stop making the
+guarantee.
 
 ## See also
 

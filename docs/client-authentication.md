@@ -41,16 +41,16 @@ the application's whole authentication, so it sends no secret at all.
 
 ## Why private_key_jwt is better
 
-A client secret is "symmetric": both sides hold it, so either side leaking it is
-total. It crosses the network on every token request. It sits in environment
-variables, appears in `docker inspect`, and gets pasted into support tickets.
-Rotating it is a coordinated change on both sides.
+A client secret is "symmetric": both sides hold it, so a leak on either side
+lets someone authenticate as the application. It crosses the network on every
+token request. It sits in environment variables, appears in `docker inspect`,
+and gets pasted into support tickets. Rotating it is a coordinated change on both
+sides.
 
 With `private_key_jwt`, the private half of the key never leaves the application.
 Signari's database holds only the public key. So if the database leaks, it
-discloses **nothing** that authenticates as that application. That is not true of
-a secret's hash, which can be attacked offline. It is certainly not true of the
-plaintext secret some products still store.
+discloses nothing that authenticates as that application. That is not true of a
+secret's hash, which can be attacked offline.
 
 Rotation is also one-sided: register both keys, switch, remove the old one. This
 is tested.
@@ -64,7 +64,7 @@ An assertion must pass every one of these checks:
 | signed by a **registered** key | anybody could sign one |
 | `iss` == `sub` == `client_id` | one client asserts another's identity |
 | **`aud` is us** | an assertion the client made for a *different* authorization server is replayable here |
-| `exp` present and ≤ 5 minutes | the assertion is a bearer credential with no expiry — a client secret again |
+| `exp` present and ≤ 5 minutes | the assertion is a bearer credential with no expiry, like a client secret |
 | `jti` unique | a captured assertion is replayable within its lifetime |
 | asymmetric algorithm | HMAC is `client_secret_jwt`, verified with a key both sides hold |
 
@@ -76,14 +76,12 @@ as Signari does.
 The application can leave `client_id` out of the form, because the assertion's
 `sub` names the client. If it is sent, it has to be the same one.
 
-The audience check is the easiest to leave out, because everything works without
-it right up until it matters. An application can legitimately talk to
-several authorization servers. The audience check is the only thing stopping an
-assertion made for one being reused at another.
+An application can talk to several authorization servers. The audience check is
+what stops an assertion made for one being reused at another.
 
 Signari accepts both its issuer and its token endpoint URL as `aud`.
-Implementations differ about which to use. Rejecting one would break real
-applications for no gain, since either value names Signari and nobody else.
+Implementations differ about which to use. Either value names only Signari, so
+rejecting one would break applications without making anything safer.
 
 ## Verified against a running engine
 
@@ -98,36 +96,34 @@ These six requests were sent to a running Signari, and each got the answer shown
 6. BOTH assertion and secret           -> refused
 ```
 
-**Line 3 is the one that matters.** An application configured for
-`private_key_jwt` cannot fall back to a secret. That holds even if a stale hash
-is still in its row. Otherwise an attacker holding the old secret would keep working, and the
-move to keys would have bought nothing. The method is read from configuration and
-dispatched on. It is never inferred from whichever credential the request happens
-to carry.
+Line 3 shows that an application configured for `private_key_jwt` cannot fall
+back to a secret. That holds even if a stale hash is still in its row. Otherwise
+an attacker holding the old secret could still authenticate. The method is read
+from configuration and dispatched on. It is never inferred from whichever
+credential the request happens to carry.
 
-`client set-keys` also **removes the secret**, for the same reason. `-keep-auth`
-is for keys that are not how the application authenticates, and it leaves all of
+`client set-keys` also removes the secret, for the same reason. `-keep-auth` is
+for keys that are not how the application authenticates, and it leaves all of
 this as it was. See [signed and encrypted responses](response-encryption.md).
 
-**Line 6:** two credentials in one request are refused, rather than resolved by
+In line 6, two credentials in one request are refused, rather than resolved by
 precedence. Accepting both would leave which one authenticated the caller up to
 whichever check runs first.
 
 ## Keys are validated at registration
 
 `client set-keys` parses the JWKS. It refuses an empty set, refuses unusable keys,
-and refuses **private key material**. The whole point is that Signari never holds
-anything that can authenticate as the application. Picture a key set that turns out to
-be unusable at 3am, during somebody's first token request. That is a much worse
-discovery than one refused when it was registered.
+and refuses private key material, because Signari must never hold anything that
+can authenticate as the application. A key set that cannot be used is refused
+when you register it, not discovered at the application's first token request.
 
-The database holds the same line. It requires every confidential client to have
+The database applies the same rule. It requires every confidential client to have
 some credential, which need not be a secret. So a confidential client with no way
 to authenticate cannot be stored, instead of failing at first use.
 
 A client you register has no `jwks_uri`. Fetching a URL an administrator
-supplied, on the authentication path, is a request-forgery primitive. It is also a
-hard dependency on somebody else's uptime during sign-in.
+supplied, on the authentication path, would open Signari to request forgery. It
+would also make sign-in depend on another server being up.
 
 The one exception is an [application known by its
 URL](client-metadata-documents.md). Its metadata document may name its keys by a

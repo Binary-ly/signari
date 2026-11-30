@@ -16,7 +16,9 @@ what a pull request needs, and the one agreement a first contribution asks for.
 For anything larger than a small fix, open an issue first and say what you intend to
 change. An identity provider has decisions that cannot be reversed lightly (the
 database schema, the key layer, the session model), and agreeing on the approach
-before the code saves both of us a rewrite.
+before the code saves both of us a rewrite. Those decisions are recorded in the
+repository's `adr/` folder, and a documentation change follows the style guide in
+`contributing/writing-docs.md`.
 
 ## A pull request
 
@@ -29,8 +31,8 @@ Open it against `main`, one focused change per pull request. It is ready when:
   ```
 
 - **It comes with tests of what it adds or fixes**, and the suite passes. The engine's
-  tests need a PostgreSQL database and refuse to pass without one, because a suite that
-  quietly skips its database tests proves little:
+  tests need a PostgreSQL database and fail without one, rather than skipping the
+  database tests:
 
   ```sh
   createdb signari_test

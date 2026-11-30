@@ -44,8 +44,8 @@ linked it. So a ticket signed somebody in only through a link the administrator
 gave people themselves.
 
 `/login/kerberos` answers **only for a host with a keytab behind it**, and is a
-`404` otherwise. Picture a route answering `401 WWW-Authenticate: Negotiate` with
-no keytab behind it. It makes every domain-joined browser show a native credential
+`404` otherwise. A route answering `401 WWW-Authenticate: Negotiate` with no
+keytab behind it would make every domain-joined browser show a native credential
 dialog, for a service that cannot check the answer.
 
 The keytab is read at startup. With a bad one, Signari refuses to start, and says
@@ -84,9 +84,9 @@ root key, rotated with it, and never comes back out. You can delete the file onc
 this has run.
 
 A keytab holding no key for the service principal in the Kerberos realm is
-refused. It
-would open no ticket, and look like a working one until somebody tried. It is read
-on each request, so `signari kerberos remove-realm` stops both ways in on commit.
+refused, because it would open no ticket while looking like a working one. It is
+read on each request, so `signari kerberos remove-realm` stops both ways in on
+commit.
 
 A host with no Kerberos realm of its own falls back to the environment's, and a
 host with neither is a `404`.
@@ -94,18 +94,18 @@ host with neither is a `404`.
 `-strip-realm` matches `alice@EXAMPLE.COM` by the name `alice`, against a person's
 username or address, for a Kerberos realm whose names are not addresses.
 
-## `signari kerberos check` is worth more than the feature
+## Checking a keytab
 
-Kerberos fails in ways the error never explains. The domain's ticket server is the
-Key Distribution Center (KDC). Any of these can be the cause:
+Kerberos errors rarely say what went wrong. The domain's ticket server is the Key
+Distribution Center (KDC). Any of these can be the cause:
 
 - a wrong service principal;
 - a keytab exported at the wrong key version;
 - a clock forty seconds out;
 - an encryption type the KDC has disabled.
 
-Every one of them reaches the **person** as the browser quietly falling
-back to a password prompt. It reaches the **administrator** as nothing at all.
+For each of them, the person sees the browser fall back to a password prompt, and
+the administrator sees no error at all.
 
 `signari kerberos check` reads a keytab, and says what is wrong with it:
 
@@ -114,8 +114,8 @@ signari kerberos check -keytab http.keytab -realm EXAMPLE.COM \
   -spn HTTP/auth.example.com
 ```
 
-This output shows the right Kerberos realm with the wrong hostname, the commonest mistake
-there is:
+This output shows the right Kerberos realm with the wrong hostname, the most
+common mistake:
 
 ```
     HTTP/old-name.example.com@EXAMPLE.COM   kvno 3   aes256-cts-hmac-sha1-96
@@ -140,11 +140,10 @@ This one shows a keytab that stopped working when the KDC was upgraded:
 It runs with no database. So you can use it on the machine that will serve SPNEGO,
 before anything else is configured.
 
-## The mapping is where the security is
+## Mapping a principal to a person
 
-None of Kerberos is implemented here. `gokrb5` validates the ticket. Rewriting
-keytab parsing, encryption types, the replay cache and clock skew would be a
-project with a worse outcome.
+Signari does not implement Kerberos itself. `gokrb5` validates the ticket,
+including keytab parsing, encryption types, the replay cache and clock skew.
 
 What Signari does itself is decide which person a principal is. Every refusal
 below would be a bypass if it were permissive:
@@ -183,8 +182,8 @@ admits one. It checks who the ticket says the person is. It leaves which Kerbero
 realms the ticket came through to your KDCs.
 
 `-create-accounts` makes an account for a good ticket that has none. The account is
-active, with no password. That is the choice this section argues against, and yours
-to make. Every principal known to the Kerberos realm, or to the Kerberos realms it
+active, with no password. This section recommends against it, but the choice is
+yours. Every principal known to the Kerberos realm, or to the Kerberos realms it
 trusts, can now arrive.
 
 The [`user_create` hook](extensibility.md) is asked first, with
@@ -252,8 +251,8 @@ realm has a principal for them, not an address.
 
 The keytab and the principal are required. A ticket that will not open, or names
 somebody else, is refused. That is reported as the source failing, not as a wrong
-password. A person typing their password into a form is not who to blame for a KDC
-on the wrong end of the wire.
+password, because the person who typed the password is not at fault when the
+wrong KDC answers.
 
 Four things are refused **before** the KDC is asked, and each would be a bypass
 otherwise:
@@ -263,8 +262,7 @@ otherwise:
 - An **administrative principal** (`alice/admin`).
 - A principal naming **another Kerberos realm**.
 - And a KDC that does not answer is reported as unreachable, never as a wrong
-  password. The alternative sends an office to reset passwords they typed
-  correctly.
+  password. Otherwise people would reset passwords they had typed correctly.
 
 The password backend needs `/etc/krb5.conf`, or the file `SIGNARI_KERBEROS_CONF`
 names, to name the KDCs. It is read fresh on each verification. So a Kerberos
@@ -283,13 +281,13 @@ signari kerberos sync -org <uuid> -realm EXAMPLE.COM \
 ```
 
 Service and administrative principals are filtered out, such as `host/web01`,
-`HTTP/auth`, `alice/admin`, `krbtgt` and `kadmin`. An account created from one is
-an account nobody can explain.
+`HTTP/auth`, `alice/admin`, `krbtgt` and `kadmin`, because they do not name a
+person.
 
 Accounts are created **without a local password**, and marked pending. They sign
-in with a ticket (SPNEGO), or with the Kerberos realm's password through the `kerberos`
-migration source above. Inventing a local password would be a second way in that
-nobody chose.
+in with a ticket (SPNEGO), or with the Kerberos realm's password through the
+`kerberos` migration source above. A generated local password would be a second
+way in that no administrator chose.
 
 Nothing is ever deleted. What happens to a leaver is a policy decision, not
 something a listing should make. It is a dry run unless `-apply` is given.
@@ -307,13 +305,12 @@ never sent to the Kerberos realm. Neither is anybody whose migration is complete
 procedure call (RPC) protocol over GSSAPI, with no Go implementation. Writing one
 to list principals would be a large amount of protocol code with one consumer.
 `kadmin` is on every machine that administers a Kerberos realm, and is the command
-an administrator already uses. Its absence is reported plainly, instead of
+an administrator already uses. If it is missing, Signari says so, instead of
 producing an empty list that looks like an empty Kerberos realm.
 
 **The Lightweight Directory Access Protocol (LDAP) is usually the better route.**
 Active Directory and FreeIPA both publish the same principals over LDAP. They give
-far richer attributes, and an immutable identifier this engine already
-understands. See [LDAP as a source](ldap-source.md). The kadmin path exists for a
+richer attributes, and an immutable identifier Signari already understands. See [LDAP as a source](ldap-source.md). The kadmin path exists for a
 Kerberos realm that has neither: MIT Kerberos on its own.
 
 ## `amr` is `krb`
@@ -332,7 +329,8 @@ application:
 
 ## What has not been verified
 
-**MIT Kerberos, and not Active Directory.** Every CI run starts MIT Kerberos's own
+**MIT Kerberos, and not Active Directory.** Every continuous integration (CI) run
+starts MIT Kerberos's own
 Key Distribution Center (KDC), takes a ticket from it, and checks that SPNEGO
 accepts it (`TestARealKDCsTicketIsAccepted`). It also checks a password against
 that KDC, and then against an impostor in its place that says yes to any password.

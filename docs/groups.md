@@ -48,9 +48,9 @@ Membership reaches applications three ways:
 
 Everything else Signari tells an application describes who a person *is*, such
 as their name or email address. A group [claim](glossary.md#claim) is different,
-because applications decide access on it. `groups: ["admin"]` is not a
-description. It is a grant, enforced by software that Signari does not control
-and cannot audit.
+because applications decide access on it. `groups: ["admin"]` grants access, and
+the grant is enforced by software that Signari does not control and cannot
+audit.
 
 Two rules follow from that, and both are tested against a running Signari.
 
@@ -62,8 +62,7 @@ anywhere near `core.sessions`. Suppose Ada signs in this morning and is removed
 from a group at lunchtime. Her session must not still make tokens that claim the
 group she was removed from.
 
-Reading membership costs one indexed database query for each token. That is the
-right price for a value that other systems make access decisions on. It was
+Reading membership costs one indexed database query for each token. It was
 verified against a running Signari, where the next ID token after a removal no
 longer carried the group:
 
@@ -72,10 +71,9 @@ remove alice from oncall
   id_token groups -> (absent)      # next token, immediately
 ```
 
-**The honest caveat**, which the command line prints on every removal: tokens
-*already issued* keep their claims until they expire. New ones do not. Cutting off
-access immediately means ending the person's session. Saying so is the difference
-between an administrator who knows that and one who assumes removal was instant.
+Tokens *already issued* keep their claims until they expire, and the command line
+says so on every removal. New ones do not. To cut off access immediately, end the
+person's session.
 
 ### Release is an allow-list, per application
 
@@ -93,11 +91,9 @@ release -only oncall           -> ['oncall']
 release (all)                  -> ['engineering', 'oncall']
 ```
 
-So there are two gates, and only one of them is the application's to pass. The
-application requests the scope, and you decide the release. Without the release,
-any application can learn the shape of your organisation by adding one word to
-the scopes it asks for. The first third-party application anyone connects would
-do exactly that.
+So there are two gates: the application requests the scope, and you decide the
+release. Without the release, any application could learn the shape of your
+organisation by adding one word to the scopes it asks for.
 
 `groups` appears in `scopes_supported`, the list of scopes in Signari's
 [discovery document](glossary.md#discovery-document), because the scope now
@@ -153,7 +149,7 @@ out of `oncall`. Everybody who was in `oncall` only through `oncall-eu` is out o
 removing a person: tokens already issued keep their claims until they expire.
 
 **A loop is refused when it is made.** Putting `engineering` inside `oncall-eu`
-would put each of the three groups inside the others, which nobody means. The
+would put each of the three groups inside the others. The
 database refuses it from every writer: the command line, the Admin API and a
 configuration file. While it checks, it holds off other nestings in the
 organisation, so two nestings that would close a loop together cannot both pass.
@@ -188,13 +184,13 @@ letters, digits, dot, underscore or hyphen, from 1 to 64 characters. A group's n
 travels through JSON arrays, SAML attribute values and LDAP filters. A name
 carrying a delimiter means something different in one of them.
 
-**Name and display name are separate.** The `groups` claim carries the name.
-Renaming a group in the console must not silently revoke access in every
-application that matched on the old string.
+**Name and display name are separate.** The `groups` claim carries the name, so
+changing a group's display name in the console does not revoke access in
+applications that match on its name.
 
 **LDAP publishes full DNs**, such as `cn=engineering,ou=groups,<base>`, because
 that is what directory-aware software matches on. A bare name works with some
-LDAP clients and silently matches nothing in others.
+LDAP clients and matches nothing, with no error, in others.
 
 **LDAP releases every group**, unlike OIDC. An administrator configures each LDAP
 listener for one organisation, so there is no third party to withhold groups

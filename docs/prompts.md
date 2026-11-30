@@ -8,8 +8,8 @@ asks for it during sign-in.
 
 Signari shows a prompt after the person has proved who they are, and before it
 gives them a session. Every answer is kept, with the version of the prompt it
-answered. This is the part of a [sign-in flow](flows.md) builder that people
-actually use.
+answered. The steps that come before a prompt are set by a
+[sign-in flow](flows.md).
 
 You write a prompt as a YAML file, and install it with `signari prompt set`.
 
@@ -45,13 +45,13 @@ signari prompt set -org <uuid> -prompt-file terms.yaml
 signari prompt list -org <uuid>
 ```
 
-A prompt is a YAML block, not a graph. It diffs in a pull request, and it cannot
-be edited by accident in a console at two in the morning.
+A prompt is a block of YAML. A change to it shows up in a pull request, and it
+cannot be edited by accident in a console.
 
-## It cannot be walked past
+## A prompt comes before the session
 
-The prompt is shown **between authentication and the session**. Answer it and
-you are signed in. Do not, and you are not.
+The prompt is shown between authentication and the session. A person who answers
+it is signed in, and a person who does not is not.
 
 This is the state after a correct password, while the prompt waits for an
 answer:
@@ -63,17 +63,15 @@ correct password → Terms of service
 ```
 
 Establishing the session first and prompting afterwards would make the prompt
-advisory, because a signed-in person can navigate elsewhere. A terms notice that
-can be navigated past is not a terms notice.
+advisory, because a signed-in person can navigate elsewhere.
 
-## No sign-in route can forget it
+## Every sign-in route is covered
 
 The check lives inside the single function every route funnels through:
 password, passkey, multi-factor authentication (MFA), Duo, Kerberos and every
 federated provider. There are eight call sites, and one check.
 
-A prompt that covered five routes out of six would be a notice nobody agreed to
-on the sixth. A lawyer would discover that, not a test.
+So a prompt cannot be shown on some routes and missed on others.
 
 An answer is written, and what is still outstanding is checked again, in one
 database **transaction**. The check reads through that transaction, not through
@@ -87,7 +85,8 @@ transaction, and checks that the same transaction finds nothing outstanding.
 
 Browsers do not send unchecked checkboxes. A validator that asks "is the field
 present and non-empty" cannot tell *"I did not agree"* from *"this field was not
-in the form"*. And the obvious fix for the second silently accepts the first.
+in the form"*. A fix that accepts a missing field would also accept an unticked
+box.
 
 A required box left unticked is refused with this error:
 
@@ -113,8 +112,7 @@ like this answer to the terms prompt:
 
 Each answer is its own row. It records when it was given, and the **version** of
 the prompt it answered. It also keeps a hash of the title, body and fields
-exactly as they stood. So *"to what did they agree, and when?"* is answered by the record, not by
-memory.
+exactly as they stood. So the record shows what each person agreed to, and when.
 
 A response is never changed in place: the database refuses an update to one. The
 answer is also written to the audit trail with its version, for whoever has the
@@ -201,12 +199,11 @@ prompt of the administrator's may take it.
 
 ## `once`
 
-`once: true` asks until answered, then never again — terms acceptance.
-`once: false` asks on every sign-in — a notice.
+`once: true` asks until answered, then never again, as for terms acceptance.
+`once: false` asks on every sign-in, as for a notice.
 
-Getting it backwards is either an annoyance or a compliance failure. So it is an
-explicit field, not a default anybody has to infer.
+Getting it backwards either asks people on every sign-in or stops asking for
+acceptance too soon. So it is an explicit field, with no default to infer.
 
-A prompt containing **only** notices is refused when it is defined. It collects
-nothing, so it can never be answered, so it would be shown on every sign-in
-forever.
+A prompt containing only notices is refused when it is defined. It collects
+nothing, so it can never be answered, and it would be shown on every sign-in.

@@ -20,7 +20,7 @@ owner of a resource is set for each organisation.
 
 A resource server can ask this server what a caller would need, hand the caller
 an opaque ticket describing it, and let the caller come back with that ticket for
-a token scoped to exactly those permissions — so the resource server never holds
+a token scoped to exactly those permissions, so the resource server never holds
 the policy.
 
 The "resource server" (RS) is the API that holds the protected resource. The
@@ -45,21 +45,20 @@ signari client set-grants -client-id <id> -grant-types urn:ietf:params:oauth:gra
 ## The decision comes from the existing policy engine
 
 Each decision is made by `internal/authzen`, the same policy decision point that
-answers `/access/v1/evaluation`. UMA is a way of *asking*. It is not a second
-opinion about who may do what. A separate engine behind this endpoint would be a
-second answer to the same question. The two would eventually disagree about
-something that matters.
+answers `/access/v1/evaluation`. UMA is a way of *asking*, not a second set of
+rules about who may do what. A separate engine behind this endpoint could give a
+different answer to the same question.
 
-This is the same argument that has Client-Initiated Backchannel Authentication
-([CIBA](ciba.md)) sharing the device flow's polling code.
+For the same reason, Client-Initiated Backchannel Authentication
+([CIBA](ciba.md)) shares the device flow's polling code.
 
 ## The requesting party
 
 The "requesting party" is whoever is asking for access. Until August 2026, this
 server answered from policy alone, and treated the **client** as the requesting
-party. That made the UMA grant a decorated client-credentials exchange, which
-works, and is not what UMA is for. The point of UMA is that a "resource owner"
-writes policy about a **person** this server may never have provisioned.
+party. That made the UMA grant a client-credentials exchange with extra steps,
+which works but is not what UMA is for. In UMA, a "resource owner" writes policy
+about a **person** Signari may never have provisioned.
 
 There are now three ways a request can carry one:
 
@@ -91,13 +90,13 @@ for doing so with a third party. Accepting an assertion from an arbitrary issuer
 would mean accepting whoever the client chose to believe. And the client is the
 party asking for access.
 
-So the audience check is the restriction, made concrete. An ID token whose `aud`
+So the audience check is that restriction. An ID token whose `aud`
 is a different client is refused. Without that, a client could push a token it
 picked up from a log, a referrer header, or another application it also operates.
 It would then be treated as acting for that person.
 
-Expiry **is** enforced here. That is worth noting, because `VerifyIDTokenAudience`
-deliberately does not enforce it. That function exists for `id_token_hint` at
+Expiry **is** enforced here, although `VerifyIDTokenAudience` deliberately does
+not enforce it. That function exists for `id_token_hint` at
 sign-out, where an expired token is the normal case. Here it is not. An expired ID
 token proves somebody authenticated at some point, and this grant is about who is
 asking now.
@@ -113,8 +112,8 @@ send the raw compact serialisation.
 
 Both are accepted, and they are **distinguishable rather than guessed at**. A
 compact JSON Web Signature (JWS) has exactly two dots, and base64url has no dot in
-its alphabet. So no input is validly both. A parser that tried one and fell back
-to the other on failure would be a different and worse thing.
+its alphabet. So no input is validly both, and Signari does not try one and fall
+back to the other on failure.
 
 ## Interactive claims gathering (§3.3.2, §3.3.3)
 
@@ -128,21 +127,21 @@ POST /uma2/claims        (the confirmation)
 
 ### Why it is two requests
 
-§5.1 is unusually specific about cross-site request forgery (CSRF):
+§5.1 is specific about cross-site request forgery (CSRF):
 
 > The authorization server **MUST** implement CSRF protection for its claims
 > interaction endpoint **and ensure that a malicious client cannot obtain
 > authorization without the awareness and involvement of the requesting party.**
 
-Read the second half. A token alone does not satisfy it. Suppose the `GET`
-redeemed the ticket and redirected. Then an image like this in an email spends the
-victim's identity while the page is loading:
+A CSRF token alone does not satisfy the second half. If the `GET` redeemed the
+ticket and redirected, an image like this in an email would spend the victim's
+identity while the page loads:
 
 ```html
 <img src="https://as.example/uma2/claims?client_id=...&ticket=...">
 ```
 
-Their only evidence is a broken image.
+The person would see only a broken image.
 
 So the `GET` renders what is being asked, and the `POST` acts on it. That is the
 "awareness and involvement" half. The CSRF token is the other half, and neither
@@ -151,7 +150,7 @@ substitutes for the other.
 The ticket is **read** on the `GET`, not redeemed. UMA's §3.3.1 spends a ticket
 when the client "presents" it here, and the presentation that counts is the one
 the person acts on. Spending it on the `GET` would mean that a page reload, or a browser
-prefetching the link, destroys the request before anybody decided anything.
+prefetching the link, spends the ticket before the person has decided anything.
 
 The confirmation form carries only a **handle** and the CSRF token. The ticket and
 the redirect URI come from the interaction row. So a submission cannot carry
@@ -176,22 +175,22 @@ signari client set-claims-redirects -client-id web \
 They are a separate column and a separate list, even when they are the same host.
 An RFC 6749 redirect URI carries a resource **owner** back from authorizing their
 own resources. This one carries a **requesting party**, a stranger to the resource
-owner, back to a client that may be nobody's.
+owner, back to a client that may belong to neither of them.
 
 **Every client must pre-register.** §3.3.2 makes that a SHOULD for all clients and
-a MUST for public ones. This server takes the SHOULD, with no configuration to
-relax it.
+a MUST for public ones. Signari requires it of every client, with no
+configuration to relax it.
 
 The specification's "REQUIRED if the client has pre-registered no claims
-redirection URI" describes a server that will accept an unregistered URI. That
-server has an open redirect, whose payload is a permission ticket bound to
-whoever signed in a moment before.
+redirection URI" describes a server that will accept an unregistered URI. Such a
+server has an open redirect that carries a permission ticket bound to whoever
+signed in a moment before.
 
 Matching is RFC 3986 §6.2.1 Simple String Comparison, as §3.3.2 names. There is no
 normalisation, and **no loopback exception**. RFC 8252's ephemeral-port allowance
-is about native applications receiving an authorization code. It has nothing to
-say about this parameter. Adding it "for consistency" would widen a redirect
-target on the strength of a rule that does not apply.
+is about native applications receiving an authorization code. It does not cover
+this parameter, and applying it here would widen a redirect target under a rule
+that does not apply.
 
 Omitting `claims_redirect_uri` is permitted only when exactly one is registered.
 Registering a second changes that, and `set-claims-redirects` says so. A client
@@ -224,20 +223,20 @@ only its value.
 
 | situation | answer |
 |---|---|
-| nobody identified, and this client **can** identify somebody | `need_info` — gathering claims could change the answer |
+| nobody identified, and this client **can** identify somebody | `need_info`: gathering claims could change the answer |
 | nobody identified, and it **cannot** | `request_denied` |
-| identified, and this org offers owner intervention | `request_submitted` — a human can still say yes |
-| identified, and it does not | `request_denied` — **final**, and honestly so |
+| identified, and this org offers owner intervention | `request_submitted`: a person can still say yes |
+| identified, and it does not | `request_denied`, which is **final** |
 
 `request_denied` is final by design. Asking the same question again cannot produce
-a different answer. Telling a client to poll for a decision nobody will be asked
-to make is worse than a refusal it can act on.
+a different answer. A client told to poll for a decision no one will be asked to
+make would wait for nothing, while a refusal is something it can act on.
 
 ### "Can identify somebody" is a per-client fact
 
-The tempting rule is that *unidentified always means `need_info`*. It is wrong for
-the machine-to-machine deployments this grant served before claims gathering
-existed. There, policy is written about **clients**, and the client genuinely is
+A simpler rule would be that *unidentified always means `need_info`*. That is
+wrong for the machine-to-machine deployments this grant served before claims
+gathering existed. There, policy is written about **clients**, and the client is
 the requesting party. Sending one of those a `redirect_user` hint invites it to
 redirect a person who does not exist, and §3.3.6 says so itself:
 
@@ -269,9 +268,9 @@ and `required_claims` naming what would work. `invalid_grant` would tell the cli
 its **ticket** was bad, when the ticket was fine.
 
 Two faults deliberately do **not** get that treatment: a token whose signature
-does not verify, and one whose audience is another client. Those are not "we need
-more information". They are a client presenting a credential it should not have.
-Answering with an invitation to retry dresses that up as a recoverable mistake.
+does not verify, and one whose audience is another client. Those mean a client
+presented a credential it should not have, not that more information is needed,
+so they are not answered with an invitation to retry.
 
 ### Ticket chaining and single use
 
@@ -279,7 +278,7 @@ Answering with an invitation to retry dresses that up as a recoverable mistake.
 whose "value MUST NOT be the same as the one the client used to make its
 request". And §3.3.1 says tickets are single-use.
 
-Those are not in tension. Each poll **spends** its ticket and receives the next
+The two fit together: each poll **spends** its ticket and receives the next
 one. The chain is what makes polling possible without ever replaying a ticket.
 
 Successors carry the predecessor's permissions **verbatim**. Re-deriving them
@@ -305,14 +304,14 @@ signari uma deny    -uma-request <id>
 **Off by default**. UMA's §3.3.4 makes `request_submitted` conditional on
 capability, not preference. A server may answer it only "if [it] has a way to notify the
 resource owner about the ... resource request and seek an added policy covering
-it". With nobody being asked, a refusal stays `request_denied`.
+it". With no owner to ask, a refusal stays `request_denied`.
 
 ### Approval grants a relation
 
-The tempting implementation records "request 7 is approved", and lets the next
-poll find it. That builds a second, parallel authorization store. Its access would
-be invisible to `signari authz check`, absent from every policy graph, and
-revocable only through a mechanism nobody else uses.
+Recording "request 7 is approved" for the next poll to find would build a second,
+parallel authorization store. Its access would be invisible to
+`signari authz check`, absent from every policy graph, and revocable only through
+a mechanism nothing else uses.
 
 So approving **grants a relation in the authorization model**, and the next poll
 passes policy on its own, with no special case anywhere. The pending row records
@@ -320,13 +319,12 @@ that a decision was made, and what was granted. The access itself lives where al
 the other access lives.
 
 `uma requests` prints which relations would satisfy each request. The compiled
-model is the only place that answer exists, and reading one is not a reasonable
-thing to ask of somebody approving a request.
+model is the only place that answer exists, and the person approving a request
+should not have to read it.
 
 `uma approve` **refuses** a relation that would not satisfy *every* scope asked
-for. Granting one that covers three of four leaves the client polling forever,
-against a decision somebody believes they made. The pending row would say
-`approved`.
+for. Granting one that covers three of four would leave the client polling
+indefinitely, while the pending row says `approved`.
 
 `-expires-in 720h` grants it for thirty days instead of until revoked. Access
 someone needed for a project then ends without anyone having to remember it.
@@ -335,9 +333,9 @@ Denial reaches the client on its next poll, as `request_denied`. There is no way
 tell it sooner, because the ticket flow is the only channel the protocol has.
 
 Pending requests expire after seven days, and the janitor, Signari's background
-clean-up, sweeps them. Unlike everything else it sweeps, a lingering row here is a
-liability, not clutter. A pending request is a standing offer to grant access.
-Somebody approving a month-old one is approving a context they cannot remember.
+clean-up, sweeps them. Unlike the other rows it sweeps, an old pending request is
+a risk: it is a standing offer to grant access, and an administrator approving a
+month-old one may not remember its context.
 
 ## Discovery
 
@@ -351,13 +349,13 @@ GET /.well-known/uma2-configuration
 RFC 8414. It is built from the **same builder** that answers
 `/.well-known/openid-configuration`, plus:
 
-- `claims_interaction_endpoint` — §2's static value. §3.3.2 assumes it is
+- `claims_interaction_endpoint`, §2's static value. §3.3.2 assumes it is
   declared, because that is what lets a client redirect a requesting party
   *before* being told to.
 - `permission_endpoint` and `resource_registration_endpoint`, Federated
   Authorization §2's two required values, from the shared builder, so the OpenID
   document carries them too.
-- `uma_profiles_supported` — the one claim token format this server acts on.
+- `uma_profiles_supported`, the one claim token format this server acts on.
 
 ## Single use is a MUST
 
@@ -373,8 +371,8 @@ Three consequences are implemented deliberately:
    the read. The row is spent by the same statement that discovers it, so two
    concurrent presentations cannot both succeed.
 2. **A refused request spends the ticket too.** Presentation invalidates, not
-   *successful* presentation. Otherwise a client can grind one ticket against
-   policy while claims change underneath it.
+   *successful* presentation. Otherwise a client could keep retrying one ticket
+   against policy while claims change underneath it.
 3. The claims interaction endpoint spends it as well, which is the clause's other
    half. It spends it on the `POST`, not the `GET`. See above.
 
@@ -464,8 +462,7 @@ Without it, the client treats the new RPT as not holding the old one's
 permissions, as §3.3.5 requires. So a token that cannot be upgraded is not an
 error. The client gets its new RPT, and is told nothing was carried.
 
-§3.3.1 says the RPT presented "MAY be expired", which is what makes this worth
-care. An upgrade gives everything it carries a new lifetime. So copying
+§3.3.1 says the RPT presented "MAY be expired", which is why this needs care. An upgrade gives everything it carries a new lifetime. So copying
 permissions forward would let one that was taken away go on being renewed, for as
 long as the client kept asking.
 
@@ -514,7 +511,7 @@ It says who is asking, and nothing else. Every permission is still decided, and
 the resource owner's policy applies to a remembered person as to anybody.
 
 A request that gathers one identity and presents a PCT for another is refused. It
-has named two people, and this server will not pick. UMA's §5.2 has the client make a
+has named two people, and Signari does not choose between them. UMA's §5.2 has the client make a
 best effort that the person using it now is the person the token was issued for.
 Only the client can do that.
 

@@ -7,8 +7,7 @@ government's standard for cryptographic modules. Some organisations accept only
 software whose cryptography runs through a module validated against it.
 
 Signari builds and runs against Go's FIPS 140-3 cryptographic module. Not every
-feature survives that, and nobody can tell you which without running it. This
-page says exactly which features survive and which cannot.
+feature works against it. This page says which features work and which cannot.
 
 Read it if you have been asked for FIPS compliance, or if you review such a
 claim. Start with [the two modes](#the-two-modes-are-not-the-same-thing), because
@@ -34,9 +33,8 @@ built against a snapshot at all, whatever `GODEBUG` says. The release script's
 `$GOROOT/lib/fips140/certified.txt` of the go1.26 toolchains), and the engine
 builds against it.
 
-This page used to give `GOFIPS140=latest`, while calling the result a validated
-module. `latest` is the module's code as it stands, not a validated snapshot. The
-package counts below were measured with `latest` first, and measured again with
+Do not use `GOFIPS140=latest` for this: `latest` is the module's code as it
+stands, not a validated snapshot. The package counts below were measured with
 `certified` in October 2026.
 
 `internal/passwords` and `internal/mfa` were re-run in October 2026 and now pass
@@ -44,12 +42,12 @@ under `fips140=only`. Their tests of what is refused in that mode run there, and
 the tests whose fixtures need SHA-1 skip. `signari doctor` reports the mode and
 what it would refuse.
 
-**Until October 2026 `serve` could not start under `fips140=only` at all**. The
+Before October 2026, `serve` could not start under `fips140=only`. The
 root key and each subject key gave AES-GCM (the Advanced Encryption Standard in
 Galois/Counter Mode) a nonce of their own. The module refuses that ("use of GCM
-with arbitrary IVs is not allowed"), so the engine died unwrapping its first
-signing key. The package tests passed, because none of them unwrapped a real key
-in that mode.
+with arbitrary IVs is not allowed"), so the engine stopped while unwrapping its
+first signing key. The package tests passed, because none of them unwrapped a real
+key in that mode.
 
 Both keys now let the module make the nonce (`NewGCMWithRandomNonce`), in the
 same stored layout, so every sealed value opens. A test re-runs itself under
@@ -58,9 +56,8 @@ under `fips140=only` with the certified module, `serve` starts and a password
 sign-in works. The stored hash moves from Argon2id to PBKDF2 on the first sign-in.
 
 **60 of 67 packages pass their tests under `fips140=only`**, measured in October
-2026 against a database, with the certified module. This page once said 31 of
-36, counted when there were fewer packages. None of the seven failures is a
-request path panicking: each was traced to its frame.
+2026 against a database, with the certified module. None of the seven failures
+is a request path panicking: each was traced to its frame.
 
 Five fail only in test fixtures that build with an algorithm the module refuses:
 
@@ -79,16 +76,14 @@ the JSON Web Key Set (JWKS), Demonstrating Proof of Possession (DPoP), mutual
 Transport Layer Security (TLS), Pushed Authorization Requests (PAR) and the device
 flow.
 
-Where a feature cannot work, the reason is the same every time. A protocol or a
-stored format mandates an algorithm the module refuses. No amount of care on our
-side changes what the specification says, or what another vendor's database
-already contains.
+Where a feature cannot work, the reason is the same every time: a protocol or a
+stored format mandates an algorithm the module refuses.
 
 ## The two modes are not the same thing
 
 `GODEBUG=fips140=on` runs approved algorithms through the validated module, and
-**still allows** everything else. Almost anything passes, so as a claim of FIPS
-support it is close to meaningless.
+still allows everything else. Almost anything passes in this mode, so passing in
+it shows little about FIPS support.
 
 `GODEBUG=fips140=only` makes algorithms that are not approved fail: with an
 error where the API allows one, and with a panic where it does not. That is the
@@ -99,12 +94,12 @@ requirement means before you plan anything.
 
 ## What cannot work under `fips140=only`
 
-### SHA-1 one-time codes — `internal/mfa`
+### SHA-1 one-time codes (`internal/mfa`)
 
 One-time codes default to HMAC-SHA1, the variant every authenticator app
 computes. HMAC is a hash-based message authentication code. SHA-1 in HMAC is not a
 collision-resistance claim, and is not broken in the way SHA-1 signatures are.
-But the module does not evaluate the argument. It refuses HMAC with anything
+But the module does not make that distinction. It refuses HMAC with anything
 outside SHA-2 and SHA-3, and with a key shorter than 112 bits.
 
 RFC 6238 also defines SHA-256 and SHA-512 variants, and those run inside the
@@ -118,7 +113,7 @@ algorithm it was enrolled with.
 
 **Consequence: no SHA-1 codes.** Use SHA-256 authenticator apps or tokens, or
 WebAuthn, which
-is unaffected: passkeys are ECDSA P-256 or RSA with SHA-256, and pass cleanly. A
+is unaffected: passkeys are ECDSA P-256 or RSA with SHA-256, and pass. A
 YubiKey's Yubico OTP (`user assign-otp -yubico`) is unaffected too. Each OTP is
 one AES-128 block, decrypted inside the module, and it is checked under
 `fips140=only` by test.
@@ -137,7 +132,7 @@ A code checked anyway, or one from a token seed under 112 bits, is refused with 
 error rather than a panic. Until October 2026 the check panicked the request, at
 the moment the person typed a code.
 
-### A vendor's token file — `internal/importer`
+### A vendor's token file (`internal/importer`)
 
 A Portable Symmetric Key Container (PSKC) file carries the secrets of one-time
 password tokens from their vendor. RFC 6030 recommends implementing HMAC-SHA1 for
@@ -148,7 +143,7 @@ Under `fips140=only` such a file is refused, with a sentence saying so. Read it
 once on a build without that setting, or ask the vendor for HMAC-SHA256, which
 works in either. AES-CBC and the file's plain secrets are unaffected.
 
-### RADIUS — `internal/radius`
+### RADIUS (`internal/radius`)
 
 Remote Authentication Dial In User Service (RADIUS) is how network equipment
 asks whether someone may connect. RFC 2865 builds the Response Authenticator from
@@ -158,18 +153,18 @@ server would talk to it.
 
 **Consequence: no RADIUS, and therefore no EAP-TLS through it**. EAP-TLS lets a
 device join a network with a certificate. In a FIPS environment, 802.1X needs a
-RADIUS server built against a module that carries an MD5 exception for exactly
-this purpose. Go's module does not carry one. `serve` refuses to start under `fips140=only`
+RADIUS server built against a module that carries an MD5 exception for this
+purpose. Go's module does not carry one. `serve` refuses to start under `fips140=only`
 with `SIGNARI_RADIUS_ADDR` set.
 
-### The breached-password check — `internal/passwords`
+### The breached-password check (`internal/passwords`)
 
 The corpus is indexed by SHA-1, and the range API takes a SHA-1 prefix, so the
 check cannot run under `fips140=only`. `serve` refuses to start with
 `SIGNARI_PASSWORD_BREACH_CHECK` or `SIGNARI_PASSWORD_BREACH_LIST` set. A check
 reached anyway reports itself unavailable, instead of panicking.
 
-### A certificate's thumbprint in a client assertion — `internal/federation`
+### A certificate's thumbprint in a client assertion (`internal/federation`)
 
 `signari idp auth -method private_key_jwt` with a certificate names it in the
 assertion's header by `x5t`, which is defined over SHA-1, as well as by
@@ -177,7 +172,7 @@ assertion's header by `x5t`, which is defined over SHA-1, as well as by
 `fips140=only`, so there only `x5t#S256` is sent. A provider that looks a key up
 by `x5t` alone will not find it.
 
-### Verifying passwords from another IdP — `internal/passwords`
+### Verifying passwords from another IdP (`internal/passwords`)
 
 Signari can import the password hashes of the system people are moving from, and
 check each one when that person first signs in. Several of those formats are built
@@ -202,8 +197,9 @@ the SHA-2 LDAP schemes are SHA-2 throughout, and verify.
 
 ### Passwords hashed here
 
-Argon2id, bcrypt, scrypt and yescrypt live outside the validated module. They are
-not *refused*; they are not covered. So with FIPS enabled (`on` or `only`), a new
+Argon2id, bcrypt, scrypt and yescrypt live outside the validated module. The
+module does not refuse them, but it does not cover them. So with FIPS enabled
+(`on` or `only`), a new
 password is hashed with PBKDF2-HMAC-SHA256 through `crypto/pbkdf2`, which is
 inside the module.
 
@@ -216,10 +212,10 @@ module, and rehashed to PBKDF2 in the same transaction. A password nobody signs 
 with stays Argon2id, and `signari doctor` reports how many are left. With FIPS off
 again, a PBKDF2 password moves back to Argon2id at its next sign-in.
 
-PBKDF2 has no memory hardness, so it is a considerably worse password hash. Its
-cost is all CPU, which is what guessing hardware is best at. If a FIPS boundary
-around password storage is the requirement, that trade needs stating explicitly
-to whoever is asking for it.
+PBKDF2 has no memory hardness, so it is a weaker password hash than Argon2id. Its
+cost is all CPU, which is what guessing hardware is best at. If the requirement is
+a FIPS boundary around password storage, tell whoever asks for it about this
+trade-off.
 
 ### AES-GCM in an encrypted response
 
@@ -257,14 +253,14 @@ under `fips140=only`:
 
 Tests re-run themselves under `fips140=only` to seal and open each one.
 
-### SAML assertion encryption — `internal/saml`
+### SAML assertion encryption (`internal/saml`)
 
-Encrypted SAML **works** under FIPS, once it is configured for it. The package
+Encrypted SAML works under FIPS, once it is configured for it. The package
 still fails its tests under `fips140=only`, because those tests cover the
 default configuration as well as the FIPS one.
 
 **GCM with an initialisation vector (IV) the caller supplies.** The module
-refuses it, because a nonce reused under one key destroys GCM completely. Signari
+refuses it, because a nonce reused under one key breaks GCM's security. Signari
 uses `NewGCMWithRandomNonce`, so the module chooses the IV. XML Encryption
 carries the IV as a prefix of the cipher value, which is the layout that
 function emits.
@@ -279,12 +275,12 @@ signari saml add-sp … -sp-encryption-cert sp.pem -sp-key-transport rsa-oaep-sh
 ```
 
 The default is `rsa-oaep-mgf1p`, because every SAML application implements it.
-xmlenc11 `rsa-oaep` is widely but not universally supported. Choosing it for an
-application that cannot read it produces assertions that decrypt nowhere. That is
-a decision for whoever knows the far end.
+xmlenc11 `rsa-oaep` is widely but not universally supported. An application that
+cannot read it cannot decrypt the assertions, so choose it only for an application
+you know supports it.
 
 When SHA-256 is selected, the `EncryptedKey` names both the digest and the mask
-generation function (MGF) explicitly. Naming the MGF is not optional, because
+generation function (MGF) explicitly. Naming the MGF is required, because
 `rsa-oaep` defaults to MGF1-SHA1. Declaring SHA-256 and omitting the MGF describes
 a combination that was not produced. The far end then fails to unwrap, with no
 indication of which half disagreed.
@@ -293,11 +289,11 @@ indication of which half disagreed.
 
 `TestFIPSNotesEveryNonApprovedImport` fails if a package starts using a
 non-approved primitive without being named here. It also fails if this page names
-a package that no longer uses one. The list above is enforced, not maintained by hand.
+a package that no longer uses one.
 
 ## What this page does not claim
 
 Signari has not been submitted for validation, and running against a validated
-module is not the same as being validated. What is claimed is narrower and
-checkable. It builds with `GOFIPS140`, and under `GODEBUG=fips140=only` the
-packages listed above fail for the reasons given, while the rest pass their tests.
+module is not the same as being validated. This page claims only that Signari
+builds with `GOFIPS140`, and that under `GODEBUG=fips140=only` the packages
+listed above fail for the reasons given, while the rest pass their tests.

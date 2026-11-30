@@ -45,30 +45,28 @@ The Admin API registers, tunes, maps and syncs sources the same way, under
 `/admin/organizations/{orgID}/directories`. It runs the same sync as the
 command. See [the Admin API](admin-api.md).
 
-## Directory sync is where data loss lives
+## Guard against mass deactivation
 
-The failure is not subtle, and it is not rare. A filter can match fewer people
-than intended. A paginated fetch can stop early, or an API can return an empty
-page during an outage. Every one of those looks *identical* to
-"everybody left the company". A naive reconciler dutifully deactivates them all.
+A filter can match fewer people than intended. A paginated fetch can stop early,
+or an API can return an empty page during an outage. Each of those looks the same
+as "everybody left the company", and a sync that trusts it deactivates them all.
 
-So the defaults are cowardly on purpose:
+So the defaults are cautious:
 
 | | |
 |---|---|
-| `dry_run` | **true** — a new source writes nothing until told twice |
-| `on_missing` | **report** — names who would go, deactivates nobody |
-| `max_deactivate_percent` | **20** — above this the whole sync is refused |
+| `dry_run` | **true**: a new source writes nothing until told twice |
+| `on_missing` | **report**: names who would go, deactivates nobody |
+| `max_deactivate_percent` | **20**: above this the whole sync is refused |
 
-Each is turned off deliberately, after somebody has read a dry run. A "dry run"
-reports what a sync would do, and changes nothing.
+You turn each off yourself, after you have read a dry run. A "dry run" reports
+what a sync would do, and changes nothing.
 
 ### Refused, not truncated
 
 A plan that would deactivate more than the ceiling is refused **entirely**. It is
-not applied in part, and not trimmed to the first N. The number itself is the
-evidence that the input was wrong. Applying any of it would be acting on input
-we have already decided not to believe.
+not applied in part, and not trimmed to the first N. A number that large means
+the input is probably wrong, so none of it is applied.
 
 This is the message a refused sync prints:
 
@@ -80,12 +78,10 @@ that many people leaving at once.
 ```
 
 The ceiling is enforced in `Apply` as well as in the caller. `Apply` is the
-function that does the damage, and a rule enforced only at the call site is one
-a future caller forgets.
+function that makes the changes, so a future caller cannot skip the check.
 
-Reactivations are **not** counted against it. The ceiling exists to stop mass
-removal. Refusing to restore people because too many are being restored would
-be the opposite of its purpose.
+Reactivations are **not** counted against it, because the ceiling exists to stop
+mass removal.
 
 ## Matching is on the remote id, never on email
 
@@ -118,30 +114,29 @@ A run is one transaction. Anything else writing addresses or usernames in that
 organisation waits for it to commit. Creating 100,000 people takes about eight
 seconds, measured on a laptop, and a later run touches only what changed.
 
-## A short list is never success
+## A failed page is an error
 
 The Google and Entra adapters both treat a failure part-way through pagination
-as an **error**, never as a shorter list. This is the most dangerous possible
-bug in the fetch layer. The reconciler cannot tell "these are all the people"
-from "these are the ones we read before something broke". So the fetch must not
-blur it.
+as an **error**, never as a shorter list. The reconciler cannot tell "these are
+all the people" from "these are the ones read before something broke". So the
+fetch must not return a partial list.
 
 - **Google** paginates with `nextPageToken`. A service account also needs
   domain-wide delegation and an administrator to impersonate. That is checked up
-  front, because Google's 403 explains nothing.
+  front, because Google's 403 does not say what is missing.
 - **Entra** paginates with an absolute `@odata.nextLink` carrying an opaque skip
   token, followed *as given*. Rebuilding the query from parts loses the token,
-  and re-reads page one forever.
+  and reads page one again in a loop.
 
 Both cap pagination at 500 pages rather than looping without bound.
 
-Google's scope is `admin.directory.user.readonly`. A sync that can write to
-somebody's Workspace is a far larger blast radius than this feature needs.
+Google's scope is `admin.directory.user.readonly`. A sync only reads the
+directory, so it is not given write access to Workspace.
 
 ## On a schedule
 
-A source can sync itself, so that somebody who left stops signing in without
-anybody writing a cron job:
+A source can sync itself, so that somebody who left stops signing in without a
+cron job:
 
 ```sh
 signari dir set -slug corp -sync-interval 3600    # hourly; 300 to 604800 seconds, 0 stops it
@@ -151,8 +146,8 @@ signari dir set -slug corp -sync-interval 3600    # hourly; 300 to 604800 second
 with every rule that has. The first run is one interval after the setting is
 made, so setting it applies nothing at once.
 
-A plan past the ceiling is refused. Nobody is at the terminal to read that, so
-the refusal goes on the source as its last error. `dir list` and the Admin API
+A plan past the ceiling is refused. A scheduled run has no terminal, so the
+refusal goes on the source as its last error. `dir list` and the Admin API
 show it there. It also goes into the audit trail as `directory.scheduled_sync`.
 
 A failed sync waits for its next turn, rather than being asked again every
@@ -164,7 +159,7 @@ past thirty minutes loses its turn.
 
 ## Verified
 
-These were checked against the real schema and a faithful fake of each API:
+These were checked against the real schema and a fake of each API:
 
 | | |
 |---|---|
@@ -223,6 +218,6 @@ real Microsoft.** The fakes match the documented response shapes. That proves
 pagination, error handling, credential exchange and the reconciler, but not that
 the shapes are right.
 
-That needs credentials, and it is the one part that cannot be done alone. Until
-then, the honest claim is this: the dangerous half is tested, and the
-compatibility half is not. Run a dry run first, and read it.
+That needs credentials for each service. Until then, the reconciler and its
+safeguards are tested, and compatibility with the real services is not. Run a dry
+run first, and read it.

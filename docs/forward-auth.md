@@ -31,8 +31,8 @@ browser ──▶ nginx ──▶ (subrequest) ──▶ signari /proxy/verify
 
 ## The three things that must line up
 
-Forward authentication is configuration, and it fails silently. These are the parts
-people get wrong, in the order they cause trouble.
+A mistake in a forward-authentication set-up often produces no error. These are the
+parts to check, in the order they cause trouble.
 
 **1. Both hosts must share a parent domain.** Signari's session cookie has the
 `__Host-` prefix. That prefix forbids a `Domain` attribute, so the cookie is never
@@ -52,12 +52,12 @@ parent domain of its own, instead of the deployment's. That domain must cover th
 issuer too. A browser refuses a cookie for a domain that the address setting it is
 not under. So such a domain is refused at sign-in, by the same check.
 
-If you get this wrong, the browser loops forever. The proxy says 401, and Signari
-sets a cookie that the application's host will never receive. Signari redirects
-back, and the proxy says 401 again. Nothing logs an error, because nothing is wrong
-from any single component's point of view.
+If you get this wrong, the browser loops. The proxy says 401, and Signari sets a
+cookie that the application's host never receives. Signari redirects back, and the
+proxy says 401 again. No component logs an error, because each one is working as
+configured.
 
-Signari refuses this at `/proxy/start`, instead of leaving you to find it:
+Signari detects this at `/proxy/start` and refuses it with this message:
 
 ```
 the proxy cookie is scoped to "localhost", which "127.0.0.1" is not under, so
@@ -88,11 +88,8 @@ The host is written as the browser sends it, **including a non-default port**
 (`n8n.example.com:8443`). It is lower-cased, and a scheme, path or query is refused,
 not guessed at.
 
-Until these commands existed, raw SQL was the only way to register a host, and
-nothing in the product could. Every deployment that followed the documentation as
-far as the command line therefore stopped at the sign-in page. The person signed in,
-and was then told the application they came from was not a registered protected
-host.
+If a host is not registered, the person signs in and is then told the application
+they came from is not a registered protected host.
 
 A host belongs to **one organisation in the whole deployment**. Registering a host
 that another organisation already protects is refused. The Admin API answers
@@ -104,14 +101,14 @@ let their own people into the first one's application. Their identity headers wo
 carry whatever the second organisation said about them.
 
 **3. Identity headers must come from the auth response, never from the client.**
-The "auth response" is Signari's answer to the proxy's subrequest. Reading identity
-from the client instead is the classic forward-authentication vulnerability. If the
-proxy passes the client's `X-Forwarded-User` through, anyone can claim to be anyone
-by setting a header.
+The "auth response" is Signari's answer to the proxy's subrequest. If the proxy
+reads identity from the client instead, and passes the client's `X-Forwarded-User`
+through, anyone can claim to be anyone by setting a header.
 
-Signari sends **all three** identity headers on every `200`, taken from the
-verified token. It sends `X-Forwarded-Email` **empty** when the account has no
-address.
+Signari sends all five identity headers (`X-Forwarded-User`, `X-Forwarded-Sub`,
+`X-Forwarded-Email`, `X-Forwarded-Groups` and `X-Forwarded-Jwt`) on every `200`,
+taken from the verified token. A header with nothing to say is sent **empty**: for
+example, `X-Forwarded-Email` when the account has no address.
 
 The empty header matters. Suppose a proxy copies a header from the auth response
 only when the response carries it. If the header were left out, the client's own
@@ -119,10 +116,9 @@ only when the response carries it. If the header were left out, the client's own
 on record could then claim any address. Check how your proxy behaves, instead of
 relying on either assumption.
 
-This page used to say that Signari "deletes those headers before doing anything
-else". The code did delete them, but from its own empty response, so nothing was
-protected. The proxy must still read the headers from the auth response, which is
-what `auth_request_set` does in the nginx recipe below.
+Signari cannot remove headers from the client's request. The proxy must read the
+identity headers from the auth response, which is what `auth_request_set` does in
+the nginx recipe below.
 
 ## nginx
 
@@ -194,7 +190,7 @@ server {
 Traefik and Caddy hand a refusal from Signari to the browser as it is: the status,
 the `Location` and the body. A browser follows `Location` only on a redirect.
 nginx's recipe above turns the `401` into one, but Traefik and Caddy do not. A
-person behind them is left on a blank error page, signed in to nothing.
+person behind them sees an error page and is never sent to sign in.
 
 `/proxy/verify/redirect` answers a browser loading a page (`GET` or `HEAD`,
 accepting `text/html`) with `302` to sign in. It keeps the `401` for everything
@@ -317,9 +313,7 @@ warns that this is going.
 
 ## Prove it works
 
-Configuration that looks right is not the same as configuration that works. The
-browser gives you no way to tell the difference: you see a sign-in page, so you
-assume you are covered.
+Seeing a sign-in page in the browser does not show that every path is protected.
 
 `signari proxy check` tests the set-up from outside, as an attacker would see it:
 
@@ -332,23 +326,24 @@ signari proxy check \
 
 It probes as an anonymous attacker would, and exits non-zero on any finding. It
 needs no database, so you can run it from continuous integration (CI). You can also
-run it from outside the network, which is where the answer matters. It looks for:
+run it from outside your network, to see what an outside attacker can reach. It
+looks for:
 
 - **paths that slipped through**: a rule on `/` does not cover `/rest` or
-  `/webhook`, and those are how the application is really driven;
+  `/webhook`, and the application does most of its work through those;
 - **method bypasses**: authentication written as a GET-only condition leaves writes
   open;
 - **identity-header injection**: a request that merely *claims* to be a person;
 - **direct-to-origin bypass**: the application still listening on its own port,
-  which makes everything else in the report irrelevant;
+  where a request skips the proxy entirely;
 - **a sign-in that never arrives**: the proxy hands a browser its 401 instead of a
   redirect. Or, for a host that [keeps a cookie of its
   own](#an-application-on-another-domain), `/.signari/` is not routed to Signari,
   or its redirect comes back rewritten. Nothing is open, and nobody can sign in, so
   it is reported as `STUCK`.
 
-A clean run is evidence, not a guarantee. It covers the paths and methods listed in
-the output, from wherever it ran, and nothing more. The command says so.
+A clean run covers only the paths and methods listed in the output, from the place
+it ran. The output says so.
 
 ## Who may reach which application
 
@@ -420,13 +415,13 @@ neighbouring application signed in on the same session, with no second password.
 link that ends a sign-in was refused in another browser. Sign-out at the issuer
 ended it at the application.
 
-The first version of this block had no `proxy_redirect off`, and no browser could
-sign in through it. The default in nginx rewrote
-`Location: https://auth.example.com/proxy/start?…` to `/proxy/start?…`, which the
-browser then asked the application for. Its forward authentication sent the browser back to the
-beginning, and so on for ever. Nothing was exposed, so a check that only looks for
-open paths passed it. `signari proxy check` now follows the sign-in begun at the
-application's address one step, and names this.
+Without `proxy_redirect off`, no browser can sign in through this block. The
+default in nginx rewrites `Location: https://auth.example.com/proxy/start?…` to
+`/proxy/start?…`, which the browser then asks the application for. Its forward
+authentication sends the browser back to the beginning, and the browser loops.
+Nothing is exposed, so a check that only looks for open paths passes it.
+`signari proxy check` follows the sign-in begun at the application's address one
+step, and names this.
 
 With a cookie of its own, the sign-in then goes like this:
 
@@ -441,10 +436,10 @@ With a cookie of its own, the sign-in then goes like this:
    that is still live. The proxy cookie is set on the application's address alone,
    and the browser goes back to the page it asked for.
 
-The state is why step 2 exists. A code in a URL works for whoever opens it. Without
-the state, somebody could sign in, stop at the callback, and send the link to
-somebody else. That person would then be using the application as them, and telling
-it things. The code is good only in the browser that started the sign-in.
+Step 2 exists because a code in a URL works for whoever opens it. Without the
+state, someone could sign in, stop at the callback, and send the link to another
+person, who would then use the application as them. With the state, the code works
+only in the browser that started the sign-in.
 
 A cookie set this way names its application, and is refused at any other, the same
 organisation's included. Everything else is as it was. The session is checked on
@@ -529,9 +524,9 @@ signed in or not. Envoy's `normalize_path` resolves some first. It then sends th
 resolved path to the engine and the application alike, so the two still judge one
 path.
 
-An application whose paths really look like that cannot have rules on the host.
+An application that uses paths like these cannot have rules on its host.
 
-Upper and lower case are decided for you. A `deny` or `auth` rule meets every
+Signari handles upper and lower case for you. A `deny` or `auth` rule meets every
 spelling of its path. So `deny /admin/**` refuses `/ADMIN/users` to an application
 that serves it as `/admin/users`. A `public` rule meets only the spelling written,
 so `public /static/**` does not open `/STATIC/` to anybody. No spelling gets more
@@ -544,11 +539,9 @@ Two things are still yours to get right.
 
 First, a path is compared with its trailing slash. `deny * /metrics` leaves
 `/metrics/` open, which many applications serve as `/metrics`. So a `deny` is written
-`/metrics/**`, which covers both and everything below. This page's example said
-`/metrics` until November 2026. Then running it behind real proxies showed
-`/metrics/` reaching the application.
+`/metrics/**`, which covers both and everything below.
 
-Second, a rule is only as good as what the proxy says. With rules on a host, a proxy
+Second, a rule depends on what the proxy reports. With rules on a host, a proxy
 that sends no `X-Forwarded-Uri` is refused, not guessed at. If a proxy sends no
 `X-Forwarded-Method`, every rule naming methods is read the strict way. A `public`
 one does not apply, and a `deny` one does. The configurations on this page send
@@ -566,7 +559,7 @@ On every `200`, the application receives these headers:
 |---|---|
 | `X-Forwarded-User` | the person's uuid |
 | `X-Forwarded-Sub` | the same uuid, for applications expecting `sub` |
-| `X-Forwarded-Email` | the email, or **empty** when the account has none — present either way, so a client-sent copy is overwritten |
+| `X-Forwarded-Email` | the email, or **empty** when the account has none (present either way, so a client-sent copy is overwritten) |
 | `X-Forwarded-Groups` | the groups released to this application that the person is in, comma-separated, or **empty** |
 | `X-Forwarded-Jwt` | a signed statement of the above, or **empty** |
 
@@ -589,8 +582,8 @@ signari proxy release -org <uuid> -host grafana.example.com -signed-identity on
 Each flag keeps what the other set. `-groups ""` releases none. A name holding a
 comma is refused, since the header is a comma-separated list.
 
-The headers are only as good as the network between the proxy and the application.
-Anything that reaches the application directly can send them itself.
+The headers can be trusted only if nothing but the proxy can reach the
+application. Anything that reaches the application directly can send them itself.
 
 With `-signed-identity on`, `X-Forwarded-Jwt` carries a [JSON Web Token
 (JWT)](glossary.md#jwt). The application can check it for itself against this
@@ -689,10 +682,9 @@ programs from a location without that line.
 
 ## Session lifetime
 
-The proxy cookie lasts 30 minutes and is refreshed by the flow. But **the live
-session is rechecked on every single request**. Signing out of Signari revokes proxy
-access immediately. Forward authentication cannot be used to outlive a sign-out,
-which is the failure this project spent a day making visible elsewhere.
+The proxy cookie lasts 30 minutes and is refreshed by the flow. Signari also
+rechecks the live session on every request, so signing out of Signari revokes proxy
+access immediately. Forward authentication cannot be used to outlive a sign-out.
 
 The recheck also reads the person. A session whose person is no longer active is
 refused, whichever path deactivated them.

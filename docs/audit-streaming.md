@@ -3,11 +3,11 @@
 ## Introduction
 
 Signari's audit trail is a hash-linked chain in PostgreSQL, which you can verify
-there. Until now it never left the box. So a breach of that host put the evidence
-and the incident in one blast radius.
+there. Without streaming, the trail stays on that host, so a breach of the host
+can reach the evidence of the breach too.
 
-That is the case the Open Worldwide Application Security Project (OWASP)
-Application Security Verification Standard (ASVS) V16.4.3 exists for: "logs are
+The Open Worldwide Application Security Project (OWASP) Application Security
+Verification Standard (ASVS) V16.4.3 covers this case: "logs are
 securely transmitted to a logically separate system for analysis, detection,
 alerting, and escalation."
 
@@ -18,9 +18,8 @@ with environment variables.
 
 ## Turning it on
 
-Streaming is off by default. Forwarding authentication events off the box is a
-data-residency decision an administrator makes, not a default. Set one
-destination:
+Streaming is off by default, because forwarding authentication events to another
+system is a data-residency decision for the administrator. Set one destination:
 
 ```sh
 # A SIEM webhook (Splunk HEC, Elastic, Datadog, a custom collector):
@@ -43,12 +42,12 @@ subject, actor, client, correlation ID, retention class and the non-sensitive
 `detail`. So is the chain's `entry_hash`, so that a receiver can tie a line back to
 the verifiable trail.
 
-Nothing personal is sent, because nothing personal is in a row. Events name people
-by subject ID only. A test checks this over a person's whole life, through the
-Admin API. A SIEM is a copy an erasure request cannot reach, so this matters.
+No personal data is sent, because an audit row holds none. Events name people by
+subject ID only. A test checks this over a person's whole life, through the Admin
+API. This matters because an erasure request cannot reach the copy in a SIEM.
 
-An earlier version of this page described an encrypted `detail_enc` held back from
-the stream. That column was never written, and has been dropped.
+There is no encrypted `detail_enc` column held back from the stream. That column
+was never written, and has been dropped.
 
 ## Delivery guarantees
 
@@ -57,8 +56,8 @@ The forwarder makes these promises:
 - **At-least-once.** The forwarder advances its cursor (`core.audit_stream_state`,
   keyed on `audit_events.id`, a bigint sequence) only after the sink accepts a
   batch. A crash between delivery and cursor-advance replays the last batch, which
-  a receiver deduplicates on the record ID. The alternative, advancing first, would
-  drop events on a crash. A dropped audit event is the one an investigation needs.
+  a receiver deduplicates on the record ID. Advancing the cursor first would drop
+  events on a crash.
 - **Ordered.** Events are read `id ASC`, so a collector sees them in the order they
   happened.
 - **Once across nodes.** Every engine node runs the forwarder. A pass holds a
@@ -67,15 +66,16 @@ The forwarder makes these promises:
   2026 each node read the same cursor and sent the same batch. A deployment of N
   nodes sent every event N times. The lag is `signari_audit_stream_lag_events`.
 - **Fail-safe.** A sink error leaves the cursor where it was, and the batch retries
-  on the next tick instead of being lost. The lag is visible (the copy falls behind), not silent
-  (events vanish).
+  on the next tick instead of being lost. A failing sink shows as lag (the copy
+  falls behind), not as missing events.
 - **Guarded against server-side request forgery (SSRF).** A webhook URL that
   resolves into the private network is refused at startup. It is the same
-  `safedial` guard every other outbound path uses. The destination is set by an
-  administrator, but it is still a URL.
+  `safedial` guard every other outbound path uses, and it applies even though an
+  administrator sets the destination.
 - **Syslog framing** is octet-counted RFC 5424 (RFC 6587), over TCP, and over
-  Transport Layer Security ([TLS](glossary.md#tls)) when configured. A JSON payload can contain newlines, which newline framing would split
-  on. And an audit line dropped by a UDP datagram is a gap nobody sees.
+  Transport Layer Security ([TLS](glossary.md#tls)) when configured. A JSON
+  payload can contain newlines, which newline framing would split on. UDP is not
+  used because a dropped datagram loses an audit line without any error.
 
 ## What this does not do
 

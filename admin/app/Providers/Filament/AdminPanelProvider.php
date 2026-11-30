@@ -61,43 +61,41 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogoHeight('2.25rem')
             ->favicon(asset('favicon.svg'))
             /*
-             * The identity's typeface, served from this deployment.
+             * The typeface of signari.dev, served from this deployment.
              *
              * LocalFontProvider, not the default: Filament's default provider
              * resolves a font name against the Bunny Fonts CDN, which would put
-             * a third-party request on the console's sign-in page. Nothing an
-             * operator signs in through should tell somebody else that they
-             * did. public/fonts/ibm-plex-sans/index.css says the rest.
+             * a third-party request on the console's sign-in page.
+             * public/fonts/instrument-sans/index.css says the rest.
              *
-             * The regular Latin1 file is preloaded because it is needed for the
-             * first paint of every page; the other subsets are not, because
-             * unicode-range means most deployments never fetch them at all.
+             * The Latin file is preloaded because the first paint of every page
+             * needs it; the Latin Extended file is not, because unicode-range
+             * means most deployments never fetch it.
              */
             ->font(
-                'IBM Plex Sans',
-                url: asset('fonts/ibm-plex-sans/index.css'),
+                'Instrument Sans',
+                url: asset('fonts/instrument-sans/index.css'),
                 provider: LocalFontProvider::class,
-                preload: [asset('fonts/ibm-plex-sans/IBMPlexSans-Regular-Latin1.woff2')],
+                preload: [asset('fonts/instrument-sans/instrument-sans-latin-wght-normal.woff2')],
             )
             // Drawn here, for the same reason: the default sent each operator's
             // initials to ui-avatars.com on every screen with a user menu.
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             /*
-             * The identity's palette, so the console and the pages people sign
-             * in through are recognisably the same product. An operator moves
-             * between them constantly -- a client configured here is a consent
-             * screen there -- and two palettes read as two systems.
+             * The same palette as the sign-in pages and signari.dev, so the
+             * console and the pages people sign in through read as one product:
+             * an administrator moves between them constantly, since an
+             * application configured here is a consent screen there.
              *
-             * primary is ink (#0e1013), as the engine's buttons and links are:
-             * the identity keeps its one red for the mark and for destructive
-             * actions, so red is danger here and nowhere else. gray is Zinc,
-             * named explicitly rather than left to a default that could change:
-             * its neutral, barely cool greys sit closest to the identity's own.
+             * primary is #171717, as the engine's buttons and links are. Red is
+             * kept for the mark and for destructive actions, so it means danger
+             * here and nothing else. gray is Neutral, named explicitly rather
+             * than left to a default that could change.
              */
             ->colors([
-                'primary' => Color::hex('#0e1013'),
+                'primary' => Color::hex('#171717'),
                 'danger' => Color::hex('#c8102e'),
-                'gray' => Color::Zinc,
+                'gray' => Color::Neutral,
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

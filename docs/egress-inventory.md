@@ -69,7 +69,7 @@ which also lists the origins each provider adds.
 
 Nothing else on any page is off-origin: no fonts, no analytics, no CDN scripts and
 no remote images. The thirty-three engine pages use a system font stack. The
-console serves IBM Plex Sans from `admin/public/fonts/ibm-plex-sans/` so that
+console serves Instrument Sans from `admin/public/fonts/instrument-sans/` so that
 Filament's default font provider, which resolves to the Bunny Fonts CDN, is not
 used.
 

@@ -13,7 +13,7 @@ use Tests\TestCase;
  * default, which would put a third-party request on the console's sign-in page
  * — telling that CDN the IP address of every operator who signs in, and when.
  * The panel therefore uses LocalFontProvider against files vendored into
- * public/fonts/ibm-plex-sans/, and this is what keeps it that way.
+ * public/fonts/instrument-sans/, and this is what keeps it that way.
  *
  * The sign-in page specifically, because it is the one page served to somebody
  * who is not yet authenticated, and the one whose failure mode is worst: a
@@ -95,12 +95,10 @@ class NoThirdPartyAssetsTest extends TestCase
          * nothing else here would notice.
          */
         foreach ([
-            'fonts/ibm-plex-sans/index.css',
-            'fonts/ibm-plex-sans/IBMPlexSans-Regular-Latin1.woff2',
-            'fonts/ibm-plex-sans/IBMPlexSans-Medium-Latin1.woff2',
-            'fonts/ibm-plex-sans/IBMPlexSans-SemiBold-Latin1.woff2',
-            'fonts/ibm-plex-sans/IBMPlexSans-Bold-Latin1.woff2',
-            'fonts/ibm-plex-sans/LICENSE.txt',
+            'fonts/instrument-sans/index.css',
+            'fonts/instrument-sans/instrument-sans-latin-wght-normal.woff2',
+            'fonts/instrument-sans/instrument-sans-latin-ext-wght-normal.woff2',
+            'fonts/instrument-sans/LICENSE.txt',
             // The panel names these too, as its logo and favicon.
             'brand/signari-wordmark-positive.svg',
             'brand/signari-wordmark-reversed.svg',

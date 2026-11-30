@@ -4,8 +4,8 @@
 
     Self-contained on purpose. No Vite bundle and no font helper, so nothing is
     built and nothing is fetched from another origin: the styles are inline
-    (the console's policy allows inline styles), IBM Plex Sans is the vendored
-    copy in public/fonts/ibm-plex-sans/, and the wordmark is drawn inline, the
+    (the console's policy allows inline styles), Instrument Sans is the vendored
+    copy in public/fonts/instrument-sans/, and the wordmark is drawn inline, the
     positive drawing in light and the reversed one in dark.
 --}}
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -13,32 +13,33 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-        <meta name="theme-color" content="#0b0c0e" media="(prefers-color-scheme: dark)">
+        <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
         <title>Signari console</title>
         <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
-        <link rel="stylesheet" href="{{ asset('fonts/ibm-plex-sans/index.css') }}">
+        <link rel="stylesheet" href="{{ asset('fonts/instrument-sans/index.css') }}">
         <style>
-            :root { color-scheme: light dark; --bg: #ffffff; --text: #0e1013; --muted: #5b616b; --btn-bg: #0e1013; --btn-fg: #ffffff; }
+            :root { color-scheme: light dark; --bg: #fafafa; --text: #171717; --muted: #737373; --line: #e5e5e5; --dot: #e5e5e5; --btn-bg: #171717; --btn-fg: #ffffff; }
             @media (prefers-color-scheme: dark) {
-                :root { --bg: #0b0c0e; --text: #f2f3f5; --muted: #9aa0a9; --btn-bg: #f2f3f5; --btn-fg: #0b0c0e; }
+                :root { --bg: #0a0a0a; --text: #fafafa; --muted: #a3a3a3; --line: #262626; --dot: #262626; --btn-bg: #fafafa; --btn-fg: #0a0a0a; }
             }
             *, *::before, *::after { box-sizing: border-box; }
             body {
                 margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-                padding: 3rem 1.25rem; background: var(--bg); color: var(--text);
-                font: 400 1rem/1.55 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+                padding: 3rem 1.25rem; color: var(--text);
+                background-color: var(--bg); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 0); background-size: 18px 18px;
+                font: 400 1rem/1.55 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
                 -webkit-font-smoothing: antialiased;
             }
-            main { width: 100%; max-width: 30rem; }
-            .mark { display: block; width: 10rem; height: auto; color: var(--text); margin: 0 0 2rem; }
+            main { width: 100%; max-width: 30rem; text-align: center; }
+            .mark { display: block; width: 9rem; height: auto; color: var(--text); margin: 0 auto 2rem; }
             .mark .d { display: none; }
             @media (prefers-color-scheme: dark) { .mark .l { display: none; } .mark .d { display: inline; } }
-            .rule { border: 0; border-top: 2px solid var(--text); margin: 0 0 1.75rem; }
-            h1 { margin: 0; font-size: 2.5rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+            .rule { display: none; }
+            h1 { margin: 0; font-size: 2.75rem; line-height: 1.05; font-weight: 500; letter-spacing: -0.04em; }
             p { margin: 0.75rem 0 0; color: var(--muted); }
             .btn {
-                display: inline-block; margin-top: 2rem; padding: 0.6875rem 1.25rem;
-                font-weight: 600; text-decoration: none; color: var(--btn-fg); background: var(--btn-bg); border-radius: 4px;
+                display: inline-block; margin-top: 2rem; padding: 0.625rem 1.25rem;
+                font-weight: 500; text-decoration: none; color: var(--btn-fg); background: var(--btn-bg); border-radius: 8px;
             }
             .btn:hover { opacity: 0.88; }
             .btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

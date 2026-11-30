@@ -6,7 +6,7 @@
 #
 # Built with `next build` here, once. Both routes are force-dynamic, so SIGNARI_ISSUER,
 # CLIENT_ID and REDIRECT_URI are read when the container runs, not baked in.
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 COPY package.json package-lock.json ./

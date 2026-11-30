@@ -70,7 +70,7 @@ resource servers are registered. `signari resource list` with nothing registered
 says so.
 
 `client_credentials` used to ignore `resource`, and set the token's audience to
-the application, the Admin API's audience aside. So a service sending one for a
-resource nobody registered was given a token. It is now refused `invalid_target`.
+the application, the Admin API's audience aside. So a service sending one for an
+unregistered resource was given a token. It is now refused `invalid_target`.
 A service sending a registered resource now gets a token with that audience, no
 longer with its own client ID.

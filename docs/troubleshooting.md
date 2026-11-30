@@ -183,7 +183,7 @@ application as `error` and `error_description`:
 
 | `error_description` | Cause and fix |
 |---|---|
-| `code_challenge is required` | Every client requires Proof Key for Code Exchange (PKCE) by default, confidential ones included. Send a `code_challenge`. For a confidential client that truly cannot, `signari client set-pkce -client-id <id> -require-pkce=false`. A public client cannot opt out |
+| `code_challenge is required` | Every client requires Proof Key for Code Exchange (PKCE) by default, confidential ones included. Send a `code_challenge`. For a confidential client that cannot, `signari client set-pkce -client-id <id> -require-pkce=false`. A public client cannot opt out |
 | `code_challenge_method is required and must be S256` | `plain` is refused. Hash the verifier with SHA-256 |
 | `code_challenge must be 43-128 characters of base64url without padding` | Encode the SHA-256 of the verifier as base64url, no `=` |
 | `client may not use the authorization_code grant` | The client's grants do not include it. `signari client set-grants` |

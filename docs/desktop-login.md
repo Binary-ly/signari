@@ -41,12 +41,11 @@ they are:
 
 Signari ships **this endpoint**. The Windows side is a Credential Provider: a
 Component Object Model (COM) dynamic-link library (DLL), registered with Winlogon,
-written in C++ and code-signed. A Go identity engine does not ship one. Saying
-otherwise would be exactly the kind of claim this project exists to avoid.
+written in C++ and code-signed. Signari does not ship one.
 
 What is here is the half that belongs to an identity provider. It is also the half a
-PAM module needs. So `pam_exec` calling this is a **working Linux desktop sign-in
-today**, with no additional component.
+PAM module needs. So `pam_exec` calling this endpoint gives a working Linux desktop
+sign-in, with no additional component.
 
 ## Why it is not the ordinary sign-in flow
 
@@ -103,12 +102,10 @@ this token was issued for a ldap outpost. Desktop login verifies a second factor
 as well as a password, so it needs a token issued for it
 ```
 
-A token worth more should not be issued to something that needs less.
-
 ## One answer for every failure
 
 A wrong password, an unknown username and a missing credential all return the same
-`authentication refused`. An outpost sits somewhere less trusted, by definition.
+`authentication refused`. An outpost runs somewhere less trusted.
 Telling the failures apart there would make it an endpoint for finding out which
 accounts exist, on a workstation.
 
@@ -137,8 +134,8 @@ These were verified against a running engine:
 
 **Not verified:** the wrong-second-factor path, end to end. The test credential was
 a placeholder the root key could not unseal. So that attempt returned a server error
-rather than a refusal. That is correct, since a credential that cannot be opened
-*is* a server problem. But it means the refusal path itself is covered only by the
+rather than a refusal. That is the expected answer, since a credential that cannot
+be opened is a server problem. But it means the refusal path itself is covered only by the
 browser flow's tests, not by this endpoint's.
 
 **Not shipped:** the Windows credential provider.

@@ -1,4 +1,4 @@
-# Keeping authenticators in step — WebAuthn Level 3 signals
+# Keeping authenticators in step: WebAuthn Level 3 signals
 
 ## Introduction
 
@@ -8,7 +8,7 @@ know. It keeps offering the passkey at every sign-in, and the sign-in fails.
 
 WebAuthn, the browser standard behind passkeys, added "signals" in its Level 3,
 so that a site can tell a device which passkeys it still accepts. Signari sends
-those signals. This page also records how they were checked against the
+those signals. This page also covers how they were checked against the
 specification, which authenticators an organisation can accept, and how a person
 can sign in without a password.
 
@@ -27,7 +27,7 @@ GET /static/passkey-signal.js       the page-side half
 ## Why a deleted passkey is still offered
 
 An administrator deletes somebody's passkey. The record is gone from Signari,
-but **the credential is still on the authenticator**, and the platform goes on
+but the credential is still on the authenticator, and the platform goes on
 offering it at every sign-in. The person picks it, it fails, and nothing in the
 interface explains why. A password manager that syncs across devices carries the
 stale entry to every one of them.
@@ -54,22 +54,20 @@ This was reviewed against the specification's text. The dictionaries match
 field for field (`AllAcceptedCredentialsOptions`, `CurrentUserDetailsOptions`),
 and ids are `Base64URLString` unpadded.
 
-The script ignores results. §5.1.10 is explicit that "signal methods do not
-indicate whether the operation succeeded". So a page that branched on the
-outcome would be reading noise.
+The script ignores results. §5.1.10 says that "signal methods do not indicate
+whether the operation succeeded", so the page does not branch on the outcome.
 
-Requiring a session before returning the credential-id list turns out to be what
-**§14.6.3 itself recommends**: *"Perform a separate authentication step ... before
+Requiring a session before returning the credential-id list is what §14.6.3
+recommends: *"Perform a separate authentication step ... before
 initiating the WebAuthn authentication ceremony and exposing the user's
 credential IDs."*
 
-**One gap found: `signalUnknownCredential` was not implemented.**
+The review found one gap: `signalUnknownCredential` was not implemented.
 
 §5.1.10.3 says to prefer `signalAllAcceptedCredentials` *"when the user is
-authenticated"*, and that is what Signari had. But a failed sign-in is precisely
-when the person is **not** authenticated. A person whose **only** passkey was
-deleted can never reach the authenticated path. The single credential they hold
-is the one that cannot sign them in, so they are stuck being offered it forever.
+authenticated"*, and that is what Signari had. But a failed sign-in is when the
+person is not authenticated. A person whose only passkey was deleted can never
+reach the authenticated path, so their device would keep offering that passkey.
 
 So a refused "assertion", the passkey's signed answer at sign-in, now names the
 credential it refused:
@@ -83,11 +81,11 @@ credential it refused:
 The id is captured in the credential-resolution closure. The library returns a
 nil credential on failure, and that closure is the only place the id exists.
 
-**It discloses nothing.** The caller presented that id a moment before, so
+This discloses nothing. The caller presented that id a moment before, so
 returning it tells them something they already had. §14.6.3's concern is about
 exposing ids to somebody who did *not* have them.
 
-**It names only a credential Signari does not hold.** `signalUnknownCredential`
+Signari names only a credential it does not hold. `signalUnknownCredential`
 tells the authenticator to delete the credential (§5.1.10.2). So a failed
 assertion against a passkey the person still has, such as one with a bad
 signature, is refused without it. Sending it there would delete a working
@@ -113,9 +111,8 @@ that mark before it sends the signal.
 ```
 
 Field names are the specification's, so the page passes the object straight
-through. **Transcription is where a field name gets mistyped**, and a mistyped
-parameter does not error. The call silently does nothing, on every browser, for
-every person. A test asserts the exact five names for that reason.
+through. A mistyped field name does not cause an error: the call does nothing, in
+every browser. A test asserts the exact five names for that reason.
 
 This was verified against a running engine:
 
@@ -125,16 +122,15 @@ phone deleted:      2 credential(s): [MS-RKF4…, MWS1Iu…]
 all deleted:        0 credential(s): []
 ```
 
-**An empty list is a real instruction**: "forget every credential you hold for
-me". So it serialises as `[]`, never `null`. The person whose last passkey was
-deleted is exactly the case that has to work.
+An empty list is an instruction: "forget every credential you hold for me". So it
+serialises as `[]`, never `null`. That is the case of a person whose last passkey
+was deleted.
 
 ## Why it needs a session
 
 The list of credential ids for an account is a fingerprint of it: how many
 authenticators, and which. Unauthenticated callers get `401` and nothing else.
-Otherwise a cure for stale passkeys would become an endpoint that tells anyone
-which accounts exist.
+Otherwise the endpoint would tell anyone which accounts exist.
 
 Where passkeys are not configured at all (no `rp_id`), the answer is `501`, not
 an error. That is a deployment choice. A 500 would put a console error on every
@@ -143,14 +139,12 @@ sign-in of a deployment that does not use passkeys.
 ## Why the script is a file
 
 The script is served at a stable URL, not inlined, so the
-Content-Security-Policy does not need `'unsafe-inline'`. A version that only
-worked with inline script would push Signari to weaken its Content Security
-Policy (CSP) to fix a cosmetic problem.
+Content-Security-Policy does not need `'unsafe-inline'`. An inline script would
+need a weaker Content Security Policy (CSP) to fix a cosmetic problem.
 
 Every call is individually guarded. The methods reached browsers at different
-times, so a browser without one is ordinary, not an error. A page that throws on
-an older browser has made a working sign-in worse, in order to tidy a stale
-entry.
+times, so a browser without one is ordinary, not an error. Without the guards, a
+page could throw on an older browser and break a sign-in that worked.
 
 
 ## Re-review against WebAuthn Level 3, August 2026
@@ -159,7 +153,7 @@ The version was checked first: **W3C Candidate Recommendation Snapshot, 26 May
 2026**. That is current, and the version implemented against. W3C is the World
 Wide Web Consortium, which publishes WebAuthn.
 
-### What came back clean
+### Requirements met
 
 These requirements were met as written:
 
@@ -170,21 +164,20 @@ These requirements were met as written:
 | Unpadded encoding | `Base64URLString` | `RawURLEncoding` |
 | Credential ids not disclosed to an unauthenticated caller | §14.6.3 | `/account/passkeys/signal` answers 401 without a session |
 | `signalUnknownCredential` discloses nothing new | §14.6.3 | echoes back only the id the caller presented |
-| Empty credential list serialises as `[]`, not `null` | §5.1.10.3 | pinned by test — "forget everything" is a real instruction |
+| Empty credential list serialises as `[]`, not `null` | §5.1.10.3 | pinned by test, since "forget everything" is an instruction |
 
-The `userId` check is the one worth dwelling on. A wrong value there does not
-error: it silently does nothing, on every browser, for every person. Reading it
-from the same column the ceremony uses is what makes it right. Reading it from a
-second place is how it would drift.
+A wrong `userId` does not cause an error: the call does nothing, in every
+browser. Signari reads it from the same column the ceremony uses, so the two
+cannot drift apart.
 
 ---
 
-## Third pass, August 2026: a signal we were discarding
+## Third pass, August 2026: signature counter regressions
 
 This was re-read against the **W3C Candidate Recommendation Snapshot, 26 May
-2026**. That is still the current version, checked rather than assumed.
+2026**. That is still the current version.
 
-### The condition is a disjunction, and ours was a conjunction
+### The counter condition
 
 A "disjunction" is a condition joined by **or**, and a "conjunction" is one
 joined by **and**. This is §7.2 step 21, verbatim:
@@ -213,11 +206,10 @@ presents **zero**. This table shows every case:
 | N | ≤N, non-zero | **signal** | signal |
 | **N** | **0** | **signal** | **ignored** |
 
-And that last row is the one case that *cannot* be explained by "this
-authenticator does not implement counters". It evidently did, right up until
-this assertion.
+The last row is the one case that cannot be explained by an authenticator that
+does not implement counters, since this one was counting until this assertion.
 
-### The rationale for the deviation described something that does not happen
+### Why the old condition was wrong
 
 The deviation was deliberate. The test case carried this comment:
 
@@ -225,17 +217,11 @@ The deviation was deliberate. The test case carried this comment:
 > counting, not a clone — and rejecting it would lock out a user whose device was
 > replaced or firmware updated.
 
-**Nothing in this system rejects.** `internal/httpapi/passkey.go` treats
+But Signari does not reject such a sign-in. `internal/httpapi/passkey.go` treats
 `ErrCredentialCloned` as a warning. It logs, writes an
 `mfa.passkey_counter_regression` audit event, and then calls `completeSignIn`.
 The sign-in succeeds. There is no lockout to weigh against the signal, so the
-trade-off the comment describes was never being made.
-
-That makes it a **false rationale**, not a considered choice. It is the same
-defect class this repository has now found three times in its own text: a
-comment asserting a consequence, a control, or a check that is not there. The
-pattern is consistent enough to be worth naming: *the justification outlives the
-code it was written about.*
+reason the comment gave did not apply.
 
 The fix turns the first `&&` into `||`, and brackets the pair:
 
@@ -243,16 +229,15 @@ The fix turns the first `&&` into `||`, and brackets the pair:
 cloned := (stored != 0 || presented != 0) && presented <= stored
 ```
 
-Passkeys that always report zero are unaffected. They are most of the ones in
-the world, because a credential synced across devices cannot keep a coherent
-counter. Their stored value stays zero forever, so the disjunction stays false,
-and the sub-step is skipped exactly as before.
+Passkeys that always report zero are unaffected. Synced passkeys are among them,
+because a credential synced across devices cannot keep a coherent counter. Their
+stored value stays zero, so the disjunction stays false, and the sub-step is
+skipped as before.
 
-### Still evidence, not proof
+### Handling a counter regression
 
-Nothing about the handling changed, and that remains the important part. A
-counter regression can be a clone, a malfunctioning authenticator, or a race
-between two concurrent assertions.
+The handling did not change. A counter regression can be a clone, a
+malfunctioning authenticator, or a race between two concurrent assertions.
 
 It is recorded at WARN and audited, so an administrator can act on a *pattern*.
 It does not destroy a credential or refuse a sign-in, because a false positive
@@ -269,25 +254,23 @@ per organisation:
 | `attestation_conveyance` | What to ask the browser for: `none` (default), `indirect`, `direct` or `enterprise` |
 | `allowed_aaguids` | Approved authenticator models. Empty accepts any |
 
-**Attestation is off by default, and that is a decision, not an oversight.**
-"Attestation" is an authenticator's signed statement of what it is. Requesting
-it sends that statement, which identifies the device model and, for some
-vendors, a manufacturing batch.
+Attestation is off by default. "Attestation" is an authenticator's signed
+statement of what it is. Requesting it sends that statement, which identifies
+the device model and, for some vendors, a manufacturing batch.
 
-The WebAuthn specification and every browser vendor made `none` the default
-deliberately. It is the privacy-preserving choice, and some browsers show the
-person an extra prompt when a site asks for more. A deployment without an
-approved-device requirement should not be collecting device identifiers from its
-people by accident.
+The WebAuthn specification makes `none` the default. It is the
+privacy-preserving choice, and some browsers show the person an extra prompt
+when a site asks for more. A deployment without an approved-device requirement
+should not collect device identifiers from its people.
 
-**An AAGUID from a `none` registration is self-asserted.** An AAGUID
+An AAGUID from a `none` registration is self-asserted. An AAGUID
 (Authenticator Attestation Globally Unique Identifier) names an authenticator's
 model. The authenticator data carries an AAGUID either way, and with no
 attestation nothing vouches for it. A software authenticator can put a hardware
-vendor's identifier in the field. Filtering on it would be filtering a value
-chosen by the party being filtered.
+vendor's identifier in the field. Filtering on it would mean trusting a value
+chosen by the authenticator being filtered.
 
-So the allow-list **refuses rather than compares** when attestation was not
+So the allow-list refuses rather than compares when attestation was not
 conveyed. The database refuses a policy that names an allow-list alongside
 conveyance `none`. Each credential also records whether its AAGUID was vouched
 for at registration. A later policy change cannot retroactively make an old
@@ -306,15 +289,13 @@ the Fast IDentity Online alliance, whose Metadata Service (MDS) lists
 authenticator models. `internal/fidomds` maps AAGUIDs to model names, and carries
 no certificates.
 
-Stated plainly: the allow-list stops a casual software authenticator, which
-cannot produce a well-formed packed attestation for a hardware vendor's AAGUID.
-It does not stop somebody who obtains a genuine attestation key. That is a real
-control with a stated ceiling. The ceiling is written here so that nobody builds
-a compliance claim on top of more than it delivers.
+The allow-list stops a casual software authenticator, which cannot produce a
+well-formed packed attestation for a hardware vendor's AAGUID. It does not stop
+somebody who obtains a genuine attestation key.
 
 ## Signing in without a password
 
-Somebody with **two** passkeys can remove their password at `/account/security`.
+Somebody with two passkeys can remove their password at `/account/security`.
 It needs a recent sign-in, and is never allowed in an impersonation. It is
 audited as `user.password_removed`, and the person is told on every channel.
 

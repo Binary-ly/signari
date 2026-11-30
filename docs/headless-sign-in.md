@@ -27,7 +27,8 @@ has to be https, or http on `localhost` for development.
 
 An application that has not named one cannot be signed in this way. Its answer
 is `403 unauthorized_client`, because a page of an application's own is one
-more place a password is typed. That is a decision about the application.
+more place a password is typed, so it is allowed only for the applications you
+name.
 
 A browser reaches these routes from the origin of one of the application's
 redirect URIs, as it does the token endpoint.
@@ -127,14 +128,13 @@ stay the page's: naming one in `fields` does nothing.
 
 Without a root key, these routes answer `503 not_available`.
 
-There is no cookie, so nothing is ambient, and there is nothing for a forged
-request to spend.
+There is no cookie, so a forged request has no credential it can use.
 
 ## What differs from a browser
 
 The person has no session cookie in their browser. The sign-in made a session,
 which is listed and can be ended like any other. But the next application they
-go to asks again. That is what the page being yours costs.
+go to asks again.
 
 Two things do not work over this:
 

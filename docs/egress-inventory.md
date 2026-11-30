@@ -16,17 +16,17 @@ OWASP ASVS 5.0.0 **V13.1.1** requires this document to exist:
 There are two audiences. An administrator writing egress firewall rules needs the
 first table. Anyone assessing exposure to server-side request forgery (SSRF)
 needs the section on [destinations a client can
-choose](#destinations-a-client-can-choose--the-ssrf-surface). That is the half the
-requirement is really about.
+choose](#destinations-a-client-can-choose), which answers the last part of the
+requirement.
 
-## Fixed destinations — vendor endpoints compiled in
+## Fixed destinations
 
-These are constants in the source. Nothing a client, a person or a request can
-change reaches them.
+These are vendor endpoints, compiled in as constants in the source. Nothing a
+client, a person or a request can change reaches them.
 
 | Destination | Package | Why | Reached when |
 |---|---|---|---|
-| `api.pwnedpasswords.com/range/` | `passwords/breached` | breached-password check, k-anonymity prefix only — the password never leaves | a password is set or changed, if configured |
+| `api.pwnedpasswords.com/range/` | `passwords/breached` | breached-password check, k-anonymity prefix only, so the password never leaves | a password is set or changed, if configured |
 | `challenges.cloudflare.com/turnstile/v0/siteverify` | `captcha` | challenge verification | a challenge is submitted |
 | `hcaptcha.com/siteverify` | `captcha` | as above | as above |
 | `www.google.com/recaptcha/api/siteverify` | `captcha` | as above | as above |
@@ -37,13 +37,13 @@ change reaches them.
 Each is optional: none is contacted unless an administrator configures the
 feature.
 
-## Destinations the browser reaches — not the engine
+## Destinations the browser reaches
 
 Everything above is the engine opening a connection. This section is different.
-It is the **person's browser** fetching something from a third party, while they
+It is the person's browser fetching something from a third party, while they
 are on one of Signari's pages.
 
-That is a separate exposure, and a worse one. A server-to-vendor call reveals the
+That is a separate exposure. A server-to-vendor call reveals the
 deployment. A browser-to-vendor call reveals the person: their IP address, and the
 fact that they were signing in to this provider at that moment. An egress firewall
 does not touch it.
@@ -54,39 +54,35 @@ does not touch it.
 | `hcaptcha.com/1/api.js` | as above | hCaptcha's challenge |
 | `www.google.com/recaptcha/api.js` | as above | reCAPTCHA's challenge |
 
-**These are the one thing here that cannot be self-hosted**, and the reason is
-worth being precise about: the script *is* the service. A captcha works by the
-provider forming a judgement about the visitor and signing it. The engine then
-verifies that judgement against the same provider.
+These scripts are the only items here that cannot be self-hosted, because the
+script is part of the service. A captcha works by the provider forming a judgement
+about the visitor and signing it. The engine then verifies that judgement against
+the same provider.
 
-Serving a copy of the script from this origin would produce a challenge nothing
-could verify. It is not an asset Signari has declined to vendor; there is no
-version of it that lives here.
+Serving a copy of the script from Signari's origin would produce a challenge that
+nothing could verify.
 
-What bounds it: a captcha is **off unless an administrator configures one**, and
-it is never on the sign-in path by default. The provider is the administrator's
-choice, including the choice not to have one. [CAPTCHA](captcha.md) has the CSP
-each provider needs, which is also the list of who is being let in.
+A captcha is off unless an administrator configures one, and it is never on the
+sign-in path by default. The provider is the administrator's choice, including the
+choice not to have one. [CAPTCHA](captcha.md) has the CSP each provider needs,
+which also lists the origins each provider adds.
 
-**Nothing else on any page is off-origin.** No fonts, no analytics, no CDN
-scripts, no remote images. The thirty-three engine pages use a system font stack.
-The console serves IBM Plex Sans from `admin/public/fonts/ibm-plex-sans/`
-specifically so that Filament's default font provider, which resolves to the Bunny
-Fonts CDN, is not used.
+Nothing else on any page is off-origin: no fonts, no analytics, no CDN scripts and
+no remote images. The thirty-three engine pages use a system font stack. The
+console serves IBM Plex Sans from `admin/public/fonts/ibm-plex-sans/` so that
+Filament's default font provider, which resolves to the Bunny Fonts CDN, is not
+used.
 
-That is a property worth re-checking rather than assuming. Render a page, and look
-for any `src` or `href` with a scheme in it.
+To check this, render a page and look for any `src` or `href` with a scheme in it.
 
-It was not true of the console until November 2026, and only the sign-in page had
-been looked at. Filament's default avatar provider drew the administrator's avatar
-at ui-avatars.com, with their initials in the address, on every screen with an
-account menu.
+Before November 2026 this was not true of the console. Filament's default avatar
+provider drew the administrator's avatar at ui-avatars.com, with their initials in
+the address, on every screen with an account menu.
 
 The console now draws it as a data URI, and its test reads a signed-in screen as
-well. The console's content policy is `default-src 'self'` with `data:` images.
-So a fourth default of the kind is refused by the browser, rather than found by
-reading. Every one of its 23 screens was swept in headless Chrome with no
-violation, and no request to another origin.
+well. The console's content policy is `default-src 'self'` with `data:` images, so
+the browser refuses any other default of this kind. Every one of its 23 screens was
+swept in headless Chrome with no violation, and no request to another origin.
 
 ## Destinations an administrator configures
 
@@ -94,15 +90,15 @@ An administrator names these. That does not make them safe to dial wherever they
 point. A stored setting can be changed by anyone holding the right Admin API scope,
 and a name can start resolving somewhere else after it was saved.
 
-So every HTTP destination here goes through `safedial` too. One that really is
-internal is named in `SIGNARI_OUTBOUND_ALLOW_PRIVATE` (see
+So every HTTP destination here goes through `safedial` too. A destination that is
+meant to be internal is named in `SIGNARI_OUTBOUND_ALLOW_PRIVATE` (see
 [configuration](configuration.md#internal-destinations)). The table uses three
 abbreviations: Lightweight Directory Access Protocol (LDAP), System for
 Cross-domain Identity Management (SCIM), and Transport Layer Security (TLS).
 
 | Destination | Package | Notes |
 |---|---|---|
-| SMTP host | `mail` | **refuses to send at all** if the mail server does not offer STARTTLS. Not HTTP; dialled directly |
+| SMTP host | `mail` | refuses to send if the mail server does not offer STARTTLS. Not HTTP; dialled directly |
 | LDAP/AD directory | `directory/ldapsource`, `delegated/ldapbind` | TLS with `MinVersion` 1.2; `InsecureSkipVerify` deliberately absent. Not HTTP; a directory is internal by nature and is dialled directly |
 | SMS gateway | `sms/gateway` | `safedial`; a loopback webhook URL is allowed because an administrator wrote that address down |
 | Duo API host | `duo` | `safedial` |
@@ -123,10 +119,10 @@ Cross-domain Identity Management (SCIM), and Transport Layer Security (TLS).
 anywhere outside `safedial` fails the build, unless it is listed with the reason
 its destination cannot come from configuration or a request.
 
-## Destinations a client can choose — the SSRF surface
+## Destinations a client can choose
 
-This is the part V13.1.1 is asking about. The honest answer is that an identity
-provider is *defined* by connecting to places its applications name.
+This is the SSRF surface, the part V13.1.1 asks about. Like any identity
+provider, Signari connects to addresses that its applications name.
 
 | Destination | Chosen by | Fetched when |
 |---|---|---|
@@ -136,17 +132,17 @@ provider is *defined* by connecting to places its applications name.
 
 ### What bounds it
 
-**Registration is not open by default.** `/oauth2/register` requires either a
-registration token, or an organisation that has *explicitly* opened registration.
-It is open only when exactly one organisation has opened it, because "open" plus
-several organisations has no answer to which one a stranger meant. It also has
-its own rate limiter, deliberately not shared with the device flow.
+Registration is not open by default. `/oauth2/register` requires either a
+registration token, or an organisation that has explicitly opened registration.
+It is open only when exactly one organisation has opened it, because with several
+open organisations Signari could not tell which one a stranger meant. It also has
+its own rate limiter, not shared with the device flow.
 
-**`internal/safedial` checks the address, not the name.** These paths refuse
-private, loopback, link-local and IPv4-mapped-IPv6 addresses **at dial time**. So
+`internal/safedial` checks the address, not the name. These paths refuse
+private, loopback, link-local and IPv4-mapped-IPv6 addresses at dial time. So
 a hostname that resolves to 169.254.169.254 is refused, even though the name
 looked fine. Each redirect hop is dialled through the same check, so a 302 into
-the private range is refused exactly like a direct attempt.
+the private range is refused like a direct attempt.
 
 The check also covers the special-purpose ranges that Go's address predicates
 treat as ordinary public unicast:
@@ -173,36 +169,33 @@ This holds for `SIGNARI_OUTBOUND_ALLOW_PRIVATE`, a per-client allowance and
 `SIGNARI_ALLOW_PRIVATE_DELIVERY` alike. The first version knew only the first
 address, so allowing `fd00::/8` or `100.64.0.0/10` reached the others.
 
-> **This sentence was wrong when this document was written, and the correction is
-> the reason the document was worth writing.** It said "every outbound connection
-> from these paths", and back-channel logout delivery did not go through
-> `safedial` at all — `outbox/tls.go` built a plain `http.Client`. Webhooks had
-> the check at save time *and* in the dialler; logout, whose destination is chosen
-> by the **client** rather than by an operator, had neither. Fixed: logout
-> delivery now uses `safedial.Transport()`, with `SIGNARI_ALLOW_PRIVATE_DELIVERY`
-> as an explicit opt-out for deployments whose relying parties really are
-> internal.
+Back-Channel Logout delivery once did not go through `safedial`:
+`outbox/tls.go` built a plain `http.Client`. Webhooks had the check at save time
+and in the dialler, while sign-out delivery, whose destination the client chooses,
+had neither. Sign-out delivery now uses `safedial.Transport()`, with
+`SIGNARI_ALLOW_PRIVATE_DELIVERY` as an explicit opt-out for deployments whose
+applications are internal.
 
-**It is a denylist, not an allowlist.** ASVS V13.2.4 asks for an allowlist of
-permitted external systems. This is stated plainly rather than argued away: at the
-address level, Signari denies rather than allows.
+The address check is a denylist, not an allowlist. ASVS V13.2.4 asks for an
+allowlist of permitted external systems, and at the address level Signari denies
+rather than allows.
 
-What supplies the allowlist in practice is *registration*. Every destination above
-comes from a registered client or an administrator-configured subscription. So the
+In practice, registration acts as the allowlist. Every destination above comes
+from a registered client or an administrator-configured subscription. So the
 reachable set is bounded by what has been enrolled, not by what an arbitrary
 request asks for.
 
-An administrator who wants a true allowlist should enforce it at the egress
-firewall, and this document is what they need to write it.
+If you want a strict allowlist, enforce it at the egress firewall, using the
+tables on this page.
 
 ## Limits and timeouts
 
 | | |
 |---|---|
 | SMTP | 15 s default, connection closed after each message |
-| Captcha verification | 5 s — "a provider that takes ten seconds has already cost more than it is worth" |
+| Captcha verification | 5 s |
 | guacd handshake | 10 s |
-| Back-Channel Logout / webhooks | retried with capped backoff, up to 10 attempts, then **parked** so an undelivered event is visible rather than silently dropped |
+| Back-Channel Logout / webhooks | retried with capped backoff, up to 10 attempts, then parked, so an undelivered event stays visible instead of being dropped |
 | Admin token touch | 3 s, out of band |
 | Span export | 10 s a batch; a batch the collector does not take is dropped, not retried |
 | Transit engine | 10 s a call, a minute to make a key; a signature that fails fails the request that needed it, and is not retried |

@@ -57,8 +57,7 @@ A person can choose an account in two places, and can cancel a sign-in:
 - **Cancelling a sign-in.** A sign-in an application started has a **Cancel** too. It
   sends the application `error=access_denied` with its `state`, as the OAuth 2.0
   standard, RFC 6749 §4.1.2.1, describes. Until November 2026, the only way out
-  was to close the page, and the application waited on an answer that never
-  came.
+  was to close the page, and the application received no answer.
 
 Every account offered is checked against its session row each time. So an
 account that was signed out elsewhere, deactivated or expired is never offered.

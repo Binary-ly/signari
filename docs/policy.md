@@ -78,24 +78,21 @@ $ echo $?
 1
 ```
 
-That inverts the usual failure. Usually, an access rule is written, deployed,
-and found to be wrong when somebody is locked out. Far worse, it is found wrong
-when somebody who should have been locked out was not. Here, the author writes
-down what they meant, and the file does not deploy unless the rules agree.
+So a wrong rule is caught before it is deployed, not when somebody is locked out
+or let in by mistake. The author writes down what they meant, and the file does
+not deploy unless the rules agree.
 
-A file with **no** tests is refused too. A policy with no tests is one whose
-author has not written down what they meant, and the whole design compares the
-two.
+A file with **no** tests is refused too, because there would be nothing to
+compare its rules against.
 
 `policy test` needs no database, so it runs in CI on a pull request.
 
 ## Why not a graph builder
 
-The usual shape is a canvas: you drag stages onto it, wire them together, and
-save. It demonstrates well, but it has three properties that hurt in production.
-You cannot diff it, you cannot review it in a pull request, and you cannot test
-it before it is live. A file fixes all three for free, and makes the fourth
-property above possible at all.
+A graph builder is a canvas: you drag stages onto it, wire them together, and
+save. You cannot diff it, you cannot review it in a pull request, and you cannot
+test it before it is live. A file allows all three, and lets its own tests refuse
+it before it loads.
 
 ## Decisions
 
@@ -111,11 +108,10 @@ version: 1
 default: deny
 ```
 
-That was a correction. The first design expected default-deny to be a rule with
-no `when`. But every matching rule applies, so such a rule also matched requests
-the earlier rules had approved, and denied them. Default-deny could not be
-written at all. **The file's own tests caught it**: the mechanism this feature
-is built on, applied to itself.
+The first design expected default-deny to be a rule with no `when`. But every
+matching rule applies, so such a rule also matched requests the earlier rules had
+approved, and denied them. Default-deny could not be written at all. The file's
+own tests caught it.
 
 **A rule can ask about a person's attributes**, as the directory holds them when
 the decision is made. It can ask for one of some values, or for any value at
@@ -203,32 +199,32 @@ asks and nothing can answer. `0` is refused in either list, because it is what
 an unplaced address carries. Test cases give `asn:`.
 
 All of these are about where somebody is. So they are checked at sign-in, not at
-a refresh, and are not met on a grant nobody watched.
+a refresh, and are not met on a grant with no sign-in behind it.
 
 **Unknown fields are an error.** `any_groups` is not a field, but `any_group` is.
-Silently ignoring the typo leaves a rule that appears to restrict and demands
-nothing. That is the most dangerous possible mistake in a file like this.
+Ignoring the typo would leave a rule that appears to restrict and demands
+nothing.
 
-**A rule that denies cannot also require.** Which was meant would be unclear.
+**A rule that denies cannot also require.** It would be unclear which was meant.
 
 **Every rule must be named**, so a refusal can be traced back to the line that
 caused it. The name appears in the log, and the message is shown to the person.
 
 **A broken stored policy keeps the previous one in force.** It can break only
 if it was written to the database directly, bypassing `policy apply`.
-If it does, the engine logs loudly and keeps what it had.
+If it does, the engine logs the failure and keeps what it had.
 
 A broken policy must never become an *absent* policy, because absent means "allow
-everything". That is the one outcome nobody would choose deliberately.
+everything".
 
 **Network conditions use the socket address, not `X-Forwarded-For`.** The socket
-address is the one the connection really comes from. A header any caller can set
-is not a location. Honouring it would let anybody claim to be inside the office
-network by adding a line to their request.
+address is the one the connection comes from. Any caller can set the header, so
+honouring it would let anybody claim to be inside the office network by adding a
+line to their request.
 
-**An address we cannot parse fails the check.** Treating "we do not know" as
-"inside the office" makes a network restriction decorative. That is what happens
-behind a proxy that strips the address.
+**An address Signari cannot parse fails the check.** Treating an unknown address
+as inside the office would give a network restriction no effect behind a proxy
+that strips the address.
 
 **Group membership and MFA are read at decision time**, not from anything cached
 on the session. That is the same rule the
@@ -255,7 +251,7 @@ asked here:
 | the device grant and CIBA | when the person presses approve. A refusal is recorded as a denial, so the waiting device or client is told `access_denied` rather than left polling |
 | every refresh | before the new tokens are minted. A refusal is `invalid_grant`, and the refresh token is **not** revoked: lifting the rule, or restoring the membership, restores the grant |
 | token exchange, the jwt-bearer grant, UMA (once a person is identified), transaction tokens and the OID4VCI pre-authorized code | before the token is minted. Who the person is is checked as for a refresh; **where they are is not met**, so a network, device or travel condition refuses (`unobserved: true` in a test case). The factors are those of the session behind an exchanged token; the others have none, so **a rule requiring MFA refuses them**. A `scope` rule is matched against the scope the token will carry, not the request's parameter: the client's whole registration when a jwt-bearer request names none or for a pre-authorized code, which has no scope parameter, and the ticket's permissions (`document:42#read`) for an RPT. A refusal is `invalid_grant`; a refused pre-authorized code is not spent. The person must also be in the client's organisation |
-| forward auth | on every request to a protected application, keyed `proxy:<host>`. Network, device and travel conditions refuse there, as for the grants above, because the request comes from the proxy and carries the proxy's address and headers — see [forward auth](forward-auth.md#who-may-reach-which-application) |
+| forward auth | on every request to a protected application, keyed `proxy:<host>`. Network, device and travel conditions refuse there, as for the grants above, because the request comes from the proxy and carries the proxy's address and headers (see [forward auth](forward-auth.md#who-may-reach-which-application)) |
 
 Until October 2026, the list stopped at the first row and WS-Federation. A deny
 rule for an application blocked its browser sign-ins, and still let through its
@@ -282,7 +278,7 @@ sign-in, and were checked then. A refresh request comes from the application's
 server, and that server's address and lack of a device certificate say nothing
 about the person.
 
-**A grant nobody watched arrive does not meet a where-from condition.**
+**A grant with no sign-in behind it does not meet a where-from condition.**
 
 The jwt-bearer, pre-authorized code, token exchange, UMA and transaction-token
 grants come from a server or a wallet too. But no sign-in to this application

@@ -35,8 +35,8 @@ It costs a call to Signari for each check, where a JWT costs none.
 
 The handle is a reference. The signed token it stands for is kept in
 `core.opaque_access_tokens`, sealed under a key derived from the handle. The row
-is found by the handle's hash. So **a read of the table gives nobody a working
-token**: the handle is not there, and nothing else opens the row.
+is found by the handle's hash. So reading the table does not give anybody a
+working token: the handle is not there, and nothing else opens the row.
 
 Everything that takes an access token takes a handle: userinfo, introspection,
 revocation, token exchange, [forward authentication](forward-auth.md), the

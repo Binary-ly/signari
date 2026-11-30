@@ -91,8 +91,7 @@ the Admin API's `localized_names`, or `localized_names:` in a configuration file
 
 ## Off by default, and why
 
-An open registration endpoint lets anybody create applications in your identity
-provider:
+An open registration endpoint lets anybody create applications in Signari:
 
 - **Unbounded rows**, created by anyone who can reach it.
 - **A phishing surface.** The registrant chooses `client_name`, and that name
@@ -106,14 +105,13 @@ provider:
   deployment supports.
 
 So it is opt-in per organisation, and even then normally requires an **initial
-access token**. Open registration exists because some ecosystems genuinely need
-it. But it is a deliberate decision, made with the limits below in front of you.
+access token**. Open registration exists because some ecosystems need it. Read
+the limits below before you turn it on.
 
 `registration_endpoint` is advertised in discovery **only when some organisation
-has enabled it**. Picture a document naming an endpoint that answers 401 to every
-possible caller. That is the "advertised before it works" mistake this project
-refuses elsewhere: the application tries, fails, and blames its own
-configuration.
+has enabled it**. A discovery document that named an endpoint answering 401 to
+every caller would make an application try, fail, and look for the fault in its
+own configuration.
 
 ## The limits
 
@@ -125,19 +123,17 @@ Registration is held to these limits:
 | scopes | intersected with an allow-list, default `openid profile email` |
 | client type | public unless `-allow-confidential` |
 | initial access tokens | optional use count, optional expiry, revocable with `registration revoke` |
-| rate limit | 20 attempts per address per hour, counted before anything else, then a shared allowance of three a second that only a caller allowed to register can spend. The shared allowance used to be spent before that check, so anybody could exhaust it with garbage |
+| rate limit | 20 attempts per address per hour, counted before anything else, then a shared allowance of three a second that only a caller allowed to register can spend. The shared allowance used to be spent before that check, so anybody could exhaust it with invalid requests |
 
-**Refuse, never evict.** At the ceiling, registration is refused. Deleting
-somebody's working application to make room for a stranger's is worse than
-refusing the stranger.
+At the ceiling, registration is **refused**. Signari never deletes an existing
+application to make room for a new one.
 
 Scopes are **intersected rather than rejected**, which RFC 7591 §3.2.1 permits. An
 application asking for more gets what it may have, and sees the difference in the
 response. Asking for `openid profile email admin` returns `openid profile email`.
 
-Registered applications are **public by default**. A secret handed to a caller who
-appeared thirty seconds ago, and cannot be identified, is a formality, not a
-credential.
+Registered applications are **public by default**. A secret given to a caller
+that cannot be identified does not prove who that caller is.
 
 Where registrants are identified, by an initial access token you issued them,
 `registration enable -allow-confidential` gives them secrets. A registrant that
@@ -179,7 +175,7 @@ rules. Every response says the application's `subject_type`. Before, the field
 was dropped, so an application that asked for pairwise was handed the ID that
 every other application sees.
 
-## Management, and the check that matters
+## Managing a registration
 
 The registration access token manages **that application and nothing else**. The
 lookup requires both a matching token *and* `dynamically_registered = true`.
@@ -231,7 +227,6 @@ like a bug. It was not. The `authz` value is HTML-escaped in the form, and a
 browser unescapes it before submitting, but `curl` does not. The test's extraction
 posted the escaped text, and Signari echoed it back.
 
-This is worth stating because it looks alarming, and because it put data a person
-can influence into a `Location`. That path is guarded by `parkedReturn`. It
-requires a same-origin path, and refuses `//host`, `/\host`, backslashes anywhere,
+The path does put data a person can influence into a `Location` header, so it
+is guarded by `parkedReturn`. It requires a same-origin path, and refuses `//host`, `/\host`, backslashes anywhere,
 and any value carrying its own scheme or host.

@@ -23,33 +23,31 @@ beside it.
 > ([exposing a deployment for conformance](docs/runbook-public-conformance.md)), but
 > certification has not been obtained. Read the maintainer's own
 > [OWASP ASVS 5.0 review](docs/security-review-asvs.md) and the
-> [FIPS 140-3 notes](docs/fips.md) before trusting it with anything that matters.
+> [FIPS 140-3 notes](docs/fips.md) before you run it in production.
 
 ## Two pieces, one database
 
-**`engine/`** — Go. The protocol server, the `signari` operator CLI, and the
+**`engine/`**: Go. The protocol server, the `signari` command-line tool, and the
 sign-in pages, which are server-rendered HTML with no JavaScript framework.
 
-**`admin/`** — Laravel and Filament. The console.
+**`admin/`**: Laravel and Filament. The console.
 
-They share one PostgreSQL database and are held apart by the database itself
-rather than by convention. The engine owns schema `core`; the console has **no
-privileges on it at all** and reads through versioned `core_v1` views, where
-row-level security returns only the rows of the organisation a request has
-chosen. The engine's own role, `signari_engine`, is the one those policies let
-see every organisation. Every console write goes over the engine's Admin API. A
-`REVOKE` is one line and survives every future deadline; a code-review rule
-does not.
+They share one PostgreSQL database, and the database's own permissions keep them
+apart. The engine owns schema `core`; the console has **no privileges on it at
+all** and reads through versioned `core_v1` views, where row-level security
+returns only the rows of the organisation a request has chosen. The engine's own
+role, `signari_engine`, is the one those policies let see every organisation.
+Every console write goes over the engine's Admin API.
 
 ## What it speaks
 
-**OAuth 2.0 / OIDC** — authorization code with PKCE, refresh with rotation,
+**OAuth 2.0 / OIDC**: authorization code with PKCE, refresh with rotation,
 client credentials, device grant (RFC 8628), CIBA, token exchange (RFC 8693),
 JWT bearer (RFC 7523), PAR (RFC 9126), DPoP (RFC 9449), rich authorization
 requests (RFC 9396), mutual-TLS (RFC 8705), dynamic registration (RFC 7591),
 introspection, revocation, and three logout mechanisms.
 
-**Beyond OIDC** — SAML 2.0 in both directions, WS-Federation, LDAP as a server and
+**Beyond OIDC**: SAML 2.0 in both directions, WS-Federation, LDAP as a server and
 as a source, RADIUS with EAP-TLS, Kerberos/SPNEGO, SCIM in both directions, OID4VCI
 credential issuance, OpenID Federation, UMA 2.0, AuthZEN, and Shared Signals/CAEP.
 
@@ -66,24 +64,23 @@ the check is:
 | Another implementation, run by hand | The SAML identity provider's artifact binding, with Shibboleth SP 3.4.1; RADIUS with EAP-TLS, with wpa_supplicant's `eapol_test` 2.10; LDAP as a source, with OpenLDAP's `slapd` |
 | This repository's own tests | Refresh token rotation, client credentials, the device grant, CIBA, token exchange, JWT bearer, introspection, revocation, dynamic registration, SCIM in both directions, OpenID Federation, UMA 2.0, AuthZEN and Shared Signals/CAEP |
 
-## Three things that are different here
+## Design
 
-**Sign-in flows, access policy and configuration are files.** Not a graph
-editor, not click-ops. They diff in a pull request, they carry their own tests,
-and `signari flow test` and `signari policy test` run those tests in CI with no
-database. `signari plan` shows what an apply would change before it changes it,
-and absence never means deletion unless you ask for it.
+**Sign-in flows, access policy and configuration are files.** They diff in a pull
+request, they carry their own tests, and `signari flow test` and
+`signari policy test` run those tests in CI with no database. `signari plan` shows
+what an apply would change before it changes it, and a setting missing from a file
+is not deleted unless you ask for that.
 
-**Security-negative decisions are never cached.** Client disabled, user
-deactivated, session revoked, token revoked — all read from the database on the
-request path. A cache that still says yes after the database says no is how a
-revoked session or a disabled account goes on working (CWE-613, insufficient
-session expiration), and it is why there is no Redis here.
+**Revocations are never cached.** Whether an application is disabled, a person
+deactivated, or a session or token revoked is read from the database on every
+request, so a revocation takes effect at once (CWE-613, insufficient session
+expiration). Signari has no Redis for that reason.
 
-**It refuses to start rather than run wrong.** No root key, a schema the binary
-was not built for, a signing key it cannot unwrap, an issuer that would publish
-metadata it cannot honour — each is a startup failure with an actionable
-message, not a warning nobody reads. `signari doctor` reports the rest.
+**It refuses to start when something is wrong.** A missing root key, a schema the
+binary was not built for, a signing key it cannot unwrap, or an issuer that would
+publish metadata it cannot honour each stops startup with a message that says what
+to fix. `signari doctor` reports the rest.
 
 ## Quick start
 
@@ -111,9 +108,8 @@ and `sh install.sh --dry-run` prints every command it would run. Its second line
 is `# signari-install-script`, so a page that lacks that line is not the script.
 The same script is `scripts/install.sh` in this repository.
 Running either again is safe: a step already done is skipped, and
-`signari setup -check` says what is set up and what is missing. The engine serves
-as `signari_engine`, with a password setup generates, and never as a superuser,
-whose powers over the database server the engine never needs.
+`signari setup -check` says what is set up and what is missing. The engine connects
+as `signari_engine`, with a password setup generates, and never as a superuser.
 
 ### With Docker
 
@@ -154,11 +150,11 @@ go build -o signari ./cmd/signari
 ```
 
 The root key seals every stored secret and is not kept in the database it
-protects. Lose it and the sealed data — signing keys, bind passwords, RADIUS
-secrets — cannot be recovered, so copy it off the machine once setup has made
+protects. Lose it and the sealed data (signing keys, bind passwords, RADIUS
+secrets) cannot be recovered, so copy it off the machine once setup has made
 it. See [the configuration reference](docs/configuration.md) for every setting and
 [Backup and restore](docs/runbook-backup-restore.md) for why a
-database backup alone is worthless.
+database backup is not enough on its own.
 
 For the console, see [the console's guide](admin/README.md). For Kubernetes, see
 the [Helm chart](deploy/helm/signari/README.md).

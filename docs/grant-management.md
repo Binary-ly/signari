@@ -67,12 +67,12 @@ refresh token. Tokens stay revocable that way, because a managed grant always ha
 a lineage behind it.
 
 A grant of another application is `404`, the same as one that does not exist. The
-identifier is public and can leak, so knowing one proves nothing. A token without
+identifier is public and can leak, so knowing one does not show that you hold it. A token without
 the scope is `403`, and no valid token is `401`.
 
 ## A person's say
 
-A person may disconnect the application on their account page, or have it done for
+A person can disconnect the application on their account page, or have it done for
 them. Either way, that removes its grants as well as its tokens. A grant left
 behind could be merged into later, and hand back what was taken away.
 

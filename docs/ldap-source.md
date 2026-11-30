@@ -134,10 +134,10 @@ Values are never printed. The report and the audit record give counts and names.
 
 An LDAP source has the same plan, the same dry run, the same 20% deactivation
 ceiling and the same refusals as Google and Entra. They are described in
-[directory sync](directory-sync.md). A second table would have meant a second
-set of safety rules, and the second set is always the one missing a check.
+[directory sync](directory-sync.md). A separate implementation would need its own
+copy of those safety rules, and could miss one.
 
-## The immutable identifier is the whole design
+## Tracking people by an immutable identifier
 
 A DN is not stable. Moving somebody between organisational units (OUs) rewrites
 it, and so does a rename. Email is not stable either. Both are the obvious key.
@@ -153,10 +153,10 @@ So each flavour tracks people by an identifier that does not change:
 | `freeipa` | `ipaUniqueID` | `uid` | `displayName` | `nsAccountLock` |
 
 An entry without its flavour's identifier is **refused**, never imported under
-the DN. Getting this wrong is not a subtle bug. It is a mass lockout on the day
-somebody reorganises an OU tree.
+the DN. Importing under the DN would lock out everyone in an OU tree on the day
+it is reorganised.
 
-Choosing the wrong flavour is a configuration error, not a silent one:
+Choosing the wrong flavour is reported as a configuration error:
 
 ```
 every one of the 143 entries found lacks "objectGUID". This is usually the wrong
@@ -166,18 +166,17 @@ ipaUniqueID
 
 ## Verified against a real server
 
-This was checked against a real server, not a fake: OpenLDAP's `slapd` with a
-private CA, over `ldaps://`.
+This was checked against OpenLDAP's `slapd` with a private CA, over `ldaps://`.
 
 | | |
 |---|---|
 | three people, first sync | 3 creates |
-| immediate re-sync | **proposes nothing** — no churn |
+| immediate re-sync | **proposes nothing**, no churn |
 | rename + move to another OU (`uid`, `cn`, `mail`, DN all change) | **one update**, not a delete plus a create |
 | server `sizelimit` smaller than the directory | **error**, not a short list |
 | directory emptied upstream | **refused** at 66%, nothing written |
 
-The rename case is the one that matters. `uid=alice,ou=people` became
+In the rename case, `uid=alice,ou=people` became
 `uid=alice.anderson,ou=engineering,ou=people`, with a new address and a new
 display name. Only `entryUUID` was unchanged, and that was enough:
 
@@ -188,14 +187,14 @@ update  alice.anderson@example.test: "alice@example.test" -> "alice.anderson@exa
 ## No `InsecureSkipVerify`
 
 `InsecureSkipVerify` turns off the check of a server's certificate. There is
-no flag for it, and there will not be one. A directory sync carries every
-employee's identity. An unverified server is a machine-in-the-middle feeding you
-a directory of its own choosing. "Everybody left" is a plan Signari will at
-least refuse, but "here are some new administrators" is not.
+no flag for it, and none will be added. A directory sync carries every
+employee's identity. Without the check, a machine in the middle could feed
+Signari a directory of its own choosing. Signari refuses a plan in which everybody
+left, but not one that adds new administrators.
 
 Internal directories use internal CAs, so `-ldap-ca` takes the bundle. It is
-parsed at `dir add`, not at first sync. So a wrong path is a message now, rather
-than a cron job failing quietly at 3am.
+parsed at `dir add`, not at first sync. So a wrong path is reported when you add
+the source, not by a scheduled sync that fails later.
 
 `ldap://` without StartTLS is refused at configuration:
 
@@ -207,13 +206,13 @@ usually read the whole directory. Use ldaps:// or leave StartTLS on
 ## Paged, because unpaged searches truncate
 
 Searches use RFC 2696 paged results. A plain search stops at the directory
-server's size limit and **reports success**. That is the silent truncation the whole safety
-design exists to prevent.
+server's size limit and **reports success**. A sync reading that short list would
+treat the missing people as having left.
 
-It was proven above by shrinking a real server's `sizelimit` below the directory
-size. The sync errors, instead of reporting that 13 of 15 people left the
+The test above shows this. With the server's `sizelimit` below the directory
+size, the sync errors, instead of reporting that 13 of 15 people left the
 company.
 
 The bind matters when testing this. `slapd`'s `rootdn` is exempt from
-`sizelimit`. So a first attempt that binds as that administrator account proves
-nothing at all.
+`sizelimit`. So a test that binds as that administrator account does not reach
+the limit.

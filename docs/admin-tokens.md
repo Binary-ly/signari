@@ -37,20 +37,18 @@ signari admin-token revoke -token-id <uuid>
 ## What this replaced
 
 Admin tokens replaced one token, in an environment variable, that granted
-everything, in every organisation, forever. That had three separate problems, and
-the third is the one that matters:
+everything, in every organisation, with no expiry. That had three problems:
 
 | | |
 | --- | --- |
-| **revocation** | changing it meant restarting every node, so in practice nobody rotated it and a leaked token stayed valid indefinitely |
-| **attribution** | every change in the audit trail was attributed to "the admin token", which is the same as no attribution |
-| **blast radius** | the console needs to write users and clients; a monitoring script needs to read a version number. Both got the same unlimited credential, and either one leaking lost every tenant |
+| **revocation** | changing it meant restarting every node, so it was rarely rotated and a leaked token stayed valid indefinitely |
+| **attribution** | every change in the audit trail was attributed to "the admin token", so no change could be traced to a program |
+| **blast radius** | the console needs to write people and applications; a monitoring script needs to read a version number. Both got the same unlimited credential, and a leak of either exposed every organisation |
 
 ## Scopes
 
-A scope names a set of endpoints a token may call. There are deliberately few. A
-permission model nobody can hold in their head gets granted wholesale, which is
-exactly the situation being replaced.
+A scope names a set of endpoints a token may call. There are deliberately few, so
+that each can be understood and granted on its own.
 
 Each scope opens these endpoints:
 
@@ -64,20 +62,20 @@ Each scope opens these endpoints:
 | `groups:write` | Create, rename, delete a group; add and remove members |
 | `config:read` | `GET /admin/config-version` |
 | `subjects:erase` | `POST /admin/subjects/{id}/erase` |
-| `subjects:export` | `GET /admin/subjects/{id}/export`: everything kept about one person. **Not implied by any other scope** — see below |
-| `organizations:write` | `POST /admin/organizations`. Useless to an organisation-scoped token — see below |
-| `audit:read` | `GET /admin/audit-events`. **Not implied by any write scope** — see below |
+| `subjects:export` | `GET /admin/subjects/{id}/export`: everything kept about one person. **Not implied by any other scope** (see below) |
+| `organizations:write` | `POST /admin/organizations`. Grants nothing to an organisation-scoped token (see below) |
+| `audit:read` | `GET /admin/audit-events`. **Not implied by any write scope** (see below) |
 | `privileged-users:write` | Needed as well as the route's own scope to write on a user who may impersonate, or on a group that confers it (including its membership). See [groups in the Admin API](admin-api.md#groups) |
 | `relations:read` | `GET /admin/organizations/{orgID}/relations` |
 | `relations:write` | Grant and revoke relations, and nothing else about the organisation, for an application that keeps its own. `organizations:write` satisfies both |
 | `tokens:read` | `GET /admin/tokens` |
-| `tokens:write` | `POST /admin/tokens`, rotate and revoke, each only for a token no wider than the caller — see below |
+| `tokens:write` | `POST /admin/tokens`, rotate and revoke, each only for a token no wider than the caller (see below) |
 
 **A write scope implies the matching read scope.** `clients:write` can read a
 client without also being granted `clients:read`. A token that may change a thing
-has no reason to be blind to it. Requiring both would also have silently removed
-access from every token already issued, the day read endpoints appeared. The
-implication runs one way only: a read scope never grants a write.
+can also read it. Requiring both would also have removed access from every token
+already issued when the read endpoints were added. The implication runs one way
+only: a read scope never grants a write.
 
 **Groups get their own pair rather than riding on `users:*`.** A group decides
 which applications its members reach. So granting the ability to edit membership
@@ -85,7 +83,7 @@ is granting application access, which is a different decision from being able to
 reset a password.
 
 **`subjects:erase` is separate from `users:write`** because a token that may
-rename a person should not thereby be able to destroy one irreversibly.
+rename a person should not thereby be able to erase one irreversibly.
 
 **`subjects:export` is separate from `users:read`** for the reason `audit:read`
 is. An export is all of one person at once: their sessions, what each application
@@ -93,12 +91,12 @@ was given and the trail of their account. A token that may look a person up
 should not thereby be able to take all of that. See [exporting a person's
 data](data-export.md).
 
-**`privileged-users:write` is separate because the alternative is a ladder.**
-Without it, a `users:write` token could change the email address of someone
-who may [impersonate](impersonation.md). It could then recover their account. A
-`groups:write` token could add the person who holds it to a group that may
-impersonate.
-Either way the lesser credential becomes the greater one. Only a few tokens need
+**`privileged-users:write` is separate so that a lesser token cannot gain
+more access.** Without it, a `users:write` token could change the email address
+of someone who may [impersonate](impersonation.md). It could then recover their
+account. A `groups:write` token could add the person who holds it to a group that
+may impersonate. Either way, the lesser token would gain the power to
+impersonate. Only a few tokens need
 this scope. Most do not, and they keep working on everyone else.
 
 ## Minting, rotating and revoking over the API
@@ -114,8 +112,8 @@ only for a token no wider than itself**, in every way a token can be wide:
 - The token cannot outlive the caller.
 
 Rotation is held to the same rule, because rotating a token hands over a working
-secret for it. A narrow token able to rotate a wide one would have become the
-wide one. Revocation is held to it too, or a token for one client could revoke the
+secret for it. A narrow token able to rotate a wide one would gain the wide
+one's access. Revocation is held to it too, or a token for one client could revoke the
 organisation's main credential. Every token may rotate or revoke itself.
 
 A token minted over the API **always expires**: ninety days unless
@@ -167,13 +165,10 @@ clients can still create a group if it holds `groups:write`.
 existed carries. The restriction is opt-in, for the same reason
 [`If-Match`](admin-api.md#conditional-writes) is.
 
-**An empty list means *none*, not everything.** The two are deliberately
-different. A `[]` that read as unrestricted is how a narrowing feature becomes a
-widening one. It happens the first time somebody clears a list intending to
-revoke access, and grants all of it instead.
+**An empty list means *none*, not everything.** If `[]` meant unrestricted, an
+administrator who cleared a list to revoke access would grant all of it instead.
 
-Reads are narrowed as well as writes. A read boundary that does not match the
-write boundary is one an integrator will find and use.
+Reads are narrowed as well as writes, to the same objects.
 
 **Client IDs match exactly.** They are case-sensitive keys, so `app` and `APP` are
 two clients, and a token for one cannot touch the other. The comparison was once
@@ -196,23 +191,23 @@ to read the entire organisation's trail, every other client's events included.
 
 **`organizations:write` needs an unscoped token as well as the scope.** Holding it
 on a token scoped to one organisation grants nothing. Creating an organisation is
-the one write with no organisation to be scoped to. An organisation that can
-provision organisations has escaped the isolation everything else enforces. It
-could create a sibling, and then act on it with a token for the new organisation.
+the one write with no organisation to be scoped to. An organisation's token that
+could create organisations would be outside the isolation everything else
+enforces. It could create a sibling, and then act on it with a token for the new organisation.
 Issue the scope only to a provisioning system, and separately from the scopes that
 administer the people inside an organisation.
 
 A missing scope is **403 with the scope named**, not a bare "forbidden". This is
-an administrator-facing API, and an opaque refusal turns a one-line fix into an
-afternoon. The answer names the scope the token lacks:
+an administrator-facing API, and the name tells the administrator what to fix.
+The answer names the scope the token lacks:
 
 ```json
 {"error":"insufficient_scope","detail":"this token does not hold users:write"}
 ```
 
-`*` exists but **cannot be granted to a stored token**. A saved credential that can
-do everything is the thing scopes exist to replace. It belongs only to the
-break-glass path below.
+`*` exists but **cannot be granted to a stored token**. Scopes exist to replace a
+stored credential that can do everything. `*` belongs only to the break-glass path
+below.
 
 ## The organisation boundary
 
@@ -223,9 +218,9 @@ decided:
 - the request body, on a create;
 - the existing row, on an update, inside the same transaction that would modify it.
 
-Enforcing it in only one leaves a boundary that holds for new records and not for
-edits. That is worse than none, because it reads as enforced. `patchClient` had no
-organisation lookup at all before this. It changed a client without ever reading
+Enforcing it in only one would leave a boundary that holds for new records and not
+for edits, while appearing enforced. `patchClient` had no organisation lookup
+before this. It changed a client without ever reading
 which organisation owned it, so one was added.
 
 This was proved through the real handlers, not only through the helper:
@@ -248,21 +243,20 @@ replica, or a support dump would otherwise hand over live administrative
 credentials for every organisation. The secret is printed once and cannot be
 recovered. If it is lost, revoke it and mint another.
 
-SHA-256 is right here, where Argon2 is right for passwords. A token is a 256-bit
+SHA-256 suits a token, where a password needs Argon2. A token is a 256-bit
 random value, not one a person chose, so there is nothing to brute force.
 "Stretching", the deliberate slowness of a password hash, would only add cost to
-the hottest path.
+the most frequent path.
 
 Tokens carry a `sgnadm_` prefix, so a secret scanner can spot one in a commit or a
-log. Whoever finds a loose string also knows what they are holding.
+log. Whoever finds one also knows what it is.
 
 ## Break-glass
 
 The environment token, `SIGNARI_ADMIN_TOKEN`, is kept as a "break-glass"
 credential: the one for an emergency, when nothing else works. It still works,
-still grants everything, and still needs **no database**. That is the point of
-keeping it. If the database is the thing that is broken, a credential stored in it
-cannot help you.
+still grants everything, and still needs **no database**. It is kept for when the
+database is broken, since a credential stored in the database cannot help then.
 
 It is treated as exceptional rather than equivalent:
 
@@ -277,12 +271,12 @@ tokens. That is the better configuration, and it is what the live test used.
 
 The old check was a constant-time comparison against one environment variable.
 The reasoning was that a database lookup turns a guessing attempt into a query.
-That was sound about load, and wrong about risk: it also meant no revocation, no
-expiry, no attribution and no organisation boundary.
+That avoided load, but it also meant no revocation, no expiry, no attribution and
+no organisation boundary.
 
-The lookup is one indexed probe on a SHA-256. Guessing is not the threat against a
-256-bit random token. Leaking is, and leaking is what the old design had no answer
-to. Revocation takes effect on the **next request**, with no restart:
+The lookup is one indexed probe on a SHA-256. A 256-bit random token cannot be
+guessed. The risk is a leak, and the old design could not revoke a leaked token.
+Revocation takes effect on the **next request**, with no restart:
 
 ```
 valid token          -> 200
@@ -296,15 +290,14 @@ tells an attacker which of their guesses was once real.
 ## Attribution in the audit trail
 
 `core.audit_events.admin_token_id` names the credential behind each change. The
-trail then points at something somebody can revoke, rather than a role everybody
-shares.
+trail then names a credential that can be revoked, rather than one shared by every
+program.
 
-Adding it surfaced that **`PATCH /admin/clients/{id}` wrote no audit event at
-all**. Disabling a client is the emergency lever for cutting a compromised
-integration off from every person at once. There was no record of who pulled it.
-There is now.
+Adding it showed that **`PATCH /admin/clients/{id}` wrote no audit event**.
+Disabling a client cuts a compromised integration off from every person at once,
+and there was no record of who did it. It is now audited.
 
-### The hash-chain trap
+### Attribution and the hash chain
 
 Each audit entry is hashed together with the one before it, so the entries form a
 "chain" that shows any edit. The attribution is inside the chain hash. Attribution
@@ -314,14 +307,13 @@ record that looks intact while naming the wrong credential.
 But it is hashed **only when set**. Appending an empty string plus its separator
 still changes the digest. So hashing it unconditionally invalidated every row
 written before the field existed. The table is append-only and those rows cannot
-be rehashed, so the entire history read as tampered. That is indistinguishable
-from a real attack, which is the most useless possible failure for an integrity
-mechanism.
+be rehashed, so the entire history read as tampered, which looks the same as a
+real attack.
 
-That is not hypothetical. The first version did exactly this, and it was caught
-by the existing chain-verification tests failing on rows they had always passed.
+The first version did this, and the existing chain-verification tests caught it by
+failing on rows they had always passed.
 `TestExistingChainSurvivesTheAttributionField` now pins the rule by computing the
-pre-field formula independently, so the trap cannot be walked back into.
+pre-field formula independently.
 
 ## Moving the Laravel console onto a scoped token
 
@@ -337,10 +329,10 @@ signari admin-token create -name "laravel console (prod)" -org <org-uuid> \
 # engine's own if nothing else needs break-glass
 ```
 
-The console reports a refusal in words rather than a status code. The engine
-names the missing scope on purpose, and burying that in a JSON dump wastes it:
+The console reports a refusal in words rather than a status code, so the scope the
+engine names is shown to the administrator:
 
-| engine answers | operator sees |
+| engine answers | administrator sees |
 | --- | --- |
 | `403 insufficient_scope` | "this token does not hold users:write" |
 | `403 outside_token_organisation` | "this token may only act on organisation …" |
@@ -372,7 +364,7 @@ The console reads these settings:
 
 | console setting | |
 |---|---|
-| `SIGNARI_ISSUER` | The issuer operators sign in at, as its discovery document names it |
+| `SIGNARI_ISSUER` | The issuer administrators sign in at, as its discovery document names it |
 | `SIGNARI_CONSOLE_CLIENT_ID`, `SIGNARI_CONSOLE_CLIENT_SECRET` | The console's client. Both unset, the console signs in with its local accounts as before |
 | `SIGNARI_CONSOLE_REDIRECT_URI` | Where Signari returns to; `<console>/signari/callback` unless set |
 
@@ -389,7 +381,7 @@ engine reads the session, the person, the client's designation and the roles. So
 revoking the person's session in Signari, deactivating them or taking their role
 away signs them out of the console on their next click. The console's
 organisation is the one the engine names. If Signari is unreachable, the request
-is refused rather than served on a sign-in nothing can confirm.
+is refused rather than served on a sign-in that cannot be confirmed.
 
 What they see follows their roles, as the engine names them on that request. A
 screen needs the read scope for what it shows: `users:read` for people,
@@ -398,8 +390,8 @@ for the configuration screens. A person who holds no role is not an administrato
 at all.
 
 The console reads its screens from the database views under its own role, so
-this is what keeps an `app-manager` out of the people screen. Every write is the
-engine's to refuse besides. A `user-manager` delegated over a group sees that
+this is what keeps an `app-manager` out of the people screen. The engine also
+checks every write. A `user-manager` delegated over a group sees that
 group's members on the people screen, and nobody else. The Admin API holds what
 they change to the group.
 

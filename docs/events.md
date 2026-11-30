@@ -24,7 +24,7 @@ signari events subscribe -org <uuid> -name siem \
 ```
 
 The signing secret is printed **once**. It is stored sealed with the root key and
-never shown again, so a database copy is not a licence to forge events. An
+never shown again, so a copy of the database cannot be used to forge events. An
 administrator who loses it rotates it, rather than reading it back.
 
 The other `signari events` commands list, test, rotate, enable and remove a
@@ -45,32 +45,30 @@ the same way.
 
 `-events` names types from the [catalogue](#event-catalogue). A name nothing records
 is refused, with the nearest one suggested: `login.failure` is answered with
-`login.failed`. Until October 2026 such a name was stored, and the subscription
-received nothing and looked configured.
+`login.failed`. Before October 2026 such a name was stored, and the subscription
+received nothing.
 
 The test delivery's type, `signari.test`, is not recorded and is in no catalogue.
 It goes to the subscription named, whatever its filter.
 
 ## Deliveries go through the outbox
 
-Signari could post each event from the request path, while it answers the request
-that caused the event. That would make every sign-in as slow, and as reliable, as
-the slowest subscriber. An event whose subscriber was down would be lost. That is
-the failure mode of every "notification webhook" that is really a background task
-and a hope.
+Posting each event from the request path, while Signari answers the request that
+caused it, would make every sign-in as slow, and as reliable, as the slowest
+subscriber. An event whose subscriber was down would be lost.
 
-Signari's "outbox" is a queue of deliveries, kept in the database. It already had
-attempts, a capped backoff between them, and "parking", which sets aside a delivery
-that keeps failing. [Back-Channel Logout](logout.md) needed them. Events use the same machinery:
+Signari's "outbox" is a queue of deliveries, kept in the database. It has
+attempts, a capped backoff between them, and "parking", which sets aside a
+delivery that keeps failing. [Back-Channel Logout](logout.md) uses it too. Events
+use it like this:
 
-- The event and the intent to deliver it **commit in the same transaction**. There
+- The event and the intent to deliver it commit in the same transaction. There
   is no window where the log says something happened and nothing was ever sent.
-- There is one outbox row **per (event, subscriber)**. A slow subscriber cannot
-  hold up a fast one, and a permanently failing one can be parked alone.
+- There is one outbox row per (event, subscriber). A slow subscriber cannot hold
+  up a fast one, and a permanently failing one can be parked alone.
 - After 10 consecutive failures, roughly a day under capped backoff, the
-  subscription is **disabled with the reason recorded**. The reason is visible in
-  `signari events list`. A subscription that stopped working is a fact, not a
-  silence.
+  subscription is disabled with the reason recorded. The reason is visible in
+  `signari events list`.
 
 ## Every delivery is signed
 
@@ -87,18 +85,16 @@ Signari-Event-Type: login.failed
 by a full stop, with that subscription's secret. An HMAC is a hash-based message
 authentication code (MAC), which only a holder of the secret can make.
 
-**The timestamp is inside the MAC.** Signing only the body means a captured
-delivery can be replayed forever. A subscriber then cannot tell a live event from
-last month's. With `t` covered, changing it invalidates the signature. So a
-subscriber can refuse anything older than a few minutes, and mean it.
+The timestamp is inside the MAC. If only the body were signed, a captured
+delivery could be replayed at any time, and a subscriber could not tell a live
+event from last month's. With `t` covered, changing it invalidates the signature,
+so a subscriber can refuse anything older than a few minutes.
 
-**The separator matters.** Without it, `(t=1, body="23")` and `(t=12, body="3")`
-produce the same MAC. A signature that is ambiguous about what it signed is not a
-signature.
+The full stop between the two is needed. Without it, `(t=1, body="23")` and
+`(t=12, body="3")` produce the same MAC.
 
-The scheme is deliberately the one Stripe uses. A subscriber's engineers have
-almost certainly implemented it before. A verification routine somebody already got
-right is worth more than an original one.
+The scheme is the one Stripe uses, so many subscribers will have implemented it
+before.
 
 ### Verifying a delivery
 
@@ -148,35 +144,34 @@ func verify(secret, header string, body []byte, tolerance time.Duration) error {
 }
 ```
 
-This depends on three things that are often got wrong:
+A verifier must get three things right:
 
-- **The RAW body.** Verify the bytes as received, before any JSON decode. If you
+- **The raw body.** Verify the bytes as received, before any JSON decode. If you
   decode and re-encode, the key order, spacing and number formatting are your
   library's, not Signari's, and a correct delivery fails to verify.
 - **Reject before parsing.** An unverified body is attacker-supplied input. A
   handler that decodes first has already acted on it.
-- **A tolerance you actually enforce.** A few minutes. Without one, the timestamp
-  is decoration, and a captured delivery replays forever.
+- **An enforced tolerance.** A few minutes. Without one, the timestamp checks
+  nothing, and a captured delivery can be replayed at any time.
 
 Signari's own implementation of this MAC is `Sign` in `internal/outbox`. It is
-exported so that a test can call the same function the sender uses. Two
-implementations of one MAC is one implementation and one bug.
+exported so that a test can call the same function the sender uses, rather than
+a second implementation.
 
-## The URL is treated as hostile
+## Which addresses Signari delivers to
 
 A webhook URL is a place where Signari will make a request, to an address somebody
-else chose. That makes it a proxy inside the trust boundary. The classic use of one
-is to reach what the attacker cannot: `169.254.169.254` for cloud instance
-credentials, `127.0.0.1` for the Admin API, or `10.0.0.0/8` for the rest of the
-virtual private cloud (VPC).
+else chose. An attacker can use it to reach addresses they cannot reach
+themselves: `169.254.169.254` for cloud instance credentials, `127.0.0.1` for the
+Admin API, or `10.0.0.0/8` for the rest of the virtual private cloud (VPC).
 
-So the check is **at dial time, not at save time**. Validating the hostname when
-the subscription is saved checks a *name*. The request is made to an *address*, and
+So the check is made at dial time, not at save time. Validating the hostname when
+the subscription is saved checks a name. The request is made to an address, and
 the two are joined by the Domain Name System (DNS), which the name's owner controls.
 
 A host can resolve publicly when it is checked, and to `169.254.169.254` when it is
-dialled. That defeats any amount of URL parsing. It is called "DNS rebinding", and
-it is not exotic.
+dialled. This is called "DNS rebinding", and no check of the URL alone can stop
+it.
 
 These addresses are refused:
 
@@ -186,7 +181,7 @@ These addresses are refused:
 - multicast;
 - unspecified;
 - unique-local IPv6;
-- the same addresses wearing an IPv4-mapped IPv6 shape (`::ffff:127.0.0.1`).
+- the same addresses written as IPv4-mapped IPv6 (`::ffff:127.0.0.1`).
 
 Every redirect hop is dialled through the same check, and a redirect from https to
 http is refused outright.
@@ -194,22 +189,21 @@ http is refused outright.
 The address must be `https` only, enforced by a CHECK constraint as well as at save
 time.
 
-## The response is not an instruction
+## Responses
 
-Any 2xx answer is success, and everything else is a failure, **including 410
-Gone**. A subscriber that means "stop sending" says so by having its subscription
+Any 2xx answer is success, and everything else is a failure, including 410
+Gone. A subscriber that means "stop sending" says so by having its subscription
 removed (`signari events remove`). Treating a status code as an instruction to
 unsubscribe would let anyone who can answer that URL turn the events off.
 
-The body is drained and discarded. A webhook response is not an instruction, and
-reading one is how a subscriber starts driving Signari.
+The body is drained and discarded, so a subscriber cannot use it to make Signari
+do anything.
 
 ## At-least-once
 
 Signari delivers each event "at least once", so a subscriber can receive the same
-event more than once. A network that loses the response after Signari sent the
-request looks exactly like one that lost the request. Retrying is the only safe
-reading.
+event more than once. When a response is lost, Signari cannot tell whether the
+request arrived, so it sends the event again.
 
 `Signari-Event-Id` is stable across retries. A subscriber can use it to be
 "idempotent", ignoring a delivery it has already handled, without parsing the body.
@@ -220,20 +214,20 @@ Every audited event can be published. The "fan-out", which queues an event for e
 subscription that wants it, lives inside `audit.Write`. So no code path can record
 an event without it being deliverable.
 
-Dozens of places record events. A fan-out written at each one would be missing from
-some of them. An administrator would find that out when their alerting never fired
-for the one type that mattered.
+Dozens of places record events, and a fan-out written at each one could be left
+out of some of them.
 
 Filtering is per subscription. An empty `-events` means every event in the
-organisation. That is a choice an administrator makes, not a default they inherit.
+organisation.
 
-Matching is exact: subscribing to `login` does not quietly subscribe you to
+Matching is exact: subscribing to `login` does not subscribe you to
 `login.failed`. To take a whole family, say so. `-events 'admin.*,login.failed'`
 receives every event under `admin.` as well, including ones added in a later
 release.
 
-A family no event belongs to is refused, as a misspelt name is. A subscription that
-can never fire looks exactly like a quiet one.
+A family no event belongs to is refused, as a misspelt name is. Otherwise a
+subscription that can never receive anything would look like one that has had no
+events yet.
 
 ## Event catalogue
 

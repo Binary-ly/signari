@@ -72,8 +72,8 @@ Some things in the export cannot come across:
 - **The subject.** Zitadel sends each person's ID as `sub`. That ID is a
   number written as text. An account's ID here, which is what Signari sends, is a
   universally unique identifier (UUID). An application that keyed its accounts on
-  `sub` meets every person as a stranger. The report says how many people this
-  applies to.
+  `sub` will not match anyone to their existing account. The report says how many
+  people this applies to.
 - **Machine accounts.** They sign in with a key or a secret, and neither is exported.
   Register whatever uses one as a client.
 - **Administrative roles**, such as `ORG_OWNER` and project roles held as a member.

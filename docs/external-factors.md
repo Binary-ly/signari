@@ -84,7 +84,7 @@ The challenge carries these claims:
 
 | Claim | |
 |---|---|
-| `iss` | This server. |
+| `iss` | Signari's issuer. |
 | `aud` | The service's registered `issuer`. |
 | `sub` | The person. The answer must name the same one. |
 | `login_hint` | Their username, or else their address, for a service that keys people on those. Absent when they have neither. |
@@ -117,12 +117,12 @@ Signari refuses an answer in each of these cases:
 
 | Refused | Why |
 |---|---|
-| A symmetric algorithm, or `none` | A shared key is one this server would hold, so it could have written the answer itself. |
+| A symmetric algorithm, or `none` | Signari would hold a shared key too, so it could have written the answer itself. |
 | Any other `typ` | An ID token the service signed with the same key is not an answer. |
 | A key that is not registered | |
-| Another `iss`, or an `aud` that is not this server | |
+| Another `iss`, or an `aud` that is not Signari's issuer | |
 | Another `sub` | The person challenged is the person answered about. |
-| An `amr` value that was not registered | The whole answer, rather than the value: dropping it would sign somebody in on a claim nobody agreed to read. |
+| An `amr` value that was not registered | The whole answer is refused, not only the value, so nobody is signed in on an answer carrying a claim that was not registered. |
 | A nonce already spent, expired, or issued to another sign-in | Each is good once, for one person at one service. |
 | Two `response` parameters | What was verified and what was recorded must describe the same request. |
 

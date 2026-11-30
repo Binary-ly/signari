@@ -18,11 +18,11 @@ scopes are in [Admin API access](admin-tokens.md).
 ## Conditional writes
 
 **Every mutation accepts an `If-Match` precondition, and every response carries an
-`ETag`.** This is the part worth reading even if you skim the rest.
+`ETag`.**
 
-The problem it solves is ordinary and silent. Two administrators open the same
-client. The first disables it. The second, working from a page rendered before
-that, saves an unrelated change, and the client is enabled again. Nobody is told.
+This prevents lost updates. Two administrators open the same client. The first
+disables it. The second, working from a page rendered before that, saves an
+unrelated change, and the client is enabled again. Neither is told.
 The audit trail records two successful updates, because both were.
 
 To prevent it, keep the `ETag` from a read, and send it back as `If-Match` with
@@ -53,18 +53,17 @@ written** and you are told both versions:
 }
 ```
 
-Three properties are worth stating because each is a decision:
+Three rules apply:
 
 - **A refused precondition writes nothing.** The check runs inside the
-  transaction, holding a row lock, before the handler's work. A 412 that arrived
-  after the change had committed would be worse than no precondition at all.
+  transaction, holding a row lock, before the handler's work, so a 412 never
+  arrives after the change has committed.
 - **A malformed `If-Match` is refused, not ignored.** `If-Match: 42` is unquoted,
   which Request for Comments (RFC) 7232 does not permit, and gets a 400. Ignoring
   it would perform an unconditional write for a caller who asked for a
-  conditional one. That is the failure mode this feature exists to remove.
+  conditional one.
 - **Omitting `If-Match` is unconditional**, exactly as before. Preconditions are
-  available, not mandatory. A mandatory one would break every existing caller, and
-  be worked around by the first person in a hurry.
+  available, not mandatory. A mandatory one would break every existing caller.
 
 `If-Match: *` means "if any configuration exists", per RFC 7232 §3.1.
 
@@ -207,7 +206,7 @@ abbreviations. Each is explained in the [glossary](glossary.md):
 | `DELETE /admin/instances/{instanceID}/held-trust-marks` | `?type=...&issuer=...` stops publishing it, as `signari trust-mark drop` does. `404 trust_mark_not_found` when the entity holds none of that type from that issuer. Audited `admin.trust_mark_dropped` |
 | `POST /admin/instances/{instanceID}/trust-mark-delegations` | `{"type": "...", "delegate": "https://issuer.example", "lifetime_s": 31536000, "ref": ""}` authorises another entity to issue marks of a type this one owns, as `signari trust-mark delegate` does, and answers the signed `delegation` for the delegate to present; nothing else is stored. Readers check it against the owner keys the Trust Anchor publishes. Audited `admin.trust_mark_delegated` |
 | `GET /admin/instances/{instanceID}/webauthn` | The identity the instance's passkeys are bound to, which WebAuthn calls the "Relying Party": `rp_id` (empty while passkeys are unavailable), `rp_display_name`, and the `related_origins` a passkey made under it may also be used from. `config:read` and an unscoped token |
-| `PUT /admin/instances/{instanceID}/webauthn` | `{"rp_id": "example.com", "rp_display_name": "Example", "related_origins": []}` sets them, as `signari instance webauthn` and `related-origins` do. The RP ID is a bare registrable domain, never an address, scheme, port or path (`400 invalid_rp_id`); each origin is an `https` origin written as a browser writes it (`400 invalid_related_origin`). Changing an RP ID already set makes every passkey registered under it unusable for good, so it is `409 rp_id_change_unconfirmed` unless `"replace_rp_id": true`, and the answer names the `replaced_rp_id`. Audited `admin.instance_webauthn_set`; `organizations:write` and an unscoped token, honours `If-Match` |
+| `PUT /admin/instances/{instanceID}/webauthn` | `{"rp_id": "example.com", "rp_display_name": "Example", "related_origins": []}` sets them, as `signari instance webauthn` and `related-origins` do. The RP ID is a bare registrable domain, never an address, scheme, port or path (`400 invalid_rp_id`); each origin is an `https` origin written as a browser writes it (`400 invalid_related_origin`). Changing an RP ID already set makes every passkey registered under it permanently unusable, so it is `409 rp_id_change_unconfirmed` unless `"replace_rp_id": true`, and the answer names the `replaced_rp_id`. Audited `admin.instance_webauthn_set`; `organizations:write` and an unscoped token, honours `If-Match` |
 | `GET /admin/instances/{instanceID}/issuer-aliases` | Legacy issuers the instance also claims while applications move across: each `issuer`, its `retire_after` (null for none planned) and how many clients are `pinned_clients` to it. `config:read` and an unscoped token |
 | `POST /admin/instances/{instanceID}/issuer-aliases` | `{"alias": "https://old.example.com", "retire_after": "2026-12-31T00:00:00Z"}` claims one, as `signari instance add-alias` does: accepted by userinfo, introspection and the other token checks from the next request. An `https` URL with no query, fragment or trailing slash, not an instance's own issuer nor another's alias, with any retirement in the future (`400 invalid_issuer_alias`). Audited `admin.issuer_alias_added` |
 | `PATCH /admin/instances/{instanceID}/issuer-aliases` | `{"alias", "retire_after"}` retires one, now when `retire_after` is left out, as `signari instance retire-alias` does: clients pinned to it get the instance's own issuer from then on. Audited `admin.issuer_alias_retired` |
@@ -226,9 +225,9 @@ schemas name every one there is. Pin `/admin/v1/` to be held to that.
 
 **The OpenAPI document is derived, not written.** It cannot describe a route that
 is not registered, or omit one that is. Each operation carries the scope the
-engine actually enforces, taken from the same `auth(scope, …)` wrapper that
-enforces it. So a client generated from it calls the routes that exist, with the
-scopes they need, rather than those somebody last remembered to document.
+engine enforces, taken from the same `auth(scope, …)` wrapper that enforces it.
+So a client generated from it calls the routes that exist, with the scopes they
+need, rather than whatever was last documented by hand.
 
 Each operation has typed schemas too. The request body's schema is taken from the
 type the handler decodes, so it cannot name a field the engine does not read. The
@@ -242,9 +241,7 @@ unseen. The meaning of each field, what absent does, stays on this page. Until
 October 2026 the document had no bodies at all.
 
 The OpenAPI document needs no token. It describes the shape of the API and no
-data, the same facts you are reading here. Requiring a token to read the
-description of how to use a token costs an integrator an hour and an attacker
-nothing.
+data, the same facts you are reading here.
 
 Every timestamp is RFC 3339 with the offset's minutes (`2026-10-22T14:51:46.035024+02:00`).
 Most read endpoints wrote `+02`, which RFC 3339 does not allow and a strict parser
@@ -354,7 +351,7 @@ No organisation may register `<issuer>/admin` as a resource server of its own.
 
 | | |
 |---|---|
-| `POST /admin/organizations` | Provision an organisation. `slug`, `display_name`, and `instance_id` — the last required only when the deployment has more than one instance. Needs `organizations:write` **and an unscoped token** |
+| `POST /admin/organizations` | Provision an organisation. `slug`, `display_name`, and `instance_id`, which is required only when the deployment has more than one instance. Needs `organizations:write` **and an unscoped token** |
 | `GET /admin/organizations` | Every organisation, with its `status`, for an unscoped token; its own for a scoped one. `config:read` |
 | `GET /admin/organizations/{orgID}` | One organisation and its `status`. `config:read` |
 | `PATCH /admin/organizations/{orgID}` | `{"status": "suspended"}` or `"active"`. Suspended, the organisation is refused at every entry point from the next request: sign-in by any method, the sessions it has, its clients at every OAuth and OIDC endpoint, its tokens at userinfo and introspection, LDAP binds, RADIUS, SCIM provisioning, its outposts (AuthZEN and LDAP), sign-up, recovery and passkey links, and its own admin tokens, which get 403 `organisation_suspended`. **Nothing is ended**: reactivated, a session or grant with time left resumes, so end them as well if that is what you mean. Audited `admin.organization_suspended` / `admin.organization_reactivated`. Needs `organizations:write` **and an unscoped token**, since an organisation that could lift its own suspension would not be suspended; honours `If-Match`. `signari instance org-status` does the same |
@@ -379,7 +376,7 @@ No organisation may register `<issuer>/admin` as a resource server of its own.
 | `POST /admin/organizations/{orgID}/uma/requests/{requestID}/approve` | `{"relation": "viewer"}` grants the relation to the requesting party on every resource the request names, in the authorization model, and approves it, together, as `signari uma approve` does; the client's next poll passes. `"expires_at"` grants it until then (`400 invalid_expiry` when it has passed). A relation that would not satisfy every scope asked for is `400 relation_does_not_satisfy` with the `relations` that would, an organisation with no model is `409 no_authorization_model`, and a request already decided is `409 already_decided`. The decision names the person when the token is one's own. Audited `admin.uma_request_approved`; `organizations:write` |
 | `POST /admin/organizations/{orgID}/uma/requests/{requestID}/deny` | Close the request, granting nothing; the client learns it on its next poll, as `request_denied`. Audited `admin.uma_request_denied` |
 | `GET /admin/organizations/{orgID}/attesters` | The Trusted Client Attesters whose client attestations the organisation accepts: each `name`, how many `keys`, its `description` and when it was `created_at`. Never the keys. `config:read` |
-| `PUT /admin/organizations/{orgID}/attesters/{name}` | `{"jwks": {"keys": […]}, "description"}` trusts the attester's public key set, or replaces it, as `signari attester add` does; a description left out keeps the one it had. A set that does not parse, holds no keys or an unusable one, or holds a **private** key (which would let this server forge the attestations it verifies) is `400 invalid_attester`. Audited `admin.attester_set`; `organizations:write`, honours `If-Match` |
+| `PUT /admin/organizations/{orgID}/attesters/{name}` | `{"jwks": {"keys": […]}, "description"}` trusts the attester's public key set, or replaces it, as `signari attester add` does; a description left out keeps the one it had. A set that does not parse, holds no keys or an unusable one, or holds a **private** key (which would let Signari forge the attestations it verifies) is `400 invalid_attester`. Audited `admin.attester_set`; `organizations:write`, honours `If-Match` |
 | `DELETE /admin/organizations/{orgID}/attesters/{name}` | Stop trusting it: an attestation it signed is refused from the next request. `404 attester_not_found` for none of that name. Audited `admin.attester_removed` |
 | `GET /admin/organizations/{orgID}/external-factors` | The services an [`external_factor` stage](external-factors.md) may ask: each one's `name`, `url`, `issuer`, `amr`, how many `keys`, and `created_at`. Its keys are counted, not shown. |
 | `PUT /admin/organizations/{orgID}/external-factors/{name}` | `{"url", "issuer", "jwks": {"keys": […]}, "amr": ["otp"]}` registers a service, or replaces what is under that name, as `signari external-factor add` does. `400 invalid_external_factor` for a url that is not https, a private or shared key, or an `amr` that says how somebody arrived. Audited as `admin.external_factor_set`. |
@@ -490,15 +487,14 @@ No organisation may register `<issuer>/admin` as a resource server of its own.
 | `DELETE /admin/organizations/{orgID}/signup` | Close self-sign-up, as `signari signup disable` does; invitations and administrators still make accounts. `404 signup_off` when it was closed. Audited `admin.signup_rule_removed` |
 
 **Only an unscoped token may create an organisation.** A token scoped to one
-organisation is refused. An organisation that can provision organisations has
-escaped the isolation the rest of the product enforces: it could create a sibling
-and then act on it. This reuses the same `MayActOn` check every other write uses,
+organisation is refused. A token of one organisation that could create
+organisations would be outside the isolation the rest of Signari enforces: it
+could create a sibling and then act on it. This reuses the same `MayActOn` check every other write uses,
 rather than adding a second boundary that has to be kept in step.
 
-**There is no `DELETE`,** and that is a decision. Every person, client, session,
-token and audit event in a deployment hangs off an organisation. So a one-call
-deletion of an organisation is irreversible destruction of everything a customer
-has, reachable by one mistyped identifier.
+**There is no `DELETE`.** Every person, client, session, token and audit event in
+a deployment hangs off an organisation. So a one-call deletion would irreversibly
+remove everything in it, and one mistyped identifier would be enough to do it.
 
 Removing the data is a deliberate operation done with the database in front of
 you: `signari instance org-delete`. It says what would go, and asks for a code to
@@ -527,21 +523,18 @@ scope it is not registered for. That check runs at `/authorize`, the device and
 Client-Initiated Backchannel Authentication ([CIBA](glossary.md#ciba)) endpoints,
 `jwt-bearer` and `client_credentials`, and none of it changes here.
 
-What declaring buys is that a scope stops being a word somebody typed twice.
-Undeclared, `hr_records` exists only because the same string appears in a
-client's registered list and in a claim mapper's `required_scope`. Nothing
-connects them, so a typo in either is silent, and silent in the worst direction:
-the mapper waits for a scope no client can be granted, the claim is never
-released, and the configuration looks correct.
+Declaring a scope connects the places it is used. Undeclared, `hr_records` exists
+only because the same string appears in a client's registered list and in a claim
+mapper's `required_scope`. Nothing connects them, so a typo in either goes
+unreported: the mapper waits for a scope no client can be granted, the claim is
+never released, and the configuration looks correct.
 
-It also gives the consent screen something to say. `hr_records` tells a person
-nothing. A screen that cannot explain what is being asked for collects a click
-rather than a decision.
+It also gives the consent screen a description to show. `hr_records` alone tells
+a person nothing.
 
 `advertise` (default true) controls whether discovery lists it. A scope used only
-between a first-party client and its own resource server is not something a
-stranger needs to learn exists. Every advertised scope is a hint about what this
-deployment holds.
+between a first-party client and its own resource server need not be published,
+since every advertised scope is a hint about what the deployment holds.
 
 **The standard scopes cannot be declared.** `openid`, `profile`, `email`,
 `groups` and `offline_access` mean what the specifications say. A row appearing to
@@ -555,7 +548,7 @@ redefine one would be a setting that changes nothing.
 | `GET /admin/clients/{clientID}` | One client's whole configuration: every setting it has, by its column name (grant and response types, scopes, PKCE, token lifetimes, signing algorithm, authentication method and public `jwks`, mutual-TLS rule, sign-out endpoints, CIBA delivery, exchange, DPoP, hybrid review date, assertion issuers, claims redirects, portal fields and the rest), with its `redirect_uris` sorted. Never the secret hash or the registration token's. Until October 2026 it gave seven fields, so a caller could not compare a desired configuration with Signari's |
 | `POST /admin/clients` | Register a client. `require_pkce` defaults to `true` for confidential clients as well as public ones; `false` is an explicit opt-out and is refused for a public client |
 | `PATCH /admin/clients/{clientID}` | `enabled`, `require_pkce`, `may_exchange` and `exchange_audiences`. Only the fields sent are changed, and the response gives what was set. `enabled: false` holds from the next request: the client's outstanding access tokens introspect as inactive and are refused by userinfo, token exchange, transaction tokens and the credential endpoint. A resource server that checks only the signature accepts them until they expire, at most the client's access-token lifetime. A public client cannot drop PKCE, and cannot be granted token exchange (`400 confidential_client_required`). `exchange_audiences` replaces the list of audiences the client may exchange tokens for besides itself; an entry with whitespace is `400 invalid_audience`. `post_logout_redirect_uris` (replaces the list), `frontchannel_logout_uri` (empty clears) and `frontchannel_logout_session_required` register sign-out, see [signing out](logout.md#registering-an-applications-sign-out); a URI that breaks the redirect-URI rules is `400 invalid_logout_uri`. `access_token_ttl_s` (60 to 3600), `refresh_token_ttl_s` (300 to 31536000) and `refresh_reuse_grace_s` (0 to 30, one retry of a refresh whose answer was lost) set the token lifetimes, as `signari client set-lifetimes` does, and `id_token_signed_response_alg` (ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512 or EdDSA) what signs the client's tokens and `access_token_signed_response_alg` what signs its access tokens alone, `""` going back, as `signari client set-alg` does, `authorization_signed_response_alg` what signs its authorization responses, holding it to asking for them signed ([jarm](jarm.md)), `userinfo_signed_response_alg` what signs its userinfo responses, `introspection_signed_response_alg` what signs an introspection answer it asks for as a JWT, `id_token_encrypted_response_alg`, `userinfo_encrypted_response_alg`, `authorization_encrypted_response_alg` and `introspection_encrypted_response_alg` with their `_enc` what is encrypted to it, as `signari client set-encryption` does ([response encryption](response-encryption.md)), `roles_claim` the claim they carry a person's roles in the application under, as `signari client set-roles-claim` does, `login_ui_url` the page of [its own](headless-sign-in.md) a sign-in is sent to, as `signari client set-login-ui` does, `subject_type`, `public` or [`pairwise`](pairwise-subjects.md), and `sector`, as `signari client set-subject-type` does, `security_profile`, `none`, [`fapi2`](fapi2.md) or `fapi2-message-signing`, as `signari client set-profile` does, judged on where the whole request leaves the client, and `access_token_format`, `jwt` or `opaque`, as `signari client set-token-format` does, refused unless the instance holds an active key of it; `require_pushed_authorization_requests` and `first_party` are the switches `client set-par` and `client set-first-party` set; `admin_api` designates the client for the Admin API, as `client set-admin-api` does, and needs `privileged-users:write` (see [Administrative roles](#administrative-roles)); changing, deleting or rotating the secret of a designated client needs it too (`403 privileged_target`); `issuer_alias` pins the client to a live alias of its instance (`""` clears), as `client set-issuer-alias` does; `minimum_acr` (`"1"` to `"4"`: a single factor, multi-factor, multi-factor with a passkey or security key, or with a key bound to its device) is the weakest authentication the client accepts, as `client set-acr` sets it; `consent_lifetime_s` (3600 to 315360000, or 0 for never) is how long a person's consent to it lasts before they are asked again, as `client set-lifetimes -consent-ttl` sets it; out of bounds is `400 invalid_client_setting`. Through the same code as their CLI verbs, so the two refuse alike: `grant_types` (`client set-grants`, each one this server dispatches), `backchannel_token_delivery_mode` and `backchannel_client_notification_endpoint` (`client set-ciba`; either alone keeps the other), `allow_hybrid` with `hybrid_review_by` (`client set-hybrid`, YYYY-MM-DD; `false` turns it off and takes `code id_token` out of the response types), `claims_redirect_uris` (`client set-claims-redirects`, https and no fragment), `dpop_bound_access_tokens` (`client set-dpop`), `exchange_requires_audience_match` (`client set-exchange-containment`) and `jwt_bearer_providers` (`client set-assertion-issuers`, each a provider of the client's organisation), and `authorization_detail_types`, the whole list of RFC 9396 types it may ask for, each one its organisation registered (`rar allow` adds one; `400 invalid_authorization_details_type` names one it did not). `localized_names`, the client's name in other languages by BCP 47 tag, `{"ja": "日本語の名前"}`, replacing what it had, `{}` for none (`client name`; `400 invalid_client_name` for a tag that is not one, two tags differing only in case, an empty name or more than 32; see [applications that register themselves](dynamic-registration.md#the-name-in-other-languages)); the client's record reads it back. `jwks` (`client set-keys`: public keys only, and it moves the client to `private_key_jwt` and drops its secret, unless `keep_auth_method` is true) and the mutual-TLS rule (`client set-tls`: `tls_subject_dn`, `tls_san_dns`, `tls_san_uri`, `tls_san_ip`, `tls_san_email` or a self-signed `tls_certificate` in PEM, exactly one, which replaces the rule; `tls_bound_tokens` alone keeps it). And what only `signari apply` set, held as it holds them: `display_name`, `redirect_uris` (replaces the set, at least one, each by the shared redirect rules), `scopes` (each standard or declared for the organisation), `initiate_login_uri`, `logo_uri` and `portal_hidden`; and `backchannel_logout_uri` (https, no fragment, which a dynamic registration is now held to as well) and `backchannel_logout_session_required`, which nothing could set for a client registered by hand. Each change is audited with what it was and what it became. A field it cannot set (`client_type`, `org_id`, `created_at`, a misspelling) is `400 invalid_json` naming it; until October 2026 one was dropped and the answer was 200 |
-| `DELETE /admin/clients/{clientID}` | Remove the client and everything issued under it. Real deletion, not a flag: every code, token, refresh family, consent, pushed request and device authorisation cascades with it. The audit trail keeps its records — `audit_events.client_id` has no foreign key, so the history of a client outlives the client. Returns `refresh_families_revoked`: the refresh token families that could still be redeemed and now cannot. Access tokens are signed JWTs recorded nowhere, so there is no count of them to give |
+| `DELETE /admin/clients/{clientID}` | Remove the client and everything issued under it. Real deletion, not a flag: every code, token, refresh family, consent, pushed request and device authorisation cascades with it. The audit trail keeps its records: `audit_events.client_id` has no foreign key, so the history of a client outlives the client. Returns `refresh_families_revoked`: the refresh token families that could still be redeemed and now cannot. Access tokens are signed JWTs recorded nowhere, so there is no count of them to give |
 | `POST /admin/clients/{clientID}/rotate-secret` | New secret, shown once. The previous one stops working immediately |
 | `GET /admin/clients/{clientID}/id-jag-audiences` | The authorization servers a client may have a cross-application grant for: each `audience`, `remote_client_id`, `resources`, `scopes` and `alg` (see [cross-application access](id-jag.md)). `clients:read` |
 | `PUT /admin/clients/{clientID}/id-jag-audiences` | `{"audience": "https://as.files.example/", "remote_client_id": "...", "resources": [], "scopes": [], "alg": "RS256"}` adds an entry or replaces what it says, as `signari client id-jag-allow` does, refused for an algorithm the instance holds no active key of |
@@ -572,7 +565,7 @@ redefine one would be a setting that changes nothing.
 | `GET /admin/users/{userID}` | One person: the list's fields and every one `PATCH` sets or clears, `display_name`, `given_name`, `surname`, `email_verified` (an address change clears it), `require_password_change`, `updated_at`, and `locale` (empty when the deployment's applies). No credential material |
 | `POST /admin/users` | Create |
 | `PATCH /admin/users/{userID}` | Activate (which approves a self-sign-up waiting, `pending`, for approval and tells the person they can sign in; audited with `approved: true`), deactivate, set a password, require a change, and edit identity: `email`, `username`, `display_name`, `given_name`, `surname`, and `locale`, the BCP 47 tag the person's notices and pages are written in, as `signari user locale` sets it (400 `invalid_locale` when it is not a tag). An empty string clears a field; both identifiers cannot be cleared at once (400 `no_identifier_left`), and a taken address or name is 409 `already_exists`. `posix_uid` keeps a number from a directory being replaced, 1000 to 1999999999 (400 `invalid_posix_id` outside that, 409 `already_exists` when somebody here has it); see [POSIX accounts over LDAP](ldap.md#posix-accounts). A password set, or an address changed, is told to the person on every channel, queued with the change; an address change goes to the old address too, naming neither |
-| `DELETE /admin/users/{userID}` | Remove the person and everything they hold. Real deletion, not a flag: with a flag, every query would have to remember to skip deleted people, and one that forgot would sign a deleted person in. Their sessions are **terminated before the row goes**, so every application they reached receives a Back-Channel Logout notice — letting the rows cascade away would destroy the list of who to notify before anyone was notified, and leave them signed in everywhere with an account that no longer exists. Returns `sessions_ended`, `notices_queued` and `refresh_families_revoked`, the refresh token families that could still be redeemed, whether or not a session held them. The audit trail keeps its records: `audit_events` has no foreign key to `users`, so what a person did outlives their account |
+| `DELETE /admin/users/{userID}` | Remove the person and everything they hold. Real deletion, not a flag: with a flag, every query would have to remember to skip deleted people, and one that forgot would sign a deleted person in. Their sessions are **terminated before the row goes**, so every application they reached receives a Back-Channel Logout notice. Letting the rows cascade away would destroy the list of who to notify before anyone was notified, and leave them signed in everywhere with an account that no longer exists. Returns `sessions_ended`, `notices_queued` and `refresh_families_revoked`, the refresh token families that could still be redeemed, whether or not a session held them. The audit trail keeps its records: `audit_events` has no foreign key to `users`, so what a person did outlives their account |
 
 ### Invitations
 
@@ -602,17 +595,18 @@ their time-based one-time password ([TOTP](glossary.md#totp)) secret. So
 `POST /admin/subjects/{subjectID}/erase` destroys it at the same instant and by the
 same mechanism, with no list of tables for erasure to visit.
 
-A list is what goes stale the first time somebody adds a table. Going stale here
-means telling a person their data was destroyed when it was not.
+A list of tables could miss one added later, and erasure would then tell a person
+their data was destroyed when it was not.
 
 The cost is that a sealed value **cannot be searched**. So an attribute that is
-genuinely not about a person, such as a cost centre or a licence tier, may be
-declared `"personal": false`. It is then stored in the clear, where it is
+not about a person, such as a cost centre or a licence tier, may be declared
+`"personal": false`. It is then stored in the clear, where it is
 queryable, and where erasure deliberately leaves it alone.
 
-**`personal` defaults to `true` when the field is omitted.** Forgetting makes an
-attribute safe and inconvenient, rather than convenient and undeletable. The
-failure that direction prevents is somebody adding `national_id` in a hurry.
+**`personal` defaults to `true` when the field is omitted.** Leaving it out makes
+an attribute sealed and unsearchable, rather than searchable and impossible to
+erase. So an attribute such as `national_id`, declared without the field, is
+still erased with the person.
 
 **It cannot be changed once declared.** Flipping it on an attribute that already
 holds values would leave rows in the wrong storage. In one direction, a later
@@ -631,13 +625,12 @@ provider's mapping supplies that does not fit is skipped, as one over its length
 limit is.
 
 Reads report `readable: false` rather than an error when a personal value cannot
-be unsealed. That happens for exactly one reason: the subject was erased.
+be unsealed. That happens only when the subject was erased.
 "Destroyed on request" and "never set" are different facts, and an audit of
 whether an erasure completed needs to tell them apart.
 
 The audit trail records **which** attributes were declared or set, never their
-values. Writing those into an append-only table is precisely what the sealed
-storage exists to avoid.
+values. Writing values into an append-only table would defeat the sealed storage.
 
 **What the person may do is part of the declaration:**
 
@@ -673,24 +666,19 @@ these:
 | `DELETE /admin/organizations/{orgID}/resource-servers` | `?resource=<uri>`: withdraw it: no new token is audienced to it, refreshes included. `404 resource_server_not_found` when it was not registered. Needs `organizations:write` |
 
 **Nothing is released without a mapper.** An attribute that exists reaches no
-token, for any client, in any destination, until somebody says so.
-
-The common alternative inverts the failure. In it, attributes flow into tokens
-automatically, and a deny-list holds back the sensitive ones. Adding an attribute
-then becomes a disclosure to every application already integrated, made by
-whoever added it. A deployment that adds `national_insurance_number` to track
-something internal has, in that shape, sent it to a dozen third-party
-applications.
+token, for any client, in any destination, until somebody says so. So adding an
+attribute, such as a `national_insurance_number` kept for internal use, discloses
+it to no application until a mapper names it.
 
 **`destination` and the audience are required, not defaulted.** A default would
-be a disclosure nobody chose. `destination` is `id_token`, `userinfo` or
+disclose a value without anyone choosing to. `destination` is `id_token`, `userinfo` or
 `access_token`. The last is the one that travels furthest: it is presented to
 resource servers the person never saw a consent screen for.
 
-For the audience, either name a `client_id` or set `"all_clients": true`. An
-omitted field must never be the thing that widens a disclosure to everybody.
+For the audience, either name a `client_id` or set `"all_clients": true`. Leaving
+the field out never releases a claim to every client.
 
-**`required_scope` keeps consent meaningful.** A mapper that names one releases
+**`required_scope` ties a release to consent.** A mapper that names one releases
 nothing to a grant that does not carry it. So a person who declined `profile` does
 not receive a token carrying their job title anyway. Leaving it empty releases
 unconditionally, which is right for something every client needs to function.
@@ -706,29 +694,29 @@ an organisation issue tokens impersonating any subject, at every application tha
 trusts this issuer. `acr` and `amr` are what an application reads to decide the
 authentication was strong enough. Mapped claims can only ever *add*.
 
-An erased subject releases nothing. The value cannot be unsealed, and it is
-omitted rather than reported, because a token is not a diagnostic surface.
+An erased subject releases nothing. The value cannot be unsealed, and it is left
+out of the token rather than reported there.
 
 ### Second factors
 
 | | |
 |---|---|
 | `GET /admin/users/{userID}/factors` | What the person can authenticate with: kind, label, whether the enrolment was completed, when it was created and last used, and `disabled` when an authenticator app was switched off for too many consecutive wrong codes. Recovery codes are reported as a **count of unused ones**, never listed, with `recovery_codes_disabled` for a set switched off the same way |
-| `DELETE /admin/users/{userID}/factors/{kind}` | Remove a factor the person holds one of: `totp`, `email_otp`, `sms_otp`, `duo` — or every recovery code at once with `recovery`, which also clears a set's disabled state |
+| `DELETE /admin/users/{userID}/factors/{kind}` | Remove a factor the person holds one of: `totp`, `email_otp`, `sms_otp`, `duo`, or every recovery code at once with `recovery`, which also clears a set's disabled state |
 | `DELETE /admin/users/{userID}/factors/{kind}/{factorID}` | Remove one of several: `webauthn`, `recovery`. Either removal ends every session the person holds and queues a notice to them, by email and a verified number, which Signari's outbox delivers; `signari user remove-factor` does the same |
 | `DELETE /admin/users/{userID}/throttle` | Clear what wrong guesses charged to this person: the password step's growing delay, the sign-in form's per-account budget under their address and username, and the second-factor step's budget. For somebody sent to wait who cannot. The next wrong password is charged as before, and the per-address budgets, which belong to whoever is guessing, are left. Audited `admin.user_unlocked`; `users:write`, honours `If-Match` |
 | `POST /admin/users/{userID}/passkey-link` | Email the person a link that registers one passkey with no session: for a new starter with no password, or somebody whose only way in is lost. Body `{"ttl_seconds": N}`, from 60 to 604800, or empty for a day. The answer names the link and its `expires_at`, **never its token**: the outbox mints that as it sends the email, keeps only its hash, and a new link ends the person's unused one. 409 for an account that is not active or has no address. Audited `admin.passkey_link_issued`, and `mfa.passkey_link_used` when it is spent; `users:write`, plus `privileged-users:write` for a privileged person; honours `If-Match`. `signari user passkey-link` does the same |
 
 **Removing a factor ends the person's sessions**, with the reason `mfa_reset`, and
-every application gets a Back-Channel Logout notice. The deciding case is the
-stolen phone. If whoever took it has already signed in, deleting the enrolment
-they are no longer using does nothing about the session they are using.
+every application gets a Back-Channel Logout notice. Consider a stolen phone: if
+whoever took it has already signed in, deleting the enrolment does not end the
+session they hold.
 
-It is also what keeps the `acr` honest. Those sessions asserted multi-factor
+It also keeps the `acr` accurate. Those sessions asserted multi-factor
 authentication, and the factor behind that assertion is now gone.
 
-**Removing someone's last factor is allowed**, deliberately, because a person who
-cannot produce their only factor is exactly who this rescues. It cannot downgrade
+**Removing someone's last factor is allowed**, deliberately, because it is for a
+person who cannot produce their only factor. It cannot downgrade
 anybody. An organisation whose flow demands multi-factor authentication
 ([MFA](glossary.md#mfa)) meets an account with nothing enrolled. It refuses the
 sign-in with an enrolment message, rather than admitting it as single-factor.
@@ -756,20 +744,17 @@ or SMS factor.
 **Changing an email address clears its verified mark, always, and there is no
 field to opt out.** `email_verified_at` is what makes Signari assert
 `email_verified: true` in an ID token and from `/userinfo`. Applications key
-accounts on a verified address precisely because an unverified one proves
-nothing.
+accounts on a verified address, because an unverified one proves nothing.
 
 So keeping the mark while the address underneath it changes would have Signari
-sign a statement that somebody owns an address nobody checked. That would make
-`users:write` an account-takeover primitive at every downstream application. The
-takeover would happen elsewhere, using a claim signed here, with nothing in
-Signari's own logs looking wrong afterwards. Re-verification is a separate flow,
-with its own proof.
+sign a statement that somebody owns an address nobody checked. A `users:write`
+token could then take over accounts at every application that trusts the claim,
+with nothing in Signari's own logs looking wrong. Re-verification is a separate
+flow, with its own proof.
 
 **`may_impersonate` is reported and cannot be set here.** It grants members the
 ability to act as other people. Exposing it would let a `groups:write` token grant
-itself impersonation, by flagging a group the person holding it belongs to. That
-is the greater privilege obtained from the lesser credential.
+itself impersonation, by flagging a group the person holding it belongs to.
 
 It stays a CLI operation, where the person running it is on the host. There is a
 test asserting a request body carrying it has no effect.
@@ -778,8 +763,8 @@ test asserting a request body carrying it has no effect.
 the flag was never possible here, but joining a flagged group was, and joining is
 what grants the power. The same went for people. A `users:write` token could
 change a flagged member's email address, remove their factors, set their
-attributes or delete them. Each of these let the lesser credential take over or
-remove the greater one.
+attributes or delete them. Each of these let a `users:write` token take over or
+remove an account that may impersonate.
 
 The following are now refused with `403 privileged_target`, unless the token also
 holds `privileged-users:write`:
@@ -821,12 +806,12 @@ Revocation goes through the engine's single termination path. So every
 application the person reached is sent a Back-Channel Logout notice.
 
 Setting `revoked_at` directly would end the session here, and leave them signed in
-everywhere that matters while this API reported success. The response returns
+at every application while this API reported success. The response returns
 `notices_queued`, so a caller can see the notices were raised.
 
 The listing reports the user agent and whether an address is on file, never the
-address. `ip_hash` is a hash by deliberate choice, and returning it would undo that
-decision from the other side. Both are recorded when the session opens:
+address. `ip_hash` is a hash by design, and it is not returned either. Both are
+recorded when the session opens:
 
 - the `User-Agent` header, with control characters removed, cut to 256 bytes;
 - a hash-based message authentication code (HMAC) of the address, under a key
@@ -855,9 +840,9 @@ contain.
 
 Verifying the entire chain to answer a fifty-row query would read the table. So
 verification stays in `signari export audit`, the operation whose output is the
-evidence. The response carries `"chain_verified": false` rather than leaving that
-in documentation. Somebody will build a compliance process on this call, and
-should find out here.
+evidence. The response carries `"chain_verified": false`, so a caller who builds
+a compliance process on this call learns it from the response, not only from this
+page.
 
 The cursor is `(occurred_at, id)`, not `occurred_at` alone. A fan-out writes
 several events in one transaction with identical timestamps, and paging on a
@@ -870,20 +855,20 @@ non-unique column skips rows at every page boundary.
 | `POST /admin/subjects/{subjectID}/erase` | Erase a person: crypto-shred their key and remove their account, ending its sessions and telling the applications. Permanent, and requires the identifier repeated in `confirm_subject_id`; an active account also needs `deactivate: true`. The answer says `key_shredded`, `account_deleted`, `sessions_ended` and `notices_queued`. Where the person's organisation names `subject_erasure` in `approvals_required`, it answers `202` with an `approval_id` instead, and the erasure is made when somebody else who holds `subjects:erase` approves it ([two-person approvals](approvals.md)) |
 | `GET /admin/subjects/{subjectID}/export` | Everything kept about a person, as the [data export](data-export.md) document: their rows from every table keyed by them, attributes unsealed, every credential's value withheld. Needs `subjects:export`. A read, so no version moves, but audited `admin.subject_exported` before it is answered. A token scoped to an organisation exports only its people, and a subject whose account is gone names no organisation, so only an unscoped token may export one. Registered only with a root key |
 
-**Erasure is not deletion, and the two are deliberately separate verbs.**
+**Erasure and deletion are separate operations.**
 `DELETE /admin/users/{userID}` removes the account. Erasure makes the person
 unidentifiable in records that outlive it.
 
 An offboarding removes the account and keeps the trail. A lawful erasure request
-keeps neither the identity nor, usually, the account. Conflating them would mean
-one of the two requests is always answered wrongly.
+keeps neither the identity nor, usually, the account. A single operation would
+answer one of the two requests wrongly.
 
 ## What reads never return
 
-No credential material, on any read, ever: no client secret or its hash, no
-password hash, no TOTP secret, no recovery codes. A read scope must not be a
-slower route to the power a write scope has. The way that rule normally breaks is
-somebody selecting `*` for convenience. There are tests asserting the absence.
+No read returns credential material: no client secret or its hash, no password
+hash, no TOTP secret, no recovery codes. A read scope must not lead to the power a
+write scope has, for example through a query that selects `*`. Tests assert the
+absence.
 
 ## Paging
 
@@ -896,13 +881,12 @@ A page is a seek and a stop, so the last page of a directory costs what the firs
 does. Give back the `next_cursor` you were given. A cursor that could not be one is
 refused with `400 invalid_cursor`.
 
-`limit` is clamped to 200 whatever is asked for. An unbounded administrative list
-is a memory amplifier in both the engine and the client. `?limit=100000` is what
-somebody types when a page looks short.
+`limit` is clamped to 200 whatever is asked for. An unbounded list would use
+unbounded memory in both the engine and the client.
 
 ## The organisation boundary applies to reads
 
 A token scoped to one organisation cannot read another's. The restriction is in
 the `WHERE` clause, rather than applied to the result. A filter applied afterwards
-is one a later refactor moves or drops. Then the failure is one organisation
-enumerating another's people while the endpoint returns a cheerful 200.
+could be moved or dropped by a later change, and one organisation could then list
+another's people while the endpoint answered 200.

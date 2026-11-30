@@ -12,14 +12,9 @@ This page lists every one, grouped by what it is for. If you are starting out,
 read the "Required" table below, and look up the rest when another page sends you
 here.
 
-One page, because the alternative is what this project had: configuration
-described across twenty feature documents, with no place to see it whole — and
-four real controls described nowhere at all, including the ones you need to send
-an email.
-
 A test enforces this list. `TestEveryEnvVarIsDocumented` fails when the code
-reads a `SIGNARI_` variable this page does not mention, so it cannot drift the
-way it already had.
+reads a `SIGNARI_` variable this page does not mention, so the page stays
+complete.
 
 ## Required
 
@@ -28,7 +23,7 @@ way it already had.
 | `SIGNARI_DSN` | PostgreSQL connection string. With no `sslmode` in it the driver's default is `prefer`, so a server that offers Transport Layer Security (TLS) gets it, on loopback too. To a database across a network, say `sslmode=verify-full`. To one on the same host, TLS protects nothing a local attacker could not already reach, and it cost a tenth of the throughput on the token and federated paths ([measured in November 2026](performance.md#the-database-connection-november-2026)). Sign in as `signari_engine`, which reads every organisation by design and holds no power over the database server it does not need. A superuser can run programs and read files on that server, change its configuration and reach every database on the cluster, and a `BYPASSRLS` role passes every row-level policy on every table it may read, so `serve` refuses to start on either, or on a role that may `SET ROLE` to one, and `signari doctor` reports one as critical. `signari setup` writes this as `signari_engine`; [Serving as signari_engine](upgrading.md#serving-as-signari_engine) says how to move a deployment that serves as a superuser |
 | `SIGNARI_ALLOW_RLS_BYPASS` | `1` lets `serve` start when `SIGNARI_DSN` or `SIGNARI_READ_DSN` signs in as, acts as or may `SET ROLE` to a superuser or a `BYPASSRLS` role, as `-allow-rls-bypass` does, with a warning at startup. Without it such a role is refused rather than warned about, since it would hand a compromised engine powers over the database server it never needs |
 | `SIGNARI_READ_DSN` | A replica for the Admin API's `GET /admin/audit-events`, and for nothing else. Absent, the primary answers, and it answers anyway if the replica does not. [Running several copies of Signari](high-availability.md) says why it is only that. With the Admin API on, `serve` checks its role at startup as it checks `SIGNARI_DSN`'s, and refuses a superuser, a `BYPASSRLS` role or one that may `SET ROLE` to either |
-| `SIGNARI_ROOT_KEY` | 32 random bytes, base64. Seals every stored secret. Lose it and sealed data — Remote Authentication Dial-In User Service (RADIUS) secrets, bind passwords, System for Cross-domain Identity Management (SCIM) tokens, signing keys — cannot be read, and the engine refuses to start rather than run with keys it cannot unwrap |
+| `SIGNARI_ROOT_KEY` | 32 random bytes, base64. Seals every stored secret. Lose it and no sealed data can be read: Remote Authentication Dial-In User Service (RADIUS) secrets, bind passwords, System for Cross-domain Identity Management (SCIM) tokens, signing keys. The engine refuses to start rather than run with keys it cannot unwrap |
 | `SIGNARI_ROOT_KEY_FILE` | A file holding the root key, instead of `SIGNARI_ROOT_KEY`: a mounted secret, so the key is not in the environment every child process inherits and a container runtime shows. Refused when its group or anybody else may read it, and when `SIGNARI_ROOT_KEY` is set as well. A Kubernetes secret volume is mode 0644 unless told otherwise, so mount it with `defaultMode: 0400` |
 | `SIGNARI_ISSUER` | The issuer URL. Must match an instance in the database |
 
@@ -73,9 +68,9 @@ the stopped rotation below.
 
 | | |
 |---|---|
-| `SIGNARI_NEW_ROOT_KEY` | The replacement, read only by `signari keys rewrap-root`. Separate from `SIGNARI_ROOT_KEY` so the command can always tell "the key we are on" from "the key we are moving to"; one overloaded variable would leave it guessing, and guessing wrong produces a database nothing opens |
+| `SIGNARI_NEW_ROOT_KEY` | The replacement, read only by `signari keys rewrap-root`. Separate from `SIGNARI_ROOT_KEY` so the command can always tell "the key we are on" from "the key we are moving to". With one variable for both it would have to guess, and a wrong guess leaves a database no key opens |
 | `SIGNARI_NEW_ROOT_KEY_FILE` | The replacement from a file, on the same terms as `SIGNARI_ROOT_KEY_FILE` |
-| `SIGNARI_NEW_ROOT_KEY_REF` | A name for the new key, and it **must differ from the current ref**. Stored rows record which key wrapped them, so two keys sharing a ref are indistinguishable — a later rotation could not tell which rows it had already done, and a failed one could not be diagnosed. The command refuses rather than proceeding |
+| `SIGNARI_NEW_ROOT_KEY_REF` | A name for the new key, and it **must differ from the current ref**. Stored rows record which key wrapped them, so two keys sharing a ref are indistinguishable: a later rotation could not tell which rows it had already done, and a failed one could not be diagnosed. The command refuses rather than proceeding |
 
 These commands make a new key, try the rotation, and then make it:
 
@@ -86,24 +81,23 @@ signari keys rewrap-root -dry-run   # does the whole job, then rolls back
 signari keys rewrap-root
 ```
 
-The rotation runs in **one transaction**. A partial rotation is not a degraded
-state — it is a database where half the rows open with the old key and half with
-the new, and no single key opens the deployment.
+The rotation runs in **one transaction**. A partial rotation would leave half the
+rows opening with the old key and half with the new, so that no single key opens
+the deployment.
 
 Afterwards, set `SIGNARI_ROOT_KEY` to the new value on **every** node before any
-of them restarts. A node that comes up holding the old key refuses to start,
-which is the designed behaviour rather than a fault: the engine compares the
-stored `key_ref` against the key it was given and says so, instead of failing
-later inside a signature. Keep the old key until every node is running on the new
+of them restarts. A node that comes up holding the old key refuses to start, by
+design: the engine compares the stored `key_ref` against the key it was given and
+says so, instead of failing later inside a signature. Keep the old key until every node is running on the new
 one and a restore test has passed. The command warns, naming them, when nodes are
 still running: they open nothing once it commits.
 
-Anything sealed under a *subject's* key — a time-based one-time password (TOTP) secret, for instance — needs no
-attention: the subject's DEK is itself root-sealed and is re-wrapped, so
-everything under it follows. A test enumerates every encrypted column in the
-schema and fails the build if one is not classified, because a root-sealed column
-the rotation does not know about becomes ciphertext nobody can ever open, and the
-administrator is told the rotation succeeded. It covers every `bytea` column, and every
+Anything sealed under a *subject's* key, such as a time-based one-time password
+(TOTP) secret, needs no attention: the subject's DEK is itself root-sealed and is
+re-wrapped, so everything under it follows. A test enumerates every encrypted
+column in the schema and fails the build if one is not classified, because a
+root-sealed column the rotation does not know about becomes ciphertext that can
+no longer be opened, while the administrator is told the rotation succeeded. It covers every `bytea` column, and every
 column of any type whose name says it holds a token, a secret, a password or a
 key, so a secret kept in a text column in the clear is caught too.
 
@@ -127,7 +121,7 @@ and retires a passive key once no token it signed can still be valid. These are
 the steps `keys rotate` and `keys retire` take, decided by the same rules, and
 each is audited as `keys.rotated` with `automatic: true`. Signing moves to the
 new key on every node within the key refresh interval. Until October 2026 keys
-rotated only when somebody remembered to run the command.
+rotated only when someone ran the command.
 
 ### Signing keys in a hardware module
 
@@ -156,30 +150,28 @@ process refuses to start: new keys are made in one place.
 
 | | |
 |---|---|
-| `SIGNARI_SCHEMA_FINGERPRINT` | The schema digest a release binary is pinned to, supplied as a **docker build argument** — never as an environment variable at run time. Setting it in the environment of a running engine does nothing. Unpinned, the engine compares the schema's shape only with the ledger in the same database, so a hand-patched database whose ledger row was rewritten along with it is accepted. `scripts/build-release.sh` passes it, and `signari version` prints what a binary is pinned to. See [Pinning a build to its schema](schema-pinning.md) |
+| `SIGNARI_SCHEMA_FINGERPRINT` | The schema digest a release binary is pinned to, supplied as a **docker build argument**, never as an environment variable at run time. Setting it in the environment of a running engine does nothing. Unpinned, the engine compares the schema's shape only with the ledger in the same database, so a hand-patched database whose ledger row was rewritten along with it is accepted. `scripts/build-release.sh` passes it, and `signari version` prints what a binary is pinned to. See [Pinning a build to its schema](schema-pinning.md) |
 
-Listed here because a control nobody knows exists is a control nobody uses, which
-is the same reason every runtime setting below is listed. It is separated because
-exporting it into a running process is a reasonable thing to try and would have no
-effect at all.
+It is listed separately because exporting it into a running process has no
+effect.
 
 ## Listeners
 
 | | |
 |---|---|
 | `SIGNARI_ADDR` | Where `signari serve` listens, such as `127.0.0.1:8080`, when `-addr` is not given; `-addr` wins when it is, as the image's `serve -addr 0.0.0.0:8080` does. Unset, `:8080`. `signari setup` writes it to its env file, so that file holds everything `serve` reads and the systemd unit and a shell start it alike |
-| `SIGNARI_TLS_CERT`, `SIGNARI_TLS_KEY` | Serve HTTPS. Without them the engine warns: browsers refuse `__Host-` cookies over plaintext on anything but localhost, so sign-in silently fails to persist |
+| `SIGNARI_TLS_CERT`, `SIGNARI_TLS_KEY` | Serve HTTPS. Without them the engine warns: browsers refuse `__Host-` cookies over plaintext on anything but localhost, so a sign-in does not persist and no error says why |
 | `SIGNARI_H2C` | `1` lets the public listener speak HTTP/2 with no TLS, for a proxy that has already ended TLS: a client has to know to, as the `Upgrade: h2c` way in is not honoured. Off, as a listener in the clear is otherwise HTTP/1.1 only |
 | `SIGNARI_TLS_CLIENT_CA` | Authorities that may issue client certificates for RFC 8705 mutual-TLS. Absent, `tls_client_auth` is refused rather than relaxed |
 | `SIGNARI_TLS_ECH_KEYS` | Comma-separated key files from `signari ech new`, newest first: the public listener takes [Encrypted Client Hello](encrypted-client-hello.md) (ECH), so the name a browser asks for is not sent in the clear. A client refused ECH is told to retry with the first; the rest are still accepted, for clients holding an older DNS answer. The listener then takes TLS 1.3 only. Set without `SIGNARI_TLS_CERT`, or with a file that cannot work (its configuration not its own key's, two keys with one config id), the engine refuses to start |
 | `SIGNARI_ADMIN_ADDR` | Listen address for the Admin API. Absent, it does not start |
 | `SIGNARI_ADMIN_RATE`, `SIGNARI_ADMIN_TOKEN_RATE` | The Admin API's request rates, a second: everything arriving at the listener (default 100), and one token's share (default 50), each allowed a burst of twice. 1 to 100000, and one token cannot be allowed more than the listener; anything else stops the engine from starting rather than falling back to a default. A provisioning run larger than the defaults needed this; `GET /admin/system` reports what is in force |
-| `SIGNARI_METRICS_ADDR` | Listen address for `GET /metrics` in the Prometheus text format. Absent, nothing is collected and nothing is served. **Its own listener, like the Admin API**: serving metrics from the public listener would publish request rates, error rates and sign-in failure counts to anyone who can reach the sign-in page, which for an identity provider is the internet. No label ever carries an identifier — see below |
+| `SIGNARI_METRICS_ADDR` | Listen address for `GET /metrics` in the Prometheus text format. Absent, nothing is collected and nothing is served. **Its own listener, like the Admin API**: serving metrics from the public listener would publish request rates, error rates and sign-in failure counts to anyone who can reach the sign-in page, usually the whole internet. No label ever carries an identifier (see below) |
 | `SIGNARI_OTLP_TRACES_ENDPOINT` | A collector's OpenTelemetry Protocol (OTLP) traces URL, over HTTP, such as `http://localhost:4318/v1/traces`. Set, every request, the queries it runs and the calls it makes are sent there as spans; absent, nothing is recorded and nothing is installed. No span carries an identifier. See [Tracing](tracing.md) |
 | `SIGNARI_OTLP_HEADERS` | Headers sent with every export, as `name=value` pairs separated by commas: a collector's API key, usually. Refused with a plain `http://` collector anywhere but loopback, as the key would cross the network in clear |
 | `SIGNARI_TRACES_SAMPLE_RATIO` | The share of requests traced, from `0` to `1`, default `1`. A query or call is traced when its request is. Either of these two without an endpoint stops the engine from starting, as does a value it cannot read |
 | `SIGNARI_SHUTDOWN_DRAIN` | How long to keep serving after SIGTERM before the listener closes, default `5s`. `/readyz` answers 503 for this whole window, so whatever routes traffic here has time to take the node out of rotation before the socket goes. Set it above your readiness probe's interval; `0` disables it, which is right locally and wrong behind a load balancer |
-| `SIGNARI_SHUTDOWN_TIMEOUT` | How long in-flight requests may take to finish, default `20s`. Keep it **under** the orchestrator's grace period before SIGKILL — a timeout longer than the one that kills you never runs. Also caps the drain |
+| `SIGNARI_SHUTDOWN_TIMEOUT` | How long in-flight requests may take to finish, default `20s`. Keep it **under** the orchestrator's grace period before SIGKILL, or the process is killed before the timeout ends. Also caps the drain |
 | `SIGNARI_OUTPOST_LDAP_INSECURE` | `1` permits a Lightweight Directory Access Protocol (LDAP) outpost (`signari outpost run -kind-outpost ldap`) to listen without TLS, as `-ldap-insecure` does. Without it, an LDAP outpost given no `-tls-cert` refuses to start, because every simple bind carries a password. See [LDAPS on an outpost](outposts.md#ldaps) |
 | `SIGNARI_ADMIN_CLIENT_CA` | A PEM file of the authorities whose client certificates the Admin API admits. Set, nobody reaches it without one, whatever token they hold, so a token lifted from a console's environment opens nothing from elsewhere. Needs the listener on TLS, and the engine refuses to start without that rather than ask for nothing. Unset, a token alone admits |
 | `SIGNARI_ADMIN_CLIENT_CERT`, `SIGNARI_ADMIN_CLIENT_KEY` | The certificate and key a caller presents to such a listener: `signari api` and the commands with `-admin-url`, the console and the Terraform provider all read these two |
@@ -387,40 +379,32 @@ to the log instead of sent**, with a warning on every send.
 | `SIGNARI_SMTP_USERNAME`, `SIGNARI_SMTP_PASSWORD` | For an authenticated relay |
 | `SIGNARI_MAIL_FROM_NAME` | Display name |
 
-The last four were read by the code and documented nowhere, which meant an
-authenticated relay — the normal case — could not be configured from the
-documentation.
-
 ### Every message is translated, and every message is plain text
 
-The seven messages this engine sends — sign-in code, address confirmation,
+The seven messages this engine sends (sign-in code, address confirmation,
 password-reset request, password changed, passkey added, passkey removed,
-recovery codes replaced — are message-catalogue keys under `mail.*` and `sms.*`,
+recovery codes replaced) are message-catalogue keys under `mail.*` and `sms.*`,
 so they translate with everything else and can be overridden per deployment
 through the `locales/` directory under `SIGNARI_THEME_DIR`, like any other
 string.
 
-**There is no HTML.** That is a decision, not a gap. HTML mail from an identity
-provider is a phishing lesson: it teaches people that a message about their
-account legitimately contains a styled button they are expected to click, which
-is the exact shape of the attack such a message would warn them about. Shipping
-HTML templates would train people into that failure mode. So the answer stays no, and the reason is
-recorded rather than the feature quietly missing.
+**There is no HTML.** HTML mail about an account teaches people that a
+legitimate message contains a styled button they are expected to click, which is
+the form a phishing message takes. Signari does not ship HTML templates for that
+reason.
 
 **Account-security notices are written in the account holder's language, taken
-from `core.users.locale` — never from the request.** This is the half that looks
-like a detail and is not. Those notices exist to reach the account holder when
-somebody *else* triggered the action, and in that case the request carries the
-attacker's `Accept-Language`. Rendering "your password was changed" from the
-request would deliver the single most important message this system produces in
-a language the victim may not read: it would arrive, say the right thing, be
-useless, and the deployment would record that they were told.
+from `core.users.locale`, never from the request.** Those notices exist to reach
+the account holder when someone *else* triggered the action, and in that case the
+request carries the attacker's `Accept-Language`. Rendering "your password was
+changed" from the request could send it in a language the account holder does not
+read, while the deployment records that they were told.
 
-The address-confirmation mail is the one genuinely interactive message and does
-use the request's language — the person at the form is demonstrably the person
-who will read it. A sign-in code uses the account holder's, because it is
-delivered to the address on the account: if the person at the form is not the
-holder, that email is the one telling them somebody has their password.
+The address-confirmation mail is the one interactive message and uses the
+request's language, because the person at the form is the person who will read
+it. A sign-in code uses the account holder's, because it is delivered to the
+address on the account: if the person at the form is not the holder, that email
+tells the holder that someone else has their password.
 
 A person with no recorded preference falls back to the deployment default.
 
@@ -430,7 +414,7 @@ See [SMS](sms.md), including why it is the weakest factor offered here.
 
 | | |
 |---|---|
-| `SIGNARI_SMS_GATEWAY` | `twilio`, `webhook`, or `verify-webhook` for a service that makes, sends and checks codes itself ([SMS codes](sms.md)). A misspelling is **fatal at startup**, not a silent fallback |
+| `SIGNARI_SMS_GATEWAY` | `twilio`, `webhook`, or `verify-webhook` for a service that makes, sends and checks codes itself ([SMS codes](sms.md)). A misspelling is **fatal at startup** rather than falling back to another gateway |
 | `SIGNARI_SMS_FROM` | Sending number, or a Twilio messaging service SID |
 | `SIGNARI_SMS_TWILIO_SID`, `SIGNARI_SMS_TWILIO_TOKEN` | Twilio credentials |
 | `SIGNARI_SMS_WEBHOOK_URL`, `SIGNARI_SMS_WEBHOOK_AUTH` | For any other provider. Must be https: the body carries a live code |
@@ -519,15 +503,15 @@ unless a destination is set; see [Audit streaming](audit-streaming.md).
 
 Off unless a source is set. When set, the catalogue does two things:
 
-- **Names models.** A passkey's AAGUID resolves to a device model — "YubiKey 5
-  NFC" rather than the nickname a person typed — on the passkey-added and
+- **Names models.** A passkey's AAGUID resolves to a device model ("YubiKey 5
+  NFC" rather than the nickname a person typed) on the passkey-added and
   passkey-removed notices.
 - **Anchors attestation.** A registration that conveys a certificate-chain
   attestation for a model the catalogue lists is checked against that model's
   roots, and a model the FIDO Alliance has marked revoked or compromised is
   refused. A model the catalogue does not list is still accepted.
 
-The second is what makes `signari webauthn policy -aaguids` mean anything. An
+`signari webauthn policy -aaguids` depends on the second. An
 AAGUID is the authenticator's own claim; only a chain anchored in the catalogue
 vouches for it. Packed self-attestation does not, and neither does a chain to
 a root the catalogue does not list. **Without a catalogue an approved-model
@@ -567,7 +551,7 @@ See [EAP-TLS](eap-tls.md).
 | `SIGNARI_RADIUS_ADDR` | Listen address. Absent, no RADIUS listener starts |
 | `SIGNARI_RADIUS_ORG_ID` | Required when the database holds more than one organisation |
 | `SIGNARI_EAP_TLS_CERT`, `SIGNARI_EAP_TLS_KEY` | The certificate supplicants verify |
-| `SIGNARI_EAP_CLIENT_CA` | Authorities issuing supplicant certificates. All three or none — a partial configuration is refused, unless `SIGNARI_EAP_TUNNELS` is set, when the certificate alone runs the tunnel and EAP-TLS stays off |
+| `SIGNARI_EAP_CLIENT_CA` | Authorities issuing supplicant certificates. All three or none: a partial configuration is refused, unless `SIGNARI_EAP_TUNNELS` is set, when the certificate alone runs the tunnel and EAP-TLS stays off |
 | `SIGNARI_EAP_IDENTITY_FROM` | `cn`, `email` or `upn`. Use `upn` against Active Directory |
 | `SIGNARI_EAP_TUNNELS` | `ttls`, `peap` or `ttls,peap`: EAP-TTLS with PAP inside, PEAP with EAP-GTC inside, with the certificate above. The person's password goes inside a TLS tunnel to this server and is checked as a PAP request's is. Off unless set. See [EAP-TTLS and PEAP](eap-tls.md#eap-ttls-and-peap-a-password-inside-the-tunnel) |
 
@@ -595,7 +579,7 @@ See [Remote access](remote-access.md).
 | `SIGNARI_LDAP_POSIX` | `1` publishes people as `posixAccount` and groups as `posixGroup`, for hosts that read their accounts from the directory. Read by the engine's LDAP listener and an LDAP outpost. See [POSIX accounts](ldap.md#posix-accounts) |
 | `SIGNARI_LDAP_POSIX_HOME` | A person's home directory, `{username}` replaced. Default `/home/{username}` |
 | `SIGNARI_LDAP_POSIX_SHELL` | Everybody's shell, the `loginShell` the directory publishes. Default `/bin/bash` |
-| `SIGNARI_LDAP_WRITE_GROUP` | Group whose members may Add, Modify, Delete and Modify DN. **Empty means nobody**, and the directory stays read-only. Members can create accounts, set any password, and delete entries — see [LDAP](ldap.md) |
+| `SIGNARI_LDAP_WRITE_GROUP` | Group whose members may Add, Modify, Delete and Modify DN. **Empty means nobody**, and the directory stays read-only. Members can create accounts, set any password, and delete entries. See [LDAP](ldap.md) |
 
 ## DPoP
 
@@ -614,9 +598,8 @@ See [device posture](device-posture.md).
 | `SIGNARI_DEVICE_MANAGED_HEADER` | Header asserting the device is managed |
 | `SIGNARI_DEVICE_COMPLIANT_HEADER` | Header asserting it is also healthy |
 
-`SIGNARI_DEVICE_COMPLIANT_HEADER` was undocumented while the policy condition it
-feeds, `device_compliant`, was documented — so a rule could be written that
-nothing could ever satisfy.
+`SIGNARI_DEVICE_COMPLIANT_HEADER` feeds the policy condition `device_compliant`.
+Without it, a rule that uses that condition can never be satisfied.
 
 ## CAPTCHA
 
@@ -638,12 +621,12 @@ See [CAPTCHA](captcha.md).
 
 | | |
 |---|---|
-| `SIGNARI_GEOIP_DB` | MaxMind database for impossible-travel checks. Not bundled and not downloaded — an identity provider that fetches a binary blob on startup has added a supply chain to the authentication path |
+| `SIGNARI_GEOIP_DB` | MaxMind database for impossible-travel checks. Not bundled and not downloaded: fetching a binary file at startup would add a supply chain to the authentication path |
 | `SIGNARI_GEOIP_STATIC` | A fixed mapping, for testing |
-| `SIGNARI_GEOIP_ASN_DB` | An IP-to-autonomous system number (ASN) database in MaxMind's format (GeoLite2-ASN, GeoIP2-ISP, DB-IP's IP-to-ASN Lite) for a policy's `from_asns` and `not_from_asns`. Read once at startup, not bundled and not downloaded, like `SIGNARI_GEOIP_DB`. A file that cannot be opened, or is not an ASN or ISP database, is logged at startup and named by `signari doctor`, and places nobody; it does not stop the process |
+| `SIGNARI_GEOIP_ASN_DB` | An IP-to-autonomous system number (ASN) database in MaxMind's format (GeoLite2-ASN, GeoIP2-ISP, DB-IP's IP-to-ASN Lite) for a policy's `from_asns` and `not_from_asns`. Read once at startup, not bundled and not downloaded, like `SIGNARI_GEOIP_DB`. A file that cannot be opened, or is not an ASN or ISP database, is logged at startup and named by `signari doctor`, and maps no address to an ASN; it does not stop the process |
 | `SIGNARI_GEOIP_ASN_STATIC` | Ranges mapped by hand, `203.0.113.0/24=64500;2001:db8::/32=64501`, first match in the order written. Takes precedence over `SIGNARI_GEOIP_ASN_DB` |
-| `SIGNARI_CA_BUNDLE` | A PEM file of certificate authorities **added** to the system roots for every outbound HTTPS call: delivery, transmitter and issuer keys, `jwks_uri`, federation, discovery, directory sync, an outpost's calls to its core. Read once at startup, and a file that cannot be read or holds no certificate **stops the process**. It used to be read by sign-out and event delivery alone, so a key set behind an internal authority failed with an unknown-authority error that pointed at nothing. Trusting an authority opens no address: an internal destination is still named in `SIGNARI_OUTBOUND_ALLOW_PRIVATE` |
-| `SIGNARI_ALLOW_PRIVATE_DELIVERY` | Permit sign-out and event delivery to private, loopback and link-local addresses. **Off by default.** A `backchannel_logout_uri` is chosen by the *client*, so without the check a registered client can have this engine POST a signed `logout_token` into your internal network on every sign-out. Set `1` only if your applications genuinely are internal. Even then no cloud metadata endpoint is reached, in any form that carries one (see [Internal destinations](#internal-destinations)). The switch once replaced the address check with none at all, so a client's sign-out or CIBA notification URL could read the instance's credentials. Trusting an internal CA (`SIGNARI_CA_BUNDLE`) is a different decision and does not imply this one. |
+| `SIGNARI_CA_BUNDLE` | A PEM file of certificate authorities **added** to the system roots for every outbound HTTPS call: delivery, transmitter and issuer keys, `jwks_uri`, federation, discovery, directory sync, an outpost's calls to its core. Read once at startup, and a file that cannot be read or holds no certificate **stops the process**. It used to be read by sign-out and event delivery alone, so a key set behind an internal authority failed with an unknown-authority error that did not name the cause. Trusting an authority opens no address: an internal destination is still named in `SIGNARI_OUTBOUND_ALLOW_PRIVATE` |
+| `SIGNARI_ALLOW_PRIVATE_DELIVERY` | Permit sign-out and event delivery to private, loopback and link-local addresses. **Off by default.** A `backchannel_logout_uri` is chosen by the *client*, so without the check a registered client can have this engine POST a signed `logout_token` into your internal network on every sign-out. Set `1` only if your applications are internal. Even then no cloud metadata endpoint is reached, in any form that carries one (see [Internal destinations](#internal-destinations)). The switch once replaced the address check with none at all, so a client's sign-out or CIBA notification URL could read the instance's credentials. Trusting an internal CA (`SIGNARI_CA_BUNDLE`) is a different decision and does not imply this one. |
 | `SIGNARI_SCIM_CA_BUNDLE` | Authorities added for SCIM targets specifically, on top of `SIGNARI_CA_BUNDLE`. With that unset it also covers delivery, as it did before the general setting existed |
 | `SIGNARI_OUTBOUND_ALLOW_PRIVATE` | Comma-separated addresses or prefixes, such as `10.20.0.0/16,192.168.7.9`, that outbound requests may reach although they are private. **Empty by default.** See [Internal destinations](#internal-destinations) below |
 | `SIGNARI_ADMIN_TOKEN` | Bearer token for the Admin API. To `serve`, the break-glass token it accepts; to `signari api` and a command run with `-admin-url`, the token it presents (or `-token-file`), never taken as a flag's value |
@@ -660,7 +643,7 @@ gateway, Duo's API host and the FIDO metadata mirror. Private, loopback,
 link-local and the special-purpose ranges are refused, and so is a redirect into
 them.
 
-When one of those really is inside your network, name it in
+When one of those is inside your network, name it in
 `SIGNARI_OUTBOUND_ALLOW_PRIVATE`. That widens what may be reached by exactly
 what you list, for every one of the paths above, and the refusal message names
 the setting. Two values are refused at startup, because each would switch the
@@ -696,7 +679,7 @@ internal, prefer listing their addresses here.
 
 | | |
 |---|---|
-| `SIGNARI_THEME_DIR` | A directory of `.html` files replacing the built-in sign-in pages. Read **once, at startup** — a half-written file is a normal state for a directory somebody is editing, and these are the pages people sign in through. A page here that fails validation is refused *individually*: that page falls back to the built-in one and a warning is logged, so a mistyped filename cannot lock every person out of every application. Validate before deploying with `signari theme check`, which exits non-zero. See [Theming](theming.md) |
+| `SIGNARI_THEME_DIR` | A directory of `.html` files replacing the built-in sign-in pages. Read **once, at startup**, because a directory being edited can hold a half-written file, and these are the pages people sign in through. A page here that fails validation is refused *individually*: that page falls back to the built-in one and a warning is logged, so a mistyped filename cannot lock every person out of every application. Validate before deploying with `signari theme check`, which exits non-zero. See [Theming](theming.md) |
 
 ## Duo
 
@@ -710,9 +693,9 @@ A client secret Signari generates is 256 bits from the system random source, so
 it is hashed with **SHA-256 and compared in constant time**, not with Argon2.
 
 Argon2 exists to make brute-forcing low-entropy human-chosen passwords
-expensive. Against 256 bits there is no dictionary to run and no table to build
-— brute force means 2^256 attempts, a number that does not shrink because the
-hash is fast. Argon2 there costs a great deal and buys nothing.
+expensive. Against 256 bits there is no dictionary to run and no table to build:
+brute force means 2^256 attempts, however fast the hash is. Argon2 there adds a
+large cost and no security.
 
 Measured, on the `client_credentials` grant:
 
@@ -722,11 +705,11 @@ Measured, on the `client_credentials` grant:
 | p99 | 40.25 ms | **1.97 ms** |
 | Throughput (16-way) | 174 req/s | **3402 req/s** |
 
-**19.6× the throughput**, for no loss of security — the property protecting the
-secret is its entropy, not the cost of hashing it.
+**19.6× the throughput**, with no loss of security, because the secret is
+protected by its entropy, not by the cost of hashing it.
 
-A secret whose entropy is *not* established — one imported verbatim from another
-provider, which could be `hunter2` — keeps Argon2. Verification dispatches on the
+A secret whose entropy is *not* established, such as one imported verbatim from
+another provider (which could be `hunter2`), keeps Argon2. Verification dispatches on the
 stored format, so existing hashes keep working and are never weakened.
 
 People's passwords keep Argon2id, unchanged. They are exactly the low-entropy case
@@ -734,18 +717,18 @@ it was designed for.
 
 ## Password policy
 
-One gate every new password passes through — sign-up, recovery, the Admin API
+One gate every new password passes through: sign-up, recovery, the Admin API
 and the CLI. See
 [Password policy](password-policy.md).
 
 | | |
 |---|---|
 | `SIGNARI_PASSWORD_MIN_LENGTH` | Floor, counted in characters not bytes (default 15, the floor for a password used on its own; this said 8) |
-| `SIGNARI_PASSWORD_MIN_SCORE` | Guess-strength floor, 0–4 (default **3**). No network, nothing leaked, so it is on by default — a default that accepts `Password123!` ships weak passwords |
+| `SIGNARI_PASSWORD_MIN_SCORE` | Guess-strength floor, 0–4 (default **3**). It makes no network call and discloses nothing, so it is on by default: a default that accepted `Password123!` would let weak passwords through |
 | `SIGNARI_PASSWORD_HISTORY` | Refuse reuse of the last N passwords. 0 (default) disables it |
-| `SIGNARI_PASSWORD_BREACH_CHECK` | `1` to consult Have I Been Pwned. Off by default: a binary upgrade must not silently start making outbound calls |
+| `SIGNARI_PASSWORD_BREACH_CHECK` | `1` to consult Have I Been Pwned. Off by default, so that upgrading the binary does not start outbound calls you did not ask for |
 | `SIGNARI_PASSWORD_BREACH_LIST` | Path to a local SHA-1 corpus, for deployments that cannot call out at all |
-| `SIGNARI_PASSWORD_BREACH_REQUIRED` | `1` to refuse when the corpus is unreachable. Default lets it through and logs loudly |
+| `SIGNARI_PASSWORD_BREACH_REQUIRED` | `1` to refuse when the corpus is unreachable. Default lets it through and logs a warning |
 | `SIGNARI_PASSWORD_BREACH_RECHECK_DAYS` | Re-consult the corpus at sign-in, at most this often per credential. A password that was clean when chosen and is breached now is flagged for change |
 
 Every password hash in the process draws on one memory budget of 512 MiB: the
@@ -769,8 +752,8 @@ imported scrypt hash may ask for at most 256 MiB.
 
 `signari passwords calibrate [-target 250ms]` measures this host and says what
 to set. A value outside its range stops `serve` from starting, as does a
-malformed pepper, since hashing with anything other than what was set is a
-weaker store nobody chose. A password hashed under a lower cost, or not with
+malformed pepper, since hashing with anything other than what was set would give
+a weaker store than the one configured. A password hashed under a lower cost, or not with
 the current pepper, is rehashed at its next sign-in, so raising the cost
 reaches everybody who signs in.
 
@@ -790,7 +773,7 @@ A third device posture source, feeding the same `device_managed` and
 | | |
 |---|---|
 | `SIGNARI_CHROME_CREDENTIALS` | Google service account JSON with the Verified Access scope. Absent, this source is off |
-| `SIGNARI_CHROME_CUSTOMER_ID` | **Required.** Your Workspace customer id. Without it a device managed by *any* customer counts as managed, which means nothing |
+| `SIGNARI_CHROME_CUSTOMER_ID` | **Required.** Your Workspace customer id. Without it a device managed by *any* customer counts as managed |
 | `SIGNARI_CHROME_IMPERSONATE` | Administrator the service account acts as, if delegation requires one |
 | `SIGNARI_CHROME_HEADER` | Where the browser puts its signed challenge response (default `X-Verified-Access-Challenge-Response`) |
 | `SIGNARI_CHROME_REQUIRE_FIREWALL` | `1` adds Google's `osFirewall` signal to the compliance verdict. Off by default: disk encryption and screen lock are near-universal on managed fleets, the host firewall is not, and requiring it unasked locks out estates that deliberately run without one. An absent signal counts as not satisfied, like every other signal |
@@ -816,7 +799,7 @@ Set on the OUTPOST, not the core. See [Outposts](outposts.md).
 |---|---|
 | `SIGNARI_OUTPOST_TOKEN` | Token from `signari outpost create`. An alternative to `-outpost-token`, so it does not appear in the process list |
 
-Outpost kinds: `ldap`, `radius`, `proxy`, and `desktop` — the last for a
+Outpost kinds: `ldap`, `radius`, `proxy`, and `desktop`, the last for a
 credential provider or PAM module, which may verify a second factor as well as a
 password. See [desktop and workstation sign-in](desktop-login.md).
 
@@ -847,7 +830,7 @@ The backlog series query the database at scrape time, with a two-second
 deadline, and read `NaN` when it cannot be reached. Until October 2026 there was
 one latency histogram across every route, and none of the backlog, provider,
 build or runtime series existed. Parked notices were briefly counted as pending
-too, so one of them made the oldest pending notice older by the second, forever.
+too, so one of them made the oldest pending notice's age grow without limit.
 
 The [monitoring kit](../deploy/monitoring/README.md) has alert rules and a
 Grafana dashboard built on these series.
@@ -861,35 +844,31 @@ sign-in path that records one (the form, LDAP, RADIUS, an outpost, Kerberos, a
 passkey) is counted. Tokens are counted where the token endpoint answers 200.
 Client-authentication failures are counted where a client's secret,
 certificate or assertion is checked. Until October 2026 those three series were
-served and nothing incremented them, so they read zero however busy or
-attacked the engine was. `TestEveryDeclaredMetricIsIncremented` now fails on a
+served and nothing incremented them, so they always read zero. `TestEveryDeclaredMetricIsIncremented` now fails on a
 series that nothing outside a test increments.
 
-**No label ever carries an identifier** — not a person's id, subject, email,
+**No label ever carries an identifier**: not a person's id, subject, email,
 username, client id, session id, token or IP address. This is enforced
 structurally rather than by convention: every labelled metric declares the
 complete set of values each label may take, and a value outside that set is
 recorded as `other`. A bug that passes a subject id where an outcome was meant
 produces `{outcome="other"}` and never the id.
 
-The reason it is enforced this hard is that a metric leaves the boundary this
-system controls. It is scraped into a time-series database, retained for months
-and copied into dashboards, none of which
-`POST /admin/subjects/{id}/erase` can reach. An identifier that reaches a label
-is permanent, which makes it the one instrumentation mistake with no remediation.
-The second cost lands sooner: one series per person is how a Prometheus server runs
-out of memory, and it takes the monitoring down at the moment it is needed.
+It is enforced this way because a metric leaves the systems Signari controls. It
+is scraped into a time-series database, retained for months and copied into
+dashboards, none of which `POST /admin/subjects/{id}/erase` can reach, so an
+identifier in a label cannot be removed. One series per person can also exhaust a
+Prometheus server's memory and take the monitoring down.
 
 The HTTP counter is labelled by the **route pattern**, `/admin/users/{userID}`,
-never the request path — a path containing a uuid *is* an identifier, and that is
-how this mistake is normally made without anybody writing an identifier anywhere.
+never the request path, because a path containing a uuid is an identifier.
 An unmatched request reports `route="other"` rather than what was probed for, so
 a scanner cannot choose the label set.
 
 There is deliberately no per-client, per-person or per-organisation series. This
-endpoint answers "is the deployment healthy", never "what is this organisation doing" — the
-second question belongs to the audit trail, which is queryable,
-access-controlled and erasable.
+endpoint answers "is the deployment healthy", never "what is this organisation
+doing". The audit trail, which is queryable, access-controlled and erasable,
+answers the second question.
 
 ## FIPS 140-3
 
@@ -910,5 +889,5 @@ them as undocumented and so nobody sets them in production expecting an effect.
 | `SIGNARI_TEST_PKCS11_MODULE` | The SoftHSM module for the tests built with `-tags pkcs11`, where it is not in one of the places SoftHSM installs it |
 | `SIGNARI_TEST_VAULT_ADDR`, `SIGNARI_TEST_VAULT_TOKEN` | A Vault or OpenBao server, and a token that may mount and unmount, for the transit tests. Each test mounts a transit engine of its own and removes it. Unset, they skip |
 | `SIGNARI_REQUIRE_INTEROP` | Set, a test that checks the engine against another implementation (the `jose` library through `interop/verify.mjs`, MIT Kerberos's KDC) fails when that implementation is missing, rather than skipping. CI sets it, having installed them, so the checks cannot stop running unnoticed |
-| `SIGNARI_ALLOW_SKIPPED_DB_TESTS` | Set to `1` to run the suite without a database. Most tests then skip, and the run proves almost nothing — the flag exists so that is a stated choice rather than the accident of an unset `SIGNARI_TEST_DSN`, which once let a mutation harness report eight covered guards as uncovered |
-| `SIGNARI_PAGE_PREVIEW_DIR` | Directory to write a rendered copy of every sign-in page into, for looking at. Four variants each — your system setting, light, dark, and one carrying brand colours — plus an `index.html` contact sheet per variant. `SIGNARI_PAGE_PREVIEW_DIR=/tmp/pages go test ./internal/pages/ -run Preview`. Use it when changing a page or writing a theme: validation proves the cross-site request forgery (CSRF) token survived, not that the button is still visible |
+| `SIGNARI_ALLOW_SKIPPED_DB_TESTS` | Set to `1` to run the suite without a database. Most tests then skip, and the run proves little. The flag makes that an explicit choice rather than the result of an unset `SIGNARI_TEST_DSN`, which once let a mutation harness report eight covered guards as uncovered |
+| `SIGNARI_PAGE_PREVIEW_DIR` | Directory to write a rendered copy of every sign-in page into, for looking at. Four variants each (your system setting, light, dark, and one carrying brand colours), plus an `index.html` contact sheet per variant. `SIGNARI_PAGE_PREVIEW_DIR=/tmp/pages go test ./internal/pages/ -run Preview`. Use it when changing a page or writing a theme: validation proves the cross-site request forgery (CSRF) token survived, not that the button is still visible |

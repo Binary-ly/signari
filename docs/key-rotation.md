@@ -12,9 +12,7 @@ steps. It publishes the new key, signs with it a day later, and removes the old
 key once nothing it signed can still be valid. Applications can learn the new
 key before any token is signed with it.
 
-This page shows the commands, explains why each step waits, and records a defect
-that once made the waiting do nothing. Read it before you rotate a key on a
-schedule, or after a key is exposed.
+Read this page before you rotate a key on a schedule, or after a key is exposed.
 
 > [!NOTE]
 > With a hardware security module (HSM) configured, each of these keys is made in
@@ -40,7 +38,7 @@ each step.
 
 ## The design
 
-Rotation is staged on purpose, in three steps:
+Rotation has three steps:
 
 1. **Publish** a new key as `next`. It appears in the JWKS and signs nothing.
 2. **Promote** it to `active` a day later. It now signs, and every application
@@ -48,14 +46,14 @@ Rotation is staged on purpose, in three steps:
 3. **Retire** the passive key once nothing it signed can still be valid. It
    leaves the JWKS, and its row stays in the database.
 
-Publishing before signing is the whole point. Some applications cache the JWKS,
-and do not fetch it again when they meet an unknown key ID, or `kid`. Such an
-application rejects tokens signed with a key it has never seen. That is an
-outage, and it looks like a bug in the token.
+Signari publishes a key before it signs with it because some applications cache
+the JWKS, and do not fetch it again when they meet an unknown key ID, or `kid`.
+Such an application rejects tokens signed with a key it has never seen. Sign-ins
+to it fail, and the error looks like a fault in the token.
 
-## The design did nothing
+## A past defect: keys read only at startup
 
-Signari used to read its key set **once at startup**, and never again. This is
+Signari used to read its key set once at startup, and never again. This is
 what the database held, and what each of two running nodes published, after a
 rotation:
 
@@ -67,16 +65,14 @@ instance :9998    b7B5aS8Y          fonp6m7E
 
 The new key, `0Lt3Doa3`, was in the database and in neither node's JWKS. So:
 
-- The `next` key never reached a single application.
+- The `next` key never reached any application.
 - The day-long wait protected nothing.
-- After a restart, nodes would begin signing with a key nobody had cached.
+- After a restart, nodes would begin signing with a key no application had cached.
 
-Every part of the rotation ran correctly, and none of it had any effect. An
-administrator rotating a compromised key would have believed the job done.
+Each rotation command succeeded, but the nodes went on publishing the old set.
 
 The defect was found by rotating against two running nodes and reading their
-JWKS. Reading the code did not find it, because there "load the keys" looks like
-exactly what you want.
+JWKS.
 
 ## The fix
 
@@ -89,12 +85,11 @@ t+70s  A=1  B=1   ← both publish the new key
 ```
 
 The swap happens behind a lock, instead of by handing out a new pointer. Call
-sites hold the `*Set` itself, and asking each of them to re-read an indirection
-is a rule that gets broken exactly once.
+sites hold the `*Set` itself, so none of them has to re-read a pointer.
 
-The replacement is **validated before it is applied**. A reload that produced two
-active keys for one algorithm, or a duplicate `kid`, must not replace a working
-set with a broken one. The keys already loaded are the ones known to work.
+Signari validates the replacement before it applies it. A reload that produces two
+active keys for one algorithm, or a duplicate `kid`, is discarded, and the node
+keeps the set it already has.
 
 If the database is briefly unreachable, the node keeps its current set in force
 and logs the failure. It does not take itself out of service for a transient
@@ -103,8 +98,8 @@ fault.
 The reload was tested under `-race`: eight readers called `JWKS`, `Keys` and
 `Active` while 200 replacements landed underneath them.
 
-One subtlety is worth naming. Two of the read methods took the snapshot **twice**
-in a single operation: once to size a slice, and once to fill it. A replacement
+Two of the read methods used to take the snapshot twice in a single operation:
+once to size a slice, and once to fill it. A replacement
 landing between the two would size from one set and copy from another. Each
 operation now takes one snapshot.
 
@@ -116,9 +111,9 @@ operation now takes one snapshot.
   has been published for a day, and retires a passive key once nothing can still
   be verifying against it. Unset, `signari keys rotate` and `keys retire` are the
   only way.
-- An application that caches the JWKS forever and never fetches it again is
-  still broken. No amount of advance publication fixes that. The 24 hours is what
-  makes a rotation survivable for the applications that fetch it on a schedule.
+- An application that caches the JWKS and never fetches it again still fails
+  after a rotation, however early the key is published. The 24 hours covers the
+  applications that fetch it on a schedule.
 
 ## A new algorithm, or a smaller key
 
@@ -153,19 +148,19 @@ it that size by name, on one algorithm:
 signari keys rotate -alg RS256 -rsa-bits 2048
 ```
 
-Rotation keeps the size of the key it replaces, by hand and unattended. A key made
-small for a reason does not grow behind that reason's back. `signari doctor`
-reports one for as long as it signs, and `-rsa-bits 3072` goes back. 2048 is the
-floor: a smaller key is refused when it loads.
+Rotation keeps the size of the key it replaces, by hand and unattended, so a
+2048-bit key stays 2048 bits until you change it. `signari doctor` reports such a
+key for as long as it signs, and `-rsa-bits 3072` goes back to the default. 2048 is
+the floor: a smaller key is refused when it loads.
 
 ## Retirement
 
-For a long time, the rotation stopped at `passive`. The state diagram said
+Rotation used to stop at `passive`. The state diagram said
 `next → active → passive → removed`, and `MinPassiveBeforeRetire` had been
 declared since the beginning, but nothing read it. Passive keys stayed in the
-JWKS forever, so the published set grew with every rotation and no key ever left.
+JWKS, so the published set grew with every rotation.
 
-`signari keys retire` is the missing step. It removes only keys that nothing can
+`signari keys retire` is the last step. It removes only keys that nothing can
 still be verifying against, and `-dry-run` shows what it would do. It prints how
 long passive keys must stay published, then each key it retires:
 
@@ -182,14 +177,14 @@ five minutes. A "logout" token, which tells an application that a session has
 ended, lives less, and so does a security event token. Refresh tokens are opaque:
 they are looked up by hash, never signed.
 
-OpenID for Verifiable Credential Issuance (OID4VCI) broke that reasoning. A
+OpenID for Verifiable Credential Issuance (OID4VCI) changes that. A
 verifiable credential is signed with the same `oidc` key. Its lifetime is an
 interval the administrator configures, with no ceiling.
 
 Take a credential issued for ninety days, signed by a key retired twenty-four
 hours after demotion. It would stop verifying with eighty-nine days left to run.
-It would fail at a verifier this deployment does not run, weeks after anyone
-could connect it to a rotation.
+It would fail at a verifier this deployment does not run, long after the
+rotation.
 
 So the dwell is the longest lifetime anything signed by that key can still have,
 and the command says which configuration set it:
@@ -200,8 +195,8 @@ Passive keys must stay published for 2160h0m0s
 ```
 
 A deployment that issues long-lived credentials therefore keeps passive keys for
-months. That is the correct outcome, not a limitation. It is printed instead of
-inferred, so nobody has to guess why a key will not retire.
+months. The command prints the reason, so you can see why a key will not retire
+yet.
 
 ### There is no `-now`
 
@@ -209,19 +204,16 @@ inferred, so nobody has to guess why a key will not retire.
 some applications failing verification for a few hours. The administrator also
 sees that failure immediately.
 
-Early retirement inverts both halves. It does not stop a compromised key being
-used, because demotion already did that. Its damage lands on tokens already
-issued, and fails at verifiers this deployment does not run, long after the cause
-is forgotten. There is no emergency that early retirement solves. The flag would
-only ever be a way to cause the problem the dwell exists to prevent.
+`keys retire` has no such flag. Retiring a key early does not stop a compromised
+key being used, because demotion already did that. It only breaks tokens already
+issued, at verifiers this deployment does not run, long after the rotation.
 
 ### Retired, not deleted
 
 A retired key's row survives, with `state = 'retired'` and the `retire_after`
-deadline that was computed at the time. Deleting it would destroy the only record
-that the `kid` ever existed. That record is exactly what you want when an
-application appears months later, reporting an unknown key. A retirement date is
-an answer; a missing row is a mystery.
+deadline that was computed at the time. Deleting it would remove the only record
+that the `kid` existed. When an application reports an unknown key months later,
+the row shows when that key was retired.
 
 The key is no longer loaded, so nothing can sign or verify with it. `keys list`
 does not show it either, because that command shows what applications can see.
@@ -242,4 +234,4 @@ There are two ways to do it:
   stopped](configuration.md#rotating-the-root-key-with-the-deployment-stopped).
 
 `signari keys rewrap-root -dry-run` performs the whole rotation and then rolls it
-back. It is the only way to learn that a rotation would succeed before you make it.
+back. Use it to check that a rotation would succeed before you make it.

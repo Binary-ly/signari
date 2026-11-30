@@ -16,12 +16,12 @@ It is configured with the `SIGNARI_CHROME_*` environment variables, listed in
 [configuration](configuration.md#chrome-enterprise-device-trust). It is off until
 `SIGNARI_CHROME_CREDENTIALS` is set.
 
-## It is a posture source, not a separate feature
+## A posture source
 
-Signari already had a device posture layer with two sources: a client
-certificate, and a header from a trusted proxy. It also had an
-[access policy](policy.md) that speaks `device_managed` and `device_compliant`.
-Chrome device trust is a **third source of the same facts**.
+Signari's device posture layer has two other sources: a client certificate, and
+a header from a trusted proxy. The [access policy](policy.md) speaks
+`device_managed` and `device_compliant`. Chrome device trust is a third source of
+the same facts.
 
 This rule admits only managed, compliant devices to the payroll application:
 
@@ -34,36 +34,35 @@ This rule admits only managed, compliant devices to the payroll application:
   message: Payroll is only available from a managed, encrypted device.
 ```
 
-That policy was written before Chrome device trust existed, and needs no change.
-Making Chrome a source, rather than a parallel concept, means `signari policy test`
-covers it. There is one answer to "was this device trusted", rather than two
-that can disagree.
+The rule does not mention Chrome, and works the same whichever source reported
+the device. Because Chrome is one more source, `signari policy test` covers it,
+and there is one answer to whether a device was trusted.
 
 Precedence: **certificate → Chrome → header**. A certificate and a Chrome
 attestation are signatures. A header is an assertion by whatever was in the
 network path.
 
-## Three refusals worth stating
+## What Signari refuses
 
-**Another customer's device is not your device.** Google will happily verify a
-response from a device enrolled by a different Workspace customer. Without
-checking the customer ID, "managed" means "managed by somebody", which is not a
-security property.
+Signari checks the customer ID. Google verifies a response from a device
+enrolled by any Workspace customer. Without the customer check, "managed" would
+mean managed by any organisation, not by yours.
 
-**A software key proves a browser profile, not a device.** Google reports
+A software key does not count as a managed device. Google reports
 `CHROME_BROWSER_HW_KEY` or `CHROME_BROWSER_OS_KEY`, and only the first is held in
-hardware. The device is reported unmanaged rather than refused. It is still a
-signal, and a policy demanding managed devices will refuse it anyway.
+hardware. A software key proves a browser profile, not a device. Such a device is
+reported unmanaged rather than refused, so a policy that requires managed
+devices refuses it.
 
-**Silence is not compliance.** Posture signals arrive as strings, such as
+`UNKNOWN` does not count as compliant. Posture signals arrive as strings, such as
 `ENCRYPTED`, `UNSUPPORTED` and `UNKNOWN`. A device whose policy has not reached it
-reports `UNKNOWN`. Treating that as satisfied is how an unencrypted laptop passes
-a disk-encryption requirement.
+reports `UNKNOWN`. Counting that as satisfied would let an unencrypted laptop
+pass a disk-encryption requirement.
 
 ## What has not been verified
 
-**No real Chrome Enterprise account has been used.** Everything is tested against
-a fake Verified Access API. That covers the verification logic, the customer
+No real Chrome Enterprise account has been used. Everything is tested against a
+fake Verified Access API. That covers the verification logic, the customer
 check, the key trust level and the tri-state signal handling. Nothing has been
 exchanged with Google.
 
@@ -73,4 +72,4 @@ exact value, so a test with an invented value could not show whether a hardware
 key is ever recognised.
 
 That needs a Google Workspace account with Chrome Enterprise. It is in the
-open-decisions list, rather than implied to be done.
+open-decisions list.

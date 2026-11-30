@@ -31,8 +31,8 @@ Open it against `main`, one focused change per pull request. It is ready when:
   ```
 
 - **It comes with tests of what it adds or fixes**, and the suite passes. The engine's
-  tests need a PostgreSQL database and refuse to pass without one, because a suite that
-  quietly skips its database tests proves little:
+  tests need a PostgreSQL database and fail without one, rather than skipping the
+  database tests:
 
   ```sh
   createdb signari_test

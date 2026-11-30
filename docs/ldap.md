@@ -33,31 +33,30 @@ signari serve -addr :443 -tls-cert cert.pem -tls-key key.pem
 ```
 
 The listener is off unless `SIGNARI_LDAP_ADDR` is set. It is a second place where
-passwords are checked, and one nobody asked for should not be listening.
+passwords are checked, so it runs only when you ask for it.
 
 People bind as `uid=<username>,<base-dn>`. A "DN", or distinguished name, is the
 full name of an entry in the directory. The "base DN" is the name at the top of
 the directory, which is `dc=example,dc=com` in this example.
 
-## What this is, and what it deliberately is not
+## What the listener supports
 
-Signari's LDAP listener is a **compatibility shim**. It offers bind and search, so
+Signari's LDAP listener is a compatibility shim. It offers bind and search, so
 that software written against a directory can authenticate people who live in
 Signari.
 
-Since August 2026, it can also be **written to**, with `add`, `modify`, `delete`
-and `modify DN` (RFC 4511 §4.6–§4.9), against an explicit schema. That is **off by
-default**, and takes two decisions to turn on. See [Writes](#writes) below.
+Since August 2026, it can also be written to, with `add`, `modify`, `delete`
+and `modify DN` (RFC 4511 §4.6–§4.9), against an explicit schema. That is off by
+default, and takes two decisions to turn on. See [Writes](#writes) below.
 
-It is still not a directory. There is no replication, no directory information
+It is not a full directory. There is no replication, no directory information
 tree (DIT) structure rules, no aliases and no subordinate entries. The tree is
-flat, and holds `person` entries. Everything outside that is **refused**, not
-stubbed, because a half-implemented directory is one somebody eventually depends
-on.
+flat, and holds `person` entries. Everything outside that is refused, not
+stubbed, so that no application comes to depend on a half-implemented feature.
 
-## The rule the CVE record points at
+## Empty passwords are refused
 
-A published vulnerability, **CVE-2017-14623**, against the go-ldap library, says:
+A published vulnerability, CVE-2017-14623, against the go-ldap library, says:
 
 > "an attacker may be able to login with an empty password. This issue affects an
 > application using this package if these conditions are met: (1) it relies only
@@ -65,15 +64,15 @@ A published vulnerability, **CVE-2017-14623**, against the go-ldap library, says
 > authorized... and (2) it is used with an LDAP server allowing unauthenticated
 > bind."
 
-RFC 4513 §5.1.2 names that case: a simple bind carrying a DN and an **empty
-password** is an *unauthenticated* bind. The person supplied a name, and proved
+RFC 4513 §5.1.2 names that case: a simple bind carrying a DN and an empty
+password is an "unauthenticated" bind. The person supplied a name, and proved
 nothing. Applications ask "did the bind return an error?", and read `nil` as
-"authenticated". So a server that answers success here hands every one of them a
-bypass.
+"authenticated". So a server that answers success here gives each of those
+applications an authentication bypass.
 
 Empty passwords are refused. There is no configuration option to allow it. The
-refusal happens **before** the credential checker is reached, so it is part of
-the structure, not a comparison that happened to fail.
+refusal happens before the credential checker is reached, so it does not depend
+on a comparison failing.
 
 This was verified with `ldapwhoami`, not with Signari's own client:
 
@@ -88,11 +87,10 @@ ldap_bind: Invalid credentials (49)
 
 **Anonymous search is off by default.** An "anonymous" search is one made with no
 bind. An anonymous search endpoint publishes a directory of people to anyone who
-can reach the port. That is how internal address books end up in breach dumps.
-`SIGNARI_LDAP_ANONYMOUS_SEARCH=1` turns it on deliberately.
+can reach the port. `SIGNARI_LDAP_ANONYMOUS_SEARCH=1` turns it on.
 
-**A bound person sees only their own entry.** Binding proves a password, and that
-is all it proves. Reading every name, address and group in the organisation is a
+**A bound person sees only their own entry.** Binding proves only a password.
+Reading every name, address and group in the organisation is a
 separate grant, so it goes to a group. This setting names the group:
 
 ```sh
@@ -130,27 +128,26 @@ Once someone is removed from the write group, their next write is refused with
 2026, both groups were taken from the bind. A connection opened before the change
 kept listing or rewriting the directory until it was closed.
 
-**No `userPassword` attribute is ever returned**, at any value. Some directories
-return a hash, and some return a placeholder. Both teach applications to compare
-credentials themselves. That is how a password ends up compared with `==` in
-somebody else's code.
+**No `userPassword` attribute is ever returned**, at any value. A returned hash or
+placeholder would lead applications to compare credentials themselves, instead of
+binding.
 
 **`compare` is refused.** It answers "does this attribute equal this value?".
 Against a password attribute, that is a guessing "oracle": something that answers
-yes or no to each guess, with no failed-sign-in counter anywhere near it.
+yes or no to each guess, with no failed-sign-in counter.
 
 **StartTLS is refused; LDAPS is supported.** "StartTLS" upgrades a plain
 connection to an encrypted one partway through. "LDAPS" is LDAP over Transport
 Layer Security ([TLS](glossary.md#tls)) from the first byte. A server that answers
-success to StartTLS without really upgrading the connection has told the client
-the channel is protected. The client then sends a password over it in the clear.
+success to StartTLS without upgrading the connection has told the client the
+channel is protected. The client then sends a password over it in the clear.
 
 Supplying `-tls-cert` makes the LDAP listener LDAPS. Without one, the engine
-**refuses to start** unless `SIGNARI_LDAP_INSECURE=1` asks for plaintext by name.
+refuses to start unless `SIGNARI_LDAP_INSECURE=1` asks for plaintext by name.
 That is the same rule as for the Admin API and the LDAP outpost. The engine used
-to warn and listen anyway. Some deployments ended TLS in front of the engine, and
-so started it with no certificate. Each of them took every directory password in
-clear, with one log line to show for it.
+to warn and listen anyway. A deployment that ended TLS in front of the engine, and
+so started it with no certificate, then received every directory password in
+clear, with only a log line about it.
 
 **A failed re-bind drops the identity.** A connection that stayed bound as its
 previous identity would let a client authenticate once. The client could then
@@ -193,20 +190,20 @@ subtree search of the base, finds them, paged like people.
 
 Whoever can read the directory can read the groups. Anyone else has their groups
 on their own entry. An empty group is not published, since `groupOfNames` must
-have a member, and the alternative is a member who is not one. Through an outpost,
+have a member, and publishing it would need a placeholder member. Through an outpost,
 groups are read from the core in the same way.
 
 **The schema is published.** The "root DSE" is the entry a client reads first, to
 learn what a directory supports. It names `cn=Subschema` as `subschemaSubentry`.
 A base search of that entry needs no bind. It returns `attributeTypes`,
-`objectClasses` and `ldapSyntaxes`: what this directory really holds,
-single-valued where it is, not what the standard allows.
+`objectClasses` and `ldapSyntaxes`: what this directory holds, single-valued
+where it is, not what the standard allows.
 
-**Everybody can be found, and a short list says so**. A filter on `uid`, `mail`,
-`cn` or `memberOf`, alone or in an AND or OR, is asked of the database. So one
-person among a hundred thousand is one query. Anything else is read a page at a
-time and checked here. That is slower, and equally right, since the database only
-ever narrows and this check decides.
+**Every person can be found, and a truncated result says so.** A filter on `uid`,
+`mail`, `cn` or `memberOf`, alone or in an AND or OR, is asked of the database. So
+one person among a hundred thousand is one query. Anything else is read a page at
+a time and checked here. That is slower, and gives the same result, because the
+database only narrows the candidates and this check decides.
 
 A search returns 500 entries at most. Past that, it answers
 `adminLimitExceeded`, or `sizeLimitExceeded` for a limit the client set, with the
@@ -240,7 +237,7 @@ other control that is not critical is ignored.
 Critical controls used to be ignored too. So a client that made, say, a
 server-side sort a condition of its search got the search without it.
 
-**One organisation per listener, stated explicitly.** LDAP has no way to name an
+**One organisation per listener.** LDAP has no way to name an
 organisation, which some products call a "tenant". The DN is the only input, and
 the client chooses it. Inferring the organisation from data an attacker controls,
 and getting it wrong, means binding someone against another organisation's
@@ -249,15 +246,15 @@ organisation.
 
 **Binds go through the same credential path as the sign-in form**. They use the
 same query, including its status check, the same Argon2 parameters and the same
-throttling. An LDAP front end with its own quiet credential path is a way around
-every control the rest of Signari has.
+throttling. A separate credential path for LDAP would bypass the controls the
+rest of Signari applies.
 
 ### The guessing budget, and what a client sees when it is spent
 
 Failed binds are counted on two keys: **20 per address per 5 minutes** and **30
-per account per 15 minutes**. Both are the *same buckets the sign-in form uses*,
-not a second allowance of the same size. Two doors onto one credential draw down
-one budget, or the number describes neither door.
+per account per 15 minutes**. Both are the same buckets the sign-in form uses,
+not a second allowance of the same size, so guessing through both does not double
+the number of attempts.
 
 **Only failures are charged.** A correct bind costs nothing. So a mail server, or
 a virtual private network (VPN) concentrator that binds on every request, is never
@@ -281,14 +278,14 @@ slots as the sign-in form. Without a deadline, a flood of binds queued there
 indefinitely, ahead of people signing in at the browser.
 
 A bind refused for throttling answers **`busy` (51)**, not `invalidCredentials`
-(49). Every other failure is deliberately indistinguishable: no such person, a
-wrong password, or a deactivated account. Telling them apart would be an oracle
-for which accounts exist, for anyone who can open the port.
+(49). Every other failure gets the same answer: no such person, a wrong
+password, or a deactivated account. Telling them apart would be an oracle for
+which accounts exist, for anyone who can open the port.
 
 Throttling is the exception, for two reasons. Its answer is identical whether or
 not the account exists, so it discloses nothing. And reporting it as a bad
-password sends an administrator to rotate a credential that was correct. The
-guessing run that really spent the budget would stay invisible.
+password would send an administrator to rotate a credential that was correct,
+while the guessing that spent the budget went unseen.
 
 ### A password alone, and a second factor
 
@@ -301,7 +298,7 @@ to eight digits after the last semicolon.
 The code is held to what the sign-in form holds a code to. It is spent once, and a
 wrong one is charged to the authenticator and to the person's budget. A code that
 is given has to be right, even where the password alone would have done. A
-password that really does end that way still works.
+password that itself ends that way still works.
 
 An emailed or texted code cannot be used. Each is taken only for the sign-in it
 was sent for, and nothing here sends one. A texted code was taken until November
@@ -323,13 +320,13 @@ setting is `password_only_binds`:
 
 Set it with `signari instance password-binds -org <id> -binds refuse_when_mfa`.
 `signari doctor` names every organisation still set to `allow` that has an LDAP or
-RADIUS listener or outpost. Under `allow`, a sign-in page that demands a second
-factor sits next to a port that does not. A stolen password then only has to be
-typed into a VPN prompt.
+RADIUS listener or outpost. Under `allow`, the LDAP or RADIUS port accepts a
+password alone from a person whose sign-in page asks for a second factor, so a
+stolen password works at a VPN prompt.
 
-The refusal is checked **after** the password. So the timing and the answer are
+The refusal is checked after the password. So the timing and the answer are
 the same as for a wrong password, and a guesser learns nothing from it. It is
-**not charged** to the guessing budget, because the password was right. A client
+not charged to the guessing budget, because the password was right. A client
 retrying it in a loop would otherwise spend the person's budget at the sign-in
 page as well. If whether the person has a second factor cannot be read, the bind
 is refused.
@@ -344,13 +341,12 @@ happens to a bind that carries no code.
 
 The listener is tested with `ldapsearch` and `ldapwhoami` from OpenLDAP, and with
 `go-ldap` in the test suite. These are separate implementations, by different
-authors. Testing Signari with its own client would only prove that it agrees with
-itself. And agreeing with itself is what a protocol bug looks like from the inside.
+authors. A test with Signari's own client alone could not catch a bug that
+Signari and its own client share.
 
-One bug came from that. A bind DN of `uid=alice` with **no base suffix at all** was
+One bug came from that. A bind DN of `uid=alice` with no base suffix was
 accepted. The suffix check only ran when there was something after the leading
-relative distinguished name (RDN). Validation that can be bypassed by leaving out
-the thing being validated is not validation.
+relative distinguished name (RDN).
 
 ## Writes
 
@@ -360,53 +356,52 @@ To allow writes to the directory, name the group whose members may write:
 SIGNARI_LDAP_WRITE_GROUP=directory-admins
 ```
 
-**Two decisions, not one.** The variable above names *who*, and the engine only
-builds a writer at all when it is set. A read-only deployment behaves exactly as it
-did before writes existed, down to the result code.
+The variable above names who can write, and the engine builds a writer only when
+it is set. A read-only deployment behaves as it did before writes existed, down
+to the result code.
 
-**Empty means nobody.** That is the "fail-closed" reading, which refuses when in
-doubt. It is right here for the same reason the Shared Signals
-([SSF](ssf-caep.md)) stream's `Allows` field takes it. Reading an unset list as
-"everybody" is how a half-made configuration becomes a live grant. This particular
-grant is the ability to rewrite the directory, and then bind as anybody in it.
+An empty value means nobody can write. That is the "fail-closed" reading, which
+refuses when in doubt, as the Shared Signals ([SSF](ssf-caep.md)) stream's
+`Allows` field does. Reading an unset list as "everybody" would turn a half-made
+configuration into the ability to rewrite the directory, and then bind as anybody
+in it.
 
-It is a **group**, not a list of DNs. So the people who hold it appear in their own
+It is a group, not a list of DNs. So the people who hold it appear in their own
 `memberOf`, and are managed with `signari group member` like every other
-privilege. Startup logs a warning naming the group. Otherwise the only evidence
-would be an environment variable that nobody may have set deliberately.
+privilege. Startup logs a warning naming the group, so the grant shows somewhere
+besides an environment variable.
 
 A refusal distinguishes the two cases. It is `unwillingToPerform(53)` for a
 read-only directory, and `insufficientAccessRights(50)` for a bound identity
-outside the group. Those send an administrator to completely different places.
-Neither tells an attacker anything they could not learn by trying with any
-account.
+outside the group. Each points an administrator to a different fix. Neither tells
+an attacker anything they could not learn by trying with any account.
 
 ### The schema
 
 `internal/ldapd/schema.go` is an explicit table. Anything not in it is answered
-`undefinedAttributeType(17)`, not quietly accepted and dropped:
+`undefinedAttributeType(17)`, not accepted and ignored:
 
 | attribute | | |
 |---|---|---|
-| `uid` | naming attribute | not modifiable — `notAllowedOnRDN(67)`, which names the operation to use instead |
+| `uid` | naming attribute | not modifiable: `notAllowedOnRDN(67)`, which names the operation to use instead |
 | `cn` | **MUST** (RFC 4519 `person`) | writable |
 | `sn` | **MUST** (RFC 4519 `person`) | writable |
 | `givenName`, `displayName`, `mail` | | writable |
 | `userPassword` | write-only | never returned by a search, at any value |
-| `memberOf` | derived | `NO-USER-MODIFICATION` — it is a view of group membership |
-| `objectClass` | structural | fixed — `objectClassModsProhibited(69)` |
+| `memberOf` | derived | `NO-USER-MODIFICATION`, because it is a view of group membership |
+| `objectClass` | structural | fixed: `objectClassModsProhibited(69)` |
 
-**Three columns had to be added to make this honest**: `display_name` for `cn`,
+Three columns were added for this schema: `display_name` for `cn`,
 `surname` for `sn`, and `given_name` for `givenName`, which the schema makes
-optional. `cn` had nowhere to go at all. The shim published `cn: <username>`, and Signari had never stored a display
-name. So an `add` carrying `cn: Alice Okonkwo` would have been accepted and
-dropped.
+optional. `cn` had no column. The shim published `cn: <username>`, and Signari had
+never stored a display name. So an `add` carrying `cn: Alice Okonkwo` would have
+been accepted and dropped.
 
-And `sn` is a MUST attribute of a class **every entry here has always declared**.
-That means every entry this directory ever published was schema-invalid. Nobody
-noticed, because almost nothing validates a search result against a schema it did
-not fetch. It surfaced from the other direction: working out what an `add` would
-have to require.
+`sn` is a MUST attribute of `person`, a class every entry here has always
+declared. So every entry this directory published before then was
+schema-invalid. Clients rarely validate a search result against a schema they did
+not fetch, and the gap was found while working out what an `add` would have to
+require.
 
 Rows that predate the column have no surname, so the read side derives one from
 the display name. That is a guess, and is labelled as one in the code. The
@@ -422,8 +417,8 @@ client acts on them:
 - `constraintViolation(19)` tells it to fix the data.
 - `notAllowedOnRDN(67)` tells it to use `modify DN`.
 
-A shim reaching for one code collapses everything to `unwillingToPerform`. That
-turns each of those into "something went wrong, retry forever".
+Answering every failure with `unwillingToPerform` would tell a client only that
+something went wrong, and it could keep retrying.
 
 ### Modify is atomic, and resolved before it is applied
 
@@ -432,12 +427,12 @@ the order they are listed as a single atomic operation ... the client may expect
 that no modifications of the DIT have been performed if the Modify Response
 received indicates any sort of error."*
 
-So the changes are folded into a **final state** against the entry as it stands,
+So the changes are folded into a final state against the entry as it stands,
 and the store applies that state in one transaction. Applying them one at a time
-against the database would make a failure halfway through a partial write. That
-is the one outcome §4.6 promises cannot happen.
+against the database would make a failure halfway through a partial write, which
+§4.6 forbids.
 
-The MUST attributes are checked on the **result**, not per change. A request that
+The MUST attributes are checked on the result, not per change. A request that
 deletes `sn` and adds it back is legal. One that only deletes it is not.
 
 Deleting `userPassword` removes the credential and keeps the account. It is
@@ -447,39 +442,39 @@ password](passkey-signals.md#signing-in-without-a-password)).
 
 ### `delete` deletes
 
-It does not deactivate. A directory `delete` that quietly deactivates is the
-failure this whole design is against. The client asked for the entry to be gone,
-a later search would not find it, and the row would still be there.
+It does not deactivate. If a `delete` only deactivated the entry, a later search
+would not find it, but the row would still be there, although the client asked
+for it to be gone.
 
 The person's sessions are ended first, in the same transaction. So each
 application they signed in to is sent a Back-Channel Logout notice, with `reason`
 `user_deleted`. Letting the delete cascade the sessions away would remove the list
 of applications to tell before anyone was told.
 
-It is **not** `signari erase subject`. Deleting removes the row and everything
+It is not `signari erase subject`. Deleting removes the row and everything
 cascading from it. It does not destroy the subject's data-encryption key, so the
 key stays in the database, and ciphertext sealed under it stays readable.
-Crypto-shredding, destroying that key, is a separate and deliberate act. See [erasing a subject](erasure.md).
+Crypto-shredding, destroying that key, is a separate operation. See [erasing a
+subject](erasure.md).
 
 ### `modify DN` and `deleteoldrdn`
 
 RFC 4511 §4.9 says that with `deleteoldrdn` FALSE, "the attribute values forming
 the old RDN will be retained as non-distinguished attribute values of the entry".
 
-`uid` is single-valued here, so that cannot be represented. It is **refused**
-(`constraintViolation`), not ignored. A server that accepted FALSE and dropped the
-old value anyway would have done the one thing the flag exists to prevent.
+`uid` is single-valued here, so that cannot be represented. It is refused
+(`constraintViolation`), not ignored. Accepting FALSE and then dropping the old
+value would contradict the flag.
 
 `newSuperior` is refused for anything but the base DN. This directory is flat, so
 the only superior that exists is the naming context. §4.9 specifies
-`noSuchObject` with `matchedDN` for exactly that case.
+`noSuchObject` with `matchedDN` for that case.
 
 ### Every write is audited, inside its own transaction
 
-A directory write absent from the trail is one nobody can answer for. Committing
-the change while the record of it failed would be exactly that. Deletion is
-audited **before** the row goes, because afterwards there is no subject for the
-event to name.
+The audit record is written in the same transaction as the change, so a change
+cannot commit without its record. Deletion is audited before the row goes,
+because afterwards there is no subject for the event to name.
 
 The entry is named by its subject ID, and the bound account by `actor_id`. A
 rename records that the username moved, not what to. Until October 2026, every row
@@ -487,28 +482,25 @@ carried both usernames in its detail, in plaintext inside the hash chain, where
 erasure cannot reach. A test now fails on any audit event whose detail names a
 person.
 
-A password set through this path gets **its own event**, separate from "the entry
+A password set through this path gets its own event, separate from "the entry
 was modified". Somebody with directory write access can set any password, then
-bind as that person. It is the most consequential thing this interface can do, and
-the thing an investigation looks for.
+bind as that person, so an investigation needs to find these events on their own.
 
-A write **refused** because the bound account is not in the write group is audited
+A write refused because the bound account is not in the write group is audited
 too. It is audited as `ldap.write_refused`, with the operation (`add`, `modify`,
 `delete`, `modify_dn`), by the account's subject ID. Until October 2026, it was a
-log line naming the account. That is where an attempt to change the directory
-without permission would have been looked for, and not found.
+log line naming the account, so an attempt to change the directory without
+permission did not appear in the audit trail.
 
-Passwords go through the **same policy** as the sign-in form. A directory write is
-the one path where a password arrives with nobody at a form to be told what is
-wrong with it. That makes it the most likely way to seed an estate
-with weak credentials.
+Passwords go through the same policy as the sign-in form. On a directory write,
+no person is at a form to be told what is wrong with a password, so without the
+policy this path could fill the directory with weak passwords.
 
 ### Writes are in-process only
 
-The LDAP **outpost** has no write path back to the engine, and refuses everything
+The LDAP outpost has no write path back to the engine, and refuses everything
 with `unwillingToPerform`, as before. Adding one would mean putting directory
-changes on the outpost API, which is deliberately a password-verification oracle
-and nothing more.
+changes on the outpost API, which by design only verifies passwords.
 
 ## POSIX accounts
 
@@ -557,5 +549,5 @@ with nobody in it is not published, here as anywhere in this directory.
 Referrals, aliases, every request control but paged results, and the Simple
 Authentication and Security Layer (SASL) are not implemented.
 
-Group entries are read-only. Membership is managed where groups are, and a
-directory-shaped write to it would be a second way in.
+Group entries are read-only. Membership is managed where groups are, and a write
+through LDAP would be a second way to change it.

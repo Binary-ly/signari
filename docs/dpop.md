@@ -1,4 +1,4 @@
-# DPoP — sender-constrained tokens
+# DPoP: sender-constrained tokens
 
 ## Introduction
 
@@ -18,13 +18,13 @@ ordinary bearer token. You can pin one application to DPoP with
 
 ## What it changes
 
-A bearer token is a bearer credential: whoever holds it, uses it. Every defence
-around one is about stopping it being *obtained*, because once obtained there is
-nothing left to check. Tokens leak through referrer headers, proxy logs, browser
-history, crash reports and copy-paste into support tickets.
+Every defence around a bearer token is about stopping it being obtained, because
+once it is obtained there is nothing left to check. Tokens leak through referrer
+headers, proxy logs, browser history, crash reports and copy-paste into support
+tickets.
 
-DPoP makes a stolen token inert. Here it is demonstrated against a running
-Signari:
+With DPoP, a stolen token cannot be used without the key. This was demonstrated
+against a running Signari:
 
 ```
 1. token_type -> DPoP
@@ -35,13 +35,12 @@ Signari:
 5. REPLAY of the valid proof    -> 401
 ```
 
-Line 4 is the one that matters. The thief's proof is **completely valid**. It has
-a fresh `iat`, the correct `htm` and `htu`, and the correct `ath` for the token
-they hold. It is signed properly, with a key they generated.
+In line 4, the thief's proof is otherwise valid. It has a fresh `iat`, the correct
+`htm` and `htu`, and the correct `ath` for the token they hold. It is signed
+properly, with a key they generated.
 
-Every check passes except the binding. That comparison is the entire feature.
-Without it, the proof demonstrates possession of *a* key rather than *the* key the
-token was issued to.
+Every check passes except the binding. Without that check, the proof would
+demonstrate possession of a key rather than of the key the token was issued to.
 
 ## What is refused, and why each matters
 
@@ -63,7 +62,7 @@ attacker-chosen until checked:
 
 There are 21 tests, each an entry in that table.
 
-## Decisions worth naming
+## Design decisions
 
 **The request URI is rebuilt from the configured issuer**, not from the `Host`
 header. Taking the host from a header would let a caller choose what their proof
@@ -71,7 +70,7 @@ authorises, by lying about where they sent it.
 
 **Replay detection fails closed.** If the database cannot record a `jti`, the
 proof cannot be shown to be fresh, and the request is refused. Failing open would
-silently drop the protection exactly when the database is unhappy.
+drop the protection whenever the database is failing.
 
 **The replay key is `(jkt, jti)`, not `jti` alone.** Two applications can
 legitimately choose the same identifier. A shared namespace would let either deny
@@ -83,13 +82,12 @@ namespace would let an application revoke somebody else's token by picking its
 `jti`.
 
 **`token_type` is `DPoP`, not `Bearer`**, when the token is constrained (§5).
-That is not cosmetic. An application told "Bearer" sends no proof, and every
-request it makes is refused.
+An application told "Bearer" sends no proof, and every request it makes is
+refused.
 
 **`Authorization: DPoP <token>` is accepted** as well as `Bearer` (§7.1).
-Accepting only Bearer would make every bound token unusable at the very endpoint
-that enforces the binding. It would work at issuance and fail at use, which is the
-most confusing possible split.
+Accepting only Bearer would make every bound token unusable at the endpoint that
+enforces the binding: issuance would work and every use would fail.
 
 **Query and fragment are ignored in `htu`** (§4.3), which is what the RFC
 specifies. Comparing them would fail against applications that include them, and
@@ -103,8 +101,7 @@ claim, so any resource server that reads it can enforce the same thing. A
 
 `dpop_signing_alg_values_supported` is advertised in discovery because it works
 end to end: bound at issuance, enforced at the resource. Binding without
-enforcement would be worse than plain bearer tokens. A service reading `cnf` would
-believe a claim nothing checks.
+enforcement would let a service reading `cnf` believe a claim nothing checks.
 
 ## Server nonces
 
@@ -143,9 +140,9 @@ by whether a proof was attached. That is what RFC 9449 §5 intends: an
 authorization server "MAY elect to issue access tokens that are not DPoP bound",
 signalled by `token_type: Bearer`.
 
-But it leaves an application no way to say *I always use DPoP*. One request that
-omits the header quietly yields an ordinary bearer token. The downgrade needs no
-attack on DPoP itself, only the absence of a proof.
+That leaves an application no way to say that it always uses DPoP. One request
+that omits the header gets an ordinary bearer token, so a downgrade needs no
+attack on DPoP itself, only a missing proof.
 
 §5.2 defines the client registration metadata that closes it:
 
@@ -181,9 +178,9 @@ POST /oauth2/register
 
 The response echoes `dpop_bound_access_tokens`, per RFC 7591 §3.2.1 ("The
 authorization server MUST return all registered metadata about this client").
-That echo is load-bearing rather than decorative. An application that asked to be
-pinned, and silently was not, would believe it was sender-constrained while being
-issued bearer tokens. The belief is what it acts on.
+The echo lets the application confirm it was pinned. An application that asked
+to be pinned, and was not, would believe it was sender-constrained while being
+issued bearer tokens.
 
 To unpin the application again, run:
 

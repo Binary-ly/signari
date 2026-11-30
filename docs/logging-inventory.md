@@ -14,15 +14,11 @@ OWASP ASVS 5.0.0 **V16.1.1** requires this document to exist:
 > formats, where that logging is stored, how it is used, how access to it is
 > controlled, and for how long logs are kept."
 
-It was the only ASVS requirement met by writing prose rather than code. That is
-why it had not been met: nothing in the engine was missing, and nothing failed.
+## The two layers
 
-## The two layers, which are not the same thing
-
-Signari logs at two layers, with different guarantees. Conflating them is the
-mistake this document exists to prevent. The table compares them, including what
-the Lightweight Directory Access Protocol (LDAP) and Remote Authentication Dial-In
-User Service (RADIUS) listeners write.
+Signari logs at two layers, with different guarantees. The table compares them,
+including what the Lightweight Directory Access Protocol (LDAP) and Remote
+Authentication Dial-In User Service (RADIUS) listeners write.
 
 | | Diagnostic log | Audit trail |
 |---|---|---|
@@ -31,15 +27,15 @@ User Service (RADIUS) listeners write.
 | Format | logfmt or JSON (`SIGNARI_LOG_FORMAT`), level `Info` unless `SIGNARI_LOG_LEVEL` says otherwise | table rows |
 | Purpose | operating the engine | evidencing what happened to an account |
 | Survives a crash | only if collected | yes |
-| Tamper-evident | no | yes — hash chained |
-| Personal data | subject ids where a line must say whose request it was; no username, email address or certificate subject, which a test enforces. LDAP and RADIUS lines carry the client's address, an application or access point rather than a person | subject ids only, nothing encrypted; this row said avoided, and encrypted per subject |
+| Tamper-evident | no | yes, hash chained |
+| Personal data | subject ids where a line must say whose request it was; no username, email address or certificate subject, which a test enforces. LDAP and RADIUS lines carry the client's address, an application or access point rather than a person | subject ids only, nothing encrypted |
 | Authoritative | no | **yes** |
 
 A question about *whether the engine is healthy* is answered from the first. A
 question about *what happened to a person* is answered from the second. The
 diagnostic log is not evidence, and is not treated as any.
 
-## Layer 1 — the diagnostic log
+## Layer 1: the diagnostic log
 
 **Personal data.** Until October 2026, LDAP binds and RADIUS sign-ins logged the
 username they were given, valid or not.
@@ -59,24 +55,24 @@ client address.
 
 **Format.** logfmt via `slog.TextHandler` to stderr at `Info` by default, or JSON
 with `SIGNARI_LOG_FORMAT=json`, at the level `SIGNARI_LOG_LEVEL` names. Every call
-site uses structured key/value pairs. There are **zero** uses of `fmt.Sprintf`
-inside a log call across `internal/`. That is what keeps V16.4.1 (log injection)
-met: values are escaped by the handler, not concatenated into a message.
+site uses structured key/value pairs. No log call in `internal/` uses
+`fmt.Sprintf`. That meets V16.4.1 (log injection): values are escaped by the
+handler, not concatenated into a message.
 
 **Timestamps.** `slog` emits RFC 3339 with an explicit offset, satisfying V16.2.2.
 
 **What is deliberately not written.** Credentials, tokens, secrets, authorization
 codes and assertion bodies. Two places look like exceptions and are not:
 
-- `adminapi/server.go` logs `"token", p.Name` — the token's human-readable *name*,
+- `adminapi/server.go` logs `"token", p.Name`: the token's human-readable *name*,
   not its value.
 - The panic handler logs `r.URL.Path`, never `r.URL.String()`, because a query
   string here can carry `code`, `state` or `login_hint`.
 
 **Panics.** Caught by `withRecovery`, the last-resort handler required by
 V16.5.4. Before it existed, `net/http` caught panics itself, and wrote them to
-stderr in Go's own format with no correlation id. That was the one event an
-administrator most needs, in the one format their log processor cannot parse.
+stderr in Go's own format with no correlation id, which a log processor could
+not parse.
 
 Panics now carry `err`, `method`, `path`, `correlation_id` and `stack`. The caller
 receives a generic 500 with a reference code, and nothing else.
@@ -89,7 +85,7 @@ The id is echoed in a response header, shown to people as a short code on error
 pages, and stored on audit rows. So a person reading a code aloud is enough to
 find both layers.
 
-## Layer 2 — the audit trail
+## Layer 2: the audit trail
 
 **Storage.** `core.audit_events`, PostgreSQL. `occurred_at timestamptz` is set by
 the engine when it writes the row and, from hash version 2, covered by the row's
@@ -103,8 +99,7 @@ row breaks the chain at that row, like any other change.
 
 **Coverage.** 54 distinct event types, emitted from `internal/httpapi` (50 sites)
 and `internal/adminapi` (5). Authentication is covered in both directions:
-`login.succeeded` and `login.failed`, which is V16.3.1's actual requirement. The
-failures are the half a log can leave out without anybody noticing.
+`login.succeeded` and `login.failed`, as V16.3.1 requires.
 
 Beyond authentication, the trail covers:
 
@@ -134,15 +129,14 @@ granting impersonation, rotating keys and creating admin tokens.
 
 **Tamper evidence.** Each row carries `prev_hash` and `entry_hash`, chained over
 the row's plaintext `detail`. It stays verifiable after a crypto-shred, because a
-shred rewrites no audit row. (This said the chain was over ciphertext, which it
-never was.)
+shred rewrites no audit row.
 
 Migration 0043 removed the two `ON DELETE SET NULL` foreign keys (`org_id`,
-`admin_token_id`), because both columns are inside the chain hash. Deleting an
-organisation silently rewrote history and broke verification. An audit row is not
-current state, so referential integrity does not apply to it.
+`admin_token_id`), because both columns are inside the chain hash. Before it,
+deleting an organisation rewrote history and broke verification. An audit row is
+not current state, so referential integrity does not apply to it.
 
-Note the precise claim, because V16.4.2 says logs "cannot be modified". The chain
+V16.4.2 says logs "cannot be modified". The chain
 makes modification **detectable**, and no ordinary administrative action can
 rewrite a row. It is not a database trigger refusing `UPDATE`.
 
@@ -175,15 +169,15 @@ carries row-level security (RLS) with `FORCE` (migration 0092).
 
 ## What is not covered here, and is the administrator's
 
-- **V16.4.3 — shipping logs to a separate system.** The engine writes diagnostics
+- **V16.4.3: shipping logs to a separate system.** The engine writes diagnostics
   to stderr and audit rows to its own database. It forwards the audit trail to a
   syslog collector or a SIEM webhook as each event is written, once an
   administrator sets a destination: see [audit streaming](audit-streaming.md).
   Streaming is off by default, and stderr is never forwarded by the engine. Until
   one is set up, a breach of the host reaches both. Collecting stderr into a log
   service, and choosing where the audit trail goes, are deployment decisions the
-  engine deliberately does not make. [Exporting the audit trail](audit-export.md)
-  covers the export path.
-- **V16.2.2 — time synchronisation.** The engine emits offsets correctly; whether
+  engine leaves to you. [Exporting the audit trail](audit-export.md) covers the
+  export path.
+- **V16.2.2: time synchronisation.** The engine emits offsets correctly; whether
   the clock is right is NTP's job on the host.
 - **Alerting and escalation.** Not provided.

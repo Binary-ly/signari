@@ -3,11 +3,11 @@
 ## Introduction
 
 A person can ask for their data to be erased, or an organisation can decide to
-remove someone for good. [Deactivating](glossary.md#deactivate) them stops them
+remove someone permanently. [Deactivating](glossary.md#deactivate) them stops them
 signing in, but keeps their account and everything Signari holds about them.
 
 Erasing goes further. Signari destroys the key the person's data is encrypted
-with, and removes their account, in one transaction. Nobody can undo it.
+with, and removes their account, in one transaction. It cannot be undone.
 
 You erase a person with `signari erase subject`, or through the Admin API. A
 person can also erase their own account, unless the organisation has closed
@@ -42,8 +42,9 @@ application they used is told. Then the account, and every row keyed by it, is
 deleted. The address, the username and the names are in the account in the
 clear, and a key shred does not reach them.
 
-Notices still waiting to be sent to the person go too. One about a changed
-address carries the old address, and there is nobody left to tell.
+Notices still waiting to be sent to the person are deleted too. One about a
+changed address carries the old address, and there is no account left to send it
+to.
 
 A person can also erase their own account at `/account/delete`, through the
 organisation's [unenrolment flow](flows.md). It is the same erasure, from a
@@ -56,17 +57,16 @@ account, so it left all of those behind. A person who had never enrolled a
 second factor had no key at all, and was refused as unknown, with nothing
 erased.
 
-**It cannot be undone by anyone**, including the people who make Signari. An
-erased subject can never hold a key again. `LoadOrCreateSubjectKey` refuses to
-mint a replacement, deliberately. Minting one would make new data readable under
-the same subject identifier, and quietly undo an erasure somebody is entitled to
-rely on.
+No one can undo an erasure, including the people who make Signari. An erased
+subject can never hold a key again: `LoadOrCreateSubjectKey` refuses to mint a
+replacement. Minting one would make new data readable under the same subject
+identifier, and undo the erasure.
 
-## The confirmation is the subject ID, not a `-yes`
+## The confirmation
 
-You repeat the UUID, and that is on purpose. A `-force` or `-yes` flag is
-satisfied by muscle memory, and by copying and pasting from a runbook. *Which
-subject* is the only mistake this command can make that nobody can reverse.
+You confirm by repeating the UUID. A `-force` or `-yes` flag can be typed out of
+habit, or copied from a runbook. Erasing the wrong subject is the one mistake
+this command makes that cannot be reversed.
 
 The account's email address is printed before anything is destroyed, so the
 confirmation can be checked against a person rather than against a UUID.
@@ -74,8 +74,7 @@ confirmation can be checked against a person rather than against a UUID.
 ## Why an active account is refused
 
 Erasure removes the account, so it signs the person out of everything they are
-using. That is not done to an active account by omission. The command refuses
-one unless you say so:
+using. The command refuses an active account unless you say so:
 
 ```sh
 # either: end the account and erase in one transaction
@@ -98,10 +97,9 @@ That row is the same evidence a shred leaves, and it makes the engine refuse eve
 to mint them a key. Only an identifier with neither a key nor an account is
 refused, as unknown.
 
-This is a guard, not a policy. What erasure should *mean* is the administrator's
-decision, and there are three defensible answers: immediate, delay-and-notify
-like account recovery, or two-person. The engine implements immediate and makes
-you state the account's fate. It does not choose the rest for you.
+Erasure takes effect immediately. A delay with notice, as in account recovery,
+or approval by two people are other reasonable choices, and Signari leaves them
+to the administrator. It does make you state what happens to the account.
 
 ## What survives, and why
 
@@ -113,17 +111,16 @@ text column of every table in `core` for their address, username and names. It
 fails on any it finds.
 
 The row that stays is the evidence the erasure happened, and when. A deleted row
-proves nothing, and *"we did erase them, but we cannot show you"* is not a
-position to be in during an audit.
+would leave nothing to show an auditor.
 
 The audit chain also survives. A shred destroys the subject's key and rewrites no
 audit row. Audit rows name people by subject ID only, never by address. So there
 is nothing personal in them for a shred to remove, and no link it breaks.
 
-The chain hashes the plaintext `detail`. An earlier version of this page said it
-hashed ciphertext, from a `detail_enc` column that nothing ever wrote and that
-was dropped in October 2026. Anything personal written into `detail` would
-therefore survive a shred, which is why nothing personal is written there.
+The chain hashes the plaintext `detail`. There is no ciphertext column: a
+`detail_enc` column that nothing ever wrote was dropped in October 2026. Anything
+personal written into `detail` would therefore survive a shred, which is why
+nothing personal is written there.
 
 A test follows a person through the Admin API from creation, through a change of
 name and address and deactivation, to erasure. It fails if any of their
@@ -134,7 +131,7 @@ identifiers is left in the trail.
 This is supported, and it is the reason erasure is keyed on the subject rather
 than on the account. A subject key outlives the account it was made for. If the
 account is gone and the key is not, the ciphertext it protects is still
-readable, and still worth destroying.
+readable, and should still be destroyed.
 
 ## Over the Admin API
 

@@ -25,8 +25,8 @@ has no way to know where the request it is serving came from. It might be a
 person, a batch job, or the fifth service deciding on its own to delete something.
 
 So internal services either trust their callers completely, or each one
-re-authenticates the person. The first is the flat network, in token form. The
-second is both slow and wrong.
+re-authenticates the person. The first trusts every caller equally, as a flat
+network does. The second is slow.
 
 A Txn-Token carries the subject, an immutable transaction ID and the authorization
 context down the whole chain. It is a short-lived signed JSON Web Token (JWT, see
@@ -38,7 +38,7 @@ systems that share a common set of security controls and policies.
 A Txn-Token request is an RFC 8693 token exchange, with a different
 `requested_token_type`, at the ordinary token endpoint. So client authentication,
 revocation checking and session liveness are the ones that already work, rather
-than a second set to get wrong.
+than a second implementation of each.
 
 A request looks like this:
 
@@ -75,8 +75,8 @@ Txn-Token: <JWT>
 ```
 
 It is not `Authorization`, and the draft is explicit about that. Workloads use that
-header for their own purposes. A proxy that rewrites it would silently destroy the
-transaction context.
+header for their own purposes. A proxy that rewrites it would lose the transaction
+context.
 
 ## What a token looks like
 
@@ -99,16 +99,16 @@ Its body carries the transaction:
  "rctx": {"req_ip": "203.0.113.9", "authn": "pwd"}}
 ```
 
-## The rules that make a chain worth anything
+## The rules for a chain
 
 Verified against a running engine, two hops, gateway → orders:
 
 | | |
 |---|---|
-| `txn` never changes | It ties every hop to one transaction. A hop that could mint a new one severs the trail exactly where an investigation would follow it |
-| `sub` and `aud` never change | A replacement that could change the subject is a privilege escalation with a spec reference |
-| `tctx` never changes | What is being done does not change because the request moved one service to the right |
-| `req_wl` **does** change | Each hop says who it is — taken from **client authentication**, never the request body. A workload that could name itself can name somebody else |
+| `txn` never changes | It ties every hop to one transaction. A hop that could mint a new one would break the trail at that hop |
+| `sub` and `aud` never change | A replacement that could change the subject would be a privilege escalation |
+| `tctx` never changes | What is being done does not change from one service to the next |
+| `req_wl` **does** change | Each hop says who it is, taken from **client authentication**, never the request body. A workload that could name itself could name somebody else |
 | `rctx` **does** change | The environment legitimately differs per hop |
 | Scope only narrows | A service asking for more authority than it was given is the attack this format exists to stop |
 | A replacement never outlives its predecessor | Otherwise a chain extends its own life one hop at a time and a five-minute token becomes permanent across enough services |
@@ -126,19 +126,19 @@ initial request asking beyond the access token  invalid_scope
 a garbage subject token                         invalid_grant
 ```
 
-The two type-confusion refusals are what the distinct `typ` buys. A resource
-server that accepted `at+jwt` and `txntoken+jwt` interchangeably would let one be
-presented as the other. They carry different authority, and RFC 8725's
-explicit-typing rule exists for exactly this.
+The two type-confusion refusals come from the distinct `typ`. A resource server
+that accepted `at+jwt` and `txntoken+jwt` interchangeably would let one be
+presented as the other. They carry different authority, which is what RFC 8725's
+explicit-typing rule is for.
 
 ## Why an identity provider must issue these
 
-A Txn-Token asserts who the subject is and what they were allowed to do. That is a
-statement only the party that authenticated them can make honestly. A standalone
-service has to be *told*. A token whose subject came from the request body proves
-nothing, except that the caller can type.
+A Txn-Token asserts who the subject is and what they were allowed to do. Only the
+party that authenticated them can make that statement reliably. A standalone
+service has to be *told*, and a token whose subject came from the request body
+proves nothing.
 
-The consequence is concrete. Verified live:
+This was verified against a running engine:
 
 ```
 session live                                        ISSUED
@@ -146,10 +146,10 @@ after the user signs out, same unexpired token      refused: the session behind
                                                     the subject token has ended
 ```
 
-A standalone transaction token service cannot do that. It has no idea the person
-signed out. Every internal service would keep honouring a token minted from a
-dead session for as long as it lived. And the internal services have no way to
-check either.
+A standalone transaction token service cannot do that, because it does not know
+the person signed out. Every internal service would keep honouring a token
+minted from an ended session until it expired, and the internal services have no
+way to check either.
 
 ## Configuration
 
@@ -158,12 +158,11 @@ An application needs `may_exchange`, and the trust domain in
 `-may-exchange` and `-exchange-audiences`.
 
 An **empty** audience list means none may be minted. An empty list is not
-permission for everything, and reading it that way turns a forgotten
-configuration into an open door.
+permission for everything, so a forgotten configuration allows nothing.
 
 Lifetime is 5 minutes by default, 15 maximum. It is short on purpose: a Txn-Token
-is minted for one transaction in flight. If it outlives the transaction, it is a
-bearer credential lying around a network where every service can read it.
+is minted for one transaction in flight. A token that outlived the transaction
+would be a bearer credential left on a network where every service can read it.
 
 ## How Signari meets draft-11
 
@@ -187,8 +186,8 @@ The other requirements hold like this:
 - The issuance rules of §11.3, and the `Txn-Token` header of §12.1, hold as the
   draft writes them.
 - Under §11.4, `token_type` is the literal `N_A`, and `issued_token_type` is the
-  txn_token URN. **`refresh_token` is not merely omitted but absent from the
-  response struct**, which has three fields. So §11.4's "MUST NOT include" cannot
+  txn_token URN. **`refresh_token` is absent from the response struct**,
+  which has three fields. So §11.4's "MUST NOT include" cannot
   be violated by an edit.
 - Under §13.4, a Txn-Token never contains the presented access token. See
   [the context claims](#the-context-never-carries-the-presented-token).
@@ -239,7 +238,7 @@ The chain is bounded at 32 hops. It is built from the **previous token**, never
 from the request, so a caller cannot write its own history.
 
 It is also copied rather than appended in place. Otherwise one token replaced
-twice would have the two branches scribble over each other. The test for this
+twice would have the two branches overwrite each other. The test for this
 gives the slice spare capacity, because with a literal slice `append` always
 reallocates, and the aliasing would not show.
 
@@ -289,7 +288,7 @@ Each rule has a test that fails without it:
 never expires. `verifyTxnToken` refuses it outright, and so does `Replace`, before
 the clamp that stops a replacement outliving its predecessor. A check that ran
 only when `exp` was present would let such a token verify, never expire, and be
-replaced for ever, each hop with a fresh full lifetime. That is what §13.15's
+replaced indefinitely, each hop with a fresh full lifetime. That is what §13.15's
 "MUST NOT issue a new Txn-Token when the Txn-Token being replaced has expired"
 forbids.
 

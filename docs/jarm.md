@@ -29,13 +29,13 @@ The `response_mode` decides how the JWT travels:
 
 | `response_mode` | How the JWT travels |
 |---|---|
-| `query.jwt` | In the query. Refused for `code id_token`: a signature does not make a query string a place for an assertion |
+| `query.jwt` | In the query. Refused for `code id_token`, because an assertion is not sent in a query string, even signed |
 | `fragment.jwt` | In the fragment |
 | `form_post.jwt` | [A page that posts itself](response-modes.md#form_post) |
 | `jwt` | The default for the response type: the query for `code`, the fragment for `code id_token` |
 
 `response` is the only parameter. The JWT holds everything else, `state` and `iss`
-included, so nothing tempts an application to read a value before checking it:
+included, so an application has no value to read before it checks the signature:
 
 ```json
 {
@@ -64,7 +64,7 @@ response:
 3. `aud` is the application's own `client_id`.
 4. `exp` has not passed.
 
-Then it checks `state`, as ever.
+Then it checks `state`, as usual.
 
 ## Choosing the algorithm
 
@@ -84,8 +84,8 @@ in its discovery document, as `authorization_signing_alg_values_supported`.
 
 ## Holding a client to signed responses
 
-Setting an algorithm does more than choose one. From then on, the application gets
-only signed responses. A request with any other `response_mode`, or with none, is
+Setting an algorithm also holds the application to signed responses. From then
+on, it gets only signed responses. A request with any other `response_mode`, or with none, is
 refused with `invalid_request`, and that refusal is signed too.
 
 Otherwise anybody between the browser and the application could take the
@@ -98,8 +98,8 @@ the query. So an application held to signing cannot use one.
 
 If the instance holds no active key for the algorithm, the answer is a 500, and
 nothing reaches the application. The same parameters are never sent unsigned. An
-application that asked for a signature will rightly refuse them, and the code
-would have crossed a browser for nothing.
+application that asked for a signature would refuse them, so sending them would
+only expose the code in the browser.
 
 `signari doctor` reports an application set to an algorithm with no active key.
 

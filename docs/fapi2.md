@@ -5,9 +5,8 @@
 [FAPI 2.0](https://openid.net/specs/fapi-security-profile-2_0-final.html) is a
 high-security profile of OAuth 2.0, for applications where a stolen token is
 expensive: open banking, payments, health records. Most of it is restrictions a
-deployment turns on, not behaviour that is wrong by default. So it is held **per
-client**. One deployment can have a banking API held to the profile, and an
-ordinary web application that is not.
+deployment turns on, so Signari applies it per client. One deployment can have a
+banking API held to the profile, and an ordinary web application that is not.
 
 An application held to the profile has to be confidential. It has to prove
 itself with a signed JSON Web Token (JWT, see the [glossary](glossary.md#jwt)) or
@@ -27,8 +26,8 @@ signari client set-profile -client-id bank-api -security-profile fapi2
 This is refused until the client meets the profile, and the refusal says
 everything that is missing.
 
-**The OpenID Foundation's FAPI 2.0 plans run against this, whole, every week**:
-`private_key_jwt` with Demonstrating Proof of Possession ([DPoP](dpop.md)), the two
+The OpenID Foundation's FAPI 2.0 conformance plans run against Signari in full
+every week: `private_key_jwt` with Demonstrating Proof of Possession ([DPoP](dpop.md)), the two
 mutual Transport Layer Security (TLS) variants, with self-signed client certificates
 and with ones a certificate authority (CA) issued, and Message Signing. On 21
 November 2026 all four finished with no failed condition. [OIDF conformance
@@ -39,8 +38,8 @@ The plans' first run found four defects, all fixed, among them that no
 authorization code had been bound to a DPoP key. On 3 November 2026 one failure
 remained: a missing `code_verifier`, the secret behind Proof Key for Code Exchange
 (PKCE), was answered `invalid_request` where the suite wants `invalid_grant`. RFC
-7636 §4.6 has a comparison that fails answered `invalid_grant`, and an absent
-verifier fails it, so since November 2026 that is the answer.
+7636 §4.6 answers a failed comparison with `invalid_grant`, and an absent verifier
+fails that comparison, so Signari has answered `invalid_grant` since November 2026.
 
 ## What a client has to be
 
@@ -64,10 +63,10 @@ refused when it goes through:
 - the other settings written through `PATCH /admin/clients/{clientID}` or
   `signari apply`.
 
-A change through a command that has no notion of the profile is not refused. So
-**a client out of its profile is refused at the token endpoint and the pushed
-authorization endpoint**, with `unauthorized_client`. `signari doctor` says which
-client and why. It does not go on being served as if nothing had happened.
+A change through a command that does not check the profile is not refused.
+Instead, a client that no longer meets its profile is refused at the token endpoint
+and the pushed authorization endpoint, with `unauthorized_client`. `signari doctor`
+says which client and why.
 
 ## What changes for a client held to it
 
@@ -79,8 +78,8 @@ client and why. It does not go on being served as if nothing had happened.
   request is refused. Outside the profile, an application set for certificate
   binding is given a bearer token during a cutover instead.
 - **A refresh token does not rotate.** The same token goes on working, and the
-  answer carries no new one. So an answer lost on the way back costs the
-  application nothing. It keeps the lifetime it was issued with, and ends with its
+  answer carries no new one. If an answer is lost on the way back, the application
+  can use the same token again. It keeps the lifetime it was issued with, and ends with its
   family as any refresh token does.
 
 ## What every client already gets
@@ -103,7 +102,7 @@ These hold for all applications, and the profile asks nothing more of them:
 - **The resource server.** The profile has requirements on it that Signari cannot
   meet for you. It has to check the DPoP proof or the certificate binding on every
   call.
-- **The whole server.** The discovery document still advertises everything the
+- **The whole deployment.** The discovery document still advertises everything the
   deployment does, because other applications use it. A deployment that must
   offer nothing else has to turn it off.
 

@@ -394,8 +394,7 @@ plan refuses them.
 
 ## It plans before it applies
 
-A file applied at startup tells you what it did only afterwards, when you look at
-what changed. Signari shows you the change first, as a plan like this one:
+Signari shows you the change before it makes it, as a plan like this one:
 
 ```
 signari.yaml
@@ -409,8 +408,7 @@ Anything not in the file was left alone; -prune would delete it.
 ```
 
 The plan and the apply share one diff function, and the apply writes only what
-the diff covers. So a plan cannot describe something the apply does not do. That
-is the one failure a plan exists to prevent.
+the diff covers. So a plan cannot describe something the apply does not do.
 
 **A field the file leaves out keeps its value.** Take a client's `name`, `scopes`
 and `enabled`, and a Security Assertion Markup Language ([SAML](glossary.md#saml))
@@ -432,11 +430,8 @@ rewrote the other organisation's client, redirect URIs included.
 
 **A file that omits a client does not delete it.**
 
-In many declarative tools, a thing missing from the file is deleted. That is
-right for infrastructure that can be rebuilt. It is wrong for an identity
-provider, where a missing line takes down an application and every session
-through it. That should never be the result of an edit somebody did not realise
-was destructive.
+Deleting a client stops an application and ends every session through it. So a
+line removed from the file does not delete anything unless you ask for it.
 
 `-prune` turns absence into deletion, and lists every deletion with its
 consequence before making any of them:
@@ -481,9 +476,9 @@ repository is in every clone of it, every editor backup and the CI logs of
 anyone who forked it. Set it with `signari radius add-client` instead
 ```
 
-A file that names a secret is **refused**, not quietly ignored. The same applies
-to client secrets and SAML certificates. Those are set by their own commands, and
-this file leaves them alone.
+A file that names a secret is **refused**, not accepted and ignored. The same
+applies to client secrets and SAML certificates. Those are set by their own
+commands, and this file leaves them alone.
 
 ### Secrets the engine signs with
 
@@ -567,8 +562,8 @@ sent to the new one.
 A reference may not name the engine's own settings or its database connection's
 (`SIGNARI_…`, `PG…`). Nor may it name a file that a `SIGNARI_…_FILE` setting
 names, under any path. Next to a URL, `{env: SIGNARI_ROOT_KEY}` would send the
-key that seals everything to whoever runs that URL. It would be one approval in a
-pull request away.
+key that seals everything to whoever runs that URL, after one approved pull
+request.
 
 The Admin API refuses a file that names a secret by reference, dry run or not,
 with `400 secret_reference`. Read there, the reference would read the engine's
@@ -594,14 +589,12 @@ export will apply there, and the plan says which.
 
 ## Two smaller decisions
 
-**A misspelled key is an error.** `redirect_uris_typo` is a line that does
-nothing. Silence is the worst possible answer to "I configured that and it had no
-effect".
+**A misspelled key is an error.** Otherwise `redirect_uris_typo` would be a line
+that does nothing, and the setting you meant would have no effect.
 
 **List order is not a change.** Reordering redirect URIs produces an empty diff.
-Order in a YAML list is how a human grouped things. Reporting it would make the
-diff cry wolf, raising alarms over nothing, and a diff that cries wolf is a diff
-nobody reads.
+Order in a YAML list is how a person grouped things. Reporting it would fill the
+diff with entries that change nothing.
 
 ## What it covers
 

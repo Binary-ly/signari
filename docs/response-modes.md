@@ -10,7 +10,7 @@ one is called the "hybrid flow".
 Signari supports these "response modes" for applications being migrated in that
 cannot be changed first. Each mode can also carry the response signed, as a JSON
 Web Token (JWT). That is JWT-Secured Authorization Response Mode (JARM, see the
-[glossary](glossary.md#jarm)). It refuses, permanently, every response type that would
+[glossary](glossary.md#jarm)). It always refuses every response type that would
 put an access token in the browser.
 
 Hybrid is off for each application until you turn it on with
@@ -42,7 +42,7 @@ reading `location.hash` found `iss` still percent-encoded. Checking it as RFC 92
 says, the script refused every hybrid response as a mix-up.
 
 This repository's own tests decoded twice, and agreed with it. The OpenID
-Foundation's Hybrid plan, decoding once as a browser does, is what found it.
+Foundation's Hybrid plan, which decodes once as a browser does, found it.
 
 A registered redirect URI may not have a fragment of its own. RFC 6749 §3.1.2 says
 the endpoint URI "MUST NOT include a fragment component". Until November 2026,
@@ -55,18 +55,17 @@ Anything containing `token`: `code token`, `id_token token`, and bare `token`.
 
 Those put an **access token** in the browser's address bar. There it lands in
 history, in referrers, and in every log between here and the application. OAuth
-2.1 removes them for that reason. No migration deadline changes what the token is
-worth to whoever reads it out of a proxy log.
+2.1 removes them for that reason. They cannot be turned on for a migration
+either.
 
-`code id_token` is a different proposition:
+`code id_token` is different:
 
 - The ID token asserts *who signed in*.
 - It is bound to the authorization code by `c_hash`.
 - The access token still only ever crosses the back channel, the direct
   connection between the application's server and Signari.
 
-That is a real distinction, not a technicality. It is why one is supported and
-the others are not.
+That is why it is supported and the others are not.
 
 ## Enabling hybrid
 
@@ -84,9 +83,8 @@ here for applications being migrated in; an exemption with no date on it is a
 permanent one that nobody decided to make
 ```
 
-The date is **reported, not enforced**. An identity provider that starts refusing
-sign-ins on a date nobody remembers setting is worse than the thing it was
-protecting against.
+The date is **reported, not enforced**: Signari does not start refusing sign-ins
+when it passes.
 
 ## The rules that make a front-channel ID token safe
 
@@ -96,7 +94,7 @@ The "front channel" is the browser, which carries the hybrid flow's ID token.
 expects back inside the ID token (see the [glossary](glossary.md#nonce)). For the
 code flow it is optional, because the token arrives over the back channel, tied to
 a code only this application can exchange. Here it arrives through the browser.
-The nonce is what stops it being replayed into somebody else's session.
+The nonce stops it being replayed into another person's session.
 
 **`query` cannot carry an ID token.** A query string is written to the
 application's access log, to every proxy in between, and to browser history. An
@@ -110,7 +108,7 @@ it. So a swapped one no longer matches the code the application is about to
 exchange.
 
 The front-channel token carries `c_hash` and no `at_hash`. There is no access
-token to hash, and there never will be.
+token to hash, since no access token is returned through the browser.
 
 **`response_type` is a set.** `id_token code` and `code id_token` are the same
 request. Comparing raw strings accepts one spelling and refuses the other, for no
@@ -130,8 +128,8 @@ So naming the redirect URI's origin would stop a callback from redirecting to
 another of the application's own addresses. A gateway in front of an application
 does exactly that, and by then the code has already been delivered.
 
-There is a real `<noscript>` button rather than an apology. So a browser with
-script disabled still completes the sign-in one click later.
+There is a `<noscript>` button, so a browser with script disabled still
+completes the sign-in one click later.
 
 ## Discovery
 
@@ -150,7 +148,7 @@ if one is, or if anything listed is refused.
 
 ---
 
-## Full pass — 24 August 2026
+## Full pass, 24 August 2026
 
 `responsemode.go` and the `response_mode`/`response_type` validation in
 `oauth/authorize.go` were read line by line, with the git history. `4bd9436` added
@@ -163,15 +161,14 @@ form_post + fragment + per-client hybrid, and `5f63363` moved to 303 for the
 - **303, never 302 or 307** (FAPI 2.0 §5.3.2.2). A POSTed credential cannot be
   replayed to the redirect target.
 - **No access token in the front channel, structurally.** `responseParams` has no
-  access-token field, so hybrid *cannot* leak one, however it is called. A hybrid
-  implementation that merely *declines* to put a token in the fragment is one
-  refactor away from doing it. This one has nowhere to put it.
+  access-token field, so hybrid cannot return one, however it is called. There
+  is no field to put one in, so no later change to a check can add one.
 - **form_post CSP is a per-response nonce**, not `'unsafe-inline'`, with
   `default-src 'none'`. So even with a code and a signed assertion on the page,
   nothing but the page's own script runs, and nothing else loads. CSS background
   loads fall back to `default-src 'none'`. The fields are escaped.
 - **`query` + id_token is refused** (OIDC MUST). Unknown modes are refused, rather
-  than silently treated as query.
+  than treated as query.
 
 ### Hybrid is off unless an application is permitted it
 
@@ -180,7 +177,7 @@ Hybrid is a per-application escape hatch for migrations, off by default, and
 `code id_token` is answered `unsupported_response_type`. [Discovery](#discovery)
 lists the type all the same, for the reason given there.
 
-### Verdict
+### Result
 
-Sound and conformant. On front-channel token safety, it is enforced by the shape
-of the type, rather than by a rule that has to be remembered.
+Conformant. Front-channel token safety comes from the structure of the type, not
+from a rule that has to be remembered.

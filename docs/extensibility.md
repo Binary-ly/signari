@@ -88,13 +88,13 @@ Three alternatives were considered and rejected:
 - **Go's `plugin` package** is Linux-only, and requires the identical toolchain,
   Go version and dependency graph. It cannot unload, and it shares an address
   space with the signing keys and password hashes.
-- **An embedded expression language** evaluated on the authentication path is
-  remote code execution with a configuration screen in front of it.
+- **An embedded expression language** evaluated on the authentication path would
+  let anyone who can change the configuration run code there.
 - **WebAssembly** is the strongest in-process option and the largest commitment.
   It needs a runtime dependency, plus a host-function application binary
-  interface (ABI) that must be designed, versioned and supported forever. And the
-  sandbox's real attack surface is whatever the host exposes. **Deferred, not
-  refused.**
+  interface (ABI) that must be designed, versioned and supported for the long
+  term. The sandbox's attack surface is whatever the host exposes. It is deferred,
+  not ruled out.
 
 Out-of-process reuses what is already here: the dialer that refuses private
 destinations, which keeps out server-side request forgery (SSRF), and the
@@ -103,10 +103,9 @@ address it should not reach.
 
 A hook is called on the request path and answered there, once. It is not queued,
 retried or parked by the outbox, the queue Signari's other deliveries go through.
-That is why every provider declares what an unanswered call means. (This page
-said the outbox retried them.)
+That is why every provider declares what an unanswered call means.
 
-## The rule that makes it safe
+## What happens when a provider cannot be reached
 
 **Every provider declares what happens when it cannot be reached. There is no
 default, and registration fails without it.** It is one of two modes:
@@ -116,27 +115,24 @@ default, and registration fails without it.** It is one of two modes:
 | `fail_closed` | The journey stops. Use this for anything enforcing access |
 | `fail_open` | The hook is skipped and the decision proceeds without it |
 
-There is no safe default because the right answer differs per hook, and both
-mistakes are silent. An authorization hook that fails open stops enforcing
-exactly when something is wrong, which is when it mattered. A claims-enrichment
-hook that fails closed locks every person out of a deployment because a directory
-was slow.
+There is no default because the right answer differs per hook, and neither
+mistake reports an error. An authorization hook that fails open stops enforcing
+access while its provider is down. A claims-enrichment hook that fails closed
+stops every person signing in when a directory is slow.
 
 ## The `authorize` hook
 
 It is called on the [AuthZEN](glossary.md#authzen) evaluation path, **only after
 every local check has already allowed**. It can only turn that allow into a deny.
 
-**It can never grant access the model refused.** That is the whole composition
-rule, and it is deliberate. Delegating the decision outright would make the
-relation graph, the conditions and the second-factor requirements all advisory,
-overridable by whatever answers an HTTP request. Composing them as AND means an
-external service can tighten access and cannot loosen it. So adding one can never
-weaken a guarantee that already holds. To *grant* access, add a relation; that is
-what the model is for.
+**It can never grant access the model refused.** The two decisions are combined
+with AND, so an external service can tighten access and cannot loosen it. If the
+provider decided alone, the relation graph, the conditions and the second-factor
+requirements could all be overridden by whatever answers an HTTP request. To
+*grant* access, add a relation to the model.
 
-A consequence worth knowing: a request the model was going to deny never reaches
-the provider, so it costs no network round trip.
+A request the model was going to deny never reaches the provider, so it costs no
+network round trip.
 
 **The wire format is AuthZEN.** This engine already implements that
 specification's policy decision point (PDP) side, the side that answers. So
@@ -154,8 +150,8 @@ its answer look like this:
 
 Anything other than a 200 with a decodable body is treated as **unreachable**,
 not as a decision, and that includes a 4xx. A provider that rejects the engine's
-request has not made a decision. Treating "I did not understand you" as an answer
-is how a contract mismatch becomes a silent authorization change.
+request has not made a decision. Otherwise a contract mismatch could change an
+authorization decision without any error.
 
 ## The `token_issue` hook
 
@@ -217,9 +213,9 @@ provider that gives no answer is an outage. The person is told to try again and 
 not charged, and the failure is recorded against the source.
 
 **It must be registered `fail_closed`**, and `provider add` refuses anything else.
-A password nobody could check is not a correct one, so continuing without an
-answer would sign anybody in. Check `Signari-Signature` on every call: this is the
-one service that would otherwise answer any stranger's question about a password.
+Continuing without an answer would sign anybody in. Check `Signari-Signature` on
+every call: otherwise this service tells anyone who calls it whether a password
+is correct.
 
 ## Hooks that can take a yes back
 
@@ -290,9 +286,10 @@ condition adds a stage, as every condition does, so what the service decides is
 who is asked for more.
 
 It is asked when a sign-in reaches a stage guarded by a condition it answers. It
-is asked once in a request, however many it asks, so a sign-in cannot disagree
-with itself. It is not asked at all for a flow that names none of them. A sign-in
-that goes on to a second factor is a second request, and asks again.
+is asked once in a request, however many it asks, so every condition in that
+request sees the same answer. It is not asked at all for a flow that names none
+of them. A sign-in that goes on to a second factor is a second request, and asks
+again.
 
 It is told `subject`, `org_id`, `amr` and `client_ip`, and answers with a
 decision and its facts:
@@ -322,12 +319,12 @@ A provider's address is held to these rules:
 - **https only.** Refused at registration and again in the database.
 - **Never a private, loopback or link-local address.** Checked at registration
   and again at dial time. The Domain Name System (DNS) can change between the
-  two, and that change is the whole DNS-rebinding technique.
+  two, which is how DNS rebinding works.
 - **Timeout capped at 5 seconds.** A provider call happens while somebody is
   waiting, and a configured value cannot remove the bound.
 - **Several providers on a hook compose as AND.** See below. `password_verify` and
   `flow_condition` keep one, by the schema, because their answer is a value and
-  not a veto. "Which wins?" has no good answer for them.
+  not a veto, and two values cannot be combined the way two vetoes can.
 
 ## Several providers on one hook
 
@@ -343,7 +340,7 @@ signari provider claims -org <uuid> -hook token_issue -name fraud -claims risk
 
 Several providers on one hook behave like this:
 
-- **Everybody has to agree.** They are asked by `-position`, then by name, and the
+- **Every provider must agree.** They are asked by `-position`, then by name, and the
   first refusal ends it. So a provider further down is not asked about what is
   already refused. Order changes who is asked, never the outcome, so put the cheap
   one first.
@@ -355,14 +352,14 @@ Several providers on one hook behave like this:
 - **A change names which.** `-name` tells them apart on `provider remove`,
   `rotate`, `test` and `claims`, and on the Admin API as `?name=`. With several
   and no name, the change is refused (`409 name_required`), never applied to
-  whichever came first. With one, nobody has to say.
+  whichever came first. With one, no name is needed.
 
 A provider registered without `-name` is called `provider-<hook>`, as every
 provider was before there could be two.
 
 ## What is not built yet
 
-`signari provider list` reports, per hook, whether any decision point actually
-consults it. So registering a provider for a hook nothing calls tells you at that
-moment, rather than leaving a control that silently never fires. All nine hooks
-are consulted.
+`signari provider list` reports, per hook, whether any decision point consults
+it. So registering a provider for a hook nothing calls tells you at that moment,
+rather than leaving a provider that is never called. All nine hooks are
+consulted.

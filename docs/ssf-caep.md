@@ -16,22 +16,17 @@ Signari is the "transmitter" that sends the events, and each application runs a
 "receiver" that takes them. You register a stream for an application with
 `signari ssf add-stream`, or through the Admin API.
 
-## The argument
+## Why it is needed
 
-An access token is valid until it expires. That is the whole security model of a
-bearer token. It means an application keeps honouring one for its full lifetime.
-That holds after the session behind it was revoked, the password was changed, or the
-account was disabled.
+An access token is valid until it expires. So an application keeps honouring one
+for its full lifetime, even after the session behind it was revoked, the password
+was changed, or the account was disabled.
 
 Short lifetimes narrow that window, but they do not close it. Shortening them costs
 a token request every few minutes for each person.
 
 CAEP closes it by **telling** the application. When a session is revoked here,
 every receiver that has seen that person learns within seconds.
-
-This project has made the same argument about sign-out from the start: a sign-out
-nobody can prove happened is not a sign-out. CAEP is that argument applied
-continuously instead of once.
 
 ## Registering a receiver
 
@@ -50,9 +45,8 @@ signari ssf add-stream -org <org-uuid> -client-id <client> -poll
 signari ssf list
 ```
 
-There was no way to do this until recently. A stream could only be created by
-hand-written SQL, which is how it was first tested. A feature nobody can configure
-is one nobody uses.
+Until recently, a stream could only be created by hand-written SQL, which is how it
+was first tested.
 
 A stream is registered in its client's own organisation. It carries events about the
 people who signed in to that client. So a stream named under another organisation
@@ -99,8 +93,7 @@ wrote it.
 ## Poll delivery (RFC 8936)
 
 Push assumes the receiver can accept an inbound HTTPS POST. A receiver behind a
-firewall, or an agent with no public address, cannot. And those are often the
-receivers that most want continuous signals.
+firewall, or an agent with no public address, cannot.
 
 Poll inverts the direction. The receiver makes an authenticated request to
 `POST /ssf/poll`, and Signari hands back the Security Event Tokens (SETs) waiting
@@ -133,7 +126,7 @@ The same event is minted the same way, whichever direction it travels. One build
 receiver that later switches from push to poll sees no change in what a SET says.
 
 An abandoned poll stream cannot grow without bound. The janitor drops events that
-have waited far longer than any live receiver would leave them (30 days).
+have waited 30 days, far longer than a live receiver would leave them.
 
 ## Asking whether a stream works
 
@@ -153,7 +146,7 @@ Basic or a certificate. The event is an ordinary SET. Its `sub_id` is the stream
 sent.
 
 It travels by the stream's own delivery method. So `204` means it is queued, not
-that it arrived, and receiving it is the proof.
+that it arrived. Only receiving it shows that the stream works.
 
 These are the answers to a request that fails:
 
@@ -193,8 +186,8 @@ An event type Signari does not understand is dropped from `events_requested`, as
 specification says. A property Signari supplies may be sent back, but it has to
 match, or the answer is `400`.
 
-A `delivery` that differs is `403`, whatever a receiver sends. A stolen client secret
-should not be enough to send people's events somewhere else.
+A `delivery` that differs is `403`, whatever a receiver sends. So a stolen client
+secret cannot send people's events somewhere else.
 
 Each change is in the audit trail as `ssf.stream_changed`, and moves the
 configuration version, because it is a change to the administrator's stream as well.
@@ -221,9 +214,9 @@ normally does that with a bearer token the receiver issued when the stream was
 configured, which you give as `-receiver-token`. Signari sends it on every
 delivery, as `Authorization: Bearer`.
 
-It is read at delivery time, rather than carried in the outbox payload. A queue
-table is the last place a third party's credential should sit, and rows there
-outlive the delivery by design. It is sealed with the root key, so a database
+It is read at delivery time, rather than carried in the outbox payload. Rows in a
+queue table outlive the delivery by design, so a third party's credential is not
+stored there. It is sealed with the root key, so a database
 backup does not hand it over.
 
 A stream with no token still delivers. The SET is signed, so a receiver that chose
@@ -249,25 +242,25 @@ event: session-revoked
 so an unsigned "this session is revoked" is a denial of service anybody can send.
 
 **The audience is the receiver.** A SET with no audience, or the wrong one, is a
-token one receiver can forward to another. That is how one application ends
-another's sessions. Minting without an audience is refused outright.
+token one receiver can forward to another, so one application could end another's
+sessions. Minting without an audience is refused.
 
 **The subject is `iss_sub`, never an email address.** A receiver matching on email
 is vulnerable to the same account confusion the federation code refuses. The subject
 identifier Signari issued is the only thing both sides agree on.
 
 **`event_timestamp` is in seconds**, and is when the thing *happened*, not when the
-token was minted. Milliseconds here is a common silent interoperability bug. The
-receiver reads a date forty thousand years out, and either rejects the event or
-orders it last forever.
+token was minted. A value in milliseconds would be read as a date about forty
+thousand years ahead, and the receiver would either reject the event or always
+order it last.
 
 **Subscriptions are an allow-list.** An empty subscription means *nothing*, not
 everything. A receiver that registered without naming event types has not asked to
 be told about session revocations. Sending them anyway discloses more about the
 person than that receiver was given.
 
-**Only events Signari actually emits are advertised.** A receiver subscribing to
-something Signari never sends waits forever for a signal that will not come.
+**Only events Signari emits are advertised.** A receiver subscribing to something
+Signari never sends would wait for an event that never comes.
 Credential-change was once advertised and accepted in `ssf add-stream -events` while
 nothing emitted it. So a test now walks a person through each change, and fails on
 any advertised event that never arrives.
@@ -301,10 +294,10 @@ applications that took part in the session, whether or not any of them has a
 `backchannel_logout_uri`. They are different features for different audiences,
 and neither is a prerequisite for the other.
 
-**`initiating_entity` is reported honestly**: `user`, `admin`, `policy` or `system`,
+**`initiating_entity` reports the cause**: `user`, `admin`, `policy` or `system`,
 mapped from the real termination reason. A receiver may treat an administrator
-revoking a session differently from a person signing out. Collapsing them throws
-away the distinction it would act on.
+revoking a session differently from a person signing out, so the two are not
+reported as one.
 
 **Delivery reuses the existing outbox**: the same retries, the same capped backoff,
 and the same parked-failure reporting as Back-Channel Logout. It drains
@@ -319,13 +312,13 @@ never approved.
 
 Back-Channel Logout endpoints, System for Cross-domain Identity Management
 ([SCIM](glossary.md#scim)) targets and CAEP receivers are often internal services
-behind a private certificate authority. Without a way to trust one, what
-administrators actually do is disable verification.
+behind a private certificate authority. This setting lets them be trusted without
+turning verification off.
 
-So this setting adds a named authority to the trust store for every outbound call.
-That covers deliveries, and the receiver's fetch of a transmitter's keys, which until
-October 2026 ignored it. It *adds* to the system pool, so trusting an internal
-authority does not quietly stop public endpoints from verifying.
+It adds a named authority to the trust store for every outbound call. That covers
+deliveries, and the receiver's fetch of a transmitter's keys, which until October
+2026 ignored it. It *adds* to the system pool, so trusting an internal authority
+does not stop public endpoints from verifying.
 
-The reviews of Signari's receiver, kept as they were written, are on [receiving
-Shared Signals](shared-signals-receiver.md), with the receiver itself.
+The reviews of Signari's receiver are on [receiving Shared
+Signals](shared-signals-receiver.md), with the receiver itself.

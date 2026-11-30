@@ -18,18 +18,15 @@ It comes from `SIGNARI_MAIL_FROM`, unless an organisation has
 ## The page is fixed, and has no buttons
 
 An administrator cannot supply a mail template, and the page has no button and
-no image. That is the point of it, not a gap in it.
+no image.
 
-A styled button in a message about somebody's account is the exact shape of a
+A styled button in a message about somebody's account looks the same as a
 "phishing" attack, a message made to trick its reader. The words on the button
-say one thing, and where it goes is hidden until it has been pressed. Every
-message an identity provider sends with a button teaches its people to press
-them. So:
+say one thing, and where it goes is hidden until it has been pressed. So:
 
 - **Each link's visible text is the whole address it goes to.** Nothing can read
   "Open your account" and go somewhere else. `TestEveryLinkShowsWhereItGoes`
-  holds that. If it fails because somebody wants a button, the test is the
-  argument against it.
+  holds that.
 - **There is no image**, the logo included. A remote image is fetched when the
   message is opened, which tells whoever serves it when and from where.
 - **What a message says is text**. A device name or a provider's name that
@@ -88,7 +85,7 @@ SPF has to include the relay, and the relay has to sign for it with DKIM.
 
 The command checks the DNS and refuses nothing, since a domain can be set up
 after the sender is named. But until the domain is set up, that organisation's
-sign-in codes will be rejected or junked.
+sign-in codes will be rejected or marked as junk.
 
 The relay itself, which speaks the Simple Mail Transfer Protocol (SMTP), is one
 per deployment. An organisation brings an address, not a mail server.
@@ -98,5 +95,4 @@ most 100 characters, with no line breaks. Both reach a message's headers.
 
 `org.mail_sender_set` records each change. If the sender cannot be read when a
 message goes out, the message goes from the deployment's address and the engine
-logs a warning. A sign-in code from the wrong address does more good than one
-that never left.
+logs a warning, so the sign-in code is still delivered.

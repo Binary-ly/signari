@@ -112,7 +112,7 @@ with them.
 
 ## What it does not change
 
-**It hides an ID, not a person.** An `email`, a `preferred_username` or a mapped
+**It replaces only the ID.** An `email`, a `preferred_username` or a mapped
 claim says who somebody is equally well. An application that is given one can link
 them with it. Pairwise subjects are only as private as the scopes and claims
 released alongside them.
@@ -126,8 +126,8 @@ not a client.
 
 **A client set to pairwise is refused a Transaction Token naming a person**. A
 [Txn-Token](transaction-tokens.md) names its subject by the one ID the
-deployment's own workloads share. So giving it to such an application would hand
-over the thing it was set up not to see.
+deployment's own workloads share. So giving it to such an application would reveal
+the ID that pairwise subjects hide from it.
 
 ## Changing it
 

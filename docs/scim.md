@@ -38,37 +38,35 @@ The Admin API registers targets, changes their settings, provisions groups and
 syncs the same way, under `/admin/organizations/{orgID}/scim-targets`. It runs
 the same pass as the command. See [the Admin API](admin-api.md).
 
-## Which half actually matters
+## Why deprovisioning matters most
 
-Provisioning failing is a support ticket. Somebody cannot get into Slack, and
-says so within the hour.
+When provisioning fails, somebody cannot get into Slack, and says so within the
+hour.
 
-**Deprovisioning failing is a security incident nobody reports.** The person it
-affects has left, and the administrator who deactivated them saw a success
-message. Months later, an audit finds a live account for someone who resigned
-last spring.
+**When deprovisioning fails, nobody reports it.** The person it affects has left,
+and the administrator who deactivated them saw a success message. The account
+stays live until an audit finds it.
 
-Everything on this page is shaped by that asymmetry.
+The rest of this page is designed around that difference.
 
 ## Reconciliation, not a queue
 
-The obvious design is an event queue: person deactivated → enqueue a
-deprovision. It is also exactly how deprovisioning silently fails.
+An event queue (person deactivated → enqueue a deprovision) can lose a
+deprovision with no error.
 
 An event can be dropped during a restart, exhausted after its last retry, or
 enqueued while the target was misconfigured. Each leaves a live account for
-someone who has left. And nothing will ever try again, because the event is
-gone.
+someone who has left. Nothing tries again, because the event is gone.
 
 `signari scim sync` reconciles from **desired state** instead: what each target
 should hold. Whatever went wrong last time, the next pass sees the same
 disagreement and fixes it.
 
-## `scim verify` — the part that makes it checkable
+## Check the target with `scim verify`
 
-Everything else records what we *meant*. A row saying `should_be_active = false`
-means an administrator pressed deactivate and the request did not return an
-error. It does not mean the account is gone.
+Signari's own tables record what was *intended*. A row saying
+`should_be_active = false` means an administrator pressed deactivate and the
+request did not return an error. It does not mean the account is gone.
 
 Between those two sit:
 
@@ -77,7 +75,7 @@ Between those two sit:
 - an account recreated by a local administrator at the target;
 - an integration disabled months ago that nobody re-enabled.
 
-Each leaves a live account, and **none is visible from our own tables**.
+Each leaves a live account, and **none is visible from Signari's own tables**.
 
 So verify asks the target. Here it runs against a target that accepts the
 deactivation and does nothing:
@@ -93,21 +91,19 @@ exit status 1
 
 It exits non-zero, so it can gate a deploy, or run from cron and be noticed.
 
-Findings are ranked, and the ranking is load-bearing:
+Findings are ranked by severity:
 
 | severity | meaning |
 |---|---|
-| **CRITICAL** | deactivated here, still active there — someone has access they should not |
+| **CRITICAL** | deactivated here, still active there: someone has access they should not |
 | warning | should have access and does not; or deactivated at the target but active here |
-| info | linked but never confirmed; or an account at the target we did not create |
+| info | linked but never confirmed; or an account at the target Signari did not create |
 
-A checker that always finds something gets muted, and then the real finding is
-muted too. So a clean run says so.
+A clean run says so, so that a real finding stands out.
 
 Unrecognised remote accounts are reported as **info and left alone**. A target
-legitimately holds service accounts and people who predate the integration. A
-provisioning tool that deletes what it does not recognise is a way to destroy a
-production service account.
+can hold service accounts and people who predate the integration. Deleting what
+Signari does not recognise could remove a production service account.
 
 `"I could not check"` and `"everything is fine"` are never the same answer: an
 unreachable target is reported as `UNREACHABLE` and exits non-zero.
@@ -115,35 +111,34 @@ unreachable target is reported as `UNREACHABLE` and exits non-zero.
 ## Details that are decisions
 
 **Deactivation uses PATCH, never PUT.** A PUT replaces the whole resource. So it
-erases every attribute the target holds that we did not send: group memberships,
-profile fields, anything a local administrator set. Turning someone off must not
-also wipe their record.
+erases every attribute the target holds that Signari did not send: group
+memberships, profile fields, anything a local administrator set. Deactivating
+someone must not also erase their record.
 
 **Deprovisioning is by the id the target assigned**, recorded at creation.
-Deleting by username or email is how the wrong account gets removed after
-somebody changes their address. It is also how the right one is missed and left
-active.
+Deleting by username or email could remove the wrong account after somebody
+changes their address, and leave the right one active.
 
 **A 409 on create is distinguished from a failure.** It means the account already
-exists. So its id is looked up and recorded, rather than retried forever.
+exists. So its id is looked up and recorded, rather than retried.
 
 **Permanent failures are not retried.** A 400 from a target that rejects an
 attribute will not start working on the fifth try. Retrying hides the real
 problem behind a growing backlog. Only 429 and 5xx are retryable.
 
-**Deleting an account that is already gone succeeds.** Already-gone is the
-desired state. Treating it as failure retries against nothing, forever.
+**Deleting an account that is already gone succeeds.** An account that is
+already gone is in the desired state. Treating it as a failure would retry
+without end.
 
 **`-on-deactivate`** is `deactivate` (reversible, keeps history), `delete`, or
 `nothing`. The default is `deactivate`.
 
-**Dry run** records what would be sent without sending it. The first thing
-anyone wants to know about a new integration is what it is about to do to their
-production Slack.
+**Dry run** records what would be sent without sending it, so you can see what a
+new integration will do to a production target before it does it.
 
 **`SIGNARI_SCIM_CA_BUNDLE`** adds a certificate authority (CA) for these
-requests. Internal targets often sit behind a private CA, and the alternative
-administrators reach for is disabling verification entirely. It *adds* to the
+requests. Internal targets often sit behind a private CA, and this lets them be
+reached without turning verification off. It *adds* to the
 system pool, so trusting an internal CA does not stop public targets from
 verifying.
 
@@ -165,8 +160,8 @@ in another script, is refused rather than sent. Group members are added one
 request at a time, so a first sync of a large group takes one request for each
 person.
 
-This has been run against faithful fakes of both APIs, and not against a real
-Google or Entra organisation.
+This has been run against fakes of both APIs, and not against a real Google or
+Entra organisation.
 
 ## A target that issues its own tokens
 
@@ -269,11 +264,11 @@ target that answers PATCH with a 405 is `no-patch`, whatever it is.
 ## An account that vanished at the target
 
 By default, `sync` leaves it alone. Verify reports it as a warning (*"should have
-access and the remote account does not exist"*). Re-creating an account somebody
-deliberately deleted at the target is not evidently the right thing to do
-without being asked.
+access and the remote account does not exist"*). Somebody may have deleted the
+account at the target on purpose, so Signari does not re-create it unless you
+ask.
 
-To be asked once, set `-recreate-missing` on `scim add` or `provision add`. Through
+To ask, set `-recreate-missing` on `scim add` or `provision add`. Through
 the Admin API or a configuration file, that is `recreate_missing`.
 
 Each sync then lists the target. Somebody active in Signari whose linked account

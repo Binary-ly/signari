@@ -83,7 +83,7 @@ path finds only that path's provider. So one organisation's certificate cannot
 check another's request, and its reply URLs cannot receive the other's
 assertion. A person of one organisation is refused at the other's path.
 
-Registration decides this, not sign-in, on purpose. Suppose sign-in refused an
+Registration decides this, not sign-in. Suppose sign-in refused an
 entity ID that two organisations hold at the deployment's endpoints. Any
 organisation could then switch off another's sign-in by registering the same
 entity ID.
@@ -102,10 +102,10 @@ endpoints would then need the new metadata.
 Where two organisations hold an entity ID, a command that takes `-entity-id`
 needs `-org` as well, and says so.
 
-## What was built against, and why it looks like this
+## Defences against known SAML attacks
 
-Before any of this was written, the published security advisories for the three
-most-used Go SAML libraries were read, not recalled:
+Signari's SAML support was designed against the published security advisories for
+three widely used Go SAML libraries:
 
 | library | advisories |
 |---|---|
@@ -113,15 +113,15 @@ most-used Go SAML libraries were read, not recalled:
 | `github.com/russellhaering/gosaml2` | 5 |
 | `github.com/russellhaering/goxmldsig` | 3 |
 
-Almost every one is a **signature-validation or authentication bypass**. Not one
-is a cryptographic break. They are parsing and policy decisions, such as:
+Almost all of them are signature-validation or authentication bypasses, and none
+is a cryptographic break. They come from parsing and policy decisions, such as:
 
 - An assertion accepted because *something* in the document was signed.
 - A LogoutRequest acted on with no signature at all.
 - A compressed request expanded without a bound.
 
-So Signari's defences are explicit, and the dangerous configuration is the one you
-would have to ask for.
+Signari defends against each of these explicitly, and a less safe configuration is
+one you have to ask for.
 
 **The assertion is signed, not only the response.** Suppose only the response
 carries a signature. An attacker holding one valid response can often move the
@@ -141,7 +141,7 @@ checks only the Response. The two cannot both be off. A flag left out of the
 command leaves its setting alone. Until October 2026, both settings were stored
 and ignored, and every response signed the assertion only.
 
-**XML comments inside the document are refused outright.** Go parses
+**XML comments inside the document are refused.** Go parses
 `<Issuer>admin<!---->@evil.test</Issuer>` as `admin@evil.test`. Canonicalisation
 drops comments before the digest is computed, and other parsers keep only the
 first text node. So the signed bytes, Signari's value and the other party's value
@@ -149,19 +149,19 @@ can all differ. That is the comment-truncation class of attack on XML signatures
 an interpretation conflict between what the signature covers and what the
 application reads, which the Common Weakness Enumeration (CWE) lists as CWE-436.
 
-Signari does not try to agree with every other implementation. Instead, a
-document with a comment anywhere inside its document element is rejected. No
-legitimate application puts a comment in an AuthnRequest. A comment before
+Rather than try to read comments the way each other implementation does, Signari
+rejects a document with a comment anywhere inside its document element.
+Applications do not put comments in an AuthnRequest. A comment before
 or after the document element is allowed, because it is in no element's text and
 under no signature. Shibboleth's metadata generator begins every document with
 one, and until November 2026 that refused its metadata.
 
 **Decompression is bounded during the read**, not measured afterwards. A few
-kilobytes of DEFLATE expands to gigabytes. That is how both `crewjam/saml` and
-`gosaml2` were taken down.
+kilobytes of DEFLATE expands to gigabytes. Both `crewjam/saml` and `gosaml2` had
+advisories for this.
 
 **ACS URLs are an exact-match allow-list.** This is the SAML equivalent of
-OpenID Connect's `redirect_uri`, and it is where assertions get stolen. Whoever
+OpenID Connect's `redirect_uri`. Whoever
 can steer the `AssertionConsumerServiceURL` receives a genuine, correctly signed
 assertion for a real person, at a server they control. These evasion techniques
 are tested, in seventeen cases:
@@ -185,7 +185,7 @@ are tested, in seventeen cases:
 **A request that fails validation is refused to the browser.** It is never turned
 into a SAML error POSTed to the URL the request named. Doing that would make the
 endpoint a redirector for any entity ID an attacker invents, because the ACS URL
-is exactly what is in dispute.
+is the value that failed the check.
 
 **NameIDs are pairwise by default.** The "NameID" is the identifier for the
 person inside the assertion. Each application sees a different opaque
@@ -194,16 +194,16 @@ share. A pairwise NameID also survives an email change, which an `emailAddress`
 NameID does not. The application treats the NameID as the account key, so a
 new value means a new, empty account.
 
-**The authentication context is what really happened.** The "authentication
+**The authentication context matches the sign-in.** The "authentication
 context" says how the person signed in. A password-only session asserts
 `PasswordProtectedTransport`, never `MultiFactorAuthentication`. Overstating it
 would tell an application that its step-up requirement, a demand for a
 stronger sign-in, was met when it was not.
 
-## Proof, from tools that are not ours
+## Checked by independent tools
 
-Checking Signari's own signature with Signari's own library proves only that
-Signari agrees with itself. So these tools check it instead:
+Checking Signari's signatures with Signari's own library would only show that it
+agrees with itself. So these tools check them instead:
 
 - **xmlsec1** (the reference C implementation most SAML software is built on)
   verifies the assertion, and rejects it once the NameID is edited.
@@ -211,15 +211,13 @@ Signari agrees with itself. So these tools check it instead:
   confirms the document is schema-valid.
 - The parser has taken 3.5M fuzz executions with no crash.
 
-Schema validation earned its place at once. It caught a document carrying **two
-identical `<ds:Signature>` elements**. `goxmldsig` appends the signature onto
-etree's child slice without setting its parent. So the reordering code's
-`RemoveChild` silently did nothing, and the insert left the same element in the
-list twice.
+Schema validation caught a document carrying two identical `<ds:Signature>`
+elements. `goxmldsig` appends the signature onto etree's child slice without
+setting its parent. So the reordering code's `RemoveChild` did nothing, and the
+insert left the same element in the list twice.
 
 xmlsec1 reported OK, because it found a valid signature, so every signature-based
-test passed. A duplicated signature is also exactly the shape a "wrapping attack"
-takes, where a forged element sits beside a signed one. Strict providers reject
+test passed. A duplicated signature is also the shape a "wrapping attack" takes, where a forged element sits beside a signed one. Strict providers reject
 it.
 
 ## Keys and certificates
@@ -257,11 +255,11 @@ command sets a provider to ECDSA, the Elliptic Curve Digital Signature Algorithm
 signari saml signing -entity-id https://sp.example.com -signature-alg ecdsa-sha256
 ```
 
-RSA is the default because ECDSA is in the specification, and a great deal of real
-SAML application software refuses it. An ECDSA-signed assertion to a provider that
-cannot verify it is correct, and rejected anyway. Only someone who knows the far
-end can say it accepts ECDSA. That is why the setting is per provider, and never
-follows whichever key happens to be active. The command refuses an algorithm that
+RSA is the default because, although ECDSA is in the specification, many SAML
+applications refuse it. A provider that cannot verify ECDSA rejects a correct
+ECDSA-signed assertion. Only someone who knows the application can say it accepts
+ECDSA, so the setting is per provider, and never follows whichever key happens to
+be active. The command refuses an algorithm that
 the provider's instance has no active key for, since every sign-in to it would
 then fail.
 
@@ -295,8 +293,7 @@ signari saml add-sp ... -slo https://sp.example.com/slo -sp-cert ./sp.crt
 
 **A LogoutRequest is acted on only when signed.** gosaml2 accepted unsigned ones
 (GHSA-pcgw-qcv5-h8ch). That meant anybody who could reach the endpoint could sign
-any person out of everything, needing no credential at all. It is the cheapest
-denial of service there is against an identity provider.
+any person out of everything, with no credential.
 
 So a provider with no certificate on file cannot use SAML sign-out. Registering a
 sign-out URL without one is refused at the command line. Otherwise you would have a
@@ -305,11 +302,11 @@ configuration that looks complete and rejects every request.
 The signature is checked over the **raw query-string octets**, in the order the
 specification fixes. It is not checked over any `<ds:Signature>` the document
 happens to carry. On the redirect binding, the signature *is* the query
-parameters, and an embedded element proves nothing about what was really sent.
+parameters, and an embedded element does not show what was sent.
 
-Rebuilding the string from a parsed map is the classic mistake. Go's encoder
-escapes a different set of characters, sorts keys and drops an empty RelayState.
-The bytes checked are then not the bytes signed.
+Signari does not rebuild the string from a parsed map. Go's encoder escapes a
+different set of characters, sorts keys and drops an empty RelayState, so the
+bytes checked would not be the bytes signed.
 
 Verified live against the running engine:
 
@@ -320,8 +317,8 @@ Verified live against the running engine:
 | correctly signed | `200`, session revoked |
 | replay of the same request id | `Requester`, session not touched again |
 
-RSA-SHA1 is refused outright. Chosen-prefix collisions against SHA-1 are
-practical, and a warning nobody reads is not a control.
+RSA-SHA1 is refused, not warned about, because chosen-prefix collisions against
+SHA-1 are practical.
 
 ## Passing a sign-out on to SAML applications
 
@@ -335,12 +332,12 @@ and so on until the list is empty.
 
 **Signari's own session is ended before the chain starts, never at the end**. A
 chain that ended the local session last would leave the person signed in here
-whenever a provider fails to redirect back. Providers fail all the time: a closed
-tab, a 500, a dropped network. By the time the first redirect is issued, signing
-out of Signari has already happened.
+whenever a provider fails to redirect back, for example after a closed tab, a 500
+or a dropped network. By the time the first redirect is issued, signing out of
+Signari has already happened.
 
 Everything after that is best-effort notification. What could not be reached is
-recorded, not assumed, in the `saml.logout_propagated` audit event.
+recorded in the `saml.logout_propagated` audit event.
 
 Sometimes nothing asked for the browser to be sent on afterwards. The person is
 then shown a page that says they are signed out. It says which applications were
@@ -375,8 +372,8 @@ return unchanged, and only its hash is stored.
 A chain is bounded at ten providers and expires after five minutes. The janitor,
 Signari's background clean-up, sweeps away abandoned ones.
 
-**One deliberate asymmetry:** an inbound LogoutRequest must be signed, but a
-LogoutResponse coming back is not required to be. A response ends nothing,
+An inbound LogoutRequest must be signed, but a LogoutResponse coming back is not
+required to be. A response ends nothing,
 because the session is already gone. The worst a forged one achieves is moving
 Signari's bookkeeping past a provider it was about to notify. Even that costs a
 valid chain token, which the attacker does not have. Requiring a signature would
@@ -395,8 +392,8 @@ signari saml soap-logout -entity-id https://sp.example.com/shibboleth \
 ```
 
 Every session that ends and reached that provider queues a notice, in the same
-transaction. The notice holds IDs and no NameID, since a queue is the last place to
-keep somebody's address. The outbox, Signari's queue of messages to deliver, then
+transaction. The notice holds IDs and no NameID, so the queue holds nobody's
+address. The outbox, Signari's queue of messages to deliver, then
 posts a signed `LogoutRequest` in a SOAP 1.1 envelope. It carries the NameID and
 SessionIndex the assertion did, with the signature the provider's copy of the
 metadata verifies.
@@ -414,8 +411,8 @@ not chased.
 The signature on the answer is not checked. The provider was reached at its
 registered address over Transport Layer Security ([TLS](glossary.md#tls)), and all
 the answer decides is whether to try again. A SOAP address is never given to a
-browser. A provider with both kinds of address is told both ways, which it can
-bear: the second finds nothing left to end.
+browser. A provider with both kinds of address is told both ways, which is
+harmless: the second finds nothing left to end.
 
 ## Signed AuthnRequests
 
@@ -458,20 +455,20 @@ Each binding signs a different part of the message:
 | HTTP-POST | an enveloped `<ds:Signature>` inside the document | `VerifyEmbeddedSignature` |
 
 A redirect-binding request can *also* contain a `<ds:Signature>`. Verifying that
-one proves nothing, because the attacker supplied the whole document. So the
+one would not help, because the attacker supplied the whole document. So the
 binding the request arrived on decides which check runs, and there is no fallback
 between them.
 
 ### What the POST binding needed on top of goxmldsig
 
-goxmldsig gets the cryptography right, and deliberately leaves the policy to its
-caller. Three of its behaviours are each reasonable alone, and together a bypass:
+goxmldsig handles the cryptography, and leaves the policy to its caller. Three of
+its behaviours are each reasonable alone, but together allow a bypass:
 
 - `findSignature` **traverses the tree**, so a signature anywhere inside the
   document can satisfy it.
 - a `Reference URI` of `""` is accepted, meaning "the whole document".
-- **RSA-SHA1 is accepted.** The redirect binding here already refuses SHA-1, and a
-  signature scheme is only as strong as the weakest binding that accepts it.
+- **RSA-SHA1 is accepted.** The redirect binding here already refuses SHA-1, and
+  accepting it on the POST binding would undo that.
 
 So the structure is checked first, and only then is anything verified
 cryptographically:
@@ -484,8 +481,8 @@ cryptographically:
 6. Afterwards, the element goxmldsig says it verified must still be the element
    Signari parsed, compared by ID and tag.
 
-Rule 2 is the one that stops classic wrapping. Its test uses distinct IDs on
-purpose, so that the duplicate-ID rule cannot be what passes it. Without rule 2,
+Rule 2 stops the usual wrapping attack. Its test uses distinct IDs, so that the
+duplicate-ID rule cannot be what passes it. Without rule 2,
 that document has one valid signature and no duplicate IDs, and it is accepted.
 
 ### Applications with an EC key
@@ -507,13 +504,12 @@ refused as a signature that did not verify.
 A request that arrives before the person is signed in gets parked while they sign
 in. On the redirect binding, the signed bytes are *the query as the
 application encoded it*. Rebuilding that query with `url.Values` changes the escaping
-and the ordering, and the signature no longer verifies. That would surface
-**after** the person had already typed their password, the worst place to
-discover it.
+and the ordering, and the signature no longer verifies. The failure would appear
+only after the person had typed their password.
 
 So the original query is carried across verbatim, as one opaque `SigQuery` value.
-It is attacker-supplied like anything else on a URL, so it earns nothing on its
-own. It still has to verify against the registered certificate, and it must name
+Like anything else on a URL, an attacker can supply it, so it is not trusted on
+its own. It still has to verify against the registered certificate, and it must name
 the same `SAMLRequest` being processed. Both were tested by tampering:
 
 ```
@@ -525,10 +521,10 @@ swap in a different signed AuthnRequest -> "the preserved signature covers a
 
 ### Metadata
 
-`WantAuthnRequestsSigned` is set per provider here, so one document for everyone
-cannot state it truthfully. `/saml/metadata` reports the default, `false`, which is
-what a new registration gets. `/saml/metadata?sp=<entityID>` reports what is
-really configured for that provider.
+`WantAuthnRequestsSigned` is set per provider here, so one document for every
+provider cannot state it correctly. `/saml/metadata` reports the default, `false`,
+which is what a new registration gets. `/saml/metadata?sp=<entityID>` reports what
+is configured for that provider.
 
 An unknown entity ID gets the default document, not an error. Failing would make
 the endpoint a way to enumerate which applications are registered.
@@ -552,17 +548,16 @@ the engine:
 | request | result |
 | --- | --- |
 | correctly signed | accepted, session ended |
-| unsigned | refused — "the LogoutRequest carries no signature" |
-| subject changed after signing | refused — signature does not verify |
-| signature-wrapped | refused — "the Signature is not a direct child of the LogoutRequest" |
+| unsigned | refused: "the LogoutRequest carries no signature" |
+| subject changed after signing | refused: signature does not verify |
+| signature-wrapped | refused: "the Signature is not a direct child of the LogoutRequest" |
 
 The wrapping case used a **different** outer ID, so the duplicate-ID rule was not
 what caught it. The placement rule was.
 
 ### The response goes back on the binding that was registered
 
-This was found by watching the wire, not by reading the code. Every
-`LogoutResponse` used to leave as an auto-submitting POST form. That included
+Every `LogoutResponse` used to leave as an auto-submitting POST form. That included
 endpoints registered as `HTTP-Redirect`, which was all of them, since that was the
 only binding `saml add-sp` could store. A provider expecting
 `SAMLResponse`/`SigAlg`/`Signature` as query parameters got a form POST, and had
@@ -580,8 +575,8 @@ artifact](#sign-out-by-artifact). A provider that registered both is answered on
 whichever binding it used.
 
 The redirect-bound response was checked with **openssl**, against the certificate
-Signari publishes in its own metadata. That is an entirely separate path from the
-code that produced it:
+Signari publishes in its own metadata. openssl shares no code with the signer that
+produced it:
 
 ```
 openssl dgst -sha256 -verify idp.pub -signature sig.bin signed.bin
@@ -601,9 +596,9 @@ Applications sign with one key and decrypt with another. In SAML metadata,
 they appear as separate `KeyDescriptor` elements with `use="signing"` and
 `use="encryption"`.
 
-Passing the same file for both is refused at registration, because the failure is
-otherwise silent. Assertions encrypt perfectly, and the provider cannot read a
-single one. RSA below 2048 bits is refused at registration *and* again at the
+Passing the same file for both is refused at registration, because otherwise the
+failure gives no error: assertions encrypt, and the provider cannot read any of
+them. RSA below 2048 bits is refused at registration *and* again at the
 point of use, since a certificate can be replaced later.
 
 ### Sign, then encrypt
@@ -615,16 +610,14 @@ unsigned assertion, and has to trust the wrapper.
 
 ### AES-256-GCM only, never CBC
 
-XML Encryption's CBC (cipher block chaining) modes are broken in practice, not in
-theory. Jager and Somorovsky (CCS 2011) recovered plaintext at a few thousand
-queries per block. They used the application itself as a decryption oracle.
+XML Encryption's CBC (cipher block chaining) modes have a practical attack. Jager
+and Somorovsky (CCS 2011) recovered plaintext at a few thousand queries per block. They used the application itself as a decryption oracle.
 It tells "this decrypted to malformed XML" apart from "this decrypted cleanly",
 and that one bit is enough.
 
 GCM (Galois/Counter Mode) rejects the whole ciphertext on the authentication tag
 before anything is parsed, so there is no oracle to query. CBC is not offered at
-all. A provider that cannot do GCM is better served by TLS alone than by
-encryption that does not hold. There is a test that tampers with a ciphertext and
+all. A provider that cannot do GCM should rely on TLS alone. There is a test that tampers with a ciphertext and
 requires the decryption to fail.
 
 "Key transport" is how the key that encrypts the assertion is itself sent to the
@@ -637,7 +630,7 @@ A provider that supports it can be given `xmlenc11#rsa-oaep` with SHA-256 and
 MGF1-SHA-256 instead (`saml add-sp -sp-key-transport rsa-oaep-sha256`). It is the
 one to choose under [FIPS](fips.md), the Federal Information Processing Standards.
 
-### Proved end to end, by tools that are not ours
+### Checked end to end with independent tools
 
 A real sign-in through a provider with encryption turned on, then decrypted the
 way the application would:
@@ -700,15 +693,15 @@ Signari reads the classes it recognises like this:
 | Signari's multi-factor class, `MobileTwoFactorContract`, `TimeSyncToken`, or the `multipleauthn` claim | A second factor |
 
 Any class in the list will do, so the weakest one recognised decides. `exact` and
-`minimum` are both a floor. The assertion states what was really done, and
-refusing a stronger sign-in for being stronger helps nobody. `better` is the rung
+`minimum` are both a floor, so a stronger sign-in than the one asked for is
+accepted, and the assertion states how the person signed in. `better` is the rung
 above, and `maximum` forces nothing.
 
 A session that falls short is sent to sign in, and asked for the second factor.
 Sometimes that cannot succeed, because the account has none or the flow never
 asks. Sometimes no class in the list is one Signari knows. In either case, the
-application gets `NoAuthnContext`, not a person sent round a sign-in page for
-ever. With `IsPassive`, it gets `NoPassive`.
+application gets `NoAuthnContext`, rather than the person being sent back to the
+sign-in page in a loop. With `IsPassive`, it gets `NoPassive`.
 
 ## A sign-in that starts here
 
@@ -831,8 +824,8 @@ registered.
 
 A `LogoutRequest` fetched that way has to name that provider as its `Issuer`. It
 is then acted on as one arriving by POST: only when it is signed with the
-certificate registered for it. A request to end somebody's session is never
-believed unsigned. A `LogoutResponse` moves this deployment's sign-out along, as one
+certificate registered for it. Signari never acts on an unsigned request to end a
+session. A `LogoutResponse` moves this deployment's sign-out along, as one
 arriving by redirect does.
 
 The other way, a provider whose sign-out endpoint is registered with the
@@ -906,5 +899,5 @@ there is no browser session behind it. So a sign-out started here does not reach
 - **Decrypting inbound encrypted `NameID`s.** Signari encrypts outbound
   assertions. It does not accept encrypted identifiers in inbound requests.
 
-It is absent from the metadata document as well as listed here. The rule that an
-endpoint enters discovery only once it works applies here too.
+It is not in the metadata document either, because an endpoint is listed in
+discovery only once it works.

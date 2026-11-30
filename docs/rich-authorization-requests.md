@@ -31,36 +31,32 @@ GET /oauth2/authorize
                            "identifier":"acct-1"}]
 ```
 
-## Why this closed two gaps at once
+## Why it is implemented
 
 - **OWASP ASVS 5.0 V10.3.2**, from the Application Security Verification
   Standard, requires the resource server to enforce `authorization_details` "if
-  present". A parameter that is never issued is vacuously enforced, which is not
-  the same as satisfied.
+  present". Without support for the parameter, there was nothing to enforce.
 - OpenID for Verifiable Credential Issuance (OID4VCI), in **§6.2**, prefers
   `authorization_details` over scope for naming which credential configurations a
   token authorises.
 
-## The rule that makes this parser different from every other one here
+## Unknown fields are refused
 
 RFC 9396 §5 requires the authorization server to **refuse** an object *"of known
 type but containing unknown fields"*.
 
-That is the opposite of the rule this codebase follows elsewhere. AuthZEN
-§10.1.1 makes **ignoring** unknown fields a MUST, and `internal/authzen` does
-exactly that.
+That is the opposite of the rule elsewhere in Signari. AuthZEN §10.1.1 makes
+**ignoring** unknown fields a MUST, and `internal/authzen` does that.
 
-Both are right, and the difference is what the fields mean. An unknown field in an
-authorization *query* is a hint the decision did not need. An unknown field in an
-authorization *detail* is a **permission**.
+The two rules differ because the fields mean different things. An unknown field
+in an authorization *query* is a hint the decision did not need. An unknown field
+in an authorization *detail* is a permission.
 
 Ignoring it either grants access the person never saw on the consent screen, or
-withholds one the application believes it obtained. Neither failure is visible to
-anybody at the time.
+withholds one the application believes it obtained. Neither failure is visible
+when it happens.
 
-All five of §5's conditions are enforced, each with its own test. An
-implementation that checks four of them refuses four kinds of bad request, and
-grants the fifth:
+All five of §5's conditions are enforced, each with its own test:
 
 | §5 condition | Rejected |
 |---|---|
@@ -73,8 +69,8 @@ grants the fifth:
 ## Type registration, which the RFC leaves open
 
 §10: *"The registration of authorization details types with the AS is outside the
-scope of this specification."* AS is the authorization server. So this is
-Signari's answer to a question the RFC deliberately does not settle.
+scope of this specification."* AS is the authorization server. So Signari
+defines its own registration.
 
 These commands register the `payment_initiation` type, allow the `wallet`
 application to request it, and list the types:
@@ -88,26 +84,23 @@ signari rar allow -client-id wallet -type payment_initiation
 signari rar list
 ```
 
-Two deliberate constraints:
+Registration has two constraints:
 
 - **Only §2.2's common data fields** (`locations`, `actions`, `datatypes`,
   `identifier`, `privileges`) may be declared. A field outside that set could
-  never be validated, and a registration that cannot be validated is one that
-  accepts anything.
+  never be validated, so the registration would accept anything in it.
 - **Registration declares fields, not value schemas.** §2.2 says the allowable
   values "are determined by the API being protected", which Signari cannot know.
-  Validating emptiness and JSON type is what is honestly checkable. Pretending to a
-  schema would look stricter than it is.
+  So Signari checks only emptiness and JSON type.
 
 An application must also be allowed a type explicitly. It is an allow-list rather
-than "any registered type", for the same reason group release is one. An
-application that can request every permission a deployment has ever defined is
-one whose consent screen can say anything.
+than "any registered type", for the same reason group release is one. Otherwise
+an application could request every permission the deployment has defined.
 
-**A type this application may not request is an *unknown* type** (§5's first
-condition), not a known one quietly dropped. The distinction is the whole point. A
-dropped permission produces a token weaker than the consent screen described, and
-nobody finds out until something fails in production.
+A type this application may not request is treated as an *unknown* type (§5's
+first condition) and refused, not dropped. A dropped permission would produce a
+token weaker than the consent screen described, and the difference would show
+only when something failed in production.
 
 ## Consent for each transaction
 
@@ -132,8 +125,8 @@ example both do.
 
 ## Narrowing at the token endpoint
 
-§6 lets a token request ask for less than was granted. §6.1 is unusually candid
-that no standard comparison exists: *"the semantics of the fields in the
+§6 lets a token request ask for less than was granted. §6.1 says that no
+standard comparison exists: *"the semantics of the fields in the
 authorization_details will be implementation specific"* and *"an AS should not
 rely on simple object comparison in most cases"*.
 
@@ -142,9 +135,9 @@ So Signari implements the one comparison that is safe without knowing the API:
 same type contains every one of its values, field by field. `identifier` is
 compared for equality, since it is a scalar.
 
-That can only ever narrow, never widen, which is the property §6 protects.
-Anything cleverer would be Signari guessing at semantics it was explicitly told it
-does not have.
+That can only narrow, never widen, which is what §6 requires. Any other
+comparison would need Signari to know what the fields mean, which §6.1 says it
+cannot.
 
 ## What is returned, and from where
 
@@ -152,9 +145,9 @@ does not have.
 resource owner and assigned to the respective access token."*
 
 They are read back **from the authorization code**, never from a parameter the
-application resends at the token endpoint. An application that could resend them
-is one that could change them. They are carried on the refresh family too, so a
-refreshed token does not silently differ from the first one.
+application resends at the token endpoint. Otherwise an application could change
+them by resending them. They are carried on the refresh family too, so a
+refreshed token does not differ from the first one.
 
 A grant with no rich permissions omits the field entirely, rather than sending an
 empty array. An application that never asked should not have to distinguish
@@ -174,14 +167,14 @@ was granted for another. A detail with no `locations` reaches every resource
 server. `locations` is OPTIONAL under §2.2, so its absence means *unspecified*,
 not *applies nowhere*.
 
-## Advertised only once it works
+## Advertising supported types
 
-§10's `authorization_details_types_supported` is populated from what is actually
-registered, so a deployment with no types advertises nothing. This project applies
-the same rule to `registration_endpoint`: a capability named in a metadata
-document is one a client will try to use.
+§10's `authorization_details_types_supported` is populated from what is
+registered, so a deployment with no types advertises nothing. Signari applies the
+same rule to `registration_endpoint`, because a client will try to use any
+capability named in a metadata document.
 
-## Limits, stated plainly
+## Limits
 
 - **Value semantics are not validated**, only presence, JSON type and emptiness.
   The RFC says values are the API's business. A resource server still has to

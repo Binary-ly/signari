@@ -107,7 +107,7 @@ credential in Signari stored **encrypted rather than hashed**. RADIUS computes
 HMAC-MD5 over a request with the secret itself, so it needs the value, not a
 verifier.
 
-The source range is part of the credential, not a convenience. RADIUS has no
+The source range is part of the credential. RADIUS has no
 handshake and no certificate. So only the address and the secret tell a real
 switch from anybody who can send a UDP packet, the plain network message RADIUS
 travels in. `0.0.0.0/0` is refused at registration, and a secret under 16
@@ -136,11 +136,11 @@ and responses". It is included "as the _first_ attribute" in accept and reject
 responses. `Message-Authenticator` is HMAC-MD5, which is unaffected by the
 collision attacks that break bare MD5.
 
-So this server:
+So Signari:
 
-- **Refuses** an Access-Request carrying no `Message-Authenticator`. Not a
-  warning, not a setting. A request without it cannot be authenticated, and
-  accepting it *is* the vulnerability. Verified: such a request gets **no reply
+- **Refuses** an Access-Request carrying no `Message-Authenticator`, with no
+  warning mode and no setting to allow it. A request without it cannot be
+  authenticated, and accepting it is the vulnerability. Verified: such a request gets **no reply
   at all**, and never reaches the credential checker.
 - **Always emits** `Message-Authenticator`, **first**, in every response.
 
@@ -152,9 +152,8 @@ sent, so a response checked against its own bytes never verifies.
 `TestResponseCarriesMessageAuthenticatorFirst` sends a request, and verifies
 Signari's Access-Accept against the request authenticator, as a device does.
 
-The real answer is RADIUS over Transport Layer Security
-([TLS](glossary.md#tls)), in RFC 6614, which removes the attacker's position
-entirely. That is a deployment decision. Run this on a network segment you trust,
+The full fix is RADIUS over Transport Layer Security
+([TLS](glossary.md#tls)), in RFC 6614, which takes the attacker off the path. That is a deployment decision. Run this on a network segment you trust,
 or in front of a TLS terminator.
 
 ## Other decisions
@@ -163,7 +162,7 @@ or in front of a TLS terminator.
 that a RADIUS server is here, and turn the port into a discovery tool.
 
 **Shared secrets must be at least 16 characters**, enforced at configuration
-time. RADIUS hands an attacker offline material to grind against. This secret is
+time. RADIUS gives an attacker offline material to guess against. This secret is
 the only thing between a network device and an authentication "oracle", something
 that answers yes or no to each guess.
 
@@ -181,8 +180,8 @@ packet that passes takes a place in a queue of 1,024. UDP has no handshake, so a
 goroutine per datagram would let anybody who can send packets start work at will.
 A forged packet costs one HMAC here.
 
-There are twice as many workers as the hasher has slots. So a slow password holds
-up nobody behind it, and throughput is what the hasher can do. Past the queue a
+There are twice as many workers as the hasher has slots. So a slow password does not
+hold up the requests behind it, and throughput is what the hasher can do. Past the queue a
 packet is dropped, which a device treats as any lost datagram, and the log says how
 many.
 
@@ -195,8 +194,8 @@ checked first, so a device disabled since is answered nothing.
 
 **A supplicant can resume.** A "supplicant" is the software on the person's device
 that joins the network. The session stays in Signari for eight hours, and the
-supplicant holds a random name for it. That is because a sealed ticket carries the
-client certificate, and costs what it saves.
+supplicant holds a random name for it. A sealed ticket would carry the client
+certificate, which costs as much as resuming saves.
 
 With a three-kilobyte certificate, a resumption takes three round trips where the
 whole handshake takes seven under TLS 1.2. It takes six where the handshake takes
@@ -256,7 +255,7 @@ separately from the engine:
 | --- | --- |
 | valid credentials | Access-Accept, `Message-Authenticator` verified |
 | wrong password | Access-Reject, `Message-Authenticator` verified |
-| **no `Message-Authenticator`** | **silence** — this is CVE-2024-3596 |
+| **no `Message-Authenticator`** | **silence**: this is CVE-2024-3596 |
 | wrong shared secret | silence |
 | source outside the registered range | silence |
 
@@ -270,8 +269,8 @@ The test client verifies the response's `Message-Authenticator` against the
 
 RADIUS authentication goes through the same code as every other way in, with the
 same Argon2 parameters, the same throttling and the same audit trail. A protocol
-front end with its own quiet password check routes around every control the rest
-of the system has. So `RADIUSAuthenticator` is a thin wrapper over the LDAP shim's
+front end with a separate password check would bypass every control the rest of
+Signari applies. So `RADIUSAuthenticator` is a thin wrapper over the LDAP shim's
 authenticator, not its own query.
 
 The same path also decides what the Password Authentication Protocol (PAP) does

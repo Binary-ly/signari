@@ -39,26 +39,25 @@ Web Token ([JWT](glossary.md#jwt)) and Security Assertion Markup Language
 | `google` | `email_verified` in the ID token is authoritative |
 | `microsoft` | The plain `email` claim is never believed; needs the optional `xms_edov` claim |
 | `github` | Not OIDC. `/user/emails` is queried so only a confirmed address counts |
-| `apple` | No userinfo endpoint. The client secret is a JWT that expires — see below |
+| `apple` | No userinfo endpoint. The client secret is a JWT that expires, as described below |
 | `gitlab` | gitlab.com. For self-managed, use `oidc` with your own issuer |
 | `discord` | Consumer accounts with no domain ownership behind them |
 | `twitch` | Needs `user:read:email` *and* a claims parameter before it returns an address |
-| `linkedin` | Issuer and userinfo are on different hosts, which is unusual and correct |
+| `linkedin` | Issuer and userinfo are on different hosts. This is expected |
 | `slack` | Scoped to the workspace the Slack application is installed in |
 | `atlassian` | Needs `audience=api.atlassian.com` and `prompt=consent` |
 | `oidc` | Anything else with a discovery document |
 | `oauth2` | Anything else, with no ID token: see [below](#a-provider-with-no-id-token) |
 | `saml` | An upstream SAML identity provider |
 
-**Every endpoint above was read from that provider's own
-`/.well-known/openid-configuration`**, not from documentation or memory. That
+Every endpoint above was read from that provider's own
+`/.well-known/openid-configuration`, not from documentation or memory. That
 address is the provider's [discovery document](glossary.md#discovery-document),
-which lists its endpoints. A preset with wrong endpoints is worse than no preset.
-It looks configured, and fails at the moment a person is trying to sign in.
+which lists its endpoints. A preset with a wrong endpoint would look configured,
+and fail when a person tries to sign in.
 
-Facebook was considered and **not added** for exactly that reason: its discovery
-document omits the token endpoint. Building the preset would have meant filling
-that in from memory, which is the thing this rule exists to prevent. Use the
+Facebook is not a preset for that reason: its discovery document omits the token
+endpoint, so the preset would need that endpoint filled in from memory. Use the
 generic `oauth2` kind with endpoints you have checked yourself.
 
 The database holds the kinds in a CHECK constraint on the `kind` column, a second
@@ -95,14 +94,14 @@ because a username can be given up and taken by somebody else. A sign-in with
 nothing at that path is refused, because nobody is linked by an empty
 identifier.
 
-Nothing in this exchange is signed. Who somebody is rests on the Transport Layer
+Nothing in this exchange is signed. Who somebody is depends on the Transport Layer
 Security ([TLS](glossary.md#tls)) connection to the endpoint you named, and all
 three endpoints must be `https`.
 
 An address is not believed verified unless you say so with
 `-trust-email-verification`. That flag needs `-userinfo-email-verified`, the path
 to a JSON `true` from the provider. Without it, `allow_signup` with
-`require_verified_email` refuses such a person, which is the safe way round.
+`require_verified_email` refuses such a person.
 
 `idp trust-mfa` is refused too, since there is no ID token for an `amr` to be read
 from. The `amr` claim says how a person authenticated. The endpoints are set when the
@@ -153,7 +152,7 @@ whether its `email_verified` is believed and its attribute mapping.
 ## A provider's groups
 
 A group in Signari decides what its members reach, so a provider grants one only
-because somebody said so. You map a group at the provider to a group in Signari,
+when you map it. You map a group at the provider to a group in Signari,
 and can say which claim carries the provider's groups:
 
 ```
@@ -164,10 +163,10 @@ signari idp group-claim -slug corp -claim roles    # `groups` until told otherwi
 Otherwise, nothing is created and nothing is joined. At each sign-in, the groups
 a mapping names become what the claim says. Somebody in `Engineering` at the
 provider joins `engineering` in Signari, and somebody no longer in it leaves,
-however they were added. A group no mapping names is none of the provider's
-business. A SAML upstream's attribute is read the same way, by name.
+however they were added. The provider never changes a group that no mapping
+names. A SAML upstream's attribute is read the same way, by name.
 
-A claim that is **absent** changes nothing. A claim that is present and **empty**
+A claim that is absent changes nothing. A claim that is present and empty
 leaves every mapped group. Providers leave a claim out for reasons that say
 nothing about membership. Having too many groups to fit in a token is the usual
 one. A provider that has stopped sending the claim therefore stops taking
@@ -178,8 +177,8 @@ mapped group cannot be given impersonation afterwards. Whoever administers the
 provider decides who is in the remote group, and could otherwise add themselves
 and act as anybody.
 
-A sign-in that cannot apply the mapping is refused, since a group the provider
-took away would otherwise outlive that. Removing a mapping takes nobody out of
+A sign-in that cannot apply the mapping is refused, because otherwise a group the
+provider took away would stay. Removing a mapping takes nobody out of
 the group. Each change is audited as `federation.groups_synced`, with how many
 people joined and left.
 
@@ -216,8 +215,8 @@ needs it from Signari, and the provider cannot supply it.
 ## Telling the provider what the application asked
 
 By default, a provider is told nothing about the request that sent somebody to
-it. An application that wants a fresh sign-in or a second factor gets it from
-Signari's side at best. You can tell the provider, one parameter at a time:
+it. An application that wants a fresh sign-in or a second factor gets it only
+from Signari. You can tell the provider, one parameter at a time:
 
 ```
 signari idp forward -slug corp -forward prompt,login_hint,acr_values
@@ -233,7 +232,7 @@ Each parameter you name reaches the provider like this:
 | `acr_values` | When the request wants a second factor, the values `idp trust-mfa -upstream-acr` trusts from this provider, because a request's values mean something only here. With none trusted, nothing is sent |
 
 Asking changes nothing about what is believed. What comes back is held to
-`idp trust-mfa` as ever, so a provider that ignores the `acr_values` it was sent
+`idp trust-mfa` as usual, so a provider that ignores the `acr_values` it was sent
 gains nothing. It gets no credit for a factor it did not use, and the sign-in
 asks for one in Signari or is refused.
 
@@ -251,12 +250,12 @@ https://<issuer>/login/callback/<slug>/backchannel-logout
 At the provider, Signari is registered as an application. Register that address
 as the application's Back-Channel Logout URI.
 
-A valid `logout_token` ends every session the person has in Signari. A session
-does not record which provider it came through. And a person signed out at the
-provider who keeps a session in Signari is what this exists to stop.
+A valid `logout_token` ends every session the person has in Signari, because a
+session does not record which provider it came through. This stops a person who
+signed out at the provider from keeping a session in Signari.
 
 It is a `POST` from the provider, with no cookie and no person present, so the
-token is the whole of the authentication. Its signature is always checked
+token is the only authentication. Its signature is always checked
 against the provider's own keys. It must name Signari's application, and carry the
 `http://schemas.openid.net/event/backchannel-logout` event, a `jti`, no `nonce`,
 and an `iat` under five minutes old. The `jti`
@@ -300,8 +299,8 @@ Authorization: Bearer <an access token with the scope broker.github>
 {"access_token": "gho_…", "token_type": "bearer", "scope": "repo", "expires_in": 3600}
 ```
 
-The scope names one provider, so being allowed a person's GitHub is not being
-allowed their Google. The application gets the access token and nothing else: no
+The scope names one provider, so access to a person's GitHub does not give
+access to their Google. The application gets the access token and nothing else: no
 refresh token and no ID token.
 
 A token with less than thirty seconds left is renewed first, if the provider gave
@@ -354,16 +353,13 @@ new `-method` keeps the key held.
 
 ## Apple, and the secret that expires
 
-A client secret is usually a string you paste in and forget. Apple's is not.
-Apple's client secret is a **JWT that you sign**, with an ECDSA (Elliptic Curve
-Digital Signature Algorithm) key downloaded once as a `.p8` file. It is valid for
-**at most six months**.
+A client secret is usually a fixed string. Apple's client secret is a JWT that
+you sign, with an ECDSA (Elliptic Curve Digital Signature Algorithm) key
+downloaded once as a `.p8` file. It is valid for at most six months.
 
-So a Sign in with Apple integration breaks twice a year unless its secret is made
-again. It fails as `invalid_client`, which reads as if the credentials are wrong rather
-than expired, at a moment when nobody changed anything. The usual mitigation is
-a calendar reminder, and the usual outcome is that the reminder outlives
-whoever set it.
+So a Sign in with Apple integration stops working twice a year unless its secret
+is made again. It fails as `invalid_client`, which reads as if the credentials are
+wrong rather than expired, although nobody changed anything.
 
 `signari idp apple-secret` makes the secret from your key file, and says when it
 expires:
@@ -377,10 +373,9 @@ minted Apple client secret for apple
   expires     : 2027-02-13 (in 180 days)
 ```
 
-Run it again before it expires. That is the whole maintenance story.
+Run it again before it expires.
 
-The errors call out two mistakes by name, because they are the ones people
-actually make:
+The errors name two common mistakes:
 
 - **The Services ID, not the App ID.** They sit in the same list and look alike.
   The wrong one produces `invalid_client` without saying which identifier was
@@ -388,6 +383,6 @@ actually make:
 - **The `.p8` file as downloaded**, including the BEGIN and END lines. An RSA key
   is refused by naming the key type rather than reporting a parse failure.
 
-Apple also returns the person's **name only on the first authorization**, in the
+Apple also returns the person's name only on the first authorization, in the
 form post, and never again. An account created without capturing it then has no
 name, and authorizing again does not produce one.

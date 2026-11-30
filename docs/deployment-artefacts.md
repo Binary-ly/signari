@@ -11,7 +11,7 @@ Each is configured where its platform expects. The Helm chart takes Helm values,
 the Kubernetes operator in `operator/` takes a resource, and the Docker Compose
 stack takes environment variables and profiles.
 
-## Helm chart — shipped
+## Helm chart
 
 `deploy/helm/signari` deploys the engine on Kubernetes. It holds:
 
@@ -44,14 +44,14 @@ database wants backup, high availability (HA) and tuning that belong to your dat
 platform, not to an application's chart. You bring the database, and give the
 chart a data source name ([DSN](glossary.md#dsn)).
 
-## The console's images — shipped
+## The console's images
 
 `admin/Dockerfile` builds the console as two images: Laravel under php-fpm (the
 default target), and nginx in front of it (`--target web`). Both run as an
 unprivileged system account.
 
-`.env` never goes into either. A developer's admin token and database password
-live there, and an image is something you push somewhere. The console reads its
+`.env` never goes into either, because it holds a developer's admin token and
+database password, and an image is pushed to a registry. The console reads its
 settings from the environment it is started in.
 
 Under compose, the console starts on request. Start it, make its token, start it
@@ -101,7 +101,7 @@ read-model commands passed every check from inside it. Its token read the Admin
 API through the address the chart derives. The chart's README has the rest of
 that run.
 
-## Kubernetes operator — configuration as a resource
+## Kubernetes operator
 
 `operator/` keeps an organisation's configuration file applied (see [its own
 guide](../operator/README.md)). It is a Kubernetes operator. A `SignariConfig`
@@ -113,20 +113,20 @@ command-line interface (CLI) is put back. What an apply mints goes into a Secret
 the resource owns. Every refusal comes back from the engine, named, in the
 resource's `Ready` condition.
 
-That is the one piece of reconciliation it owns. It is the one a Deployment cannot
-express, and a CronJob of `signari apply` expresses badly. A CronJob gives an
-apply on a schedule rather than on a change, with nowhere to say what it refused.
+That is the only reconciliation it does. A Deployment cannot express it, and a
+CronJob of `signari apply` would apply on a schedule rather than on a change, with
+nowhere to say what it refused.
 
-The rest stays where it works. Migrations stay in the Helm hook, and key rotation
+Everything else stays where it is. Migrations stay in the Helm hook, and key rotation
 and the janitor stay as `signari` CLI verbs run as CronJobs. `operator/` is a Go
 module of its own, like the Terraform provider, so the engine takes no Kubernetes
 dependency. It never touches the database.
 
-## Client SDKs and framework adapters — use the standards' own ecosystems
+## Client libraries
 
 Signari is a conformant OpenID Connect ([OIDC](glossary.md#oidc)) and OAuth2
-provider. The value of standards conformance is precisely that clients do not need
-a vendor software development kit (SDK).
+provider, so applications do not need a vendor software development kit (SDK) to
+sign people in.
 
 Any certified OIDC library for applications works against it unchanged:
 
@@ -139,14 +139,12 @@ Any certified OIDC library for applications works against it unchanged:
 The discovery document and the JSON Web Key Set ([JWKS](glossary.md#jwks)) are
 what those libraries consume, and both are served.
 
-A Signari-branded SDK would mostly re-wrap those. A wrapper around a certified
-library is a place for bugs the library already fixed.
+A Signari-branded SDK for signing in would mostly wrap those libraries, and a
+wrapper can bring back bugs the library has already fixed.
 
-Where a first-party artefact genuinely helps is the Admin API: registering
-clients, people and providers. That is Signari-specific and not covered by any
-OIDC library, and it is the thing to build first if an SDK is wanted. This is
-recorded rather than stubbed, for the same reason as the Kubernetes operator above: three
-half-SDKs are worse than the standard libraries that already work.
+A first-party library does help with the Admin API: registering clients, people
+and providers. That is specific to Signari and not covered by any OIDC library.
+The [Admin API clients](sdk.md), in Go and TypeScript, cover it.
 
 ## A first run with something to sign in to
 
@@ -178,7 +176,7 @@ this one had none, so every Python client refused the chain.
 
 With `first-run` on, the engine starts after `bootstrap` has finished. The first
 measured run started them side by side. The engine found no signing keys yet, and
-exited for good. Without the profile, the engine does not wait for it.
+exited. Without the profile, the engine does not wait for it.
 
 This was measured from an empty volume in November 2026. One `up`, the link and a
 password later, the demo answered "Signed in as" the first person, with nothing
@@ -186,7 +184,7 @@ typed into a database.
 
 ## Also present
 
-Two older artefacts predate this page, and remain the basis the chart builds on:
+Two older artefacts remain the basis the chart builds on:
 
 - `deploy/docker-compose.yml`, the development stack and the conformance-suite
   target;

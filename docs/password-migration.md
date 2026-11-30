@@ -19,9 +19,9 @@ Migration applies to people whose account is **pending**. These are imported
 accounts, and accounts a [directory sync](cli.md) creates while the organisation
 has an enabled source.
 
-Someone with a password here is never sent to the old system, and nobody else is
-either. "Delegation", asking the old system to check a password, is only for an
-account marked pending, in an organisation with an enabled source.
+Someone with a password here is never sent to the old system. "Delegation",
+asking the old system to check a password, is only for an account marked pending,
+in an organisation with an enabled source.
 
 ## Configuring the source
 
@@ -71,18 +71,18 @@ first sign-in will, and names the step that stopped it:
   template's `noSuchObject` reads differently from a wrong password;
 - `answer`: the token endpoint refused, as when it does not know Signari's client.
 
-Until October 2026 the first person to sign in after `enable` was the test, and
-their sign-in was the one that failed.
+Before October 2026 there was no test, so a broken source was found by the first
+person to sign in after `enable`.
 
-A source is created **disabled**. While it is enabled, the password a pending person
-types is sent to it. So switching it on is a decision, not a default.
+A source is created disabled. While it is enabled, the password a pending person
+types is sent to it, so it stays off until you enable it.
 
 Running `add` again replaces the source. Leaving `-client-secret` out keeps the
 stored one only while the token endpoint and client ID stay the same. Changing
 either without a secret is refused. The stored secret was issued by the old
 provider, and would otherwise be sent to the new endpoint.
 
-## What is enforced, not configured
+## Protections that are always on
 
 Some protections are always on, whatever the source:
 

@@ -24,7 +24,7 @@ authorization chain. So do the WebSocket proxy with instruction-aligned framing,
 connection registry, session records, and the browser client. The browser client
 covers the machine list, the viewer page, rendering, and mouse and keyboard input.
 
-**Run end to end in November 2026** against guacd 1.5.5 and a Debian machine serving
+It was run end to end in November 2026 against guacd 1.5.5 and a Debian machine serving
 all three protocols, signed in through the engine in Chrome. An SSH shell, a VNC
 display and an RDP session were each drawn. A command typed in the browser ran on
 the machine, and its output came back on screen.
@@ -35,12 +35,12 @@ answer ended the session with guacd's reason on screen. An RDP host with a
 self-signed certificate is refused until it is trusted; see [RDP and the host's
 certificate](#rdp-and-the-hosts-certificate).
 
-Rendering was checked by looking at it, not by assuming. A harness (see below) feeds
+Rendering was checked by looking at it. A harness (see below) feeds
 the real client a real scene, and the vector drawing and the PNG image stream both
 appear. Mouse clicks arrive at the far end with coordinates translated into the
 remote display's space. Keystrokes arrive as X11 keysyms.
 
-**Until October 2026 no session opened through the engine itself.** The harness
+Until October 2026 no session opened through the engine itself. The harness
 serves the proxy without the engine's middleware. One of those middlewares, the
 panic recovery every request passes through, hid the connection a WebSocket upgrade
 takes over. So a signed-in person opening a connection got `501 Not Implemented`,
@@ -55,11 +55,11 @@ connection through, and a test fails on any that does not.
 - **Not run against Windows.** The RDP host above was xrdp. A Windows host, and any
   host that requires Network Level Authentication, has not been tried.
 - **No session replay.** Recordings can be written, because `recording-path` is
-  passed through. But nothing plays them back, and who may watch one is an
-  unanswered policy question, not a missing button.
+  passed through. But nothing plays them back, and who may watch one is an open
+  policy question.
 - **No clipboard, audio, or file transfer.** The protocol carries all three, and the
-  client library supports them. None is wired up. Each is a decision about what may
-  cross the boundary, rather than a feature to switch on.
+  client library supports them. None is wired up. Each needs a decision about what
+  may cross the boundary.
 
 ## Verifying the browser side without guacd
 
@@ -71,9 +71,8 @@ open http://127.0.0.1:4830
 ```
 
 That runs a fake guacd that draws a recognisable scene, and a server that uses the
-*real* proxy and serves the *real* page and script. It is deliberately not a copy of
-them. A harness that reimplements what it tests will agree with itself while
-production is broken.
+real proxy and serves the real page and script, not copies of them. So the harness
+tests the same code that production runs.
 
 `GET /harness/input` returns what the browser sent back, so mouse and keyboard can be
 checked without reading a log. `http://127.0.0.1:4830/prompt` is a connection holding
@@ -81,28 +80,25 @@ no credentials, for checking the form the viewer asks for them with.
 
 ## What Signari provides and what guacd provides
 
-`guacd` is the Apache Guacamole daemon. It is a mature C program that has spoken RDP,
-VNC and SSH for over a decade. Reimplementing it would be a project rather than a
-feature, so Signari wraps it.
+`guacd` is the Apache Guacamole daemon. It is a C program that has spoken RDP, VNC
+and SSH for over a decade, and Signari wraps it rather than reimplementing it.
 
-What guacd does **not** have is any notion of who is using it. It connects to
-whatever host it is told to, with whatever credentials it is given. Everything that
-makes remote access safe lives on this side:
+guacd has no notion of who is using it. It connects to whatever host it is told to,
+with whatever credentials it is given. Signari puts these checks in front of it:
 
-1. a signed-in session — *who*
-2. the access policy — *may they be here at all, right now*
-3. the connection's group — *is this machine theirs to reach*
-4. an audit entry — *written before a single byte moves*
+1. a signed-in session: *who*
+2. the access policy: *may they be here at all, right now*
+3. the connection's group: *is this machine theirs to reach*
+4. an audit entry: *written before a single byte moves*
 5. guacd
 
-Steps 2 and 3 are separate deliberately. Policy answers whether this person, on this
+Steps 2 and 3 are separate. Policy answers whether this person, on this
 device, from this network is permitted at all. The group answers whether this
 particular machine is theirs. Collapsing them would mean either every host shares
 one rule, or the policy language grows its own copy of group membership.
 
-The audit entry is written *before* the connection is opened, not after it succeeds.
-An entry written on success misses every attempt that failed at guacd. That is the
-half somebody investigating an incident wants.
+The audit entry is written before the connection is opened, not after it succeeds,
+so attempts that fail at guacd are recorded too.
 
 ## Deploying guacd
 
@@ -118,16 +114,16 @@ Then point the engine at it:
 SIGNARI_GUACD_ADDR=127.0.0.1:4822
 ```
 
-Absent that variable, the remote access endpoint answers 503 and says so. It does not
-answer 404. An administrator who has registered connections, and not set the address,
-should be told which half is missing.
+Without that variable, the remote access endpoint answers 503 and says why, rather
+than 404. So an administrator who has registered connections, but not set the
+address, can see what is missing.
 
 **Bind guacd to loopback.** It will connect wherever it is asked, so anything that
 can reach guacd can reach every host guacd can. A guacd on `0.0.0.0:4822` is an
 unauthenticated proxy into the estate.
 
 Signari does not talk to a container runtime, and does not need a mounted Docker
-socket. That socket is root on the host, handed to a service that accepts
+socket. That socket would give root on the host to a service that accepts
 connections from browsers.
 
 **A guacd on another machine is reached over Transport Layer Security
@@ -145,9 +141,9 @@ The certificate has to name the host in the address.
 `SIGNARI_GUACD_CA` is for a private certificate authority (CA), and is left out for
 one the system already trusts.
 
-There is no setting that skips the check. A certificate that cannot be verified
-would protect the credentials from nobody who could read them. And guacd, unlike the
-machines behind it, can be given a certificate of its own.
+There is no setting that skips the check, because an unverified certificate would
+not protect the credentials from anyone in the path. Unlike the machines behind it,
+guacd can be given a certificate of its own.
 
 ## Registering a connection
 
@@ -231,10 +227,9 @@ whoever can stand in the middle of that leg can pose as the host to guacd, and t
 whoever signs in. Version 1.5.5 of guacd offers nothing between the two: its RDP
 client has no parameter for pinning one certificate.
 
-`signari rac list` shows what is registered, in every organisation. Until October
-2026 this page gave the password as `-password`, which is `user create`'s flag. The
-command took it, ignored it, and registered the connection with no password. Each
-command now refuses a flag it does not take.
+`signari rac list` shows what is registered, in every organisation. Before October
+2026, a connection registered with `-password`, which is `user create`'s flag, was
+registered with no password. Each command now refuses a flag it does not take.
 
 The Admin API registers connections, takes them out of service and replaces their
 guacd parameters the same way, under `/admin/organizations/{orgID}/rac-connections`.
@@ -280,7 +275,7 @@ The engine serves these addresses for remote access:
 
 | | |
 |---|---|
-| `GET /rac/connections` | What the signed-in user may reach: slug, name, protocol. Deliberately no parameters and no credentials — it answers "what may I reach", not "how does the server reach it" |
+| `GET /rac/connections` | What the signed-in user may reach: slug, name, protocol. It returns no parameters and no credentials, because it answers "what may I reach", not "how does the server reach it" |
 | `GET /rac/connect/{slug}` | WebSocket, subprotocol `guacamole`. Query: `width`, `height`, `dpi` |
 | `GET /rac` | The machine list, as a page |
 | `GET /rac/view/{slug}` | The viewer |
@@ -290,33 +285,32 @@ exist. Distinguishing them would let anybody enumerate the estate, by asking for
 machine in turn.
 
 Cross-origin upgrades are refused. The session cookie travels with a WebSocket
-handshake like any other request. So an unchecked origin here would be a cross-site
-remote desktop.
+handshake like any other request. So without the origin check, another site could
+open a remote desktop as the person.
 
 ## The browser client
 
 `/rac` lists the machines a person may reach. `/rac/view/{slug}` is the viewer.
 
 The client is Apache Guacamole's own `guacamole-common-js`, vendored with its
-checksum recorded in `engine/internal/rac/static/PROVENANCE.md`. That is a deliberate
-exception to this project's rule that browser code carries no dependency. The
-reasoning is in that file.
+checksum recorded in `engine/internal/rac/static/PROVENANCE.md`. It is an exception
+to Signari's rule that browser code carries no dependency, and that file gives the
+reasoning.
 
-In short, it is the counterpart of guacd, from the same project. Declining the client
-while trusting the daemon with every credential in the estate would be a distinction
-with no security content.
+In short, it comes from the same project as guacd, which already handles every
+credential in the estate. Refusing the client would not reduce what Signari trusts.
 
 The page's Content-Security-Policy is `script-src 'self'`, with nothing inline.
 
-Every state the session can be in says so on screen. A remote desktop that fails to a
-black rectangle is the worst possible outcome. The person cannot tell a policy
-refusal from a dead host from a bug, and neither can whoever they report it to.
+Every state the session can be in is shown on screen, so a failed session is never
+a blank black rectangle. The person, and whoever they report it to, can tell a
+policy refusal from a dead host or a bug.
 
-## Three protocol details worth writing down
+## Three protocol details
 
 **Lengths are in characters, not bytes.** The wire format is
 `LENGTH.VALUE,LENGTH.VALUE…;`, and `len()` on a Go string is bytes. Counting bytes
-works perfectly until a hostname or a username has an accent in it. Then guacd reads
+fails when a hostname or a username has an accented character. guacd then reads
 the stream as truncated and abandons it. The connection dies during the handshake,
 with nothing useful logged.
 
@@ -328,18 +322,16 @@ stream.
 A proxy that forwards whatever a read happened to return, an arbitrary TCP boundary,
 therefore works until an instruction is bigger than the buffer. On RDP that is every
 screen update, since image data is the bulk of the traffic. Signari batches whole
-instructions per message, and never cuts one. The failure this avoids looks like a
-corrupt display rather than a framing fault, which is what would have made it
-expensive.
+instructions per message, and never cuts one. Without that, the failure would look
+like a corrupt display rather than a framing fault.
 
 **`connect` supplies values positionally**, in the order guacd listed them in `args`.
 That list differs between protocols, and between versions of guacd. So an
-implementation that hardcodes the order sends the password where the hostname belongs
-the day somebody upgrades.
+implementation that hardcodes the order can send the password where the hostname
+belongs after an upgrade.
 
-Signari looks values up by *name* from what guacd actually asked for. It refuses a
-parameter guacd did not ask for, rather than silently ignoring it. An ignored setting
-is discovered much later than a refused one.
+Signari looks values up by *name* from what guacd asked for. It refuses a parameter
+guacd did not ask for, rather than ignoring it, so a wrong setting shows up at once.
 
 ## Sessions
 

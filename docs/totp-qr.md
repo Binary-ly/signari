@@ -16,10 +16,9 @@ People set up their own authenticator app from their account, at
 
 ## Why a QR code
 
-This was an acknowledged gap for a long time. The page printed a base32 secret
-and asked people to type it. Most people expect to point a camera at a square.
-The ones who do not expect it often cannot manage 32 characters on a phone
-keyboard.
+The page used to print a base32 secret and ask people to type it. Most people
+expect to scan a code with their phone's camera, and 32 characters are hard to
+type on a phone keyboard.
 
 ## Enrolment never disturbs the factor you already have
 
@@ -58,8 +57,7 @@ longer had.
 ## Failure behaviour
 
 If the QR code cannot be built, the page still renders with the key for manual
-entry, and logs a warning. Losing the ability to turn on a second factor is a
-far worse outcome than losing the square.
+entry, and logs a warning, so the person can still turn on a second factor.
 
 ## Verified end to end
 
@@ -79,11 +77,10 @@ the code derived from it was accepted.
 
 ## Why the encoder is in this repo
 
-The obvious library, `github.com/skip2/go-qrcode`, is archived and has not been
-touched since 2020. It would be an unmaintained dependency in an identity
-provider, rendering the enrolment secret for the second factor, of all things.
-That is a worse trade than ~450 lines that are exhaustively checked against a
-reference.
+The usual Go library, `github.com/skip2/go-qrcode`, is archived and has not been
+updated since 2020. It would be an unmaintained dependency rendering the
+enrolment secret for the second factor. About 450 lines of code, checked
+exhaustively against a reference, are the better choice.
 
 Scope is deliberately narrow: **byte mode, error correction level M, versions 1
 to 12**. That covers every `otpauth://` address Signari produces, and nothing
@@ -92,9 +89,8 @@ would be paths nothing here exercises.
 
 ## How it is known to be right
 
-Not by inspection. This is exactly the kind of code that produces a
-plausible-looking square while being wrong. So there are three independent
-checks.
+Code like this can produce a plausible-looking square while being wrong, so it is
+not checked by inspection. There are three independent checks.
 
 **1. Module-for-module against Python's `qrcode`**, across six inputs × all
 eight masks. Two things had to be pinned for that comparison to mean anything:
@@ -110,13 +106,12 @@ eight masks. Two things had to be pinned for that comparison to mean anything:
 Penalty rule 3 looks for the finder-like pattern as the standard states it: one
 *eleven*-module window, `10111010000` or `00001011101`, inside the symbol. A
 position off the symbol is never counted as light, so a window that would run off
-the edge does not score. A score that is wrong lets a worse mask win. That gives a valid
-symbol that is harder to scan, which is the one failure this scoring exists to
-prevent.
+the edge does not score. A wrong score lets a worse mask win, which gives a valid
+symbol that is harder to scan.
 
 **3. OpenCV's detector decodes the rendered image** back to the original
-address. That is the property an administrator actually cares about: a camera
-pointed at it recovers the secret.
+address. That is the property that matters: a camera pointed at it recovers the
+secret.
 
 The 15-bit format field is written least-significant bit first along each arm.
 It is how a decoder learns which mask to undo. With its bits reversed, a symbol
@@ -142,8 +137,8 @@ The background is drawn explicitly white. On a dark-themed page, a transparent
 background puts dark modules on dark, and the symbol does not scan.
 
 It is inserted with `template.HTML`, which turns off escaping. That is only safe
-while the SVG is built entirely from integers and literals. So the property is
-asserted, not argued. `TestSVGContainsNothingButGeneratedMarkup` feeds
+while the SVG is built entirely from integers and literals, and a test checks it.
+`TestSVGContainsNothingButGeneratedMarkup` feeds
 `</svg><script>alert(1)</script>...` through the encoder. It requires the output
 to contain exactly four opening and four closing brackets: the `<svg>`,
 `<rect/>`, `<path/>` and `</svg>` this package emits, and nothing else.

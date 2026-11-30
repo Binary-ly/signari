@@ -24,15 +24,15 @@ That could be a repackaged application, a script or a modified build.
 Proof Key for Code Exchange (PKCE, see the [glossary](glossary.md#pkce)) binds a
 code to a one-time secret. Demonstrating Proof of Possession ([DPoP](dpop.md))
 binds a token to a key. Neither says anything about **what** holds that key. A
-repackaged application generates a perfectly good DPoP key, and produces
-perfectly good proofs.
+repackaged application generates a valid DPoP key and produces valid proofs.
 
 ABCA adds a third party. A **Client Attester** vouches that a particular key
 belongs to a genuine instance of a known application. The instance then proves it
 holds that key.
 
-So the token endpoint learns two things it could not learn before. This is the
-application Signari thinks it is, and this is the instance the attester saw.
+So the token endpoint learns two things it could not learn before: that this is
+the application Signari thinks it is, and that this is the instance the attester
+saw.
 
 ## Two artefacts
 
@@ -63,27 +63,25 @@ secret, and one that sends neither header is refused.
 or integrity protected with a Message Authentication Code". Signari accepts
 asymmetric signatures only.
 
-A symmetric attester key is a key *Signari holds*. So Signari could mint
-attestations indistinguishable from the attester's own. An attestation Signari
-could have forged itself vouches for nothing. It would be worth exactly as much as
-trusting the `client_id` Signari already had.
+A symmetric attester key is a key *Signari holds*. So Signari could create
+attestations that cannot be told apart from the attester's own. Such an
+attestation proves no more than the `client_id` Signari already had.
 
 The command line refuses to register a JSON Web Key Set (JWKS) containing private
-keys, for the same reason. It refuses at the moment somebody makes the mistake.
+keys, for the same reason. The mistake is refused when the key set is registered.
 
 **A challenge is mandatory, because Signari offers the endpoint.** §5.1 makes the
-`challenge` claim OPTIONAL. But §6.1 is unambiguous once an endpoint exists: "If
+`challenge` claim OPTIONAL. But §6.1 requires it once an endpoint exists: "If
 the Authorization Server offers a challenge endpoint, the Client MUST retrieve a
 challenge and MUST use this challenge."
 
-**Challenges are single-use.** The draft does not require it. Single use is what
-makes a captured PoP *worthless* rather than merely short-lived. It costs one
-`UPDATE … WHERE used_at IS NULL`, the same technique authorization codes and
-credential nonces use here.
+**Challenges are single-use.** The draft does not require it. With single use, a
+captured PoP cannot be used again at all, rather than only for a short time. It
+costs one `UPDATE … WHERE used_at IS NULL`, the same technique authorization codes
+and credential nonces use in Signari.
 
-**`jti` replay detection as well.** It is belt and braces while challenges are
-mandatory. It is also the thing that still works if a deployment later turns
-challenges off.
+**`jti` replay detection as well.** It is redundant while challenges are
+mandatory. It still detects replay if a deployment later turns challenges off.
 
 **An attestation dated in the future is refused.** §7.1 asks only that an
 attestation be fresh enough, by its `iat` or its `exp`. A future `iat` moves the
@@ -103,15 +101,15 @@ Where another fault would also cause a refusal, the test asserts the reason.
 not trusted. An attestation that fails to parse is refused too, so a test that
 asserted only an error would pass with the trust check deleted.
 
-**Some checks are there for their message.** An absent `exp`, an absent
+Some checks exist for their error message. An absent `exp`, an absent
 `challenge` and a missing DPoP proof each have a check that names what is
 missing. Without those checks the request would still be refused, but as an
 expiry in 1970, an unknown or expired challenge, or a key mismatch. Each of those
 sends an integrator to look at a clock, an expiry or a key that is fine. So their
 tests assert the message.
 
-**Three checks are backed by an adjacent one.** Removing any of them breaks no
-test, and leaves Signari correct:
+Three checks are backed by an adjacent one. Removing any of them breaks no test,
+and leaves Signari correct:
 
 - Exactly one signature: a compact JSON Web Signature (JWS) carries one by
   construction, so the check cannot be reached.
@@ -122,14 +120,13 @@ test, and leaves Signari correct:
 ## Not implemented
 
 - **DPoP combined mode** (§5.2, §7.3), `attest_jwt_client_auth_dpop`. It is not
-  advertised in metadata either. Advertising a method Signari would refuse is the
-  same dishonesty as advertising an endpoint that 404s.
+  advertised in metadata either, because Signari would refuse it.
 - **§6.2 challenges on previous responses.** Signari returns a fresh challenge on
   `use_attestation_challenge`, which is the case §7.4 makes mandatory. Attaching
   one to every successful response is optional, and not done.
 - **Resource-server-side attestation** (§7.6, "as an additional security signal").
 
-## What is implemented, against draft-10 — 24 August 2026
+## What is implemented, against draft-10 (24 August 2026)
 
 `internal/abca/abca.go` tracks
 `draft-ietf-oauth-attestation-based-client-auth-10` (6 July 2026). It was
@@ -148,10 +145,9 @@ re-verified against the draft text on this date. Implemented in full:
   `use_fresh_attestation`, `invalid_client_attestation`).
 - `client_attestation_pop_methods_supported` in discovery.
 
-The check the whole mechanism rests on is the **challenge match**. Parsing the
-`challenge` claim without verifying it against a value Signari issued reduces
-attestation to a signed assertion whose inputs the application chose. Replay then
-becomes free.
+The most important check is the **challenge match**. Parsing the `challenge`
+claim without verifying it against a value Signari issued reduces attestation to
+a signed assertion whose inputs the application chose. Replay is then possible.
 
 That check, the `jti` replay guard and the `iat` freshness bound are each tested
 individually, rather than assumed to follow from the others.

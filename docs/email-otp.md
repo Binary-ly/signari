@@ -41,10 +41,9 @@ instead of presenting three factors as equivalent in a dropdown:
 The reason is that the two channels overlap. Account recovery here goes to
 email, so an attacker with the mailbox can reset the password anyway.
 
-So email as a second factor adds little against a compromised mailbox. It adds a
-great deal against a **leaked password alone**, which is the common case, and
-why it is offered at all. It needs no authenticator app and no phone. The
-alternative many deployments choose is no second factor whatsoever.
+So email as a second factor adds little against a compromised mailbox. It does
+protect against a **leaked password alone**, the more common case, and that is
+why it is offered. It needs no authenticator app and no phone.
 
 ## Enrolment proves the address
 
@@ -56,7 +55,7 @@ control. That locks the real owner out, instead of protecting them.
 The address is stored on the credential, captured at enrolment, and **not read
 live from `core.users`**. If it were read live, anyone able to change the
 account email could redirect the second factor to themselves. Changing the
-address re-enrols, and kills any code in flight.
+address re-enrols, and cancels any code already sent.
 
 Enrolling or moving the factor also needs a sign-in from **the last ten
 minutes**. The same goes for every other change to how the account signs in:
@@ -84,13 +83,13 @@ These are the limits on a second-factor code:
 | taken for | the sign-in it was sent for, and no other |
 
 A correct code is destroyed on use, whether or not the rest of the sign-in
-succeeds. A one-time code that survives its use is not one-time.
+succeeds.
 
 **A code finishes only the sign-in it was sent for**, as the Application
 Security Verification Standard (ASVS) 5.0.0 V6.6.2 asks. The sign-in's pending
 token names an attempt, and the hash of that attempt is kept beside the code.
 Given in any other sign-in, earlier or later, or in a browser that started
-none, the code is no code at all. Nothing is counted against it.
+none, the code is not accepted, and the attempt is not counted against it.
 
 A Lightweight Directory Access Protocol (LDAP) bind, a Remote Authentication
 Dial-In User Service (RADIUS) request and the
@@ -115,15 +114,15 @@ a six-digit code, indefinitely. That is with a new code every minute, and
 nothing counting across codes. A right code resets the count.
 
 The database enforces that a pending code always has an expiry
-(`email_otp_code_has_expiry`), so a row cannot carry a code that never dies.
+(`email_otp_code_has_expiry`), so a row cannot carry a code that never expires.
 
-## The gate that had to change
+## The second-factor check
 
 The sign-in path asked `HasConfirmedTOTP`, a function whose own comment said it
-reported "a usable second factor". Yet it only ever checked TOTP. That was
-harmless until email codes existed, and then at once it was not. A person whose
-only factor was email would have been **waved through on a password alone**,
-after explicitly turning on a second factor.
+reported "a usable second factor". Yet it only ever checked TOTP. That did no
+harm until email codes existed. After that, a person whose only factor was email
+would have been **signed in on a password alone**, after turning on a second
+factor.
 
 It is now `HasSecondFactor`, and the query matches the name.
 
@@ -131,17 +130,17 @@ It is now `HasSecondFactor`, and the query matches the name.
 
 If mail delivery, over the Simple Mail Transfer Protocol (SMTP), is down, the
 code is logged and the challenge page renders identically. A person with both an
-authenticator app and email can still use the authenticator app. A mail outage
-should not become an authentication outage.
+authenticator app and email can still use the authenticator app, so a mail
+outage does not stop them signing in.
 
 The failure is never surfaced *at sign-in*. Telling the form that mail failed
 would confirm that the account exists and has email enrolled.
 
-At **enrolment** it is said plainly. That person is already authenticated, so
-there is nothing to disclose. Silently showing a code entry form for mail that
-never left would be cruel.
+At **enrolment** the failure is shown. That person is already authenticated, so
+there is nothing to disclose, and a code entry form for mail that was never sent
+would leave them waiting for a code that will not arrive.
 
-`signari doctor` reports the combination that actually locks people out:
+`signari doctor` reports the combination that locks people out:
 
 ```
 [CRITICAL] mail   1 user(s) use email as a second factor and no SMTP is configured
@@ -170,7 +169,7 @@ sends it. So the page never waits on mail, which would make an account's answer
 slower than a stranger's.
 
 Between its two steps, the page keeps a cookie sealed under the root key. For a
-name nobody has, the cookie holds random ids of the same length, so it tells its
+name no account has, the cookie holds random ids of the same length, so it tells its
 holder nothing either. A signed token would have shown the account's id. That is
 also why the emailed code is never offered without a root key.
 
@@ -191,7 +190,7 @@ These are the limits on a sign-in code:
 |---|---|
 | lifetime | 10 minutes |
 | codes asked for, per account | one a minute and five an hour; past that, the code already sent stays the one that works, in the browser that asked for it |
-| taken in | the browser that asked for it: the code page's cookie carries that request's id, and a code another browser asked for is no code there |
+| taken in | the browser that asked for it: the code page's cookie carries that request's id, and a code another browser asked for is not accepted there |
 | codes asked for, per address | twenty an hour |
 | attempts per code | 5, and each wrong one is also charged to the account's second-factor budget |
 | stored as | SHA-256, compared in constant time, deleted when used |
@@ -212,7 +211,7 @@ The sessions page shows such a sign-in as "Signed in with a code sent by email".
 The built-in unenrolment flow accepts it, so someone who signs in no other way
 can still delete their own account.
 
-It is worth exactly what the mailbox is worth, as with the second factor. Offer
+Like the second factor, it is only as secure as the mailbox. Offer
 it where the people signing in would otherwise reuse a weak password, and not as
 a step up from one.
 
@@ -227,7 +226,7 @@ These cases were checked against the running engine:
 | sign in | challenged, code sent |
 | submit the emailed code | session created |
 | five wrong codes | `attempts` 1, 2, 3, 4, 5 |
-| the **correct** code after those five | refused — the budget is gone until a new code is requested |
+| the **correct** code after those five | refused: the budget is gone until a new code is requested |
 
 Codes are generated with `rand.Int` over the full range, not modulo over a
 random byte. A six-digit code has only a million values, so the distribution

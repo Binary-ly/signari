@@ -38,7 +38,7 @@ chain stays one line. See [the audit chain](audit-chain-fork.md).
 The "janitor" is the background job that ends expired sessions and purges spent
 authorization codes. It coordinates with a transaction-scoped advisory lock. One copy sweeps, and the others record
 `Skipped`. A node that dies mid-pass releases the lock by rolling back, rather
-than leaving the janitor wedged.
+than leaving the janitor stuck.
 
 A pass is many short transactions rather than one long one. A batch is up to 500
 sessions or 1,000 rows of a table. Each batch is committed on its own and takes
@@ -46,12 +46,12 @@ the lock again, and each kind of row gets a batch before any gets a second.
 
 A sweep that fails stops only itself. At 45 seconds a pass stops starting
 batches, and logs what it left. The next pass carries on, so a backlog after an
-outage is worked through and nobody waits on it.
+outage is worked through and no request waits on it.
 
 ## Sign-in limits, shared by every copy
 
 The sign-in limits are counters in the database, so every copy reads and charges
-the same ones. Adding a copy adds nothing to anybody's budget. The 20 failures an
+the same ones. Adding a copy does not raise any limit. The 20 failures an
 address may have in five minutes are 20 across every copy, not 20 at each.
 
 Each counter is keyed by what it limits. So reaching a limit refuses only that
@@ -69,17 +69,17 @@ reverse proxy](configuration.md#behind-a-reverse-proxy) explains. A forwarding
 header from anyone else is ignored. Honouring a header set by the caller would
 let an attacker spend somebody else's budget and keep their own.
 
-### The per-account limit is a real tradeoff
+### The per-account limit
 
 That key is chosen by whoever submits the form. So any per-account limit is a way
 to degrade one named person's sign-in on purpose. It is bounded two ways:
 
 - The number is high enough that a real person never reaches it.
-- It is a **rate limit that expires by itself**, not a lockout needing an
+- It is a rate limit that expires by itself, not a lockout needing an
   administrator.
 
-Fifteen minutes of slower sign-in is a far smaller harm than an account somebody
-has to be talked out of.
+Fifteen minutes of slower sign-in does less harm than a locked account that an
+administrator has to unlock.
 
 Both limits answer identically. Saying which one was reached would tell an
 attacker whether the account exists.
@@ -88,10 +88,10 @@ attacker whether the account exists.
 
 A token bucket needs read-then-write: refill by elapsed time, then decrement. Two
 concurrent requests can both read the same value, and both write their own
-result. Then a decrement is lost and both are allowed. It leaks under exactly the
-load a limiter exists for.
+result. Then a decrement is lost and both are allowed. This happens under
+concurrent load, which is when a limiter is needed.
 
-A fixed window increments **inside** the `UPDATE`, referencing the stored row. So
+A fixed window increments inside the `UPDATE`, referencing the stored row. So
 the row lock handles concurrency, and no read is lost. Tested with 100 concurrent
 requests against a limit of 20, exactly 20 were allowed.
 
@@ -99,7 +99,7 @@ The cost is the boundary. A caller can spend a full window at the end of one and
 again at the start of the next. So the worst case is 2× across a moment. That
 bound is fixed, and it does not grow with the number of copies.
 
-## One process-local bucket remains, on purpose
+## One process-local bucket
 
 A generous in-process guard still runs first on the sign-in path. Its job is
 protecting the database from a flood, not bounding guesses. The shared limits
@@ -120,10 +120,10 @@ decision resting on the count.
 
 ## Failing closed
 
-If the database cannot be reached, a sign-in attempt is **refused**, not waved
-through. Signing in needs the database one query later anyway, so failing closed
-costs nothing that was going to work. Failing open would turn a database blip into
-an unlimited guessing window.
+If the database cannot be reached, a sign-in attempt is refused. Signing in needs
+the database one query later anyway, so failing closed refuses nothing that would
+have succeeded. Failing open would allow unlimited guesses while the database is
+unreachable.
 
 ## The CAPTCHA counter, shared by every copy
 
@@ -136,19 +136,19 @@ copy counts on every copy, however the load balancer spreads the requests.
 It is small and pure, and stays testable without one. The engine supplies an
 implementation backed by the database.
 
-A test checks two properties, because both can be got wrong:
+A test checks two properties:
 
 ```
 three failures split across two copies → both copies see three
 five reads of the counter                 → still three
 ```
 
-The second matters more than it looks. The count is read on **every render** of
-the sign-in page. A counter that charged for reading would escalate its own
-challenge by being displayed, and eventually challenge everybody who looked at it.
+The count is read every time the sign-in page is rendered. If reading it added to
+it, showing the page would raise the count until everyone who opened the page got
+a challenge.
 
-A database error reads as **zero**, not as "challenge everybody". The sign-in is
-about to fail for the same reason, and adding a puzzle to it helps nobody.
+A database error reads as zero, not as "challenge everybody". The sign-in is
+about to fail for the same reason, and adding a puzzle would not help.
 
 ## Policy propagation
 
@@ -182,14 +182,13 @@ Event deliveries work the same way. Each kind of delivery has a goroutine of its
 own, so a receiver that is down holds up nothing but its own kind. Each drains
 until its queue is empty.
 
-Keeping the two copies apart after the locks are released is the other half.
-Claiming pushes `next_attempt_at` forward by a lease. Without that, committing in
-order to deliver outside a transaction hands the same rows straight to the other
-copy.
+Claiming also pushes `next_attempt_at` forward by a lease, which keeps the copies
+apart after the locks are released. Without it, committing in order to deliver
+outside a transaction would hand the same rows straight to the other copy.
 
-`attempts` is deliberately not incremented on claim. A crash between claiming and
-recording is not the application failing to answer. Charging it as one would
-march a perfectly reachable receiver toward being parked.
+`attempts` is not incremented on claim. A crash between claiming and recording is
+not the application failing to answer. Counting it as one would move a reachable
+receiver towards being parked.
 
 Tests check that two copies draining at once deliver each notice exactly once.
 They also check that a row being delivered is not locked, and that a slow receiver
@@ -225,12 +224,12 @@ restart.
 
 An empty list is honoured and logged at WARN, since it means every device has
 been revoked. A single SQL query either succeeds or returns an error, so there is
-no partial read to mistake for emptiness. "No devices" means network sign-in is
-off for everybody, and that should be visible without going looking.
+no partial read to mistake for emptiness. With no devices, network sign-in is off
+for everyone, so the warning makes that visible.
 
-Startup refuses an empty list, though. A listener coming up with nothing
-configured is almost certainly a misconfiguration. Saying so immediately is more
-useful than serving a port that answers no one.
+Startup refuses an empty list, though. A listener starting with no devices is
+almost always misconfigured, so Signari says so at once rather than serving a
+port that answers no one.
 
 ## A read replica, for the audit trail
 
@@ -240,11 +239,11 @@ an administrator makes, and it is append-only. So a replica that lags is only
 missing the newest events. If the replica does not answer, the primary does, and
 the log says so.
 
-It is that and nothing else, on purpose:
+The replica is used for nothing else:
 
 - **Nothing that decides anything.** A session, a token or a client is read from
-  the primary. A revocation a replica has not heard of yet is an authentication
-  that should have been refused.
+  the primary. A replica that has not yet seen a revocation would accept an
+  authentication that should be refused.
 - **No list that carries an `ETag`.** A list answered from behind the primary
   would carry a version the primary has moved past. `If-Match` exists so that an
   apply cannot overwrite a change it never saw.
@@ -264,6 +263,6 @@ copies      tokens/s    errors
 
 The numbers are flat, because the machine is what ran out. The engines,
 PostgreSQL and the load generators were sharing eight cores. So this says that a
-second and a fourth copy cost nothing in coordination. That is what they
-should cost, as nothing is shared between them but the database. It does not say
-how far they scale, which needs hosts of their own.
+second and a fourth copy cost nothing in coordination, since they share nothing
+but the database. It does not say how far they scale, which needs hosts of their
+own.

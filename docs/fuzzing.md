@@ -38,7 +38,7 @@ property as well:
 | `internal/rar` | `authorization_details` | `FuzzParse`, then validation |
 | `internal/saml` | an AuthnRequest's or a response's XML | `FuzzUnmarshal` |
 | `internal/scim` | a SCIM list filter and PATCH path | `FuzzParseListFilter`, `FuzzParsePath` |
-| `internal/oid4vp` | a wallet's answer | `FuzzVerifyMdoc` (no bytes nobody signed are believed), `FuzzReadDCAPIAnswer`, `FuzzParsePath` |
+| `internal/oid4vp` | a wallet's answer | `FuzzVerifyMdoc` (unsigned bytes are never trusted), `FuzzReadDCAPIAnswer`, `FuzzParsePath` |
 | `internal/sdjwt` | a wallet's disclosures | `FuzzParse` |
 | `internal/oidfed` | an entity statement | `FuzzParseStatement` |
 | `internal/uma` | resource registrations, permission requests, scopes, claim tokens | `FuzzParseResourceDescription`, `FuzzParseScope` |
@@ -76,8 +76,8 @@ resource registration.
 Malformed JSON inside an array or an object, such as `{"evaluations":[{}R}`, never
 returned. Each level answered the token it could not read by returning, and the
 loop around it asked again at the same byte. A body of twenty bytes kept a core
-busy for good. `authorization_details` reaches it in an authorization request
-nobody has to authenticate.
+busy indefinitely. `authorization_details` reaches it in an unauthenticated
+authorization request.
 
 The fuzzer found it three ways: through AuthZEN, through `jsonstrict` itself, and
 through `authorization_details`. Those inputs are kept under `testdata/fuzz/`, and

@@ -39,9 +39,9 @@ People come across with their existing password hashes. Clients, which are
 Keycloak's applications, come across with the secrets they already hold and their
 redirect URIs.
 
-The point of importing a secret, rather than issuing a new one, is that the
-application does not have to be touched. Migration becomes a DNS change, instead of
-a change to every downstream application.
+Because the secret is imported rather than issued again, the application does not
+have to change. Migration becomes a DNS change, instead of a change to every
+downstream application.
 
 The export's other contents also come across. In this table, one-time passwords
 (OTP) are the codes from an authenticator: a time-based one-time password (TOTP)
@@ -58,7 +58,7 @@ or a counter-based one (HOTP). Security Assertion Markup Language
 | Attributes | Written where the organisation declares an attribute of that name |
 | SAML clients | Service providers, with the HTTPS ACS URLs and the NameID format (`email`, `persistent`, `transient`), and each person's persistent NameID (see below) |
 
-**Everything else is named in the report** under `not carried`, with the reason.
+Everything else is named in the report under `not carried`, with the reason.
 The report names:
 
 - Roles granted through a group.
@@ -84,8 +84,8 @@ username. Until October 2026 such a client was imported as persistent.
 ## What applications know people by
 
 An application keys its accounts on what the provider sends it. If that value
-changes at cutover, the application meets every person as a stranger, and makes
-them a second account. Three such values come across:
+changes at cutover, the application does not recognise anyone, and creates a
+second account for each person. Three such values come across:
 
 - **The subject.** Keycloak sends the person's ID as `sub`, and an account here
   sends its own ID. An imported person is given the ID Keycloak gave them as theirs.
@@ -98,7 +98,7 @@ them a second account. Three such values come across:
   `saml.persistent.name.id.for.*` for every client. Each one is kept for the SAML
   application here that is sent persistent NameIDs.
 
-Each of these is kept only when nobody here holds it. A person already here,
+Each of these is kept only when no account here already holds it. A person already here,
 matched by address, keeps the ID they have. They take the handle only if none of
 their passkeys here was registered under the handle they have. Changing it would
 lock out those passkeys.
@@ -113,12 +113,11 @@ be the same person. Both cases used to fail the whole import.
 
 A second run duplicates nothing and resets nothing. An OTP credential held already,
 whether imported before or enrolled since, is kept. Assigned again, a counter-based
-token's counter would go back to the export's. The codes pressed since would then
+token's counter would go back to the export's. The codes used since would then
 work a second time.
 
-A password credential whose `hashIterations` is above one million is **skipped and
-named** with the count. The reason is that sign-in will not spend that much on one
-attempt.
+A password credential whose `hashIterations` is above one million is skipped and
+named with the count, because sign-in will not spend that much on one attempt.
 Such people sign in through recovery or delegated sign-in. Such a credential used
 to be imported, and then refused at every attempt.
 
@@ -164,10 +163,9 @@ service accounts on one. A public client holds no secret to authenticate the gra
 with, so a client given it would be created in a shape that cannot work.
 
 An import never widens a client's grants. A wider grant would be a privilege
-escalation made by the migration tool. It would happen on every client at once, at
-the moment an administrator is least able to audit it. So the tests assert the
-negative cases as hard as the positive ones: a client with no service account must
-not come out with `client_credentials`.
+escalation made by the migration tool, on every client at once. So the tests check
+the negative cases as well as the positive ones: a client with no service account
+must not come out with `client_credentials`.
 
 ## Names
 

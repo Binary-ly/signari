@@ -45,33 +45,31 @@ signari radius add-client -org <uuid> -name "office-ap" \
 ```
 
 
-## The one sign-in method phishing cannot touch
+## Phishing resistance
 
 There is no password anywhere in this flow. The person's identity is their
-certificate, and they authenticate by holding its private key. There is nothing
-for a person to be persuaded to type into a convincing page. There is nothing for
-a phone company to be persuaded to move to a different SIM.
+certificate, and they authenticate by holding its private key. So there is
+nothing a person can be persuaded to type into a fake page, and no code a phone
+company can be persuaded to move to a different SIM.
 
 That is the same property `phishing_resistant: true` describes for a passkey. See
 [text-message codes](sms.md) for why that distinction is written into the policy
 language.
 
-## What this actually is
+## How it works
 
 EAP-TLS is a complete TLS handshake, with client authentication. It is carried
 inside EAP packets, which are carried inside RADIUS attributes, over UDP. The
-access point understands none of it, and only
-forwards it.
+access point understands none of it, and only forwards it.
 
 The handshake is run by `crypto/tls`, not reimplemented. Everything in
 `internal/radius/eaptls.go` is transport. It feeds the TLS state machine bytes as
 they arrive across many round trips. Then it pulls the output back out, to
 fragment into the next challenge.
 
-## Two fragmentations, one word
+## Fragmentation
 
-This is where implementations go wrong. The word "fragmentation" means two
-different things, one inside the other:
+The word "fragmentation" means two different things here, one inside the other:
 
 | | |
 |---|---|
@@ -79,11 +77,10 @@ different things, one inside the other:
 | **EAP-TLS** | a TLS flight is far larger than one EAP packet, so it is split across several *round trips* using the More flag |
 
 Treating either as the other produces a server that works with one supplicant and
-not another. A small certificate fits in a single fragment, and hides the bug
-completely. The bug appears the first time somebody deploys a real certificate
-chain.
+not another. A small certificate fits in a single fragment, so the fault shows
+only with a full-size certificate chain.
 
-Both directions are tested, and the tests **count fragments** so they cannot pass
+Both directions are tested, and the tests count fragments so they cannot pass
 without fragmenting:
 
 ```
@@ -92,11 +89,10 @@ server sent 8 fragments        (a padded server certificate)
 server 6 fragments, client 6   (both, which is the real deployment)
 ```
 
-The first version of the fragmentation test was wrong in an instructive way. The
-test supplicant sent its whole 6 KB certificate in one frame, and the RADIUS
-packet exceeded 4096 bytes. Signari silently dropped it, exactly as a real
-access point would. The failure was in the harness, and finding that out required
-running it.
+Signari drops a RADIUS packet larger than 4096 bytes without answering, as an
+access point would. The first version of the fragmentation test sent a whole 6 KB
+certificate in one frame, and failed for that reason: the fault was in the test,
+not in Signari.
 
 ## A valid certificate is not a sign-in
 
@@ -104,7 +100,7 @@ The TLS layer proves two things: the certificate chains to a configured
 authority, and the supplicant holds the private key. Neither says whether the
 person still works here.
 
-A deactivated employee's certificate stays cryptographically perfect until it
+A deactivated employee's certificate stays cryptographically valid until it
 expires. Revoking it needs a certificate revocation list (CRL) or the Online
 Certificate Status Protocol (OCSP), which the access point may never consult.
 Deactivating the account takes effect at the next "association", the next time
@@ -123,16 +119,16 @@ there is one.
 Until October 2026, nothing recorded a certificate sign-in. The listener logged
 the username, and nothing else said who had joined the network.
 
-## The keys nobody remembers
+## The encryption keys
 
 An Access-Accept without MPPE keys authenticates the supplicant, then leaves it
 unable to encrypt anything. On wifi, the association succeeds and no traffic
-passes. It is a failure that looks like a driver fault, and is not.
+passes, which looks like a driver fault.
 
 The keys are derived with the TLS exporter (RFC 5216 §2.3, and RFC 9190's
 different label for TLS 1.3). They are encoded into the Microsoft vendor
-attributes every access point expects. The MD5 in that encoding is not a choice.
-It is what RFC 2548 specifies, and what every access point implements.
+attributes every access point expects. The MD5 in that encoding is what RFC 2548
+specifies, and what every access point implements.
 
 Note the ordering. The peer's **receive** key is the first half of the master
 session key (MSK), and its **send** key is the second. That is the opposite way
@@ -146,7 +142,7 @@ decrypt anything.
 
 | | |
 |---|---|
-| `cn` | subject common name — what most internal public key infrastructure (PKI) uses |
+| `cn` | subject common name, which most internal public key infrastructure (PKI) uses |
 | `email` | an `rfc822Name` in the subject alternative name |
 | `upn` | the Microsoft `userPrincipalName` SAN |
 
@@ -155,8 +151,8 @@ put the identity there, and leave the common name as a display string. So a
 deployment matching on CN against AD certificates matches the wrong field, or
 nothing at all.
 
-The EAP identity the supplicant *announces* is never used to decide anything.
-RFC 5216 is explicit that it is unauthenticated. It is logged, and the
+The EAP identity the supplicant announces is never used to decide anything.
+RFC 5216 says that it is unauthenticated. It is logged, and the
 `User-Name` in the Access-Accept is taken from the certificate. So an access point
 that authorises on it is acting on something proven.
 
@@ -193,10 +189,9 @@ Each case gave this answer:
 | account deactivated | **Access-Reject** + EAP-Failure |
 | reactivated | Access-Accept |
 | certificate from another CA | Access-Reject |
-| wrong shared secret | **silence** — no answer at all |
+| wrong shared secret | no answer at all |
 
-The last one is the existing RADIUS behaviour, and worth keeping in view.
-Answering would confirm that a RADIUS server is here, and turn the port into a
+The last one is the existing RADIUS behaviour. Answering would confirm that a RADIUS server is here, and turn the port into a
 discovery tool.
 
 ## Partial configuration is fatal
@@ -212,8 +207,7 @@ against, and the handshake would admit anybody holding any certificate
 
 It takes all three settings, or none. A server certificate without client
 certificate authorities (CAs) would complete handshakes with anybody holding any
-certificate. That is worse than no EAP-TLS at all, because it looks like it is
-working.
+certificate, while appearing to work.
 
 ## EAP-TTLS and PEAP: a password inside the tunnel
 
@@ -231,7 +225,7 @@ attribute-value pairs of the Password Authentication Protocol. With **PEAP**
 (version 0, MS-PEAP), Signari asks for an identity, then for the password in an
 EAP-GTC prompt. It says the result in a Result TLV.
 
-Either way, the password is checked exactly as a PAP request's is: the same
+Either way, the password is checked as a PAP request's is: the same
 account, status and lockout. The access point is given the tunnel's own keys, so
 traffic flows once the person is in.
 
@@ -242,9 +236,9 @@ traffic flows once the person is in.
 - **No PEAP cryptobinding.** MS-PEAP makes it optional. Without it, the keys are
   EAP-TLS's, as MS-PEAP specifies for that case.
 
-- **Off unless set**. It is a password method, and the certificate is the only
-  thing standing between a person's password and whoever answers in its place.
-  A supplicant that is not set to check the certificate sends the password to
+- **Off unless set**. It is a password method, and only the certificate check
+  stops a person's password going to whoever answers in Signari's place. A
+  supplicant that is not set to check the certificate sends the password to
   anyone. Configure every supplicant with the issuing CA and Signari's server name.
 - **Certificates first.** With EAP-TLS on as well (`SIGNARI_EAP_CLIENT_CA`),
   EAP-TLS is offered first. A supplicant without a certificate refuses it,
@@ -264,8 +258,7 @@ traffic flows once the person is in.
 
 - **Any other password method.** A supplicant that asks for EAP when none of
   EAP-TLS, EAP-TTLS and PEAP is on is **refused**, not offered something weaker.
-- **CRL and OCSP checking.** The account-status check above covers the case that
-  matters, somebody leaving, and does it faster than a revocation list
-  propagates. A stolen laptop with a live account is a revocation problem, and
-  that is the gap.
+- **CRL and OCSP checking.** The account-status check above covers somebody
+  leaving, and does it faster than a revocation list propagates. A stolen laptop
+  with a live account needs revocation, which Signari does not check.
 - **RADIUS accounting.** It is a separate protocol with separate risks.

@@ -41,8 +41,8 @@ top, which the members trust. Fetch, subordinate listing and resolve are in
 
 Nothing advertises what does not apply. A Leaf Entity's `federation_entity`
 metadata contains no `federation_fetch_endpoint`, which §5.1.1 forbids it. The
-three trust-mark endpoints are advertised only once this entity has actually
-issued a Trust Mark.
+three trust-mark endpoints are advertised only once this entity has issued a
+Trust Mark.
 
 ## Enabling it
 
@@ -81,8 +81,8 @@ signari federation enable -authority-hints https://anchor.example \
 - `-federation-contacts` goes into the `federation_entity` metadata as
   `contacts`, which may hold names, addresses or phone numbers.
 - `-entity-lifetime` is how long the Entity Configuration is valid, from 5m to
-  168h, 24h by default. A long one is a statement a federation keeps trusting
-  after you have changed your mind.
+  168h, 24h by default. A federation keeps trusting a configuration until it
+  expires, even after you change it.
 
 `federation show` prints all three. Until October 2026, they were read and
 published, and nothing could set them.
@@ -92,7 +92,7 @@ The Admin API enables federation and changes these settings the same way, at
 answer says `restart_required` when it generated the federation key, since the
 endpoint is registered when `serve` starts. See [the Admin API](admin-api.md).
 
-## The federation key is separate, and that is the point
+## A separate federation key
 
 §3.1.1, of the `jwks` claim:
 
@@ -100,24 +100,23 @@ endpoint is registered when `serve` starts. See [the Admin API](admin-api.md).
 > to be used in other protocols, such as OpenID Connect, are conveyed in the
 > metadata elements for the protocol's Entity Type Identifiers...)
 
-The tempting implementation reuses the OpenID Connect ([OIDC](glossary.md#oidc))
-signing key. It is already loaded, already wrapped and already published. It is
-also wrong.
+So Signari does not reuse its OpenID Connect ([OIDC](glossary.md#oidc)) signing
+key for federation, although that key is already loaded, wrapped and published.
 
 The two keys answer different questions. An application trusts Signari's OIDC key
 to assert *who a person is*. A federation trusts its federation key to assert
 *what this entity is and who vouches for it*. Rotating one should not rotate the
 other, and compromising one should not forge the other.
 
-So `core.signing_keys` gained a `purpose` column, instead of federation keys
-getting their own table. The rotation states, the root-key wrapping and the
-retirement sweep are already correct there. A second table would be a second copy
-of them that eventually drifts.
+Federation keys are kept in `core.signing_keys`, with a `purpose` column, rather
+than in a table of their own. That table already handles the rotation states, the
+root-key wrapping and the retirement sweep. A second table would need a second
+copy of that logic.
 
 Two things follow from that column:
 
 - `LoadSet` filters `purpose = 'oidc'`, so a federation key is never published at
-  `/oauth2/jwks`. That is the conflation the separation exists to prevent.
+  `/oauth2/jwks`.
 - The `signing_keys_one_active` unique index is
   `(instance_id, purpose, algorithm)`, so an active ES256 federation key and the
   active ES256 protocol key can both exist.
@@ -139,7 +138,7 @@ and its signature checked against the key in its own `jwks`:
 | Content-Type | §15.1 | `application/entity-statement+jwt` |
 | Signature | §3 | **verifies against the key in its own `jwks`** |
 
-And the separation held. The OIDC JSON Web Key Set ([JWKS](glossary.md#jwks))
+The keys stayed separate. The OIDC JSON Web Key Set ([JWKS](glossary.md#jwks))
 served two kids, the key IDs, and neither of them was the federation key's.
 
 ## Trust Chain validation
@@ -149,10 +148,10 @@ Entity Statements, from the subject up to a Trust Anchor. Validating it is what
 turns "this server published a statement about itself" into "an authority I
 already trust vouches for this server".
 
-### The step that is often done backwards
+### The two signature checks on ES[0]
 
 §10.2 verifies ES[0], the subject's own Entity Configuration, **twice**. The two
-checks do entirely different work:
+checks do different work:
 
 > For ES[0] ... verify that its signature validates with a public key in
 > ES[0]["jwks"].
@@ -162,18 +161,17 @@ checks do entirely different work:
 
 The first is a **self-signature**. It proves internal consistency, and proves
 nothing about trust, because anybody can sign a statement with a key they also
-published inside it. An implementation that does only this has built a validator
-that accepts every entity.
+published inside it. A validator that does only this check accepts every entity.
 
-The second is where trust actually flows. ES[1] is the Subordinate Statement
-issued by the superior *about* this entity. Its `jwks` is the key set the superior
-attests the subordinate has. So checking ES[0]'s signature against ES[1]'s `jwks`
-asks the only question that matters: **does the key this entity signed with match
-the key its superior says it has?**
+The second check establishes trust. ES[1] is the Subordinate Statement issued by
+the superior *about* this entity. Its `jwks` is the key set the superior attests
+the subordinate has. So checking ES[0]'s signature against ES[1]'s `jwks` checks
+whether the key this entity signed with matches the key its superior says it has.
 
-`TestALeafSignedWithAKeyItsSuperiorDoesNotAttestIsRefused` is that scenario
-directly. A leaf rotates to a key its intermediate has never seen, and re-signs its
-own configuration. It is self-consistent, unvouched-for, and refused.
+`TestALeafSignedWithAKeyItsSuperiorDoesNotAttestIsRefused` tests that case. A
+leaf rotates to a key its intermediate has never seen, and re-signs its own
+configuration. The configuration is self-consistent but not vouched for, and it
+is refused.
 
 ### Two things the caller must supply out of band
 
@@ -182,14 +180,14 @@ identifier *and* its keys from the caller, never from the chain. §10.2's last t
 steps are "verify that the issuer matches the Entity Identifier of the Trust
 Anchor" and "verify that its signature validates with a public key of the Trust
 Anchor". Reading either from the chain makes the step verify the chain against
-itself. A chain that names its own anchor validates for anybody.
+itself, and then any chain that names its own anchor would validate.
 
 ### Chain expiry
 
 §10.4: "The expiration time of the whole Trust Chain is the minimum (exp) value
 within the Trust Chain." Taking the last statement's, or the subject's, would let
-one long-lived member extend the life of a chain whose weakest link has already
-gone stale.
+one long-lived member keep a chain valid after another of its members has
+expired.
 
 ### Mutation-tested
 
@@ -197,7 +195,7 @@ Each of these deliberate faults was caught by a test:
 
 | Mutation | Test that caught it |
 |---|---|
-| Drop step 7 — verify only the self-signature | `TestALeafSignedWithAKeyItsSuperiorDoesNotAttestIsRefused` |
+| Drop step 7, verifying only the self-signature | `TestALeafSignedWithAKeyItsSuperiorDoesNotAttestIsRefused` |
 | Take the anchor's keys from the chain | `TestAValidChainValidates` |
 | Chain expiry from the last member rather than the minimum | `TestTheChainExpiresWhenItsEarliestMemberDoes` |
 
@@ -207,8 +205,8 @@ Also refused:
 - an expired member;
 - a chain of one;
 - a statement with no `kid` header. §3 makes it a MUST. Without it a verifier must
-  try every key, which turns "signed by the attested key" into "signed by any key
-  in a set we were handed";
+  try every key, so a signature by any key in the set would pass, not only one by
+  the attested key;
 - any symmetric signing algorithm.
 
 ## Fetching
@@ -216,26 +214,24 @@ Also refused:
 `oidfed.Fetcher` retrieves Entity Configurations (§9) and Subordinate Statements
 (§8.1).
 
-### It walks a graph an attacker partly controls
+### Which addresses it fetches
 
-This is the part worth being careful about. Signari fetches an entity's
-configuration, reads `authority_hints` **out of it**, and fetches those. So every
-URL after the first is one the previous document chose. `authority_hints` is a
-list of addresses somebody else writes. Following it is a server-side request
-forgery primitive by construction: a way to make Signari call addresses that
+Signari fetches an entity's configuration, reads `authority_hints` out of it, and
+fetches those. So every URL after the first is one the previous document chose.
+`authority_hints` is a list of addresses somebody else writes. Following it could
+be used for server-side request forgery: making Signari call addresses that
 somebody else chose.
 
-So the fetcher uses `safedial`, which checks at **dial** time, not at parse time.
-A hostname that resolves publicly when validated, and to `169.254.169.254` when
-connected, is Domain Name System (DNS) rebinding. No amount of URL inspection
-catches it. `TestTheDefaultFetcherRefusesPrivateAddresses` pins the default:
+So the fetcher uses `safedial`, which checks at dial time, not at parse time. A
+hostname that resolves publicly when validated, and to `169.254.169.254` when
+connected, is Domain Name System (DNS) rebinding, and checking the URL cannot
+catch it. `TestTheDefaultFetcherRefusesPrivateAddresses` pins the default:
 loopback, link-local and RFC 1918 are refused by a `Fetcher{}` with no options
 set.
 
-The escape hatch for tests is called `AllowLoopbackForTesting`, and the length of
-that name is deliberate. A field called `Insecure` or `SkipVerify` gets set in a
-config file by somebody solving a different problem. A test asserts the name has
-not been shortened.
+The option for tests is called `AllowLoopbackForTesting`. The long name makes it
+unlikely to be set in a configuration file by mistake. A test asserts the name
+has not been shortened.
 
 ### What it refuses beyond addresses
 
@@ -244,22 +240,22 @@ It also refuses these:
 | Refusal | Why |
 |---|---|
 | A configuration whose `iss` is not the entity we asked about | otherwise a superior hands back somebody else's configuration and we walk *their* `authority_hints` |
-| A configuration where `iss != sub` | §3.1.1 — that is not an Entity Configuration |
-| A Subordinate Statement about a different subject than we asked | how a chain gets rerouted to an entity nobody enquired about |
+| A configuration where `iss != sub` | §3.1.1: that is not an Entity Configuration |
+| A Subordinate Statement about a different subject than we asked | otherwise a chain can be rerouted to an entity nobody asked about |
 | A non-https fetch endpoint or subject identifier | §9 |
-| A body over 256 KiB | bounded **before** it is read; a limit applied after buffering is not a limit |
-| `authority_hints: []` | §3.1.2 forbids the empty array, and reading it as "no superiors" silently accepts a document saying something it may not say |
+| A body over 256 KiB | bounded **before** it is read, not after buffering |
+| `authority_hints: []` | §3.1.2 forbids the empty array, and reading it as "no superiors" would accept a document the specification forbids |
 
 `MaxChainDepth` bounds the walk at 10. §6.2.1 lets a Trust Anchor impose a
-`max_path_length` on its subtree. This is the local ceiling for when nobody has,
-because a cycle of entities naming each other as superiors is otherwise walked
-forever.
+`max_path_length` on its subtree. This is the local ceiling when no Trust Anchor
+has set one. Without it, a cycle of entities naming each other as superiors would
+be walked without end.
 
-### ParseStatement verifies nothing, and says so
+### ParseStatement does not verify
 
 Parsing and verifying are necessarily separate here. A statement's signing key is
 only known once the chain is assembled, so the fetcher cannot verify what it
-retrieves. `ParseStatement` is named to make that unmistakable.
+retrieves. The name `ParseStatement` says that it only parses.
 `TestParseStatementVerifiesNothing` asserts that a corrupted signature still
 *parses*. So if somebody later adds verification there, the test tells them that
 callers may have started trusting its output.
@@ -273,15 +269,14 @@ Subordinate Statement about the entity below. Then it hands the assembled chain 
 
 ### Why building and validating are separate passes
 
-It is tempting to verify each statement as it arrives, and fail fast. That cannot
-work. §10.2 verifies ES[j] against **ES[j+1]**'s key set, so no statement can be
-checked until the one *above* it has been fetched. A resolver that validates
-incrementally is either doing it wrong, or checking each statement against its own
-keys. That is the self-signature that proves nothing.
+Verifying each statement as it arrives does not work. §10.2 verifies ES[j]
+against **ES[j+1]**'s key set, so no statement can be checked until the one
+*above* it has been fetched. A resolver that validates as it goes can only check
+each statement against its own keys, which is the self-signature check and proves
+nothing about trust.
 
 So the whole candidate chain is fetched, then validated. The cost is fetching
-statements that a later failure discards. The alternative is a validator that
-accepts anybody.
+statements that a later failure discards.
 
 ### What it refuses
 
@@ -289,31 +284,26 @@ The resolver refuses these:
 
 | Refusal | Why |
 |---|---|
-| No trust anchors configured | a chain that terminates nowhere trusted is not a result, it is a misconfiguration |
-| A cycle in the federation graph | reported **as a cycle**, not as exhausting the depth budget — the error should name the fault, not the symptom |
+| No trust anchors configured | a chain cannot end at a trusted anchor, which is a misconfiguration |
+| A cycle in the federation graph | reported **as a cycle**, not as exhausting the depth budget, so the error names the cause |
 | More than `MaxChainDepth` hops | the ceiling for when no Trust Anchor has imposed a `max_path_length` (§6.2.1) |
 | A superior publishing no `federation_fetch_endpoint` | it cannot be asked about its subordinates, and the error says so rather than surfacing a transport failure |
 
-§10.3's rule, *"prefer a shorter chain over a longer one"*, is implemented. Shorter
-is preferred for a reason worth stating. Each additional Intermediate is another
-party who can vouch for something. So the shortest chain is the one with the
-fewest entities able to change the answer.
+§10.3's rule, *"prefer a shorter chain over a longer one"*, is implemented. Each
+additional Intermediate is another party who can vouch for something. So the
+shortest chain is the one with the fewest entities able to change the answer.
 
-### A mutation that survived, and what it revealed
+### Testing the shortest-chain rule
 
-Inverting the shortest-chain comparison to prefer the **longest** passed every test
-in the package. The end-to-end federation has one anchor and one path. So there
-was never a choice to make, and the rule was never exercised.
+Inverting the shortest-chain comparison to prefer the **longest** once passed
+every test in the package. The end-to-end federation has one anchor and one path,
+so the rule was never exercised.
 
-`TestTheShortestValidChainIsPreferred` builds a topology with an actual choice. A
+`TestTheShortestValidChainIsPreferred` builds a topology with a real choice. A
 leaf names two superiors, reaching anchor A in three statements and anchor B in
 two. Both are trusted, and both validate. The longer anchor is listed **first** in
 the configuration, so an implementation that takes the first match, not the
 shortest, fails.
-
-It is recorded because the lesson generalises. A rule about choosing between
-alternatives cannot be tested by a fixture that offers one alternative. A test
-suite full of passing tests said nothing about it.
 
 ## Automatic Registration (§12.1)
 
@@ -323,14 +313,11 @@ can use Signari with no registration step. Its Entity Identifier is its
 comes from metadata resolved through a Trust Chain, not from a registration
 request.
 
-This is the feature that makes the rest of the federation work pay off for an
-OpenID Provider.
-
 ### Whose word to take
 
-**Nobody is admitted until an administrator writes down whose word to take.**
-Being in a federation is not enough. A federation is somebody else's opinion, and
-with an empty list this server does not so much as fetch anything for a stranger.
+No application is admitted until an administrator lists the Trust Anchors to
+trust. Being in a federation is not enough. With an empty list, Signari fetches
+nothing for an application it does not know.
 
 These commands add a Trust Anchor whose word Signari takes, list the anchors, and
 remove one:
@@ -344,10 +331,11 @@ signari federation remove-anchor -entity-id https://anchor.example
 ```
 
 The keys are the anchor's Federation Entity Keys, and they come from the
-administrator, not from the anchor's address. Fetched, the anchor would be whoever
-answers there. `-org` is where the applications it vouches for are registered.
+administrator, not from the anchor's address. If they were fetched, whoever
+answered at that address would become the anchor. `-org` is where the
+applications it vouches for are registered.
 
-`-trust-marks` are types an application has to hold besides. Each must be valid
+`-trust-marks` names Trust Mark types an application must also hold. Each must be valid
 under §7.3: issued to it, by an issuer the anchor allows for that type where it
 says, and signed by keys established through a chain of its own.
 
@@ -375,7 +363,7 @@ is shown to the person, and not sent to the redirect URI: *"it MUST treat the
 redirection URI as invalid and not perform redirection"*. One address can make
 Signari walk 30 chains a minute.
 
-Its requests are held to §12.1.1.1 from then on: `aud` this server and nobody else,
+Its requests are held to §12.1.1.1 from then on: `aud` naming only Signari,
 `exp` and `jti` required, no `sub`, and each one good once. The registration lasts
 as long as the chain, and the first request after that resolves it again. If it no
 longer resolves, the client stops signing people in. Tokens already issued go on
@@ -409,10 +397,10 @@ Two things are not here. One is an application proving itself at a push with
 `private_key_jwt` alone, with no Request Object, which §12.1.1.2 also allows. The
 other is the `trust_chain` header, which is a hint.
 
-### The chain is not the whole story
+### Proving control of the keys
 
-A resolved chain establishes **who** an entity is. It does not establish that the
-party sending this particular request **is** that entity. Anybody can read a public
+A resolved chain establishes who an entity is. It does not establish that the
+party sending this particular request is that entity. Anybody can read a public
 Entity Configuration and put its identifier in a `client_id`.
 
 §12.1 is explicit about the missing half:
@@ -427,8 +415,8 @@ Entity Configuration and put its identifier in a `client_id`.
 
 So `RegisteredClient` carries the application's published `jwks` out, and there is
 no path that produces a client without them. An application publishing no keys is
-**refused**, rather than admitted as a client anybody could impersonate by knowing
-its public identifier.
+refused, rather than admitted as a client anybody could impersonate by knowing its
+public identifier.
 
 ### Metadata policy
 
@@ -439,22 +427,17 @@ is an "operator", such as `subset_of`. §6.1.4:
 > If a policy error or another error is encountered during the metadata policy
 > resolution or its application, the Trust Chain MUST be considered invalid.
 
-This was previously **refused**: a chain carrying any policy was rejected.
-Resolving it and using the leaf's own metadata anyway does not produce a
-slightly-wrong client. It produces *the client the application asked for rather
-than the one its federation permits*.
-
-That was the right failure while the policy operators were unimplemented. It also
-meant Signari could not join any federation that uses policy, which is most of
-them.
+Ignoring the policy and using the leaf's own metadata would produce the client
+the application asked for, rather than the one its federation permits. Earlier
+versions, which did not implement the policy operators, refused any chain that
+carried a policy.
 
 All seven standard policy operators of §6.1.3.1 are now implemented, along with
 §6.1.4.1 resolution and §6.1.4.2 application.
 
-#### What the policy operators actually do
+#### What the policy operators do
 
-The recurring surprise is that the names suggest checks, and several of them are
-transformations:
+The names suggest checks, but several of them change the metadata:
 
 | Policy operator | Action | Merge of two superiors' values |
 |---|---|---|
@@ -462,18 +445,18 @@ transformations:
 | `add` | Union into the parameter; initialises it if absent | Union |
 | `default` | Sets only when the parameter is absent | Must be **equal** |
 | `one_of` | Checks membership | **Intersection**; empty is an error |
-| `subset_of` | **Assigns the intersection** — a modifier, not only a check | Intersection; empty is *fine* |
+| `subset_of` | **Assigns the intersection**: a modifier, not only a check | Intersection; empty is *fine* |
 | `superset_of` | Checks containment | Union |
 | `essential` | Requires presence | Logical **OR** |
 
 `subset_of` being a modifier is what lets one policy serve a whole federation. An
 application asking for more than it may have is *trimmed*, rather than rejected.
 
-And the merge rules are §6.1.1's Hierarchy principle in arithmetic: intersection
-where a value is permitted, union where one is demanded, OR for essential. So a
-subordinate can always narrow what a superior allowed, and never widen it.
+The merge rules apply §6.1.1's Hierarchy principle: intersection where a value is
+permitted, union where one is demanded, OR for essential. So a subordinate can
+always narrow what a superior allowed, and never widen it.
 
-Two more details are often got wrong, and silently:
+Two more rules apply:
 
 - **`one_of` may not be combined with `add`, `subset_of` or `superset_of`.** It
   constrains a single value, and they operate on arrays. The combination is a
@@ -481,14 +464,14 @@ Two more details are often got wrong, and silently:
 - **`scope` is processed as an array** (§6.1.3.1.8), and re-joined with spaces.
   Without this, a `subset_of` on scope compares the whole string
   `"openid profile email"` against individual scope values. It matches none, and
-  quietly narrows every client in the federation to no scopes at all.
+  narrows every client in the federation to no scopes.
 
-#### Order is load-bearing
+#### Order of the policy operators
 
 The policy operators run `value` → `add` → `default` → `one_of` → `subset_of` →
 `superset_of` → `essential`, which each policy operator's own definition fixes.
 
-Two positions carry real weight. `superset_of` runs **after** `subset_of`. So a
+Two positions have consequences. `superset_of` runs **after** `subset_of`. So a
 policy demanding a value its own `subset_of` has already removed fails, which is the
 intended outcome for a policy describing a set nothing can satisfy.
 
@@ -503,12 +486,12 @@ Statement, then the stated `metadata` MUST be applied before the
 `metadata_policy`."*
 
 So a superior's assigned values are judged by that same superior's policy. The
-other order also "works" on any policy the assignment happens to satisfy. That is
-why it needs a test that specifically contradicts it.
+other order gives the same result whenever the assignment satisfies the policy,
+so the test uses a policy that the assignment contradicts.
 
 #### Unknown policy operators
 
-§6.1.3.2 splits these two ways, and both halves matter:
+§6.1.3.2 splits these two ways:
 
 - A policy operator Signari does not understand is **ignored**. Refusing would
   make every federation using any extension policy operator unusable, whether or
@@ -540,7 +523,7 @@ Also refused:
   redirector;
 - a `client_id` that resolves to nothing.
 
-#### One thing deliberately not claimed
+#### Merge direction
 
 §6.1.4.1 calls the merge direction, most superior first, *crucial*, and it is
 implemented that way. But with only the standard policy operators, the resolved
@@ -567,10 +550,10 @@ signari federation subordinates
 signari federation remove-subordinate -entity-id https://rp.example
 ```
 
-**Take the keys from the entity by some way other than its own address.** A
-Subordinate Statement says "these are that entity's keys", and it is worth what you
-checked to say so. Asking the entity at the moment of adding it would vouch for
-whoever answered, so the keys are a file.
+You must take the keys from the entity by some way other than its own address. A
+Subordinate Statement says "these are that entity's keys", so it is only as good
+as your check of them. Asking the entity at the moment of adding it would vouch
+for whoever answered, so the keys are a file.
 
 A private key is refused, since the keys are published to everybody who asks. So
 is a policy no resolver could apply, which would break the chain of everybody
@@ -582,11 +565,11 @@ publishes them in its `federation_entity` metadata, as §5.1.1 requires:
 | | |
 |---|---|
 | `GET /federation/fetch?sub=` | §8.1: a Subordinate Statement, signed with the Federation Entity Key and made at each request, so that a removal or a change of keys holds from the next one. `not_found` for an entity it does not speak for, `invalid_request` for itself. A statement already fetched lasts until it expires, which is the lifetime of this entity's own configuration |
-| `GET /federation/list` | §8.2: who it speaks for. `?intermediate=true` filters, and so do `?trust_marked=true` and `?trust_mark_type=`, from the Trust Marks this entity issued, live ones only: revoked or past their `exp` they count for nothing. Several filters together keep what all of them keep. `entity_type` is refused with `unsupported_parameter`: an administrator gives a subordinate's keys and policy, not its types, so this entity does not know them, and a list ignoring the filter would look filtered and be wrong |
+| `GET /federation/list` | §8.2: who it speaks for. `?intermediate=true` filters, and so do `?trust_marked=true` and `?trust_mark_type=`, from the Trust Marks this entity issued, live ones only: revoked or past their `exp` they count for nothing. Several filters together keep what all of them keep. `entity_type` is refused with `unsupported_parameter`: an administrator gives a subordinate's keys and policy, not its types, so this entity does not know them, and ignoring the filter would return a wrong list that looks filtered |
 | `GET /federation/resolve?sub=&trust_anchor=` | §8.3: the subject's Resolved Metadata and Trust Chain, in a `resolve-response+jwt`, optionally for `entity_type`. For chains ending at this entity or at a Trust Anchor an administrator listed with `federation add-anchor`, verified with the keys it was given with, the first of several `trust_anchor` values it can stand behind; any other is `invalid_trust_anchor`, since it could be taken only on the word of whoever answers at that address. The chain ends with the anchor's own configuration, verified with those keys. `trust_marks` carries the subject's marks that hold under §7.3 against that anchor, as a registering client is held to them, and none that do not; the response lasts no longer than the first of them to expire |
 
 Not built: client authentication at these endpoints (§8.8). It is off by default,
-and a choice each federation makes per endpoint. None here has asked for it.
+and a choice each federation makes per endpoint.
 
 ## Where it stands
 

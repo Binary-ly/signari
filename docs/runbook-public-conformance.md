@@ -47,12 +47,11 @@ JWKS over public TLS  : 200
 
 ### What a quick tunnel is not
 
-* **Ephemeral.** The hostname dies with the process. That is fine for a
-  conformance run, and useless for anything anyone must be able to find
-  tomorrow.
-* **Not a place to leave a development instance.** The address is unguessable,
-  not private, and a development database has test accounts with known
-  passwords. Start it for the run, and stop it after.
+* **Ephemeral.** The hostname ends with the process. That is fine for a
+  conformance run, but not for an address anyone needs to find later.
+* **Not a place to leave a development instance.** The address is hard to
+  guess, but not private, and a development database has test accounts with
+  known passwords. Start it for the run, and stop it after.
 
 ## Named tunnel on your own domain (stable, still no server)
 
@@ -67,12 +66,12 @@ cloudflared tunnel run --url http://127.0.0.1:9411 signari
 ```
 
 This gives a stable hostname and a real certificate, with no virtual private
-server (VPS). It is the right shape for a demo instance that must keep working.
+server (VPS). It suits a demo instance that must keep working.
 
-## When a VPS is actually the answer
+## When you need a VPS
 
-Not for conformance, but for anything that must outlive the laptop: a
-persistent demo, real people, the hosted tier.
+You do not need one for conformance. You need one for anything that must keep
+running without the laptop: a persistent demo, real people, the hosted tier.
 
 Read the [backup and restore runbook](runbook-backup-restore.md),
 `docs/runbook-backup-restore.md`, before putting real accounts on one. Note too

@@ -39,30 +39,29 @@ certificate, as described below.
 Match on exactly one of `-tls-subject-dn`, `-tls-san-dns`, `-tls-san-uri`,
 `-tls-san-ip`, `-tls-san-email` or a registered certificate. `-tls-san-ip` matches
 an IP address in the certificate, and `-tls-san-email` an email address, as RFC
-8705 allows. Two would be an AND nobody expects, and any-of is weaker than it
-looks. The database enforces it as a CHECK constraint.
+8705 allows. Two would have to be combined as AND, which is unexpected, or as
+any-of, which is weaker. The database enforces it as a CHECK constraint.
 
-## Two halves, and the one usually missing
+## Authentication and binding
 
 **Authentication**: there is no shared secret to leak from a configuration file,
 a continuous integration (CI) log or an environment listing.
 
 **Binding**: `cnf.x5t#S256` ties the token to the certificate, so a stolen token
 is useless without the private key. It is the same idea as Demonstrating Proof of
-Possession ([DPoP](dpop.md)), which this engine already does. mTLS suits
+Possession ([DPoP](dpop.md)), which Signari also supports. mTLS suits
 service-to-service callers with a PKI. DPoP suits browsers and mobile
 applications.
 
-Authenticating with a certificate and then issuing an unbound bearer token is the
-common half-implementation. It leaves the token exactly as stealable as before,
-which is most of what mTLS was for. With binding on, Signari binds the tokens of
-the authorization-code grant and of `client_credentials`, the grant a service
-actually uses.
+Authenticating with a certificate and then issuing an unbound bearer token leaves
+the token no harder to steal than before. With binding on, Signari binds the tokens
+of the authorization-code grant and of `client_credentials`, the grant a service
+uses.
 
 Binding is a **separate flag** from authentication. An application can
 authenticate by certificate and still want plain tokens during a migration.
-Turning binding on is what breaks callers who do not present the certificate at
-the resource server. So it should be a deliberate flip rather than a side effect.
+Turning binding on breaks callers who do not present the certificate at the
+resource server. So it is a separate choice rather than a side effect.
 
 ## How one listener accepts both methods
 
@@ -74,11 +73,11 @@ registered.
 The usual listener configuration, `tls.VerifyClientCertIfGiven` with a pool of
 certificate authorities, cannot support both methods at once:
 
-- **with** a pool, a self-signed client is killed during the handshake, before
+- **with** a pool, a self-signed client is refused during the handshake, before
   any application code runs;
 - **with no** pool, *every* offered certificate fails the handshake. That breaks
-  `self_signed_tls_client_auth`, the method that exists precisely because there is
-  no certificate authority.
+  `self_signed_tls_client_auth`, the method for applications with no certificate
+  authority.
 
 Both methods work on one listener:
 
@@ -86,17 +85,17 @@ Both methods work on one listener:
 |---|---|
 | PKI client, correct SAN | 200, bound to its certificate |
 | self-signed client, matching thumbprint | 200, bound to its certificate |
-| self-signed certificate presented for the PKI client | refused — chains to nothing |
-| PKI certificate presented for the self-signed client | refused — wrong thumbprint |
+| self-signed certificate presented for the PKI client | refused: chains to nothing |
+| PKI certificate presented for the self-signed client | refused: wrong thumbprint |
 
 In this table, the SAN is the certificate's Subject Alternative Name, such as its
 Domain Name System (DNS) name.
 
-## What the chain check is load-bearing for
+## What the chain check protects
 
-Without it, a peer certificate is merely something the application sent.
+Without it, a peer certificate is only something the application sent.
 Matching a subject string against it would authenticate **anybody who can write
-that string into a certificate they signed themselves**. A test proves it: a
+that string into a certificate they signed themselves**. A test checks this: a
 self-signed certificate carrying the exact expected `CN` and SAN is refused.
 
 `ExtKeyUsageClientAuth` is required too. Otherwise a certificate issued for
@@ -110,16 +109,16 @@ a way that looks like the application's fault.
 ## Matching rules
 
 - **Subject DN**: the certificate's distinguished name, in RFC 4514 string form,
-  compared exactly. It is deliberately not normalised. DN equivalence has real
-  subtleties (attribute order, case, encoding), and every one is a way for two
-  different names to compare equal.
+  compared exactly. It is not normalised. DN equivalence depends on attribute
+  order, case and encoding, and each of those rules is a way for two different
+  names to compare equal.
 - **dNSName**: case-insensitive, because DNS is. **No wildcards**: a wildcard in
   a client identity means a whole namespace can authenticate as that client.
 - **URI SAN**: exact. It works with SPIFFE identifiers.
 - **Thumbprint**: SHA-256 over the DER encoding, compared in constant time. A test
   registers one certificate, and presents a *different* certificate with the same
-  common name. It is refused, which is the whole difference between matching a
-  name and matching a credential.
+  common name. It is refused, because the match is on the credential, not on the
+  name.
 
 ## One binding per token
 
@@ -127,13 +126,13 @@ A token carries `cnf.jkt` or `cnf.x5t#S256`, never both. An application doing
 DPoP and mTLS together would be asserting two possession proofs for one token.
 A resource server has to know which to check.
 
-DPoP wins, because it is the proof the application constructed deliberately for
+DPoP takes precedence, because it is the proof the application constructed for
 that request. The certificate is a property of a connection the application may
 not know is mutually authenticated.
 
 Both members are `omitempty`, so an unbound token carries no `cnf` at all, rather
-than an empty object. A resource server checking for the claim must not be told
-"yes, and it is blank".
+than an empty object. A resource server checking for the claim finds no claim,
+not an empty one.
 
 ## Enforced at Signari's own resources
 
@@ -176,8 +175,8 @@ only, exactly as with DPoP.
 This is a SHOULD, not a MUST. It is implemented anyway, because the alternative
 is minting a certificate-bound access token from a refresh token that anybody
 could present. That token's `cnf.x5t#S256` tells every resource server it may only
-be used by the holder of a particular certificate. The access token advertises a
-constraint the grant behind it does not keep.
+be used by the holder of a particular certificate. Without the check, the refresh
+token behind it would not be held to that binding.
 
 Migration 0084 puts the binding on the family rather than the token, for the same
 reason as 0083. RFC 8705 §4's check happens "when the refresh token is

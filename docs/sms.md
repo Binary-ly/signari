@@ -1,4 +1,4 @@
-# SMS codes: the weakest factor here, and it says so
+# SMS codes
 
 ## Introduction
 
@@ -109,27 +109,22 @@ be read back, so it keeps working when typed, until the person enrols again.
 ## Why it is offered at all
 
 The National Institute of Standards and Technology (NIST) withdrew its
-recommendation of SMS for authentication in 2016. The weaknesses behind that
-have only got easier to exploit:
+recommendation of SMS for authentication in 2016. These are the weaknesses behind
+that:
 
 - **SIM swap** needs no technical exploit. Somebody persuades a mobile provider
-  to move a number. This is how the factor is actually defeated.
+  to move a number.
 - **SS7** access, to the Signalling System No. 7 network that routes texts, is
-  purchasable. That signalling network has no authentication worth the name.
+  purchasable. That signalling network has weak authentication.
 - **Forwarding** to an email address is a checkbox in several mobile providers'
   portals.
 
-It is here because the alternative most people choose is not a passkey: it is
-nothing. A large share of real people enrol SMS and nothing else. SMS still
-defeats credential stuffing, which is by far the most common attack. "Credential
-stuffing" is trying passwords leaked from other sites.
+Signari offers it because some people will enrol SMS and nothing else, and
+without it they would have no second factor. SMS still defeats credential
+stuffing, a common attack. "Credential stuffing" is trying passwords leaked from
+other sites.
 
-The dishonest version of this feature ships the weakness in a docs page, and
-then treats the factor as equivalent everywhere in the code. That is worse than
-not writing it down, because the documentation buys the confidence and the code
-spends it.
-
-## So the weakness is in the data, not only the prose
+## Tokens and audit records name SMS
 
 The `amr` value is **`sms`**, never `otp`. The session and the audit record both
 say so:
@@ -141,10 +136,9 @@ audit:   login.succeeded  {"acr": "2", "amr": ["pwd", "sms"]}
 
 RFC 8176 defines both values. Recording a text message as `otp` would make it
 indistinguishable from an authenticator app in every token, every audit record
-and every policy decision. That would erase the distinction from the one field
-machines actually read.
+and every policy decision.
 
-## And the policy language can act on it
+## Requiring a stronger factor
 
 `mfa: true` accepts any second factor, including a text message. Two conditions
 exist for when that is not enough:
@@ -165,8 +159,8 @@ policies:
 credential bound to the origin by the browser.
 
 It is not satisfied by `otp`. A one-time code is typed by a person into whatever
-page asked for it, including the attacker's, which is how every real-time
-phishing kit works.
+page asked for it, including the attacker's, which is how real-time phishing
+works.
 
 Nor is it satisfied by the generic `mfa` value. A provider asserting `mfa` has
 said several factors were used, and nothing about which.
@@ -181,20 +175,8 @@ GET /oauth2/authorize?client_id=thirdparty…   400
 GET /oauth2/authorize?client_id=webapp…       303 → code issued
 ```
 
-The second line is the control. Without it, a policy that denied everything
-would look exactly like one that works.
-
-### This was a comment before it was a feature
-
-A comment was written while SMS was being wired in. It said the strong/weak
-distinction "lives in the policy language, where a rule can name amr values
-directly". Then it was checked. The policy language had a boolean `mfa: true`
-and nothing else. So a rule asking for multi-factor authentication (MFA)
-silently accepted SMS, which is the exact thing the comment said must not
-happen.
-
-`phishing_resistant` and `factors_any_of` exist because that claim had to be
-made true or deleted.
+The second line shows that the same session still reaches an application with no
+such rule, so the policy is not denying everything.
 
 ## Enrolment is two steps, and the second is not optional
 
@@ -207,9 +189,8 @@ db: +447700900123 | verified=f     ← after entering the number
     counts as a factor: f
 ```
 
-Enrolling and trusting in one step would mean a typo puts a stranger's phone
-between somebody and their own account. They would find out at the worst
-possible moment, already locked out.
+If enrolling and trusting were one step, a typo would send a person's codes to a
+stranger's phone. They would find out only when they could not sign in.
 
 **Moving to another number works the same way.** The new number is held as
 pending. The number that already works stays the factor, and keeps receiving
@@ -234,14 +215,14 @@ give the number in international form, starting with a + and the country code
 (got "07700900123")
 ```
 
-A national-format number is **not** guessed at. Assuming a country code is how a
-number in one country gets a code for another. The person then never receives a
-message, and cannot tell why. The format is enforced in the database as well,
+Signari does not guess a country code for a national-format number. A wrong guess
+would send the code to a number in another country, and the person would never
+receive it. The format is enforced in the database as well,
 because the engine is not the only thing that writes there.
 
 Numbers are shown redacted, as `••• ••• 23`. The last two digits let somebody
 recognise their own number. The whole number would tell anybody who has stolen
-a password exactly which number to attack at the mobile provider.
+a password which number to attack at the mobile provider.
 
 ## Operational choices
 
@@ -251,35 +232,35 @@ Access Protocol (LDAP) and the Remote Authentication Dial-In User Service
 
 | | |
 |---|---|
-| code lifetime | **5 minutes** — shorter than email's ten; a text arrives in seconds and sits on a lock screen |
-| resend interval | 60s within one sign-in — every message costs money, and a resend button with no floor spends somebody else's budget. Another sign-in is texted a code of its own at once, within the daily allowances per number and per organisation |
+| code lifetime | **5 minutes**, shorter than email's ten, because a text arrives in seconds and sits on a lock screen |
+| resend interval | 60s within one sign-in, because every message costs money. Another sign-in is texted a code of its own at once, within the daily allowances per number and per organisation |
 | taken for | the sign-in, or the password reset, it was sent for, and no other: as for [email codes](email-otp.md#one-live-code-never-a-queue-of-them). An LDAP bind, a RADIUS request and the desktop sign-in take none; a bind took one until November 2026 |
 | attempts per code | 5 |
 | wrong codes in a row, across codes | 100, then the factor is switched off and the holder told, as an authenticator app is. No code is sent or accepted until a number is proved again. A right code resets the count |
 | one live code | "send another" replaces, never accumulates |
 
-A misconfigured gateway is **fatal at startup**, not a silent fallback to no
-SMS:
+A misconfigured gateway stops Signari at startup, rather than leaving SMS turned
+off:
 
 ```
 signari: configuring the SMS gateway: SIGNARI_SMS_GATEWAY must be twilio,
 webhook or verify-webhook (got "twilo")
 ```
 
-A deployment that named a gateway stated an intention. Quietly ignoring a typo
-is how a second factor turns out to have been undeliverable for a month.
+If Signari ignored a typo in the gateway name, no code would be delivered until
+somebody noticed.
 
-A plaintext webhook URL is refused for the same reason it matters: the body
-carries a live one-time code.
+A plaintext webhook URL is refused, because the body carries a live one-time
+code.
 
 ## The MFA gate now tests itself
 
 `HasSecondFactor` is the single gate between a correct password and a session. A
-factor missing from it is a factor that silently does not apply. The person
-turns on MFA, sees it in their settings, and is waved through on a password
-alone.
+factor missing from it does not apply. The person turns on multi-factor
+authentication (MFA), sees it in their settings, and still signs in with a
+password alone.
 
-That bug has appeared twice here. The function was once `HasConfirmedTOTP`. It
+That bug has appeared twice. The function was once `HasConfirmedTOTP`. It
 checked time-based one-time passwords (TOTP) alone, and claimed in its own
 comment to report "a usable second factor". Adding email codes made it a bypass,
 and adding SMS created the same opportunity again.
@@ -292,5 +273,3 @@ core.sms_otp_credentials holds second-factor credentials and HasSecondFactor
 does not consult it. A user whose only factor is in that table signs in with a
 password alone, while their account settings say MFA is on.
 ```
-
-A comment saying "remember to update this" is not a mechanism.

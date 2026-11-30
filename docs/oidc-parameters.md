@@ -8,9 +8,8 @@ the application wants. Every request needs a few of them, such as the client ID 
 the redirect URI. OpenID Connect (OIDC) defines several more that an application
 can add (see the [glossary](glossary.md#oidc)).
 
-This page says what Signari does with those optional parameters. Each is worth
-knowing about, because a parameter quietly ignored is an application that
-believes it asked for something.
+This page says what Signari does with those optional parameters, so that you know
+whether a parameter your application sends has any effect.
 
 ## What happens to each parameter
 
@@ -70,7 +69,7 @@ Two claims in the request do more than ask:
   [glossary](glossary.md#acr)).
 - A `sub` with a value holds the session to that person, as `id_token_hint` does.
 
-The cost is precision. Asking for `email` under `userinfo` alone puts it in the ID
+This is less precise. Asking for `email` under `userinfo` alone puts it in the ID
 token too, because the scope does. An application gets what its scopes would give
 it, not exactly what it listed.
 

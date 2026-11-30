@@ -8,17 +8,16 @@ Signari is licensed under the **GNU Affero General Public License v3.0 only**
 AGPL is the GPL plus one clause that matters for server software: if you run a
 modified version and let other people use it **over a network**, you must offer
 them the source of your modifications. Ordinary GPL does not require that,
-because it is triggered by *distribution*, and nobody distributes a hosted
-service.
+because it is triggered by *distribution*, and running a hosted service is not
+distribution.
 
-For an identity provider that is the correct choice for two reasons:
+Signari uses it for two reasons:
 
-* **Auditability.** Nobody should have to trust an authentication server they
-  cannot read. AGPL guarantees that anyone relying on a deployment can see what
-  it actually does.
-* **It keeps the hosted option open.** A cloud provider cannot take this, run it
-  as a service, and keep their changes private. Apache-2.0 or MIT would allow
-  exactly that.
+* **Auditability.** The people who sign in through a deployment can get the
+  source of the version it runs, changes included.
+* **Hosted copies share their changes.** A provider that runs a modified Signari
+  as a service must offer those changes to the service's users. Apache-2.0 and MIT
+  do not require that.
 
 **Using Signari does not make your applications AGPL.** An application that signs
 people in through it over OIDC, SAML or LDAP is a separate program talking to it
@@ -28,18 +27,18 @@ network.
 
 ## `-only`, not `-or-later`
 
-`AGPL-3.0-only` pins the terms to version 3. `-or-later` would pre-commit this
-project to the terms of a licence that does not exist yet and that nobody has
-read. Since the copyright is held in one place, moving to a future version stays
-possible — it just becomes a decision rather than an automatic consequence.
+`AGPL-3.0-only` pins the terms to version 3. `-or-later` would commit the
+project in advance to a licence that has not been written yet. Because the
+copyright is held in one place, the project can still move to a later version, as
+a decision of its own.
 
 ## Commercial licensing
 
 The copyright holder can grant terms other than AGPL to anyone who needs them,
 which is dual licensing. To ask, open an issue on GitHub saying so; the
-conversation can move somewhere private from there. That option only survives while the
-copyright stays consolidated: **outside contributions need a CLA or copyright
-assignment before they are merged**, or dual licensing quietly becomes impossible.
+conversation can move somewhere private from there. That option exists only while the
+copyright stays in one place, so **outside contributions need a CLA or copyright
+assignment before they are merged**.
 
 ## The Admin API clients
 

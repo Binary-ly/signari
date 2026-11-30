@@ -105,9 +105,10 @@ The "auth response" is Signari's answer to the proxy's subrequest. If the proxy
 reads identity from the client instead, and passes the client's `X-Forwarded-User`
 through, anyone can claim to be anyone by setting a header.
 
-Signari sends **all three** identity headers on every `200`, taken from the
-verified token. It sends `X-Forwarded-Email` **empty** when the account has no
-address.
+Signari sends all five identity headers (`X-Forwarded-User`, `X-Forwarded-Sub`,
+`X-Forwarded-Email`, `X-Forwarded-Groups` and `X-Forwarded-Jwt`) on every `200`,
+taken from the verified token. A header with nothing to say is sent **empty**: for
+example, `X-Forwarded-Email` when the account has no address.
 
 The empty header matters. Suppose a proxy copies a header from the auth response
 only when the response carries it. If the header were left out, the client's own

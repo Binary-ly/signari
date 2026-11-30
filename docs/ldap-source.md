@@ -209,8 +209,8 @@ Searches use RFC 2696 paged results. A plain search stops at the directory
 server's size limit and **reports success**. A sync reading that short list would
 treat the missing people as having left.
 
-The test above shows this. With the server's `sizelimit` below the directory
-size, the sync errors, instead of reporting that 13 of 15 people left the
+The test above shows this. With the directory's `sizelimit` below the number of
+people in it, the sync errors, instead of reporting that 13 of 15 people left the
 company.
 
 The bind matters when testing this. `slapd`'s `rootdn` is exempt from

@@ -176,21 +176,14 @@ The title a page has in the sidebar is the one a beginner would look for. "Your
 first application" is a title; `first-application.md` is a file name.
 
 Link to a page by its title, or by a phrase that reads naturally in the sentence,
-never by its file name. Write `[Upgrading](upgrading.md)`, not
-`[upgrading.md](upgrading.md)`. Readers see the words, and a file name is not
-words.
+never by its file name. A link to the upgrading page reads "Upgrading", not
+"upgrading.md". Readers see the words, and a file name is not words.
 
 ## The sidebar
 
-The sidebar is `docs/documentation.md`. Each group is a top-level item that holds
-a `##` heading, and each page is an indented link beneath it:
-
-```md
-- ## Getting started
-    - [Introduction](introduction.md)
-```
-
-It lists every published page exactly once, except `README.md` and itself. When
+The sidebar is [`docs/documentation.md`](../docs/documentation.md). Each group is a
+top-level item that holds a `##` heading, and each page is an indented link beneath
+it. It lists every published page exactly once, except `README.md` and itself. When
 you add a page, add it to the group a beginner would look in.
 
 ## Kinds of page

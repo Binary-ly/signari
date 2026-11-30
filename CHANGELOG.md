@@ -54,9 +54,8 @@ and its entry says how.
   runs it on every change, so a dependency without a licence fails then.
 - SECURITY.md says a report is acknowledged within five business days, and what to
   do without access to GitHub's private reporting.
-- [Design decisions](docs/design-decisions.md) publishes the records the code cites as
-  ADR-001 to ADR-012: the schema boundary, the key layer, the session model and the
-  rest, with the two that were reversed kept and marked superseded.
+- The architecture decision records the code cites as ADR-001 to ADR-012 are in the
+  repository's `adr/` folder.
 - The feature pages describe how Signari behaves now. The accounts of how defects were
   found, which several pages carried, are condensed into
   [Before v0.1.0](#before-v010) below, and the private work plan's item numbers are

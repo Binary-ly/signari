@@ -16,7 +16,9 @@ what a pull request needs, and the one agreement a first contribution asks for.
 For anything larger than a small fix, open an issue first and say what you intend to
 change. An identity provider has decisions that cannot be reversed lightly (the
 database schema, the key layer, the session model), and agreeing on the approach
-before the code saves both of us a rewrite.
+before the code saves both of us a rewrite. Those decisions are recorded in the
+repository's `adr/` folder, and a documentation change follows the style guide in
+`contributing/writing-docs.md`.
 
 ## A pull request
 

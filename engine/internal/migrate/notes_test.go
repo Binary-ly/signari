@@ -89,7 +89,7 @@ func escapeAngles(s string) string {
 // notes renders what each schema version did.
 func notes(all []Migration) []byte {
 	var b strings.Builder
-	// The link names the page by its title, as docs/writing-docs.md asks of
+	// The link names the page by its title, as contributing/writing-docs.md asks of
 	// every link. The house-style test skips this page because it is
 	// generated, so this is where its words are kept right.
 	b.WriteString("# Schema versions\n\n" +

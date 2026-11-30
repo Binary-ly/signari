@@ -18,7 +18,7 @@ func Markdown(raw []byte) ([]byte, error) {
 	defineComponents(m, doc)
 
 	var b strings.Builder
-	// The page follows the house style's shape (docs/writing-docs.md): an
+	// The page follows the house style's shape (contributing/writing-docs.md): an
 	// Introduction first, and links whose text is the page's title, never its
 	// file name. The house-style test skips this page because it is generated,
 	// so this is where its words are kept right.

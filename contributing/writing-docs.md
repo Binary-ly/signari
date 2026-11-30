@@ -2,15 +2,9 @@
 
 ## Introduction
 
-Documentation stays clear only while it is written one way. When one editor does
-all the writing, that editor keeps the voice. Signari's pages are written by its
-maintainer with the help of coding agents, and by anyone who contributes, so the
-voice has to be written down instead.
-
-This page is that record. Each rule is stated so that a person can follow it and
-a test could later check it. The rules come from measuring the pages of a
-framework whose documentation is widely called the clearest there is. They were
-then adjusted for readers who have never used an identity provider.
+The style guide for the pages in `docs/`, which the site at signari.dev publishes.
+Follow it when you add or change a page. The rules in its last section are checked
+by `TestTheDocsFollowTheHouseStyle`.
 
 > [!NOTE]
 > The completeness of the reference pages is already checked by tests in
@@ -83,7 +77,7 @@ URI" is the address Signari sends the browser back to.
 
 Spell out every abbreviation the first time it appears on each page, such as
 OpenID Connect (OIDC). Then link the term to its entry in the
-[glossary](glossary.md) or to the page that explains it.
+[glossary](../docs/glossary.md) or to the page that explains it.
 
 ## The running example
 
@@ -205,10 +199,10 @@ Know which kind of page you are writing, and do not mix them:
 
 | Kind | Its job | Example |
 |---|---|---|
-| Tutorial | Takes a beginner to a result, with no choices to make | [Your first application](first-application.md) |
-| How-to guide | Solves one task for someone who knows what they want | [Quickstart: a Go application](quickstart-go.md) |
-| Explanation | Builds understanding, with no steps to follow | [How Signari works](how-signari-works.md) |
-| Reference | Lists every option, complete and exact | [Every command](cli.md) |
+| Tutorial | Takes a beginner to a result, with no choices to make | [Your first application](../docs/first-application.md) |
+| How-to guide | Solves one task for someone who knows what they want | [Quickstart: a Go application](../docs/quickstart-go.md) |
+| Explanation | Builds understanding, with no steps to follow | [How Signari works](../docs/how-signari-works.md) |
+| Reference | Lists every option, complete and exact | [Every command](../docs/cli.md) |
 
 A tutorial offers no options and explains only what the reader needs to finish.
 Put the options on a reference page and link to it.

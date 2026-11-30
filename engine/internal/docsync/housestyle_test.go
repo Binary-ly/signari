@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The documentation is written in one voice, and docs/writing-docs.md is the
+// The documentation is written in one voice, and contributing/writing-docs.md is the
 // record of it. Its last section, "Rules a test could check", lists the rules a
 // program can hold a page to. This test holds every published page to each of
 // them.
@@ -38,7 +38,7 @@ import (
 
 const (
 	styleSidebar     = "docs/documentation.md"
-	styleWritingDocs = "docs/writing-docs.md"
+	styleWritingDocs = "contributing/writing-docs.md"
 	styleGlossary    = "docs/glossary.md"
 	stylePending     = "engine/internal/docsync/testdata/house-style-pending.txt"
 	styleMaxWords    = 25

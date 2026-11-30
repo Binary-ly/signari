@@ -25,7 +25,7 @@ and not on its page.
 | [How Signari works](how-signari-works.md) | Instances, organisations, applications, sessions, tokens and keys, in plain words |
 | [Which protocol do I need?](protocols-explained.md) | Which protocol each kind of application or device needs |
 | [Glossary](glossary.md) | Every term these pages use, in one or two lines |
-| [Writing the docs](writing-docs.md) | The house style these pages are written in |
+| [Writing the docs](../contributing/writing-docs.md) | The house style these pages are written in |
 
 ## Running it
 

@@ -80,7 +80,7 @@ class EngineClientsTable
                 // filter matches on; only what an operator reads is translated.
                 SelectFilter::make('client_type')->label(__('Client type'))->options([
                     'confidential' => __('Confidential'),
-                    'public'       => __('Public'),
+                    'public' => __('Public'),
                 ]),
                 Filter::make('disabled')
                     ->label(__('Disabled only'))

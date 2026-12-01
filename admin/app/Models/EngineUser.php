@@ -35,13 +35,13 @@ class EngineUser extends Model
     public $timestamps = false;
 
     protected $casts = [
-        'email_verified_at'   => 'datetime',
-        'created_at'          => 'datetime',
-        'updated_at'          => 'datetime',
-        'has_password'        => 'boolean',
+        'email_verified_at' => 'datetime',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
+        'has_password' => 'boolean',
         'password_is_current' => 'boolean',
-        'totp_enabled'        => 'boolean',
-        'passkey_count'       => 'integer',
+        'totp_enabled' => 'boolean',
+        'passkey_count' => 'integer',
     ];
 
     /**

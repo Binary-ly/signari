@@ -65,7 +65,6 @@ class RadiusClientResource extends Resource
         return 'warning';
     }
 
-
     public static function table(Table $table): Table
     {
         return RadiusClientsTable::configure($table);

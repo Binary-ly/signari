@@ -25,10 +25,10 @@ class LogoutDelivery extends Model
     public $timestamps = false;
 
     protected $casts = [
-        'queued_at'       => 'datetime',
-        'delivered_at'    => 'datetime',
+        'queued_at' => 'datetime',
+        'delivered_at' => 'datetime',
         'next_attempt_at' => 'datetime',
-        'attempts'        => 'integer',
+        'attempts' => 'integer',
     ];
 
     public function save(array $options = []): bool

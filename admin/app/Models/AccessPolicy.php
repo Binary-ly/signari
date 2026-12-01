@@ -30,9 +30,9 @@ class AccessPolicy extends Model
     public $timestamps = false;
 
     protected $casts = [
-        'applied_at'        => 'datetime',
-        'line_count'        => 'integer',
-        'document_bytes'    => 'integer',
+        'applied_at' => 'datetime',
+        'line_count' => 'integer',
+        'document_bytes' => 'integer',
         'denies_by_default' => 'boolean',
     ];
 

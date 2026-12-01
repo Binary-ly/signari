@@ -69,7 +69,6 @@ class SamlProviderResource extends Resource
         return 'warning';
     }
 
-
     public static function table(Table $table): Table
     {
         return SamlProvidersTable::configure($table);

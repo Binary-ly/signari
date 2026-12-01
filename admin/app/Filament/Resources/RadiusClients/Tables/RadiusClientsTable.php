@@ -15,9 +15,9 @@ class RadiusClientsTable
                     ->label(__('State'))
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
-                        'ok'       => 'success',
+                        'ok' => 'success',
                         'disabled' => 'gray',
-                        default    => 'danger',
+                        default => 'danger',
                     })
                     ->sortable(),
 

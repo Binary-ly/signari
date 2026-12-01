@@ -20,8 +20,8 @@ class LogoutDeliveriesTable
                     ->formatStateUsing(fn (string $state): string => __($state))
                     ->color(fn (string $state): string => match ($state) {
                         'delivered' => 'success',
-                        'pending'   => 'warning',
-                        default     => 'danger',
+                        'pending' => 'warning',
+                        default => 'danger',
                     })
                     ->sortable(),
 
@@ -68,8 +68,8 @@ class LogoutDeliveriesTable
                 // The KEYS stay English because they are the stored values the
                 // filter matches on; only what an operator reads is translated.
                 SelectFilter::make('status')->label(__('Status'))->options([
-                    'parked'    => __('Parked (gave up)'),
-                    'pending'   => __('Pending'),
+                    'parked' => __('Parked (gave up)'),
+                    'pending' => __('Pending'),
                     'delivered' => __('Delivered'),
                 ]),
                 Filter::make('unreachable')

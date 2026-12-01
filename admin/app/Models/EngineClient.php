@@ -28,16 +28,16 @@ class EngineClient extends Model
     public $timestamps = false;
 
     protected $casts = [
-        'enabled'             => 'boolean',
-        'require_pkce'        => 'boolean',
-        'grant_types'         => 'array',
-        'response_types'      => 'array',
-        'scopes'              => 'array',
-        'redirect_uris'       => 'array',
-        'access_token_ttl_s'  => 'integer',
+        'enabled' => 'boolean',
+        'require_pkce' => 'boolean',
+        'grant_types' => 'array',
+        'response_types' => 'array',
+        'scopes' => 'array',
+        'redirect_uris' => 'array',
+        'access_token_ttl_s' => 'integer',
         'refresh_token_ttl_s' => 'integer',
-        'created_at'          => 'datetime',
-        'updated_at'          => 'datetime',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 
     public function save(array $options = []): bool

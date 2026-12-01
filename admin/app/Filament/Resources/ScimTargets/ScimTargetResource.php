@@ -69,7 +69,6 @@ class ScimTargetResource extends Resource
         return 'warning';
     }
 
-
     public static function table(Table $table): Table
     {
         return ScimTargetsTable::configure($table);

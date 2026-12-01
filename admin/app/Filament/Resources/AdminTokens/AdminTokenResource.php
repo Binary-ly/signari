@@ -69,7 +69,6 @@ class AdminTokenResource extends Resource
         return 'warning';
     }
 
-
     public static function table(Table $table): Table
     {
         return AdminTokensTable::configure($table);

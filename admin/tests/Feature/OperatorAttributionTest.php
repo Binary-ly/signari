@@ -38,7 +38,7 @@ class OperatorAttributionTest extends TestCase
         $orgId = $this->plantOrganisation();
         $this->clientId = $this->plantClient($orgId);
         foreach (['First', 'Second'] as $name) {
-            $u = new User();
+            $u = new User;
             $u->name = $name;
             $u->email = 'op-'.Str::random(10).'@example.test';
             $u->password = bcrypt('irrelevant');

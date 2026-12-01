@@ -16,6 +16,7 @@ use Throwable;
 class ReadModelSmoke extends Command
 {
     protected $signature = 'signari:read-model-smoke {--org=}';
+
     protected $description = 'Read core_v1 through Eloquent and assert writes are refused';
 
     public function handle(): int
@@ -38,6 +39,7 @@ class ReadModelSmoke extends Command
         if ($org) {
             $rows = DB::transaction(function () use ($org) {
                 DB::selectOne('SELECT set_config(?, ?, true)', ['app.org_id', $org]);
+
                 return EngineUser::query()->get();
             });
             $check('org context yields users through Eloquent', $rows->count() > 0, 'count='.$rows->count());
@@ -56,7 +58,7 @@ class ReadModelSmoke extends Command
             $threw = false;
             try {
                 $op === 'create' ? EngineUser::create(['email' => 'x@y.z'])
-                                 : (new EngineUser())->{$op}();
+                                 : (new EngineUser)->{$op}();
             } catch (RuntimeException $e) {
                 $threw = str_contains($e->getMessage(), 'ADR-004');
             } catch (Throwable $e) {
@@ -67,6 +69,7 @@ class ReadModelSmoke extends Command
 
         $this->line('');
         $this->line($fail ? "  <fg=red;options=bold>{$fail} check(s) FAILED</>" : '  <fg=green;options=bold>read model ok</>');
+
         return $fail ? self::FAILURE : self::SUCCESS;
     }
 }

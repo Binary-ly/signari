@@ -98,8 +98,20 @@ jobs:
       # default ten: httpapi alone takes eleven on a four-core machine.
       - name: Test (first run)
         run: go test -timeout 30m ./...
-      - name: Test (second run)
-        run: go test -timeout 30m -count=1 ./...
+      # The second run also measures statement coverage across packages, since most
+      # of the engine is exercised by tests in other packages (httpapi's reach the
+      # store), and writes the total to the job's summary.
+      - name: Test (second run, with coverage)
+        run: go test -timeout 45m -count=1 -coverpkg=./... -coverprofile="$RUNNER_TEMP/engine-cover.out" ./...
+      - name: Coverage
+        run: |
+          total=$(go tool cover -func="$RUNNER_TEMP/engine-cover.out" | awk '/^total:/ {print $NF}')
+          echo "Engine statement coverage: $total"
+          echo "Engine statement coverage: **$total**" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-coverage
+          path: ${{ runner.temp }}/engine-cover.out
       # The race detector over the packages whose code runs on goroutines of its
       # own: the token budget's grouped charge, the shared outbound transports,
       # the key cache, the remote-access proxy, the in-process buckets. The whole
@@ -152,6 +164,7 @@ jobs:
         with:
           php-version: "8.4"
           extensions: pdo_pgsql
+          coverage: pcov
       - name: Engine schema at head
         working-directory: engine
         run: |
@@ -173,9 +186,25 @@ jobs:
       - name: Console migrations
         working-directory: admin
         run: php artisan migrate --force
-      - name: Test
+      - name: Test, with coverage
         working-directory: admin
-        run: php artisan test
+        run: |
+          set -o pipefail
+          php artisan test --coverage | tee "$RUNNER_TEMP/console-test.txt"
+      - name: Coverage
+        working-directory: admin
+        run: |
+          total=$(grep -E '^ *Total:' "$RUNNER_TEMP/console-test.txt" | tail -1 | sed -E 's/^ *Total: *//')
+          echo "Console statement coverage: $total"
+          echo "Console statement coverage: **$total**" >> "$GITHUB_STEP_SUMMARY"
+      # Laravel's code style (PSR-12 and Laravel's preset), as gofmt is the engine's.
+      - name: Format
+        working-directory: admin
+        run: vendor/bin/pint --test
+      # Larastan, PHPStan for Laravel, at the level phpstan.neon sets, with no baseline.
+      - name: Static analysis
+        working-directory: admin
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
   # The alert rules' PromQL, run. docsync's TestTheMonitoringNamesOnlyExportedSeries
   # holds their names and structure to what the engine exports; this evaluates every
@@ -222,3 +251,12 @@ jobs:
         run: |
           (cd engine && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/signari" ./cmd/signari)
           scripts/third-party-licenses.sh "$RUNNER_TEMP/signari" "$RUNNER_TEMP/licenses.txt"
+      # staticcheck's default checks, stricter than go vet: deprecated calls, dead
+      # code, misused standard library functions, simplifications.
+      - name: staticcheck (engine and provider)
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          rc=0
+          (cd engine && staticcheck ./...) || rc=1
+          (cd terraform-provider-signari && staticcheck ./...) || rc=1
+          exit $rc

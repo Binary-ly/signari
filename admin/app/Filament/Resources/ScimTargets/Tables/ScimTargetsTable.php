@@ -15,9 +15,9 @@ class ScimTargetsTable
                     ->label(__('State'))
                     ->badge()
                     ->color(fn (string $state): string => match (true) {
-                        $state === 'ok'       => 'success',
+                        $state === 'ok' => 'success',
                         $state === 'disabled' => 'gray',
-                        default               => 'warning',
+                        default => 'warning',
                     })
                     ->sortable(),
 

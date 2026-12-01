@@ -1273,15 +1273,17 @@ once the page describes only the rule. A date is given where the record had one.
 - **A `signari import keycloak` dry run counted every person as created** (October
   2026), and said nothing of what would be left behind. A dry run is the import itself,
   run in a transaction that is rolled back, so its report is what the import would do.
-- **A Keycloak SAML client that states no NameID format was imported as `persistent`**
-  (October 2026). Keycloak sends such a client the username when the request asks for
-  no format. It is skipped and named now.
-- **A Keycloak username or address conflict failed the whole import.** A person whose
-  username belongs to another account here under a different address is skipped and
-  named now, and where either side has no address they are taken to be the same person.
-- **A Keycloak password credential with `hashIterations` above one million was imported,
-  then refused at every attempt.** It is skipped and named with the count now.
-- **The Keycloak importer required PKCE only of public clients**, so every imported
+- **A SAML client with no NameID format came out of `signari import keycloak` as
+  `persistent`** (October 2026). The source server sends such a client the username when
+  the request asks for no format. It is skipped and named now.
+- **A username or address conflict failed the whole of `signari import keycloak`.** A
+  person whose username belongs to another account here under a different address is
+  skipped and named now, and where either side has no address they are taken to be the
+  same person.
+- **A password with `hashIterations` above one million came through
+  `signari import keycloak`, then was refused at every attempt.** It is skipped and named
+  with the count now.
+- **`signari import keycloak` required PKCE only of public clients**, so every imported
   confidential client accepted an authorization request without a challenge. Every
   client created here requires it now, and the import report lists each confidential
   client this applies to.

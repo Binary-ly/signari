@@ -140,10 +140,6 @@ the terms without moving it. The page carries the version it showed. Terms
 edited while somebody was reading them are shown again, not accepted on their
 behalf. `prompt list` counts the people who have answered the current version.
 
-Until October 2026, an answer replaced the one before it. Editing a prompt kept
-the answers given to the old text, and asked nobody again. Answers from before
-then are version 1, and what they answered was not kept.
-
 ## An answer can be an attribute
 
 A field with `attribute:` writes its answer to that attribute of the person, in

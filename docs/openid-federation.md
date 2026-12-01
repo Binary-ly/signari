@@ -84,8 +84,7 @@ signari federation enable -authority-hints https://anchor.example \
   168h, 24h by default. A federation keeps trusting a configuration until it
   expires, even after you change it.
 
-`federation show` prints all three. Until October 2026, they were read and
-published, and nothing could set them.
+`federation show` prints all three.
 
 The Admin API enables federation and changes these settings the same way, at
 `/admin/instances/{instanceID}/federation`, with a deployment-wide token. Its
@@ -121,12 +120,13 @@ Two things follow from that column:
   `(instance_id, purpose, algorithm)`, so an active ES256 federation key and the
   active ES256 protocol key can both exist.
 
-## Verified end to end
+## What the endpoint serves
 
-A fresh instance, federation enabled, `serve` restarted, then the endpoint fetched
-and its signature checked against the key in its own `jwks`:
+With federation enabled and `serve` restarted, `/.well-known/openid-federation`
+meets each requirement in this table. The values are for an entity at
+`https://idp.example`:
 
-| Requirement | Spec | Observed |
+| Requirement | Spec | What Signari serves |
 |---|---|---|
 | `typ` header | §3 | `entity-statement+jwt` |
 | `kid` header | §3 (MUST) | present, and in the published `jwks` |
@@ -138,8 +138,8 @@ and its signature checked against the key in its own `jwks`:
 | Content-Type | §15.1 | `application/entity-statement+jwt` |
 | Signature | §3 | **verifies against the key in its own `jwks`** |
 
-The keys stayed separate. The OIDC JSON Web Key Set ([JWKS](glossary.md#jwks))
-served two kids, the key IDs, and neither of them was the federation key's.
+The keys stay separate. The OIDC JSON Web Key Set ([JWKS](glossary.md#jwks))
+never lists the federation key's key ID, its `kid`.
 
 ## Trust Chain validation
 
@@ -168,10 +168,9 @@ the superior *about* this entity. Its `jwks` is the key set the superior attests
 the subordinate has. So checking ES[0]'s signature against ES[1]'s `jwks` checks
 whether the key this entity signed with matches the key its superior says it has.
 
-`TestALeafSignedWithAKeyItsSuperiorDoesNotAttestIsRefused` tests that case. A
-leaf rotates to a key its intermediate has never seen, and re-signs its own
-configuration. The configuration is self-consistent but not vouched for, and it
-is refused.
+This check refuses a leaf that rotates to a key its intermediate has never seen,
+and re-signs its own configuration. Its configuration is self-consistent, but
+nobody vouches for it.
 
 ### Two things the caller must supply out of band
 
@@ -189,17 +188,9 @@ within the Trust Chain." Taking the last statement's, or the subject's, would le
 one long-lived member keep a chain valid after another of its members has
 expired.
 
-### Mutation-tested
+### Other chains it refuses
 
-Each of these deliberate faults was caught by a test:
-
-| Mutation | Test that caught it |
-|---|---|
-| Drop step 7, verifying only the self-signature | `TestALeafSignedWithAKeyItsSuperiorDoesNotAttestIsRefused` |
-| Take the anchor's keys from the chain | `TestAValidChainValidates` |
-| Chain expiry from the last member rather than the minimum | `TestTheChainExpiresWhenItsEarliestMemberDoes` |
-
-Also refused:
+`ValidateChain` also refuses:
 
 - a broken link (`ES[j].iss != ES[j+1].sub`);
 - an expired member;
@@ -225,9 +216,8 @@ somebody else chose.
 So the fetcher uses `safedial`, which checks at dial time, not at parse time. A
 hostname that resolves publicly when validated, and to `169.254.169.254` when
 connected, is Domain Name System (DNS) rebinding, and checking the URL cannot
-catch it. `TestTheDefaultFetcherRefusesPrivateAddresses` pins the default:
-loopback, link-local and RFC 1918 are refused by a `Fetcher{}` with no options
-set.
+catch it. By default, a `Fetcher{}` with no options set refuses loopback,
+link-local and RFC 1918 addresses.
 
 The option for tests is called `AllowLoopbackForTesting`. The long name makes it
 unlikely to be set in a configuration file by mistake. A test asserts the name
@@ -255,10 +245,8 @@ be walked without end.
 
 Parsing and verifying are necessarily separate here. A statement's signing key is
 only known once the chain is assembled, so the fetcher cannot verify what it
-retrieves. The name `ParseStatement` says that it only parses.
-`TestParseStatementVerifiesNothing` asserts that a corrupted signature still
-*parses*. So if somebody later adds verification there, the test tells them that
-callers may have started trusting its output.
+retrieves. The name `ParseStatement` says that it only parses: a statement with a
+corrupted signature still *parses*.
 
 ## Chain building
 
@@ -293,17 +281,12 @@ The resolver refuses these:
 additional Intermediate is another party who can vouch for something. So the
 shortest chain is the one with the fewest entities able to change the answer.
 
-### Testing the shortest-chain rule
+### When two chains validate
 
-Inverting the shortest-chain comparison to prefer the **longest** once passed
-every test in the package. The end-to-end federation has one anchor and one path,
-so the rule was never exercised.
-
-`TestTheShortestValidChainIsPreferred` builds a topology with a real choice. A
+The shorter chain wins, whatever order the anchors are listed in. For example, a
 leaf names two superiors, reaching anchor A in three statements and anchor B in
-two. Both are trusted, and both validate. The longer anchor is listed **first** in
-the configuration, so an implementation that takes the first match, not the
-shortest, fails.
+two. Both anchors are trusted, and both chains validate. Anchor A is listed
+**first** in the configuration, and the chain through anchor B is chosen.
 
 ## Automatic Registration (§12.1)
 
@@ -428,11 +411,9 @@ is an "operator", such as `subset_of`. §6.1.4:
 > resolution or its application, the Trust Chain MUST be considered invalid.
 
 Ignoring the policy and using the leaf's own metadata would produce the client
-the application asked for, rather than the one its federation permits. Earlier
-versions, which did not implement the policy operators, refused any chain that
-carried a policy.
+the application asked for, rather than the one its federation permits.
 
-All seven standard policy operators of §6.1.3.1 are now implemented, along with
+All seven standard policy operators of §6.1.3.1 are implemented, along with
 §6.1.4.1 resolution and §6.1.4.2 application.
 
 #### What the policy operators do
@@ -486,8 +467,7 @@ Statement, then the stated `metadata` MUST be applied before the
 `metadata_policy`."*
 
 So a superior's assigned values are judged by that same superior's policy. The
-other order gives the same result whenever the assignment satisfies the policy,
-so the test uses a policy that the assignment contradicts.
+other order gives the same result whenever the assignment satisfies the policy.
 
 #### Unknown policy operators
 
@@ -500,21 +480,7 @@ so the test uses a policy that the assignment contradicts.
   **invalid**. Ignoring it there would admit an entity under a constraint its
   federation believes is in force.
 
-Each of these deliberate faults was caught by a test:
-
-| Mutation | Test that caught it |
-|---|---|
-| `subset_of` rejects instead of trimming | `TestSubsetOfTrimsRatherThanRejects` |
-| `essential` merges with AND | `TestOperatorMergeRules` |
-| `one_of` merges to a union | `TestOperatorMergeRules` |
-| `subset_of` merges to a union | `TestASubordinateCannotWidenWhatASuperiorForbade` |
-| `essential` no longer runs last | `TestEssentialIsJudgedAfterDefaultHasFilledTheParameter` |
-| `scope` not treated as an array | `TestScopeIsProcessedAsAnArrayAndRejoined` |
-| A critical unknown policy operator is ignored | `TestACriticalOperatorWeDoNotImplementInvalidatesTheChain` |
-| Superior metadata applied after the policy | `TestTheSuperiorsMetadataIsJudgedByItsOwnPolicy` |
-| Admit an RP with no published keys | `TestAnRPWithNoKeysIsRefused` |
-
-Also refused:
+Signari also refuses:
 
 - an entity that resolves but publishes no `openid_relying_party` metadata, since
   being in the federation is not the same as being an application that signs
@@ -530,10 +496,8 @@ implemented that way. But with only the standard policy operators, the resolved
 policy is the **same read from either end**. Every standard merge is commutative:
 union, intersection, equality, OR.
 
-A mutation reversing the direction survives every test here. That is a property of
-the set of policy operators, not a gap in the tests. The direction still matters
-for the additional policy operators §6.1.3.2 permits, whose merges need not be
-commutative.
+The direction still matters for the additional policy operators §6.1.3.2 permits,
+whose merges need not be commutative.
 
 ## Speaking for other entities
 
@@ -574,4 +538,4 @@ and a choice each federation makes per endpoint.
 ## Where it stands
 
 The resolution side is complete: publish, fetch, build, validate, register and
-resolve. It is tested end to end, against multi-entity federations over HTTP.
+resolve.

@@ -75,14 +75,11 @@ used.
 
 To check this, render a page and look for any `src` or `href` with a scheme in it.
 
-Before November 2026 this was not true of the console. Filament's default avatar
-provider drew the administrator's avatar at ui-avatars.com, with their initials in
-the address, on every screen with an account menu.
-
-The console now draws it as a data URI, and its test reads a signed-in screen as
-well. The console's content policy is `default-src 'self'` with `data:` images, so
-the browser refuses any other default of this kind. Every one of its 23 screens was
-swept in headless Chrome with no violation, and no request to another origin.
+The console draws the administrator's avatar as a data URI, so that Filament's
+default avatar provider, which puts their initials in an address at
+ui-avatars.com, is not used. The console's content policy is `default-src 'self'`
+with `data:` images, so the browser refuses any other default of this kind. None
+of its 23 screens violates that policy or requests anything from another origin.
 
 ## Destinations an administrator configures
 
@@ -115,9 +112,9 @@ Cross-domain Identity Management (SCIM), and Transport Layer Security (TLS).
 | Vault or OpenBao transit engine | `keys` | named only by `SIGNARI_VAULT_ADDR`, and not `safedial`, as that server is the administrator's own, usually on their network. Plain http is refused except to loopback, since the token goes with every request. Makes and reads signing keys and asks for signatures; nothing private comes back. See [signing keys in a module](signing-keys-in-a-module.md) |
 | OpenTelemetry collector | `tracing` | named only by `SIGNARI_OTLP_TRACES_ENDPOINT`, and not `safedial`, as a collector is usually on loopback or the cluster network. Receives spans, which carry no identifier, and nothing is read back but a status. See [tracing](tracing.md) |
 
-`TestEveryOutboundClientIsSafedialsOrListed` keeps this true. A client built
-anywhere outside `safedial` fails the build, unless it is listed with the reason
-its destination cannot come from configuration or a request.
+The build keeps this true. A client built anywhere outside `safedial` fails the
+build, unless it is listed with the reason its destination cannot come
+from configuration or a request.
 
 ## Destinations a client can choose
 
@@ -166,13 +163,10 @@ No allowance reopens a cloud metadata endpoint: `169.254.169.254`,
 translators whose destination cannot be read.
 
 This holds for `SIGNARI_OUTBOUND_ALLOW_PRIVATE`, a per-client allowance and
-`SIGNARI_ALLOW_PRIVATE_DELIVERY` alike. The first version knew only the first
-address, so allowing `fd00::/8` or `100.64.0.0/10` reached the others.
+`SIGNARI_ALLOW_PRIVATE_DELIVERY` alike.
 
-Back-Channel Logout delivery once did not go through `safedial`:
-`outbox/tls.go` built a plain `http.Client`. Webhooks had the check at save time
-and in the dialler, while sign-out delivery, whose destination the client chooses,
-had neither. Sign-out delivery now uses `safedial.Transport()`, with
+Webhooks are checked at save time and in the dialler. Sign-out delivery, whose
+destination the client chooses, uses `safedial.Transport()`, with
 `SIGNARI_ALLOW_PRIVATE_DELIVERY` as an explicit opt-out for deployments whose
 applications are internal.
 

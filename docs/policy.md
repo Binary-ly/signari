@@ -108,9 +108,8 @@ version: 1
 default: deny
 ```
 
-The first design expected default-deny to be a rule with no `when`. But every
-matching rule applies, so such a rule also matched requests the earlier rules had
-approved, and denied them. Default-deny could not be written at all.
+A rule with no `when` cannot be the default. Every matching rule applies, so such
+a rule would also match the requests the other rules approve, and deny them.
 
 **A rule can ask about a person's attributes**, as the directory holds them when
 the decision is made. It can ask for one of some values, or for any value at
@@ -252,11 +251,6 @@ asked here:
 | token exchange, the jwt-bearer grant, UMA (once a person is identified), transaction tokens and the OID4VCI pre-authorized code | before the token is minted. Who the person is is checked as for a refresh; **where they are is not met**, so a network, device or travel condition refuses (`unobserved: true` in a test case). The factors are those of the session behind an exchanged token; the others have none, so **a rule requiring MFA refuses them**. A `scope` rule is matched against the scope the token will carry, not the request's parameter: the client's whole registration when a jwt-bearer request names none or for a pre-authorized code, which has no scope parameter, and the ticket's permissions (`document:42#read`) for an RPT. A refusal is `invalid_grant`; a refused pre-authorized code is not spent. The person must also be in the client's organisation |
 | forward auth | on every request to a protected application, keyed `proxy:<host>`. Network, device and travel conditions refuse there, as for the grants above, because the request comes from the proxy and carries the proxy's address and headers (see [forward auth](forward-auth.md#who-may-reach-which-application)) |
 
-Until October 2026, the list stopped at the first row and WS-Federation. A deny
-rule for an application blocked its browser sign-ins, and still let through its
-smart-TV, SAML and CIBA ones. It also let through every refresh of a token
-already issued.
-
 The client-credentials grant does not ask the policy, because that grant has no
 person. A catch-all rule about people would refuse every machine client.
 
@@ -282,11 +276,8 @@ authentication. When a person signs in and the travel condition could not be
 checked, it is met. That way, somebody signing in for the first time is not
 locked out. Here nobody is signing in, so that reason does not apply.
 
-Until October 2026, these grants were decided like a refresh. A rule admitting
-an application only from the office network held at its sign-in page. It did
-nothing about anybody holding an assertion for it. Forward authentication
-refused the network condition, but let the travel condition through as "not
-checked". Both now follow the one rule, as this test case shows:
+A test case marks such a grant `unobserved: true`, and expects a network
+condition to refuse it:
 
 ```yaml
 tests:

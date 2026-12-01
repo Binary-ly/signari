@@ -58,8 +58,7 @@ It also ends when every session they have is ended, which happens when:
 - the person chooses "sign out everywhere".
 
 An application that wants a sign-out to end its own access revokes its refresh
-token, as RFC 7009 describes. Until October 2026 every grant ended with its
-session, so `offline_access` lasted only while the person stayed signed in.
+token, as RFC 7009 describes.
 
 ## Registering an application's sign-out
 
@@ -106,18 +105,9 @@ You can set the same three settings in other places too, as
 - the client fields of the same names in `signari apply`;
 - [dynamic registration](dynamic-registration.md) metadata.
 
-Until October 2026 nothing could register either one. So every
-`post_logout_redirect_uri` was refused, and the front channel reached no
-application.
-
 A `post_logout_redirect_uri` that is not registered stops the return to the
 application, and nothing else. The person is signed out, every channel is told,
 and the browser stays at Signari. The engine logs the application that asked.
-
-Until November 2026 Signari answered 400 instead. By then the session at Signari
-had ended. But the front channel, the SAML applications and the provider the person
-came through had not yet been told. A mistyped address therefore left the
-person signed in to all of those.
 
 ## Signing out at the provider too
 
@@ -160,8 +150,8 @@ provider](saml-source.md#single-logout-with-an-upstream).
 ## Why both OIDC channels
 
 OpenID Connect's back channel goes from server to server. It is reliable, it can
-be retried, and the browser never sees it. It is the primary mechanism, and
-Signari has had it since the start. Its standard is called "Back-Channel Logout".
+be retried, and the browser never sees it. It is the primary mechanism. Its
+standard is called "Back-Channel Logout".
 
 What the back channel cannot reach is state the **browser** holds. An application
 might keep its session in a cookie its own server never inspects, in local

@@ -84,9 +84,6 @@ by poll. A poll receiver on a paused stream collects its `stream-updated` events
 nothing else. Moving between `paused` and `disabled` sends nothing, because neither
 may transmit.
 
-There was no way to change a stream's status before: the column was read and nothing
-wrote it.
-
 ## Poll delivery (RFC 8936)
 
 Push assumes the receiver can accept an inbound HTTPS POST. A receiver behind a
@@ -258,8 +255,6 @@ person than that receiver was given.
 
 **Only events Signari emits are advertised.** A receiver subscribing to something
 Signari never sends would wait for an event that never comes.
-Credential-change was once advertised and accepted in `ssf add-stream -events` while
-nothing emitted it.
 
 Four are offered. The account events come from Risk Incident Sharing and
 Coordination (RISC), a companion set of events to CAEP:
@@ -312,9 +307,9 @@ behind a private certificate authority. This setting lets them be trusted withou
 turning verification off.
 
 It adds a named authority to the trust store for every outbound call. That covers
-deliveries, and the receiver's fetch of a transmitter's keys, which until October
-2026 ignored it. It *adds* to the system pool, so trusting an internal authority
-does not stop public endpoints from verifying.
+deliveries, and the receiver's fetch of a transmitter's keys. It *adds* to the
+system pool, so trusting an internal authority does not stop public endpoints from
+verifying.
 
-The reviews of Signari's receiver are on [receiving Shared
-Signals](shared-signals-receiver.md), with the receiver itself.
+[Receiving Shared Signals](shared-signals-receiver.md) explains how Signari's
+receiver works, and which tokens it accepts and refuses.

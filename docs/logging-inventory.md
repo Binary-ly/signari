@@ -37,13 +37,10 @@ diagnostic log is not evidence, and is not treated as any.
 
 ## Layer 1: the diagnostic log
 
-**Personal data.** Until October 2026, LDAP binds and RADIUS sign-ins logged the
-username they were given, valid or not.
-An LDAP write refusal logged the bound DN, and an EAP-TLS refusal the
-certificate's subject.
-
-They now log none of it. The audit trail records each bind and sign-in by subject,
-and an EAP-TLS refusal names the certificate by its serial.
+**Personal data.** LDAP binds and RADIUS sign-ins log no username, an LDAP write
+refusal no bound DN, and an EAP-TLS refusal no certificate subject. The audit
+trail records each bind and sign-in by subject, and an EAP-TLS refusal names the
+certificate by its serial.
 `TestNoLogLineNamesAPerson` reads every log call in the engine. It fails on a
 `username`, `email`, `upn`, `bound_dn` or similar key, or on a certificate's
 subject.
@@ -70,11 +67,9 @@ codes and assertion bodies. Two places look like exceptions and are not:
   string here can carry `code`, `state` or `login_hint`.
 
 **Panics.** Caught by `withRecovery`, the last-resort handler required by
-V16.5.4. Before it existed, `net/http` caught panics itself, and wrote them to
-stderr in Go's own format with no correlation id, which a log processor could
-not parse.
+V16.5.4.
 
-Panics now carry `err`, `method`, `path`, `correlation_id` and `stack`. The caller
+Panics carry `err`, `method`, `path`, `correlation_id` and `stack`. The caller
 receives a generic 500 with a reference code, and nothing else.
 
 **Correlation.** Every request is assigned a correlation id, generated
@@ -91,11 +86,9 @@ find both layers.
 the engine when it writes the row and, from hash version 2, covered by the row's
 hash.
 
-Until October 2026 it defaulted to the database's clock, and sat outside the hash.
-So a row's time could be rewritten, and the chain still verified. Rows written
-before that, and by a release before it, are version 1, and keep verifying without
-their time. `hash_version` says which a row is. Claiming version 1 for a version-2
-row breaks the chain at that row, like any other change.
+A version 1 row verifies without its time. `hash_version` says which a row is.
+Claiming version 1 for a version-2 row breaks the chain at that row, like any
+other change.
 
 **Coverage.** 54 distinct event types, emitted from `internal/httpapi` (50 sites)
 and `internal/adminapi` (5). Authentication is covered in both directions:
@@ -117,24 +110,20 @@ Beyond authentication, the trail covers:
 **The command line is covered too.** Every `signari` command that changes
 something leaves a record. Some write their own, more specific one, for example
 `admin.identity_provider_updated` from `idp disable`. Every other command that
-wrote gets one `admin.cli_command` record.
+writes gets one `admin.cli_command` record.
 
 That record names the command and the flags given, never their values, which can
 be secrets. It also names the operating-system account and host as the one who
 ran it. Migration 0140's triggers notice that a command wrote, and whether it
 audited itself, so a new command needs no code to be covered.
 
-Until October 2026 about 115 commands wrote and recorded nothing. They included
-granting impersonation, rotating keys and creating admin tokens.
-
 **Tamper evidence.** Each row carries `prev_hash` and `entry_hash`, chained over
 the row's plaintext `detail`. It stays verifiable after a crypto-shred, because a
 shred rewrites no audit row.
 
-Migration 0043 removed the two `ON DELETE SET NULL` foreign keys (`org_id`,
-`admin_token_id`), because both columns are inside the chain hash. Before it,
-deleting an organisation rewrote history and broke verification. An audit row is
-not current state, so referential integrity does not apply to it.
+`org_id` and `admin_token_id` carry no foreign key, because both columns are
+inside the chain hash. An audit row is not current state, so referential
+integrity does not apply to it.
 
 V16.4.2 says logs "cannot be modified". The chain
 makes modification **detectable**, and no ordinary administrative action can
@@ -144,9 +133,6 @@ rewrite a row. It is not a database trigger refusing `UPDATE`.
 subject id, never by address, and `detail` is clear JSON that must carry nothing
 personal. A test follows a person through the Admin API, from creation to
 erasure, and fails if any identifier they had reaches the trail.
-
-A `detail_enc` column, meant for personal detail sealed under the subject's key,
-was never written or read. It was dropped in October 2026.
 
 **Retention.** `retention_class` is `security`, `operational` or `profile`,
 constrained by a `CHECK` and defaulting to `security`. It exists so that an
@@ -159,8 +145,7 @@ removed only by an erasure request acting on class, or by an administrator runni
 
 That command moves the oldest entries to a file that verifies on its own. The
 trail left goes on verifying from it (see [audit
-export](audit-export.md#archiving-the-oldest-entries)). Until October 2026 there
-was no way to shrink the trail that did not break the chain, so it only grew.
+export](audit-export.md#archiving-the-oldest-entries)).
 
 **Access control.** `signari_admin`, the role the console uses, holds **no grants
 on `core`**: it reads 15 views in `core_v1`. `signari_maintenance` is `NOLOGIN`

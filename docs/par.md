@@ -62,9 +62,7 @@ it, back from a second factor and back from the consent screen. Software that
 fetches a link to see what is there arrives too.
 
 So a handle is spent in the transaction that issues the code, and nothing before
-that uses it up. It used to be spent by the first page. That looked like single
-use, but meant that a person who was not already signed in could not finish a
-pushed request.
+that uses it up.
 
 **Line 8 is the rule that protects the parameters.** When `request_uri` is
 present, the pushed parameters *replace* the query entirely. Only `client_id`

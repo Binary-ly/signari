@@ -203,8 +203,7 @@ from a source saying somebody is in no groups. Removals are bounded by the same
 ceiling as deactivations.
 
 Fetching is off by default, because it needs more of the upstream than reading
-people does. Until October 2026 no source fetched a group at all, so group
-mappings changed nothing.
+people does.
 
 ## Compatibility
 

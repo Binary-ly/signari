@@ -30,24 +30,18 @@ Each mode and type does this:
 
 A refusal travels the way the response would have. For a hybrid request it goes in
 the fragment, unless another mode was asked for. For `form_post` it goes through
-the form. It used to go in the query whatever was asked, where an application
-listening at a fragment saw nothing.
+the form.
 
 That includes the refusal of a type Signari never issues. An application that
 asked for `code token` is answered `unsupported_response_type` in the fragment,
 which is where it is listening (OpenID Connect (OIDC) Core §3.3.2.6).
 
-A fragment is encoded once. Until November 2026 it was encoded twice. So a script
-reading `location.hash` found `iss` still percent-encoded. Checking it as RFC 9207
-says, the script refused every hybrid response as a mix-up.
-
-This repository's own tests decoded twice, and agreed with it. The OpenID
-Foundation's Hybrid plan, which decodes once as a browser does, found it.
+A fragment is encoded once. So a script that reads `location.hash` and decodes it
+once, as a browser does, can check `iss` as RFC 9207 says.
 
 A registered redirect URI may not have a fragment of its own. RFC 6749 §3.1.2 says
-the endpoint URI "MUST NOT include a fragment component". Until November 2026,
-dynamic registration refused one, and every other way of registering an
-application accepted it.
+the endpoint URI "MUST NOT include a fragment component". Every way of registering
+an application refuses one.
 
 ## What is refused, permanently
 
@@ -112,7 +106,7 @@ token to hash, since no access token is returned through the browser.
 
 **`response_type` is a set.** `id_token code` and `code id_token` are the same
 request. Comparing raw strings accepts one spelling and refuses the other, for no
-reason an application can discover. Signari had that bug until a test caught it.
+reason an application can discover. Signari compares them as sets.
 
 ## form_post
 
@@ -148,18 +142,14 @@ if one is, or if anything listed is refused.
 
 ---
 
-## Full pass, 24 August 2026
+## What every response guarantees
 
-`responsemode.go` and the `response_mode`/`response_type` validation in
-`oauth/authorize.go` were read line by line, with the git history. `4bd9436` added
-form_post + fragment + per-client hybrid, and `5f63363` moved to 303 for the
-[FAPI 2.0](fapi2.md) security profile, §5.3.2.2.
-
-### Verified correct
+Front-channel token safety comes from the structure of the type, not from a rule
+that has to be remembered. Every response mode keeps these properties:
 
 - **`iss` on every response** (RFC 9207), across query, fragment and form_post.
-- **303, never 302 or 307** (FAPI 2.0 §5.3.2.2). A POSTed credential cannot be
-  replayed to the redirect target.
+- **303, never 302 or 307**, as the [FAPI 2.0](fapi2.md) security profile requires
+  (§5.3.2.2). A POSTed credential cannot be replayed to the redirect target.
 - **No access token in the front channel, structurally.** `responseParams` has no
   access-token field, so hybrid cannot return one, however it is called. There
   is no field to put one in, so no later change to a check can add one.
@@ -176,8 +166,3 @@ Hybrid is a per-application escape hatch for migrations, off by default, and
 `signari client set-hybrid` turns it on. An application without it that asks for
 `code id_token` is answered `unsupported_response_type`. [Discovery](#discovery)
 lists the type all the same, for the reason given there.
-
-### Result
-
-Conformant. Front-channel token safety comes from the structure of the type, not
-from a rule that has to be remembered.

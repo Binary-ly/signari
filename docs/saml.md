@@ -138,8 +138,7 @@ last signature covers the ciphertext as it is sent.
 
 `-sign-assertions=false` leaves the assertion unsigned, for a provider that
 checks only the Response. The two cannot both be off. A flag left out of the
-command leaves its setting alone. Until October 2026, both settings were stored
-and ignored, and every response signed the assertion only.
+command leaves its setting alone.
 
 **XML comments inside the document are refused.** Go parses
 `<Issuer>admin<!---->@evil.test</Issuer>` as `admin@evil.test`. Canonicalisation
@@ -154,7 +153,7 @@ rejects a document with a comment anywhere inside its document element.
 Applications do not put comments in an AuthnRequest. A comment before
 or after the document element is allowed, because it is in no element's text and
 under no signature. Shibboleth's metadata generator begins every document with
-one, and until November 2026 that refused its metadata.
+one.
 
 **Decompression is bounded during the read**, not measured afterwards. A few
 kilobytes of DEFLATE expands to gigabytes. Both `crewjam/saml` and `gosaml2` had
@@ -236,9 +235,7 @@ Each certificate names its key in the subject, `OU=key <kid>`, beside the host i
 the common name (CN). Some providers trust every published certificate and find
 the signer's by name, so they need the names to differ. With three certificates
 all called `O=Signari, CN=<host>`, xmlsec1 verifies a response with them loaded in
-one order, and finds no key in another. A certificate made before October 2026
-keeps its old name, since its fingerprint is pinned. It leaves when its key
-rotates out.
+one order, and finds no key in another.
 
 ### Which key signs a provider
 
@@ -274,8 +271,7 @@ carries the same encoding under the same `SigAlg`. No independent receiver has
 checked that encoding for the redirect binding here.
 
 Signing goes through the key's `crypto.Signer` alone. So a key whose private half
-never leaves a key store signs SAML exactly as a software key does. Until October
-2026, SAML required an in-process RSA private key and refused every other.
+never leaves a key store signs SAML exactly as a software key does.
 
 ## Single Logout
 
@@ -438,8 +434,7 @@ whoever holds a signed-in browser.
 
 The ID is recorded at issuance, not on arrival, because a request held across
 sign-in comes back carrying the same document. An unsigned request is not
-recorded, because anyone can mint a new ID for one. Until October 2026, the table
-documented this and nothing wrote to it.
+recorded, because anyone can mint a new ID for one.
 
 ### The two bindings sign different things
 
@@ -491,9 +486,7 @@ converting it changes nothing that was signed.
 
 A DER-encoded value is refused by name, as xmlsec1 refuses it. The other ECDSA
 algorithms are refused, as is any algorithm that does not match the key in the
-registered certificate. Until October 2026, an EC provider was refused on the
-redirect binding as an unsupported signature algorithm. On the POST binding it was
-refused as a signature that did not verify.
+registered certificate.
 
 ### Surviving the sign-in redirect
 
@@ -553,14 +546,8 @@ not by the duplicate-ID rule.
 
 ### The response goes back on the binding that was registered
 
-Every `LogoutResponse` used to leave as an auto-submitting POST form. That included
-endpoints registered as `HTTP-Redirect`, which was all of them, since that was the
-only binding `saml add-sp` could store. A provider expecting
-`SAMLResponse`/`SigAlg`/`Signature` as query parameters got a form POST, and had
-nothing to parse.
-
-The binding is now stored and honoured. To register a sign-out endpoint on the POST
-binding:
+A `LogoutResponse` goes back on the binding the provider's sign-out endpoint was
+registered with. To register a sign-out endpoint on the POST binding:
 
 ```sh
 signari saml add-sp ... -slo https://sp.test/slo -slo-binding HTTP-POST
@@ -753,8 +740,7 @@ configuration file](config-as-code.md).
 
 An artifact URL is never the default. A request reaches it by naming it, or by
 asking for HTTP-Artifact in its `ProtocolBinding`. A request that names one
-binding and a URL registered for the other is refused. It used to be answered by
-POST, whatever it asked for.
+binding and a URL registered for the other is refused.
 
 The metadata publishes the "resolution service", where providers fetch their
 responses, at index 0. A resolution has to pass these checks:
@@ -875,8 +861,8 @@ person for anything:
 - A second factor, when one is wanted, comes after the password, as
   `password;123456`. The organisation's rule on password-only binds applies.
   Under `refuse_when_mfa`, a person the sign-in page would ask for a code is
-  refused without one. That is the default for an organisation made since that
-  rule existed. Under `allow`, they are not.
+  refused without one. That is an organisation's default. Under `allow`, they are
+  not.
 - A request asking for a second factor (`RequestedAuthnContext`) is answered
   `NoAuthnContext` unless a code came.
 - The access policy, the NameID and the attribute releases are those of a

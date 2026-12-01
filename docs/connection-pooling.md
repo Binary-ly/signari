@@ -38,11 +38,10 @@ A node opens up to the sum. When nothing sits in between, multiply that by the
 number of nodes. Keep the result below PostgreSQL's `max_connections`, less its
 reserved connections.
 
-The workers used to share the request pool. A burst of sign-ins then left the
-outbox waiting for a connection to deliver the sign-out notices that end
-sessions at other applications. A long janitor pass held connections that requests were
-waiting for. Since October 2026 the workers have their own pool, so neither can
-starve the other.
+The workers have their own pool, so they and the requests cannot starve each
+other. A burst of sign-ins cannot leave the outbox waiting for a connection to
+deliver the sign-out notices that end sessions at other applications. A long janitor pass cannot hold
+connections that requests are waiting for.
 
 ## Behind a transaction-mode pooler
 
@@ -94,24 +93,21 @@ traffic would then be recorded as administrator edits.
 Connect the command line to PostgreSQL directly, or through a pooler in session
 mode.
 
-## Behind a real PgBouncer
+## With PgBouncer
 
 In the table of pgx's modes, the last column is for each mode with PostgreSQL
 connected directly.
 
 `serve` works behind PgBouncer 1.26.1 in `pool_mode = transaction`, with
-`default_pool_size = 16`. Four `serve` instances of one issuer, each with
-`default_query_exec_mode=cache_describe`, reached the database only through the
-pooler. A round-robin TCP proxy put them behind one address.
+`default_pool_size = 16`. For example, four `serve` instances of one issuer can
+share one PgBouncer, each with `default_query_exec_mode=cache_describe`, behind
+one round-robin TCP proxy.
 
-The bench tool (`tools/bench`) ran twelve scenarios against them, with four
-workers each and eight seconds measured. The scenarios were discovery, the key
-set, client credentials, introspection, sign-in, refresh, userinfo, revocation,
-token exchange, device start and poll, and sign-out.
-
-There were no errors. PgBouncer counted 321,942 transactions, no instance logged
-an error, and the proxy gave each instance about 131 connections. The setup
-commands connected to PostgreSQL directly, as above.
+Under twelve scenarios from the bench tool (`tools/bench`), with four workers each
+and eight seconds measured, that setup handles 321,942 transactions through
+PgBouncer with no errors. The scenarios are discovery, the key set, client
+credentials, introspection, sign-in, refresh, userinfo, revocation, token
+exchange, device start and poll, and sign-out.
 
 Every advisory lock `serve` takes is held for one transaction, so a transaction
 pooler cannot hand it to someone else. That covers the janitor's turn, the audit
@@ -121,5 +117,5 @@ Refused sign-ins under load can look like a pooling failure. When more sign-ins
 to one account run at once than the organisation's free attempts
 (`login_free_attempts`, three by default), they are throttled, because each
 attempt is charged before the password is checked, and handed back once it
-proves right. With six workers on one account, about one sign-in in forty was
-refused this way, with or without a pooler in between.
+proves right. With six sign-ins to one account running at once, about one in forty
+is refused this way, with or without a pooler in between.

@@ -30,8 +30,7 @@ signari import keycloak -file realm.json -org <uuid>
 
 A dry run is the import itself, run in a transaction that is rolled back. Its
 report is therefore what the import would do: who already exists, which provider
-links resolve, which groups would be renamed. Until October 2026 it counted every
-person as created, and said nothing of what would be left behind.
+links resolve, which groups would be renamed.
 
 ## What comes across
 
@@ -79,7 +78,7 @@ value would point them at a subject the application has never seen.
 
 A client that states no format is skipped too. Keycloak sends such a client the
 format its request asks for. When the request asks for none, Keycloak sends the
-username. Until October 2026 such a client was imported as persistent.
+username.
 
 ## What applications know people by
 
@@ -109,7 +108,7 @@ sign-in would refuse them, and they register again.
 
 A person whose username already belongs to another account here, under a different
 address, is skipped and named. Where either side has no address, they are taken to
-be the same person. Both cases used to fail the whole import.
+be the same person.
 
 A second run duplicates nothing and resets nothing. An OTP credential held already,
 whether imported before or enrolled since, is kept. Assigned again, a counter-based
@@ -118,15 +117,12 @@ work a second time.
 
 A password credential whose `hashIterations` is above one million is skipped and
 named with the count, because sign-in will not spend that much on one attempt.
-Such people sign in through recovery or delegated sign-in. Such a credential used
-to be imported, and then refused at every attempt.
+Such people sign in through recovery or delegated sign-in.
 
 ## PKCE is required of every imported client
 
 Every client created here requires a Proof Key for Code Exchange
-([PKCE](glossary.md#pkce)) challenge, imported ones included. The importer once
-required it only of public clients. So every imported confidential client accepted
-an authorization request without a challenge.
+([PKCE](glossary.md#pkce)) challenge, imported ones included.
 
 That is the one change an imported application may notice. A confidential
 browser-flow client whose code sends no `code_challenge` is refused at its first
@@ -175,5 +171,4 @@ together its display name. They are released under the `profile` scope as
 also advertised in `claims_supported`.
 
 A second import fills only names an account does not have, so a name changed after
-the move is never put back. Until October 2026 the importer read both fields and
-wrote neither, and no name was released at all.
+the move is never put back.

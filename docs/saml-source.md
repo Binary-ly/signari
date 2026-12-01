@@ -113,8 +113,7 @@ assertion somebody else signed is refused. Any other signature in the document,
 wherever it is, refuses the whole document.
 
 Many providers sign both levels when told to sign the response and the
-assertion. Until November 2026, the two were counted together and every such
-response was refused.
+assertion.
 
 ## Unsolicited sign-in is off
 

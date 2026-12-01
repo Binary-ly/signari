@@ -51,32 +51,9 @@ the JWKS, and do not fetch it again when they meet an unknown key ID, or `kid`.
 Such an application rejects tokens signed with a key it has never seen. Sign-ins
 to it fail, and the error looks like a fault in the token.
 
-## A past defect: keys read only at startup
+## How a new key reaches every node
 
-Signari used to read its key set once at startup, and never again. This is
-what the database held, and what each of two running nodes published, after a
-rotation:
-
-```
-database          b7B5aS8Y active   fonp6m7E active   0Lt3Doa3 next
-instance :9999    b7B5aS8Y          fonp6m7E
-instance :9998    b7B5aS8Y          fonp6m7E
-```
-
-The new key, `0Lt3Doa3`, was in the database and in neither node's JWKS. So:
-
-- The `next` key never reached any application.
-- The day-long wait protected nothing.
-- After a restart, nodes would begin signing with a key no application had cached.
-
-Each rotation command succeeded, but the nodes went on publishing the old set.
-
-The defect was found by rotating against two running nodes and reading their
-JWKS.
-
-## The fix
-
-Each node now reads its keys again every minute, and replaces the set it serves:
+Each node reads its keys again every minute, and replaces the set it serves:
 
 ```
 t+10s  A=0  B=0
@@ -95,15 +72,10 @@ If the database is briefly unreachable, the node keeps its current set in force
 and logs the failure. It does not take itself out of service for a transient
 fault.
 
-The reload was tested under `-race`: eight readers called `JWKS`, `Keys` and
-`Active` while 200 replacements landed underneath them.
+Each read takes one snapshot of the set. So a replacement that lands during a read
+cannot make it size a slice from one set and fill it from another.
 
-Two of the read methods used to take the snapshot twice in a single operation:
-once to size a slice, and once to fill it. A replacement
-landing between the two would size from one set and copy from another. Each
-operation now takes one snapshot.
-
-## What this does not change
+## What the reload does not change
 
 - Promotion still waits 24 hours after publication, by hand or unattended. With
   `SIGNARI_KEY_ROTATION_PERIOD` set, Signari takes all three steps itself: it
@@ -136,11 +108,6 @@ Edwards-curve Digital Signature Algorithm, are the choices. Each ES algorithm is
 held to its own curve, P-256, P-384 and P-521, and a key on another curve is
 refused when it loads. The discovery document lists only what has an active key.
 
-Until November 2026, `signari keys rotate` refused any algorithm that had no key
-already.
-So although EdDSA and PS256 could be chosen for a client, nothing could publish a
-key for them.
-
 RSA keys are 3072 bits. If an application's library stops at 2048, you can give
 it that size by name, on one algorithm:
 
@@ -154,11 +121,6 @@ key for as long as it signs, and `-rsa-bits 3072` goes back to the default. 2048
 the floor: a smaller key is refused when it loads.
 
 ## Retirement
-
-Rotation used to stop at `passive`. The state diagram said
-`next → active → passive → removed`, and `MinPassiveBeforeRetire` had been
-declared since the beginning, but nothing read it. Passive keys stayed in the
-JWKS, so the published set grew with every rotation.
 
 `signari keys retire` is the last step. It removes only keys that nothing can
 still be verifying against, and `-dry-run` shows what it would do. It prints how

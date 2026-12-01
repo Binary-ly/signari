@@ -58,6 +58,3 @@ signari instance new-device-notice -org <uuid> -notice off
 
 The notice is on by default. An organisation whose people sign in from many
 shared machines may find one mail per browser too many.
-
-Until October 2026, nothing told a person about a sign-in from somewhere new.
-The session list showed it only to somebody who went looking.

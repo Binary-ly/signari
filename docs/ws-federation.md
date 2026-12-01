@@ -103,8 +103,7 @@ token that lives longer.
 `wreq` and `wreqptr` are refused with `400`. Either carries a WS-Trust token
 request, which the specification makes the authoritative source of the request's
 parameters. Signari does not read one, so a token issued while ignoring it would
-answer a request the application did not make. Until November 2026, both were
-ignored.
+answer a request the application did not make.
 
 The request is not signed, so anyone holding the browser can edit these off the
 URL. An application that depends on them reads the authentication instant in the
@@ -123,10 +122,8 @@ is disabled. A disabled application is refused before the sign-in page, so nobod
 is asked to authenticate for an application that will be turned away anyway.
 
 The SAML endpoint makes the same two checks, and so does the function that signs
-the assertion for both protocols. This endpoint was first written with neither
-check, so a session in one organisation could get a signed token for another
-organisation's application, or for one its administrator had switched off. The
-check inside the signing function also covers any caller added later.
+the assertion for both protocols. The check inside the signing function also
+covers any caller added later.
 
 ## wreply is matched exactly
 
@@ -181,7 +178,7 @@ cookie keeps its session until the session runs out.
 The page is not shown at all when the session also holds a SAML application
 with Single Logout. That application's chain takes the browser from one
 provider to the next instead. In that case the OpenID Connect applications' frames
-are not shown either. Until November 2026, nothing was sent at all.
+are not shown either.
 
 ## The token
 
@@ -201,8 +198,7 @@ application.
 
 The token is always signed. `saml signing -sign-assertions=false` is a choice
 between the assertion and the Response around it. A WS-Federation answer has no
-Response, so that setting is not read here. A provider set that way was once sent
-a token with no signature.
+Response, so that setting is not read here.
 
 ## SAML 1.1
 

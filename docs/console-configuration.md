@@ -9,9 +9,7 @@ sign-in providers. It also has screens for Security Assertion Markup Language
 Management ([SCIM](glossary.md#scim)) targets.
 
 Each screen leads with what is wrong, such as the half-configurations that
-`signari doctor` reports. Before these screens, you could see this configuration
-only from the command-line interface (CLI), by connecting to a server over Secure
-Shell (SSH).
+`signari doctor` reports.
 
 > [!NOTE]
 > The screens are views. The few actions on them, like every other change, go
@@ -76,23 +74,20 @@ remember-me cookie issued before.
 The screens read views in `core_v1`, through Eloquent models whose `save()`
 throws. Eloquent is Laravel's database layer, and the console is a Laravel
 application. The console has no privilege on schema `core`. Writes go through the
-engine's Admin API or the CLI, so there is no second write path that could
-disagree with the engine.
+engine's Admin API or the command-line interface (CLI), so there is no second
+write path that could disagree with the engine.
 
-PostgreSQL enforces this. The first version of the test for these screens
-queried `core.saml_providers` directly to find a fixture, and PostgreSQL refused
-it: `permission denied for schema core`. The test was rewritten to go through the
-scoped view like everything else.
+PostgreSQL enforces this. A query from the console on a table in `core`, such as
+`core.saml_providers`, is refused: `permission denied for schema core`.
 
 ## Row-level security on admin tokens
 
-`core.admin_tokens` was added without row-level security, although every other
-table that holds an organisation's data has it `FORCE`d. Nothing was exposed while
-only the engine read the table. Once the console reads it, a missing policy would
-let one organisation's screen list every organisation's credentials, by name and
+`core.admin_tokens` has row-level security `FORCE`d, like every other table that
+holds an organisation's data. The console reads it, so without a policy one
+organisation's screen would list every organisation's credentials, by name and
 scope.
 
-The table now has this policy:
+The table has this policy:
 
 ```sql
 CREATE POLICY admin_tokens_org_isolation ON core.admin_tokens
@@ -105,7 +100,7 @@ out. So the engine has no organisation to match against. Without
 the bypass, every Admin API request would fail with 401, and the failure would
 read as a credential problem rather than a policy one.
 
-Both directions were verified after the policy was added:
+The policy gives these results in both directions:
 
 ```
 engine authenticating a database token   -> 200
@@ -145,12 +140,11 @@ every allow-list that mentioned it, and nothing reports an error.
 
 ## Tested with rows in them
 
-An empty list evaluates no "column closures" at all: the functions that fill each
-column only run when there is a row. So a screen that fails with a 500 error on
-real data can still pass a test against an empty list.
+The console's screens are built with Filament. In Filament, an empty list
+evaluates no "column closures" at all: the functions that fill each column only
+run when there is a row. So a screen that fails with a 500 error on real data can
+still pass a test against an empty list.
 
-This happened once in this console, with three closures whose parameters Filament,
-the library the console's screens are built with, could not inject. So the tests
-assert that a real provider's entity ID is visible, not only that the page
-returns 200. Separately, they assert that an administrator in another
+The tests therefore assert that a real provider's entity ID is visible, not only
+that the page returns 200. Separately, they assert that an administrator in another
 organisation, or in none, cannot see it.

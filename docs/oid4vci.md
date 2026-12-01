@@ -26,9 +26,9 @@ OID4VCI separates two roles:
 - The **Authorization Server** issues the access token that credential endpoint
   will accept.
 
-Signari began as the second, with the **Pre-Authorized Code grant** and the
-**Credential Offer** that carries it. It is now both: see [the Credential Issuer
-half](#the-credential-issuer-half).
+Signari plays both. It is the Authorization Server for the **Pre-Authorized Code
+grant** and the **Credential Offer** that carries it, and the Credential Issuer: see
+[the Credential Issuer half](#the-credential-issuer-half).
 
 An endpoint enters a metadata document only once it works.
 
@@ -65,8 +65,7 @@ states**, and an implementation must not treat them as one.
 
 `TxCode` is therefore a pointer. `StoredCode` carries an explicit `RequiresTxCode`,
 instead of deriving it from whether some stored value is non-empty. Deriving it
-would turn a required check into an optional one, and only a test written for
-that case would notice.
+would turn a required check into an optional one.
 
 The converse is enforced too. A transaction code arriving for an offer that never
 asked for one is refused. A wallet sending one means it and the issuer disagree
@@ -80,21 +79,11 @@ size an input box. So unbounded guessing would remove the protection.
 The limit is **per pre-authorized code**, unlike the device flow's. A device flow
 user code is drawn from one space shared by every device. So an attacker guessing
 there is attacking the *space*, and the limit belongs on the guesser. That is why
-that one is per-address, and why a global limit there was a denial of service,
-since fixed.
+that one is per-address: a global limit there would be a denial of service.
 
 A transaction code belongs to one offer. An attacker is attacking *that offer*. So
 a per-address limit would let them change address, while a per-code limit ends
 the offer. Five attempts, then the offer is spent.
-
-Each of these deliberate faults was caught by a test:
-
-| Mutation | Test that caught it |
-|---|---|
-| Derive "requires tx_code" from the value rather than the flag | `TestAnEmptyTxCodeObjectStillRequiresAValue` |
-| Accept a transaction code that was never asked for | `TestATransactionCodeArrivingUnaskedIsRefused` |
-| Allow unlimited transaction code guesses | `TestGuessingTheTransactionCodeEndsTheOffer` |
-| Let a redeemed code be used again | `TestAPreAuthorizedCodeIsSingleUseAndShortLived` |
 
 ## Storage
 
@@ -116,8 +105,7 @@ no `tx_code` object", as distinct from "it had an empty one".
 > when a form of Client Authentication that relies on this parameter is used**.
 
 So a conformant wallet redeems with `grant_type` and `pre-authorized_code`, and
-nothing else. Signari's token endpoint resolved a client before it dispatched on
-the grant type. That would have refused every such request as `invalid_client`.
+nothing else.
 
 There is still a client, because a token needs an audience, scopes and a lifetime.
 It is chosen when the **offer** is minted, by the administrator who knows which
@@ -175,12 +163,10 @@ It is checked when the offer is **minted**, not only when it is redeemed.
 Otherwise the holder would find out at redemption, after scanning the QR code,
 and could do nothing about it.
 
-A review of this found that the **device grant was not checked anywhere**. Any
-registered client could run a device flow, whatever it was registered for, and
-the default value of `grant_types` does not include it. Both endpoints now check.
+The device grant is checked too, at both of its endpoints: a client must be
+registered for it, and the default value of `grant_types` does not include it.
 The check for every grant the token endpoint dispatches lives in one place, not
-repeated per handler, where the device check had been missed. See [Device
-authorization grant](device-flow.md).
+repeated per handler. See [Device authorization grant](device-flow.md).
 
 ## Order of operations at redemption
 
@@ -203,7 +189,7 @@ can tell a code that never existed from one already spent.
 
 ## The Credential Issuer half
 
-Everything above is the authorization server. This is the other role: Signari now
+Everything above is the authorization server. This is the other role: Signari
 **mints the credential**. It serves these endpoints:
 
 ```
@@ -215,7 +201,7 @@ GET  /oid4vci/offer/{handle}                 §4.1.3 — unauthenticated
 GET  /.well-known/openid-credential-issuer   §12.2
 ```
 
-Format: **SD-JWT VC**, `draft-ietf-oauth-sd-jwt-vc-18` (10 August 2026).
+Format: **SD-JWT VC**, `draft-ietf-oauth-sd-jwt-vc-18` (3 August 2026).
 
 ### Which tokens it accepts
 
@@ -246,11 +232,6 @@ it, introspection reports it inactive to every caller, and token exchange and
 transaction tokens refuse it as a subject or an actor. A wallet that wants an
 ordinary token has to sign somebody in.
 
-**Until October 2026 this endpoint accepted any access token audienced to the
-issuer.** A sign-in token from an unrelated client minted any configuration for
-its subject, bound to whatever key the caller proved. A token its client had
-revoked kept minting until it expired.
-
 ### Why SD-JWT rather than a plain signed credential
 
 An ordinary credential is all-or-nothing. To prove you are over 18, you hand over a
@@ -278,7 +259,7 @@ An issued credential looks like:
 
 Hashing the decoded JSON instead produces a plausible digest, and a credential no
 verifier will accept. The specification publishes a test vector for this, and
-`TestTheSpecificationsOwnDigestVector` uses it:
+Signari's digest matches it:
 
 | | |
 |---|---|
@@ -299,7 +280,7 @@ Two related details:
 bound to. Without that, a credential is a bearer token: whoever copied it could
 present it.
 
-Appendix F.1's rules are each enforced, and each tested:
+Appendix F.1's rules are each enforced:
 
 | Rule | Why refusing matters |
 |---|---|
@@ -329,24 +310,20 @@ nonce establish freshness. A nonce that can be presented twice establishes it
 once, so it is spent in the statement that reads it.
 
 It is spent once per request, not once per proof. A batch's proofs, each for a key
-of its own, carry the one nonce the wallet fetched, and that is no replay. Spent at
-the first proof, it refused the second, so no batch could be issued until November
-2026.
+of its own, carry the one nonce the wallet fetched, and that is no replay.
 
 A nonce already spent, or never given out, is answered `invalid_nonce`. After
 that, "the wallet should retrieve a new c_nonce value" (§8.3.1.2). A proof with no
-nonce at all is `invalid_proof`. Both were `invalid_proof`, which tells a wallet
-to give up. A request with no `proofs` is `invalid_proof` too, "if the field is
-missing", where it was `invalid_credential_request`.
+nonce at all is `invalid_proof`. A request with no `proofs` is `invalid_proof` too,
+"if the field is missing".
 
 The endpoint is **unauthenticated**, as §7.1 states. A wallet needs the nonce
 *before* it can build the proof that the token-bearing request depends on.
 
-The nonce is also **not organisation-scoped**. Migration 0081 scoped it and 0082
-took that back, because it forced an unauthenticated endpoint to guess an
-organisation. A `c_nonce` proves freshness and identifies nobody. Which
-organisation a credential is issued for comes from the access token's subject, at
-an endpoint where there is one.
+The nonce is also **not organisation-scoped**. Scoping it would force an
+unauthenticated endpoint to guess an organisation. A `c_nonce` proves freshness
+and identifies nobody. Which organisation a credential is issued for comes from
+the access token's subject, at an endpoint where there is one.
 
 ### Defining what this issuer mints
 
@@ -372,10 +349,10 @@ Claim names come from a fixed list (`sub`, `email`, `email_verified`,
 anybody. So what may appear is chosen, and does not follow whatever the
 `core.users` table holds.
 
-### Verified end to end
+### An example credential
 
-A wallet script, with one EC key, `openssl` and no libraries, was run against a
-live server:
+A wallet that redeems an offer for a configuration like the one above receives an
+SD-JWT VC. Decoded, it reads like this:
 
 ```
 c_nonce: ZvzT7BS1g4bu4dbY...
@@ -391,8 +368,9 @@ disclosures the holder may reveal:
   preferred_username = 'holder@vci-e2e.test'  digest in _sd: True
 ```
 
-The access token was obtained by redeeming a pre-authorized code **with no
-`client_id`**, which is the ordinary wallet case §6.1 describes.
+In this example, the wallet redeemed the pre-authorized code **with no
+`client_id`** for its access token. That is the ordinary wallet case §6.1
+describes.
 
 ## An offer too big for a QR code
 
@@ -718,9 +696,6 @@ at the credential endpoint with `credential_request_denied`, before a proof spen
 its nonce. A claim not marked mandatory and not carried is left out, as the
 wallet allowed.
 
-Until November 2026, nothing decoded `claims`. So a wallet that marked a claim
-mandatory was given a credential without it, with no error.
-
 ## `x5c` key proofs
 
 A proof may name its key with an `x5c` chain, leaf first, instead of `jwk`. The
@@ -758,8 +733,7 @@ vouches for a wallet's keys is the wallet's provider, which is the party that
 vouches for the wallet.
 
 The credential endpoint reads the organisation's attesters for every request, so
-one added or removed holds at the next credential. Until October 2026 it read
-none, and every attested proof was refused.
+one added or removed holds at the next credential.
 
 An attestation is accepted when it is offered. To *require* one for a credential,
 define it with `-require-key-attestation`:
@@ -780,18 +754,11 @@ member "MUST NOT be present" when the issuer does not require one
 one the proof is signed with is refused, for every key source.
 
 
-## SD-JWT reviewed against RFC 9901 (August 2026)
-
-### The core specification is no longer a draft
+## SD-JWT and RFC 9901
 
 `draft-ietf-oauth-selective-disclosure-jwt` was published as **RFC 9901,
 "Selective Disclosure for JSON Web Tokens", Internet Standards Track, November
-2025**. Signari's code still cited the draft nine months later.
-
-### The code is conformant; the citations were not
-
-The review found **no defect in the implementation**. Every issuer-side
-requirement holds:
+2025**. Every issuer-side requirement of it holds:
 
 | RFC 9901 | |
 |---|---|
@@ -808,8 +775,7 @@ requirement holds:
 The salt is what stops a verifier confirming a withheld claim by hashing
 candidate values until one matches a digest. For a claim with few possible
 values, such as a date of birth, a postcode or a boolean, that search is short.
-`TestTheSaltCarriesTheEntropyTheRFCRequires` checks that each salt holds at least
-128 bits, and that salts do not repeat.
+Each salt holds at least 128 bits, and salts do not repeat.
 
 Disclosures are JSON-encoded with HTML escaping **off**, so `<`, `>` and `&` stay
 as they are. Go's default encoder would rewrite each as a Unicode escape. Hashing
@@ -818,25 +784,5 @@ verifier hashes the string as received. Escaping is off for anything that
 re-serialises a Disclosure before hashing, and for somebody reading a credential
 by hand.
 
-`TestValuesContainingHTMLCharactersHashPortably` decodes the base64 directly,
-which is what a verifier hashes under §4.2.3.
-It checks for `\u003c` and `\u0026`, and fails if either appears.
-
 **RFC 9901's verifier requirements do not apply to Signari.** Signari issues, and
 `Split` and `Parse` have no production callers.
-
-### Section numbers that moved, and a date
-
-The numbering shifted between SD-JWT VC drafts, and the citations were not
-updated:
-
-| cited | actual |
-|---|---|
-| `typ` at §3.2.1 | **§2.2.1** |
-| Registered claims red list at §3.2.2.2 (×4 sites) | **§2.2.2.3** |
-| salt entropy at §4.2.1 | **§9.3** |
-| draft-18 dated 10 August 2026 | **3 August 2026** |
-
-It is not a code defect. But the comments in this codebase explain the reasoning,
-and a reviewer sent to §3.2.2.3 finds a section about something else and cannot
-check the claim. RFC 9901's own numbering is unchanged from the draft.

@@ -49,39 +49,6 @@ Transmitting is the simpler half of Shared Signals: "a session was revoked here,
 tell the applications". Receiving means acting on another service's word about
 your own people, so this page is about checking that word before acting on it.
 
-## Conformance with RFC 8417 and RFC 8935
-
-Signari had these defects, two of them MUSTs:
-
-| Finding | Where | Status |
-|---|---|---|
-| **Errors answered `401`.** RFC 8935 §2.3: *"When the SET Recipient detects an error parsing, validating, or authenticating a SET ... SHALL respond with an HTTP Response Status Code of 400"* | 8935 §2.3 | **fixed** |
-| **No `Content-Language` header.** §2.3 says the error response **MUST** include one | 8935 §2.3 | **fixed** |
-| **`exp` was ignored.** RFC 8417 §2.2: it is *"the time after which the JWT MUST NOT be accepted for processing"*. NOT RECOMMENDED in a SET, but not advisory when present. A deliberately time-boxed event was being acted on afterwards | 8417 §2.2 | **fixed** |
-| **Multiple event entries were refused outright.** §2.2 forbids expressing multiple *independent* logical events; it permits several entries describing **one** event, which is how CAEP profiles convey detail. Signari was rejecting conforming transmitters | 8417 §2.2 | **fixed** |
-| Unregistered error code `internal_error` | 8935 §2.4 | **fixed** |
-
-### On the error-code decision
-
-Answering `401` with a uniform body was a deliberate choice. It avoided telling an
-unauthenticated caller which issuers Signari is configured for. The RFC prescribes
-`400` with registered codes that distinguish `invalid_issuer` from
-`invalid_audience` from `invalid_key`.
-
-Signari now follows the RFC. A partner whose transmitter is misconfigured needs to
-know which check refused its token. What remains disclosed, "this deployment has a
-source for issuer X", can be learned only by guessing an exact issuer URL.
-Interoperability and debugging were judged to outweigh it.
-
-### On multiple entries
-
-The original concern was that applying part of a token leaves an unclear state.
-Refusing such tokens addressed it, but also rejected conforming transmitters.
-
-Every entry is now applied inside the one transaction, which makes partial
-application impossible. Every entry must also be permitted: a source allowed to
-report one thing must not smuggle another alongside it.
-
 ## The endpoint is unauthenticated
 
 A transmitter pushes without credentials: the signature is the credential. That is
@@ -124,13 +91,29 @@ an issuer we have no source for
 ```
 
 A token may carry several entries in `events` when they describe one event, as
-CAEP profiles do. Every entry must be one the source may send, and all of them
-are applied in one transaction.
+CAEP profiles do. RFC 8417 §2.2 forbids expressing several *independent* events in
+one token, and permits several entries describing **one** event. Every entry must
+be one the source may send, so a source allowed to report one thing cannot smuggle
+another alongside it. All of them are applied in one transaction, so a token is
+never applied in part.
 
 One signed `session-revoked` ends every live session of the person it names. The
 sessions end with `revocation_reason = shared_signal`. That is named distinctly
 from a sign-out, because the two mean different things to whoever reads the audit
 trail.
+
+## How a refused token is answered
+
+A refused token is answered `400`. RFC 8935 §2.3 says a recipient that "detects an
+error parsing, validating, or authenticating a SET ... SHALL respond with an HTTP
+Response Status Code of 400". The body carries an error code that RFC 8935 §2.4
+registers, such as `invalid_issuer`, `invalid_audience` or `invalid_key`. The
+response has the `Content-Language` header §2.3 requires.
+
+The codes tell a partner whose transmitter is misconfigured which check refused
+its token. What they disclose, "this deployment has a source for issuer X", can be
+learned only by guessing an exact issuer URL, and interoperability and debugging
+outweigh that.
 
 ## Two organisations, one transmitter
 
@@ -149,15 +132,6 @@ audience check is.
 | `aud` lists several audiences that reach two organisations' sources | `400 invalid_audience`, and nothing is acted on. An event addressed to two organisations names nobody in particular |
 | `aud` names a recipient here that does not accept this `iss` | `400 invalid_issuer`, RFC 8935 §2.4's "the SET Issuer is invalid for the SET Recipient" |
 | `aud` names no recipient here | `400 invalid_audience`, "the SET Audience does not correspond to the SET Recipient" |
-
-Until October 2026 the source was found by issuer alone, and whichever
-organisation's row the database returned answered for both. The other
-organisation's events were refused for their audience, so it received nothing.
-
-Had the two shared an audience, its events would have verified, and been resolved in
-the first organisation's directory. That would have signed out somebody else's
-people. The upgrade migration refuses to run while two organisations hold one pair,
-and names them, because which of them keeps it is the administrator's decision.
 
 ## Replay
 
@@ -214,7 +188,7 @@ verification.
 
 | SSF 1.0 section | Status |
 |---|---|
-| §4.1 SET format, explicit typing, `iss`, forbidden `exp`/`sub` | implemented, and reviewed above |
+| §4.1 SET format, explicit typing, `iss`, forbidden `exp`/`sub` | implemented |
 | §6.1.1 Push delivery over HTTP | implemented, both directions |
 | §6.1.2 Poll delivery | implemented **as transmitter** (`POST /ssf/poll`); this receiver does not pull from an upstream queue |
 | §7.1 / §7.2 Transmitter configuration metadata | implemented, served at `/.well-known/ssf-configuration` |
@@ -228,9 +202,7 @@ verification.
 A deployment that expects to create a stream with Signari over the wire is
 refused, because an administrator creates it.
 
-Signari advertises only what is built. User-Managed Access
-([UMA](glossary.md#uma)) follows the same rule: there is no claims gathering, so
-`need_info` is never returned.
+Signari advertises only what is built.
 
 ## SSF 1.0 requirements
 
@@ -271,12 +243,11 @@ JWTs", is covered by all three of its checks.
 
 ### The transmitter's configuration metadata
 
-Signari transmits SETs, but
-published no `/.well-known/ssf-configuration`, so §7.1's document did not exist
-here. A receiver had no way to learn Signari's issuer, signing keys or delivery
-method without an administrator telling it out of band.
+As a transmitter, Signari publishes §7.1's document at
+`/.well-known/ssf-configuration`. A receiver learns Signari's issuer, signing keys
+and delivery method from it, without an administrator telling it out of band.
 
-Two details from §7.1 decided the shape:
+Two details from §7.1 decide its shape:
 
 - **`spec_version` is needed in practice.** "If absent, the Transmitter is
   assumed to conform to `1_0-ID1` version of the specification", which is an
@@ -288,21 +259,19 @@ Two details from §7.1 decided the shape:
 
 Implemented in `internal/ssf/metadata.go`, served at `internal/httpapi/ssfmetadata.go`.
 
-When this was written, the §8 management endpoints were omitted: `configuration_endpoint`,
-`status_endpoint`, `add_subject_endpoint` and `remove_subject_endpoint`. They did
-not exist yet. `verification_endpoint` came first, since it changes nothing about a
-stream ([asking whether a stream works](ssf-caep.md#asking-whether-a-stream-works)).
-All five are advertised now that each one works. A receiver can read and change its
-own stream through them, but not create or delete one.
+The document advertises the five §8 management endpoints: `configuration_endpoint`,
+`status_endpoint`, `add_subject_endpoint`, `remove_subject_endpoint` and
+`verification_endpoint` ([asking whether a stream
+works](ssf-caep.md#asking-whether-a-stream-works)). A receiver can read and change
+its own stream through them, but not create or delete one.
 
-`authorization_schemes` is still omitted. A receiver authenticates to these
+`authorization_schemes` is omitted. A receiver authenticates to these
 endpoints as its stream's client, with HTTP Basic or a certificate, and neither is
 the access token that §7.1.1's OAuth example describes.
 
 Advertising a configuration endpoint that answers 404 is worse than advertising
-nothing, because the receiver will call it. Signari has followed this rule since
-its OpenID Connect ([OIDC](glossary.md#oidc)) discovery once advertised three
-endpoints that did not exist.
+nothing, because the receiver will call it. So an endpoint is advertised only once
+it works.
 
 `default_subjects` is omitted for a different reason. §7.1 permits exactly two
 values, "If present, the value MUST be either `ALL` or `NONE`", and neither
@@ -393,9 +362,8 @@ turns too.
 
 ## §3 Subject Identifiers
 
-Section 3 of SSF 1.0 decides who an event is about.
-
-### The defect: our events did not carry a top-level `sub_id`
+Section 3 of SSF 1.0 decides who an event is about, and puts the subject at the
+**top level** of the SET:
 
 > §3.1: "claim named `sub_id` MUST be used to describe the primary subject of the
 > event."
@@ -403,94 +371,42 @@ Section 3 of SSF 1.0 decides who an event is about.
 > §3.1.1: "MUST include the top-level `sub_id` claim **even for these existing
 > event types**."
 
-The existing event types are CAEP and RISC, which is everything Signari emits.
-`Mint` put the subject **inside the event object**, as `subject`:
+The existing event types are CAEP and RISC. They are everything Signari emits, and
+they cover the events transmitters send.
 
-```json
-{"iss":"...","jti":"...","events":{"...session-revoked":{"subject":{...}}}}
-```
+### The events Signari sends
 
-That is the pre-1.0 CAEP shape. A receiver written against SSF 1.0 reads the top
-level, finds no `sub_id`, and cannot determine which principal the event concerns.
-So a session-revoked notice either fails validation, or revokes nothing.
-
-Adding `spec_version: "1_0"` to the transmitter metadata made this worse. That was
-correct, since omitting the field means a receiver assumes the `1_0-ID1` draft. But
-this engine then advertised conformance to Final, while still emitting draft-shaped
-subjects.
-
-Fixed. `sub_id` is now a top-level claim carrying format, `iss` and `sub`.
-
-The event-level `subject` is kept alongside it. Section 3.1.2 forbids it only for
-*new* event types. Section 3.1.1 requires the top-level claim for the existing
-CAEP and RISC types, without forbidding the old one.
+Each event Signari sends carries `sub_id` as a top-level claim, with format, `iss`
+and `sub`. The event-level `subject`, the pre-1.0 CAEP shape, is kept alongside
+it. Section 3.1.2 forbids it only for *new* event types. Section 3.1.1 requires the
+top-level claim for the existing CAEP and RISC types, without forbidding the old
+one.
 
 Emitting both is conformant, and more interoperable. A 1.0 receiver reads
 `sub_id`, an older one reads `subject`, and neither is broken by the other. The code
 carries a note: if this engine ever defines an event type of its own, §3.1.2 applies,
 and the line must not be copied.
 
-### The receiver was reading them in the wrong order
+### Where the receiver reads a subject
 
-`rawSubject` accepted both keys, and tried **`subject` first**.
+The receiver reads a subject from the top-level `sub_id` and from the event body.
+Within the event body, it reads `sub_id` before `subject`.
 
-For a well-formed event that makes no difference. For an event carrying both, it
-does: Signari would act on `subject` while a conformant 1.0 receiver acts on
-`sub_id`. So two receivers could sign out two different principals for one
-signed token.
+The event body wins when it carries a subject, because a transmitter using the
+pre-1.0 in-event shape puts it there. `subjectFrom` makes the same argument about
+`sub_id` versus `subject`: *"a receiver that only understands one silently ignores
+half the transmitters in the world."* Preferring the top level would only move the
+problem.
 
-Now `sub_id` comes first, and an event whose two subjects **disagree** is refused
-outright, citing §3.1.4: "Each Subject Member MUST refer to exactly one Subject
-Principal." Both keys naming the *same* subject is what Signari emits, and stays
-acceptable.
+Two subjects that **disagree** are refused outright, citing §3.1.4: "Each Subject
+Member MUST refer to exactly one Subject Principal." That holds between `sub_id`
+and `subject` within an event, and between the top level and the event body.
+Otherwise the subject Signari chose would decide who gets signed out, and two
+receivers could sign out two different principals for one signed token. Both
+naming the *same* subject is what Signari emits, and is accepted.
 
-## Reading the top-level subject
-
-SSF 1.0 puts the subject at the **top level** of the SET:
-
-> §3.1: "claim named `sub_id` MUST be used to describe the primary subject of
-> the event."
->
-> §3.1.1: "MUST include the top-level `sub_id` claim even for these existing
-> event types"
-
-The existing event types are CAEP and RISC, which covers the events transmitters
-send.
-
-Signari's transmitter was fixed for this first. Its comment gives the reason. The
-subject used to travel inside the event object, in the pre-1.0 CAEP shape. So *"a conformant SSF 1.0 receiver reading the top level found nothing
-and could not tell who the event was about."*
-
-Signari's receiver had the same problem. It read `c.Events[type]` and nothing
-else. `subjectFrom` looked for `sub_id` or `subject` inside the event body. The
-top-level claim was decoded into `c.SubID`, and used by no code at all.
-
-So a conformant SSF 1.0 transmitter, including Signari talking to itself, could send
-a `session-revoked` event that verified and named no one. The signature was
-valid, the issuer and audience matched, `jti` was present, `iat` was sane, and
-`exp` and `sub` were correctly absent. Every check this subsystem performs said yes,
-and the resulting `Subject` was the zero value.
-
-Nothing was refused, and nothing was revoked. The session stayed alive after a
-transmitter said to end it, the event was reported as a success, and nothing
-recorded the failure.
-
-### What was done
-
-The event body still wins when it carries a subject, because a transmitter using
-the pre-1.0 in-event shape puts it there. And `subjectFrom` already makes the
-argument about `sub_id` versus `subject`: *"a receiver that only understands one
-silently ignores half the transmitters in the world."* Preferring the top level
-would only have moved the problem.
-
-A top-level subject that contradicts the event's own is refused. §3.1.4, "Each
-Subject Member MUST refer to exactly one Subject Principal", was already enforced
-*within* an event, between `sub_id` and `subject`. Reading the top level adds a
-second place where the same contradiction can occur, so it is refused there too.
-Otherwise the subject Signari chose would decide who gets signed out.
-
-Because of that check, precedence between the two cannot be observed when both are
-present. Disagreement is refused, and agreement makes the choice moot.
+Because of that check, precedence between the two levels cannot be observed when
+both are present. Disagreement is refused, and agreement makes the choice moot.
 
 ### Comparing `iss` as well as `sub`
 
@@ -498,12 +414,9 @@ The member-by-member comparison is `subjectsDiffer`, and it compares `iss` as we
 as `sub`.
 
 `iss_sub` is *issuer-scoped*: `user-42` at `transmitter.test` and `user-42` at
-`evil.test` are different people. A comparison blind to `iss` reads them as the
-same principal.
-
-So a transmitter could name its own person in the event body, and somebody else's at
-the top level. The pair would be accepted as consistent. The within-event check had
-the same flaw since it was written.
+`evil.test` are different people. A comparison blind to `iss` would read them as
+the same principal. A transmitter could then name its own person in the event body,
+and somebody else's at the top level, and the pair would be accepted as consistent.
 
 ## Complex subjects, subject removal and probing
 
@@ -521,13 +434,7 @@ specification's own example:
 }
 ```
 
-`subjectFrom` read `format`, `iss`, `sub` and `email` off the object directly.
-Against this, all four are absent. So it returned an empty Subject with
-`Format: "complex"`, and `ResolveSSFSubject` had no case for that format. The event
-was recorded `no_matching_user`, while revoking nothing.
-
-This is the same failure as the top-level `sub_id` defect above, by a different
-route. The first fix was correct, but it assumed one subject shape.
+The receiver resolves a Complex Subject through its `user` member.
 
 Reading the `user` member is not a choice among candidates. §3.3.1: *"All members
 within a Complex Subject MUST represent attributes of the same Subject Principal.
@@ -575,18 +482,8 @@ only as an endpoint Signari serves as a transmitter.
 
 ## Where the profile is stricter than RFC 8417
 
-Signari's Shared Signals receiver accepts Security
-Event Tokens (SETs) from another service. A SET is a signed [JSON Web Token
-(JWT)](glossary.md#jwt) that describes one security event.
-
-Signari implements **Shared Signals Framework Specification 1.0, published 29
-August 2025**, which is the current version.
-
-### Two defects
-
-The receiver was written against **RFC 8417 alone**. The Shared Signals Framework
-is a *profile* of RFC 8417, and it is stricter in two places the code did not
-handle.
+The Shared Signals Framework is a *profile* of RFC 8417, and it is stricter in two
+places. The receiver follows the profile in both.
 
 **§4.1.7: `exp` is forbidden, not only discouraged.**
 
@@ -594,17 +491,12 @@ handle.
 > against confusion with other JWTs, as described in Sections 4.5 and 4.6 of
 > [RFC8417].
 
-RFC 8417 §2.2 on its own only makes `exp` NOT RECOMMENDED, and the code cited
-that. It then honoured the claim when present, refusing a SET whose expiry had
-passed. That was a deliberate earlier fix, and the comment recorded why. A
-transmitter that deliberately time-boxed an event had found Signari acting on it
-afterwards.
+RFC 8417 §2.2 on its own only makes `exp` NOT RECOMMENDED. SSF forbids it so that
+a SET cannot be shaped like an ID token, not to time-box an event. A SET with a
+future expiry is as confusable as an expired one, so a SET carrying `exp` is
+refused, whatever its value.
 
-But SSF forbids `exp` so that a SET cannot be shaped like an ID token, not to
-time-box an event. So honouring the claim is not enough. A SET with a future
-expiry is as confusable as an expired one, and Signari accepted it.
-
-**§4.1.2: a top-level `sub` is forbidden, and Signari did not check for it.**
+**§4.1.2: a top-level `sub` is forbidden.**
 
 > The JWT "sub" claim MUST NOT be present in any SET containing an SSF event.
 
@@ -613,17 +505,13 @@ section opens: *"Of particular concern is the possibility that SETs are confused
 for other kinds of JWTs."* An SSF event names its subject in `sub_id`. A top-level `sub` is the shape
 of an ID token.
 
-Signari checks `typ: secevent+jwt`, which is the primary confusion defence, and
-which would already refuse an actual ID token. The profile adds these two because
-typ checking is not universal. Its stated purpose is defence in depth, and Signari
-had implemented one layer of it and not the other two.
-
-Both are now refused outright. `Subject` is parsed as a `*string` so that
+A SET carrying `sub` is refused. `Subject` is parsed as a `*string` so that
 `"sub": ""` is distinguishable from an absent claim: an empty string is still a
 `sub` claim.
 
-An implementation of a profiled specification has two documents to satisfy. The
-profile adds restrictions the base RFC calls optional.
+Signari checks `typ: secevent+jwt`, which is the primary confusion defence, and
+which would already refuse an actual ID token. The profile adds these two because
+typ checking is not universal. Its stated purpose is defence in depth.
 
 ## Forged and malformed tokens
 
@@ -641,13 +529,7 @@ RFC 7519 §4.1.3 says the same for every JSON Web Token ([JWT](glossary.md#jwt))
 And **three of the Shared Signals specification's own example SETs use the string
 form**: Figures 8, 9 and 10 all carry `"aud": "636C69656E745F6964"`.
 
-Signari parsed it as `[]string` only. The consequence is worse than a failed
-audience check. Go's `encoding/json` reports a type mismatch, so the **whole claim
-set** fails to unmarshal, and the receiver answers `malformed claims`. An
-administrator connecting a conformant transmitter is told their token is
-malformed, with nothing pointing at the audience, while every event is dropped.
-
-Fixed with a custom unmarshaller that accepts both forms, and the string form is
+Signari accepts both forms, through a custom unmarshaller, and the string form is
 still *checked*.
 
 ### What is refused, accepted and ignored
@@ -700,20 +582,20 @@ and §7.1's metadata entry:
 > which, if present in a Subject Member in an event, MUST be interpreted by a
 > Receiver."
 
-Signari implemented neither. The receiver read `format`, `iss`, `sub` and
-`email`, and ignored everything else.
+The receiver honours both. Each source has its own list of Critical members, and
+an event with one the receiver cannot process is discarded.
 
-### A scope defect
+### What a Critical member means
 
 Every other check in this receiver asks *is this event genuine*: signature, issuer,
 audience, `jti`, `iat`, allowed event types. This one asks whether the receiver
 understands what the event is about.
 
 A transmitter marking a `device` member Critical is saying the event concerns one
-device, rather than the whole account. Ignoring that member does not cause an
-error. It applies the right action to the wrong set of things: a session
-revocation scoped to one laptop is applied to every session the person has, and
-nothing reports it.
+device, rather than the whole account. Ignoring that member would not cause an
+error. It would apply the right action to the wrong set of things: a session
+revocation scoped to one laptop would be applied to every session the person has,
+and nothing would report it.
 
 ### The implementation
 
@@ -745,9 +627,7 @@ replay guard.
 The specification allows a subject to arrive three ways. A receiver that handles only
 one ignores events about people it should be acting on.
 
-- **Top-level `sub_id`** (§3.1). Reading only the inside of the event object was the
-  defect above. A conformant transmitter putting the subject at the top level had
-  every event accepted and applied to no one. Fixed in `beedd83`/`bbe776c`.
+- **Top-level `sub_id`** (§3.1), as well as a subject inside the event object.
 - **Complex subjects** (§3.3), resolved through the `user` member.
 - **`iss_sub`**, compared issuer-scoped. So `user-42` at `transmitter.test` and
   `user-42` at `evil.test` are two different principals, not one.

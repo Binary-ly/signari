@@ -123,7 +123,7 @@ Registration is held to these limits:
 | scopes | intersected with an allow-list, default `openid profile email` |
 | client type | public unless `-allow-confidential` |
 | initial access tokens | optional use count, optional expiry, revocable with `registration revoke` |
-| rate limit | 20 attempts per address per hour, counted before anything else, then a shared allowance of three a second that only a caller allowed to register can spend. The shared allowance used to be spent before that check, so anybody could exhaust it with invalid requests |
+| rate limit | 20 attempts per address per hour, counted before anything else, then a shared allowance of three a second that only a caller allowed to register can spend |
 
 At the ceiling, registration is **refused**. Signari never deletes an existing
 application to make room for a new one.
@@ -141,8 +141,7 @@ asks for a `token_endpoint_auth_method` other than `none` gets a client secret i
 the response.
 
 The whole policy is written each time `registration enable` runs, so leaving the
-flag off turns it off again. Nothing could set it before, so every registered
-application was public whatever the policy said.
+flag off turns it off again.
 
 ## Redirect URIs are held to the same standard
 
@@ -171,9 +170,7 @@ checks, and has to list every redirect URI. An update cannot move the redirect
 URIs out of the sector the application already has.
 
 [Pairwise subjects](pairwise-subjects.md#clients-that-register-themselves) has the
-rules. Every response says the application's `subject_type`. Before, the field
-was dropped, so an application that asked for pairwise was handed the ID that
-every other application sees.
+rules. Every response says the application's `subject_type`.
 
 ## Managing a registration
 

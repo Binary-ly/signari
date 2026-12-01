@@ -51,9 +51,8 @@ by `keys rewrap-root`. It never travels in a request.
 
 `signari provider rotate -org <uuid> -hook authorize` prints a new one, and the
 old one stops verifying at once. So give your service the new secret in the same
-change. Registering the same hook again keeps the secret it had. A provider
-registered before October 2026 has none, and is called unsigned until it is
-rotated; `provider list` shows which.
+change. Registering the same hook again keeps the secret it had. A provider with
+no secret is called unsigned until it is rotated; `provider list` shows which.
 
 ## The contract
 
@@ -186,9 +185,6 @@ the same name, and so does a claim mapper's. No contributed claim may take a
 name the access token defines, `cnf` and `gid` among them, even when this token
 has none. A transaction token takes the veto and not the claims, because its
 members are fixed by its draft.
-
-Until October 2026 the hook was asked at the authorization code only. The claims
-it was allowed to contribute were checked and then thrown away.
 
 ## The `password_verify` hook
 
@@ -354,8 +350,7 @@ Several providers on one hook behave like this:
   and no name, the change is refused (`409 name_required`), never applied to
   whichever came first. With one, no name is needed.
 
-A provider registered without `-name` is called `provider-<hook>`, as every
-provider was before there could be two.
+A provider registered without `-name` is called `provider-<hook>`.
 
 ## What is not built yet
 

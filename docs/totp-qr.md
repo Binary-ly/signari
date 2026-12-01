@@ -16,9 +16,8 @@ People set up their own authenticator app from their account, at
 
 ## Why a QR code
 
-The page used to print a base32 secret and ask people to type it. Most people
-expect to scan a code with their phone's camera, and 32 characters are hard to
-type on a phone keyboard.
+Most people expect to scan a code with their phone's camera. A base32 secret of 32
+characters is hard to type on a phone keyboard.
 
 ## Enrolment never disturbs the factor you already have
 
@@ -49,10 +48,6 @@ methods. It removes the authenticator app under the same recent-sign-in rule.
 The holder is told on every channel they have, and the removal is audited as
 `mfa.totp_removed`. When it was their last second factor, the recovery codes go
 with it.
-
-Until October 2026, only an administrator could remove one. So somebody who had
-moved to a new phone was asked at every sign-in for an authenticator they no
-longer had.
 
 ## Failure behaviour
 

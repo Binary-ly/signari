@@ -192,9 +192,7 @@ person behind them sees an error page and is never sent to sign in.
 
 `/proxy/verify/redirect` answers a browser loading a page (`GET` or `HEAD`,
 accepting `text/html`) with `302` to sign in. It keeps the `401` for everything
-else, so an API client is not handed a redirect to a page it cannot use. Until
-October 2026 these recipes pointed at `/proxy/verify`, and `proxy check` passed
-them.
+else, so an API client is not handed a redirect to a page it cannot use.
 
 The recipes below are for Traefik 3.1 and Caddy 2.8.
 
@@ -362,17 +360,11 @@ three things:
 3. **Network, device and travel conditions are treated as unknown, so they
    refuse**. The request that reaches the verify endpoint comes from the proxy, so
    its address is the proxy's own. A `from_networks` rule checked against it would
-   let everybody in from inside the office the proxy sits in. Until October 2026
-   this held for the network and device conditions only. The travel condition read
-   the missing address as "not checked", counted that as met, and let everybody
-   through.
+   let everybody in from inside the office the proxy sits in.
 
 The answer is `403` and not `401`, because the person is signed in and may not
 reach this application. A `401` would send them back to sign in. Signari would let
 them through, and they would arrive here again, in a loop.
-
-Until October 2026 none of this was checked. Anyone who could sign in anywhere in
-the deployment passed every protected host of every organisation.
 
 ## An application on another domain
 
@@ -518,9 +510,6 @@ spelling of its path. So `deny /admin/**` refuses `/ADMIN/users` to an applicati
 that serves it as `/admin/users`. A `public` rule meets only the spelling written,
 so `public /static/**` does not open `/STATIC/` to anybody. No spelling gets more
 than the one the rule names.
-
-Until November 2026 every rule minded case. An application that did not had to be
-given each spelling a `deny` should cover.
 
 Two things are still yours to get right.
 
@@ -674,9 +663,6 @@ rechecks the live session on every request, so signing out of Signari revokes pr
 access immediately. Forward authentication cannot be used to outlive a sign-out.
 
 The recheck also reads the person. A session whose person is no longer active is
-refused, whichever path deactivated them.
-
-The check used to read only the session row. So a deactivation that ended no
-session left the proxy cookie working for the rest of its 30 minutes. One example is
-a [System for Cross-domain Identity Management (SCIM)](glossary.md#scim) PUT with
-`"active": false`.
+refused, whichever path deactivated them, even when the deactivation ended no
+session. One example is a [System for Cross-domain Identity Management
+(SCIM)](glossary.md#scim) PUT with `"active": false`.

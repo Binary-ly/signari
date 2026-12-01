@@ -65,11 +65,11 @@ credential IDs."*
 `signalUnknownCredential` is implemented too.
 
 §5.1.10.3 says to prefer `signalAllAcceptedCredentials` *"when the user is
-authenticated"*, and that is what Signari had. But a failed sign-in is when the
+authenticated"*, and Signari sends it then. But a failed sign-in is when the
 person is not authenticated. A person whose only passkey was deleted can never
 reach the authenticated path, so their device would keep offering that passkey.
 
-So a refused "assertion", the passkey's signed answer at sign-in, now names the
+So a refused "assertion", the passkey's signed answer at sign-in, names the
 credential it refused:
 
 ```json
@@ -174,8 +174,7 @@ cannot drift apart.
 
 ### The counter condition
 
-A "disjunction" is a condition joined by **or**, and a "conjunction" is one
-joined by **and**. This is §7.2 step 21, verbatim:
+A "disjunction" is a condition joined by **or**. This is §7.2 step 21, verbatim:
 
 > If `authData.signCount` is nonzero **or** `credentialRecord.signCount` is
 > nonzero, then run the following sub-step:
@@ -183,60 +182,41 @@ joined by **and**. This is §7.2 step 21, verbatim:
 > - **less than or equal to** `credentialRecord.signCount`: This is a signal, but
 >   not proof, that the authenticator may be cloned.
 
-Signari's code read:
-
-```go
-cloned := stored != 0 && presented != 0 && presented <= stored
-```
-
-That is an **and** where the specification has an **or**. The difference is
-exactly one case: a credential whose stored counter is non-zero, that now
-presents **zero**. This table shows every case:
-
-| stored | presented | Spec | Ours (before) |
-|---|---|---|---|
-| 0 | 0 | skipped | skipped |
-| 0 | N | valid | valid |
-| N | >N | valid | valid |
-| N | ≤N, non-zero | **signal** | signal |
-| **N** | **0** | **signal** | **ignored** |
-
-The last row is the one case that cannot be explained by an authenticator that
-does not implement counters, since this one was counting until this assertion.
-
-### Why the old condition was wrong
-
-The deviation was deliberate. A comment gave this reason:
-
-> A stored non-zero counter followed by zero is an authenticator that stopped
-> counting, not a clone — and rejecting it would lock out a user whose device was
-> replaced or firmware updated.
-
-But Signari does not reject such a sign-in. `internal/httpapi/passkey.go` treats
-`ErrCredentialCloned` as a warning. It logs, writes an
-`mfa.passkey_counter_regression` audit event, and then calls `completeSignIn`.
-The sign-in succeeds. There is no lockout to weigh against the signal, so the
-reason the comment gave did not apply.
-
-The fix turns the first `&&` into `||`, and brackets the pair:
+Signari checks the condition as the specification writes it, with an **or**:
 
 ```go
 cloned := (stored != 0 || presented != 0) && presented <= stored
 ```
 
+This table shows every case:
+
+| stored | presented | Result |
+|---|---|---|
+| 0 | 0 | skipped |
+| 0 | N | valid |
+| N | >N | valid |
+| N | ≤N, non-zero | **signal** |
+| **N** | **0** | **signal** |
+
+The last row cannot be explained by an authenticator that does not implement
+counters, since this one was counting until this assertion.
+
 Passkeys that always report zero are unaffected. Synced passkeys are among them,
 because a credential synced across devices cannot keep a coherent counter. Their
 stored value stays zero, so the disjunction stays false, and the sub-step is
-skipped as before.
+skipped.
 
 ### Handling a counter regression
 
-The handling did not change. A counter regression can be a clone, a
-malfunctioning authenticator, or a race between two concurrent assertions.
+A counter regression can be a clone, a malfunctioning authenticator, or a race
+between two concurrent assertions.
 
-It is recorded at WARN and audited, so an administrator can act on a *pattern*.
-It does not destroy a credential or refuse a sign-in, because a false positive
-there locks a legitimate person out of their own account.
+It is recorded at WARN and audited as `mfa.passkey_counter_regression`, so an
+administrator can act on a *pattern*. It never destroys a credential. The sign-in
+is refused, unless the organisation turns that off with
+`signari webauthn policy -refuse-cloned=false`, which records it and signs the
+person in. A false positive locks a legitimate person out of their own account,
+which is the reason to turn the refusal off.
 
 ## Which authenticators an organisation accepts
 
@@ -303,9 +283,8 @@ Two are still not enough where the organisation's sign-in flow takes no passkey
 alone, such as a flow that asks for the password on every sign-in. Removing the
 password there would leave the person a way in that the flow refuses.
 
-The directory's `delete userPassword` passes the same rule. It used to delete
-the password of somebody with no passkey at all, leaving an account nobody could
-sign in to. A person without a password sets one through account recovery.
+The directory's `delete userPassword` passes the same rule. A person without a
+password sets one through account recovery.
 Signing up with a passkey in place of a password is not built yet.
 
 ## A passkey that stops being backed up
@@ -323,4 +302,4 @@ another.
 
 They are told once per transition. The new state is stored with the sign-in, so
 the next one from it says nothing, until the passkey is backed up again and
-loses it again. Until October 2026, only the audit record was written.
+loses it again.

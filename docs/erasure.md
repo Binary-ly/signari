@@ -52,11 +52,6 @@ recent sign-in, confirmed by typing their address. It is audited as
 `account.deleted`, with one last message to the address. An organisation closes
 it with `stages: [deny]`.
 
-Until October 2026, an erasure only destroyed the key and deactivated the
-account, so it left all of those behind. A person who had never enrolled a
-second factor had no key at all, and was refused as unknown, with nothing
-erased.
-
 No one can undo an erasure, including the people who make Signari. An erased
 subject can never hold a key again: `LoadOrCreateSubjectKey` refuses to mint a
 replacement. Minting one would make new data readable under the same subject
@@ -117,8 +112,7 @@ The audit chain also survives. A shred destroys the subject's key and rewrites n
 audit row. Audit rows name people by subject ID only, never by address. So there
 is nothing personal in them for a shred to remove, and no link it breaks.
 
-The chain hashes the plaintext `detail`. There is no ciphertext column: a
-`detail_enc` column that nothing ever wrote was dropped in October 2026. Anything
+The chain hashes the plaintext `detail`. There is no ciphertext column. Anything
 personal written into `detail` would therefore survive a shred, which is why
 nothing personal is written there.
 

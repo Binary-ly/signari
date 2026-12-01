@@ -91,17 +91,15 @@ outpost is for, so these controls keep a token from being used for anything else
   With no group set, everybody behind the outpost sees only their own entry. The
   outpost reads the group from the core when it starts, so restart it after a
   change. `SIGNARI_LDAP_SEARCH_GROUP` is for the engine's own LDAP listener. An
-  outpost ignores it, and logs that it did. **Until migration 0142** the outpost
-  enforced its group itself, and the token used directly against the core listed
-  every account in the organisation.
+  outpost ignores it, and logs that it did.
 
   A bind proof lasts eight hours. That limit is not the control: the person it
   names is read again, status and groups, on every use. After eight hours the
   outpost's searches fail, and the client binds again. An outpost older than its
   core sends no proof, so it can still bind but not search until it is upgraded.
 - **Somebody under a multi-factor authentication ([MFA](glossary.md#mfa)) mandate is
-  refused** when their organisation is set to `refuse_when_mfa`. That is the default
-  since migration 0128. LDAP and RADIUS carry only a password. See [a password
+  refused** when their organisation is set to `refuse_when_mfa`. That is the
+  default. LDAP and RADIUS carry only a password. See [a password
   alone, and a second factor](ldap.md#a-password-alone-and-a-second-factor).
 
 ## Taking one out of service
@@ -144,8 +142,7 @@ credential: a bind or a search is answered `unavailable` (52), and a search does
 come back empty.
 
 Answering "wrong password" during a network outage would send people to reset
-passwords they typed correctly. Until November 2026 that is what a bind did: the
-outpost knew the difference, and the directory in front of it did not.
+passwords they typed correctly.
 
 A RADIUS outpost that cannot ask the core answers nothing at all, so a device goes
 on to its next server. An Access-Reject would tell the person their password is
@@ -177,10 +174,10 @@ since that is expected during a rolling upgrade.
 ## Where a bind came from
 
 An outpost tells the core the address a bind reached it from. The socket at the core
-is the outpost's. So without this, everybody behind it had no per-address budget,
-and one host could go on guessing by changing usernames.
+is the outpost's. So without this, everybody behind it would have no per-address
+budget, and one host could go on guessing by changing usernames.
 
-Now the failed sign-in budget applies to that address, as it does on the engine's
+The failed sign-in budget applies to that address, as it does on the engine's
 own listener. When it is spent, the client is answered `busy`.
 
 The core takes the outpost's word for the address, so whoever holds a stolen
@@ -194,9 +191,7 @@ everybody on an access point would lock a building out.
 Each password an outpost checks is recorded once in the audit trail, as
 `login.succeeded` or `login.failed`. Its `via` is set to the protocol it arrived on
 (`ldap` or `radius`), `outpost` to the outpost's name, and for a failure the
-`reason`. Until November 2026 a RADIUS outpost's sign-ins were recorded as LDAP
-binds naming no outpost. Every wrong password was recorded twice, which the sign-in
-counts on `/metrics` doubled too.
+`reason`.
 
 ## RADIUS
 
@@ -260,14 +255,9 @@ WantedBy=multi-user.target
 The key `-tls-key` names is read as `User=signari`, so it belongs to that account,
 with mode 600.
 
-This unit was run as written on Ubuntu 24.04 with systemd 255, against a core on
-another machine. LDAPS binds were answered, and an outpost that was killed was
-started again. With its core unreachable for thirty seconds, it kept trying, and
-served again when the core came back.
-
-Until November 2026 the unit had neither `StartLimitIntervalSec=0` nor
-`RestartSec`. In that run, systemd stopped after five quick failures ("Start request
-repeated too quickly"), and left the outpost down after the core returned.
+The unit works as written on Ubuntu 24.04 with systemd 255. If the outpost is
+killed, systemd starts it again. While its core is unreachable, it keeps trying,
+and it serves again when the core comes back.
 
 To run a RADIUS outpost in a container instead, use a Compose file such as this one:
 
@@ -292,13 +282,12 @@ secrets:
 
 A core whose certificate an internal authority issued needs that authority given to
 the outpost. Add one more secret, `ca`, from its PEM file, and
-`SIGNARI_CA_BUNDLE: /run/secrets/ca` beside the token. Until November 2026 the
-outpost trusted the system's roots alone, and could not reach such a core at all.
+`SIGNARI_CA_BUNDLE: /run/secrets/ca` beside the token.
 
-This template was run that way, in a Linux virtual machine against a core on its
-host. A RADIUS client's right password was answered Access-Accept, and a wrong one
-Access-Reject. Each had a correct Response Authenticator and Message-Authenticator.
-A request under the wrong shared secret was not answered.
+In this container, the outpost answers a RADIUS client's right password with
+Access-Accept, and a wrong one with Access-Reject. Each answer carries a correct
+Response Authenticator and Message-Authenticator. A request under the wrong shared
+secret gets no answer.
 
 ## What is not run
 

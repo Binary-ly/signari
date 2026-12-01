@@ -41,16 +41,12 @@ what is refused in that mode run there, and the tests whose fixtures need SHA-1
 skip. `signari doctor` reports the mode and
 what it would refuse.
 
-Before October 2026, `serve` could not start under `fips140=only`. The
-root key and each subject key gave AES-GCM (the Advanced Encryption Standard in
-Galois/Counter Mode) a nonce of their own. The module refuses that ("use of GCM
-with arbitrary IVs is not allowed"), so the engine stopped while unwrapping its
-first signing key.
-
-Both keys now let the module make the nonce (`NewGCMWithRandomNonce`), in the
-same stored layout, so every sealed value opens. Under `fips140=only` with the
-certified module, `serve` starts and a password sign-in works. The stored hash
-moves from Argon2id to PBKDF2 on the first sign-in.
+The module refuses a nonce the caller chooses for AES-GCM (the Advanced Encryption
+Standard in Galois/Counter Mode): "use of GCM with arbitrary IVs is not allowed".
+So the root key and each subject key let the module make the nonce
+(`NewGCMWithRandomNonce`). Under `fips140=only` with the certified module, `serve`
+starts and a password sign-in works. The stored hash moves from Argon2id to PBKDF2
+on the first sign-in.
 
 **60 of 67 packages pass their tests under `fips140=only`**, against a database,
 with the certified module. None of the seven failures is a request path
@@ -125,8 +121,7 @@ cannot add one, instead of showing a secret no code could confirm. `signari
 doctor` warns as well.
 
 A code checked anyway, or one from a token seed under 112 bits, is refused with an
-error rather than a panic. Until October 2026 the check panicked the request, at
-the moment the person typed a code.
+error rather than a panic.
 
 ### A vendor's token file (`internal/importer`)
 
@@ -188,8 +183,8 @@ yescrypt, and the Lightweight Directory Access Protocol (LDAP) `{SSHA}`, `{SHA}`
 imports with SHA-1 or a salt shorter than 128 bits, as many Django salts are,
 fail the same way.
 
-Each used to panic the sign-in under `fips140=only`. SHA-crypt (`$5$`, `$6$`) and
-the SHA-2 LDAP schemes are SHA-2 throughout, and verify.
+SHA-crypt (`$5$`, `$6$`) and the SHA-2 LDAP schemes are SHA-2 throughout, and
+verify.
 
 ### Passwords hashed here
 

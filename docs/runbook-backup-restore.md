@@ -64,8 +64,8 @@ sets one, beside the dump:
 # Database, as a superuser or a role with BYPASSRLS -- NOT as signari_engine.
 # Every core table forces row-level security on its own owner, so pg_dump run
 # as the engine role stops at the first one ("query would be affected by
-# row-level security policy") and leaves a partial file. This runbook used
-# $SIGNARI_DSN here; checked on a copy, that dump was missing most of the data.
+# row-level security policy") and leaves a partial file. Do not use
+# $SIGNARI_DSN here: it signs in as signari_engine.
 # --clean --if-exists makes the dump restorable over an existing database.
 pg_dump --format=custom --clean --if-exists \
         --dbname="postgres://superuser@host/signari" \
@@ -149,10 +149,9 @@ pg_restore --dbname="postgres://superuser@host/signari_restore" \
            --clean --if-exists signari-TIMESTAMP.dump
 ```
 
-Do not restore first and bootstrap after. On a fresh cluster, that order gave 296
-errors and no `signari_engine` role. The bootstrap did not create the role,
-because the restored ledger already recorded 0001. The order above restored with
-no errors, and the checks below passed.
+Do not restore first and bootstrap after. On a fresh cluster, that order gives
+errors and no `signari_engine` role. The bootstrap does not create the role,
+because the restored ledger already records 0001.
 
 ## Point-in-time recovery
 
@@ -195,13 +194,6 @@ yet. Run `SELECT pg_switch_wal()` before relying on a recent target.
 
 The root key is unaffected. It is not in the database, and the recovered rows are
 sealed under whichever key was in use at the target.
-
-This was drilled on a throwaway PostgreSQL 17 cluster holding a copy of a working
-deployment. The copy was restored by the steps above with no errors, and a base
-backup was taken. One person was created, the target noted, and a second person
-created. Recovery stopped "before commit of transaction 2134" and brought back the
-first person only. `verify` said `schema ok`, `audit verify` verified 2,971
-entries, and `restore finalize` ended 9 sessions of 1 person.
 
 ## Finalize, before the engine serves it
 
@@ -263,9 +255,8 @@ signari audit verify
 > key: the data cannot be recovered without it.
 
 `signari audit verify` judges the chain as an export does: the whole of it, or
-everything since a declared checkpoint, and it says which. Step 3 used to be
-`go test ./internal/audit/ -run TestLiveChainVerifies`, which needs the source
-tree and the Go toolchain on the host doing the restore.
+everything since a declared checkpoint, and it says which. It needs no source
+tree and no Go toolchain on the host doing the restore.
 
 `signari doctor` reports the same, with every other check, and a script can read
 it:
@@ -305,8 +296,7 @@ old cookie is signed in again. Run `restore finalize`, and it is not:
 Sessions are not on this list. Sessions are rows, so they come back as they were
 at the dump. A browser holding one is signed in again, and a session ended after
 the dump is live again. `signari restore finalize`, above, ends them all. A restore
-alone does not sign people out: a restore of a copy brought back its nine live
-sessions.
+alone does not sign people out.
 
 A restore does not bring back these:
 

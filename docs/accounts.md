@@ -7,8 +7,7 @@ They want to be signed in with both in the same browser, and to choose which one
 an application gets.
 
 Signari keeps both signed in, and lets the person choose between them. Signing
-in as one no longer signs the other out. Before October 2026 it did, and
-`prompt=select_account` could only ask for a fresh sign-in.
+in as one does not sign the other out.
 
 An application asks the person to choose by sending `prompt=select_account`,
 as described under [Choosing](#choosing).
@@ -56,8 +55,7 @@ A person can choose an account in two places, and can cancel a sign-in:
   That is how a person switches accounts from their account page.
 - **Cancelling a sign-in.** A sign-in an application started has a **Cancel** too. It
   sends the application `error=access_denied` with its `state`, as the OAuth 2.0
-  standard, RFC 6749 §4.1.2.1, describes. Until November 2026, the only way out
-  was to close the page, and the application received no answer.
+  standard, RFC 6749 §4.1.2.1, describes.
 
 Every account offered is checked against its session row each time. So an
 account that was signed out elsewhere, deactivated or expired is never offered.

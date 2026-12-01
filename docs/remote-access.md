@@ -38,14 +38,10 @@ The viewer draws both the vector drawing and the PNG image stream. Mouse clicks
 arrive at the far end with coordinates translated into the remote display's space.
 Keystrokes arrive as X11 keysyms.
 
-Until October 2026 no session opened through the engine itself. The harness
-described below serves the proxy without the engine's middleware. One of those middlewares, the
-panic recovery every request passes through, hid the connection a WebSocket upgrade
-takes over. So a signed-in person opening a connection got `501 Not Implemented`,
-and the session was recorded as `upgrade failed`, on every deployment.
-
-A connection opened through the engine now answers `101 Switching Protocols`, with
-metrics on or off. Every response wrapper passes the connection through.
+A connection opened through the engine answers `101 Switching Protocols`, with
+metrics on or off. Every response wrapper passes the connection through. The
+harness described below serves the proxy without the engine's middleware, so it
+does not show this.
 
 **What is not done:**
 
@@ -203,10 +199,7 @@ this describes guacd 1.5.5.
 guacd does not always say why. With guacd 1.5.5, about half the refused RDP sessions
 reach the browser with no reason at all. The viewer then says the session ended
 before it started, rather than "Disconnected.", which reads like a session somebody
-closed.
-
-Until November 2026 the viewer said "Disconnected." even when guacd had given a
-reason. It wrote over the reason as the session closed. guacd's own log has the reason either way.
+closed. guacd's own log has the reason either way.
 
 ### RDP and the host's certificate
 
@@ -224,9 +217,9 @@ whoever can stand in the middle of that leg can pose as the host to guacd, and t
 whoever signs in. Version 1.5.5 of guacd offers nothing between the two: its RDP
 client has no parameter for pinning one certificate.
 
-`signari rac list` shows what is registered, in every organisation. Before October
-2026, a connection registered with `-password`, which is `user create`'s flag, was
-registered with no password. Each command now refuses a flag it does not take.
+`signari rac list` shows what is registered, in every organisation. `rac add`
+refuses `-password`, which is `user create`'s flag, as every command refuses a
+flag it does not take.
 
 The Admin API registers connections, takes them out of service and replaces their
 guacd parameters the same way, under `/admin/organizations/{orgID}/rac-connections`.
@@ -356,8 +349,7 @@ each of these ends an open desktop within half a minute:
 - A removed membership.
 
 A check that cannot be made, because the database is unreachable, ends the channel
-too, rather than assuming it would have passed. Until October 2026 a channel asked
-nothing after it opened, and stayed open until the browser tab closed.
+too, rather than assuming it would have passed.
 
 The session's own absolute lifetime bounds a channel's length, because an expired
 session fails the first of the three questions.

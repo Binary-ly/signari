@@ -40,8 +40,7 @@ signari client set-grants -client-id call-centre \
     -grant-types urn:openid:params:grant-type:ciba
 ```
 
-Until October 2026 `set-grants` refused this grant type, so no application could
-be given it. An application without it is refused with `unauthorized_client`.
+An application without it is refused with `unauthorized_client`.
 
 ## All three delivery modes
 
@@ -74,11 +73,6 @@ answers on `/account/requests`:
 - Refusing makes a ping due, since §10 notifies on the result, not only on
   approval. It drops a push, which has no tokens to deliver.
 
-Before October 2026 the answer was recorded but no delivery was released. Both
-modes were advertised and parked a delivery, and neither notified its
-application. The tests approved by writing the decision directly, which
-skipped the page where the release was missing. They now go through that page.
-
 Signari checks `client_notification_token` in both directions. A `poll`
 application that sends one is refused, because it expects a callback that will
 never arrive. A `ping` or `push`
@@ -92,9 +86,6 @@ That token is the application's bearer credential: the application accepts it
 from whoever presents it. It is kept in one place only: the parked delivery,
 sealed under the root key together with the `auth_req_id`. The worker opens it at
 the moment it sends.
-
-It was once also copied into the request row in the clear, and never read back.
-Migration 0132 dropped that column.
 
 Likewise `backchannel_user_code_parameter_supported` is an explicit `false`,
 rather than an omitted field, so an application does not have to guess. The
@@ -157,8 +148,7 @@ So a request asking for multi-factor is not approved from a session that signed 
 with a password alone. The request stays pending, and the person is told to sign
 in again with their second factor and approve it.
 
-An acr value Signari does not implement is never treated as met. Before October
-2026 the values were stored but never checked.
+An acr value Signari does not implement is never treated as met.
 
 ## Limits
 
@@ -176,8 +166,8 @@ An acr value Signari does not implement is never treated as met. Before October
 
 Without that last limit, any application allowed CIBA could keep filling one
 person's queue until they approved something to make it stop. The count is per
-application because it was once per person only. Then one application spending
-the allowance denied that person CIBA from every other application.
+application, so one application spending the allowance does not deny that person
+CIBA from every other application.
 
 ## See also
 

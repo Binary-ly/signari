@@ -34,16 +34,16 @@ signari admin-token list
 signari admin-token revoke -token-id <uuid>
 ```
 
-## What this replaced
+## Why each program has its own token
 
-Admin tokens replaced one token, in an environment variable, that granted
-everything, in every organisation, with no expiry. That had three problems:
+One token, in an environment variable, that grants everything, in every
+organisation, with no expiry, has three problems:
 
 | | |
 | --- | --- |
-| **revocation** | changing it meant restarting every node, so it was rarely rotated and a leaked token stayed valid indefinitely |
-| **attribution** | every change in the audit trail was attributed to "the admin token", so no change could be traced to a program |
-| **blast radius** | the console needs to write people and applications; a monitoring script needs to read a version number. Both got the same unlimited credential, and a leak of either exposed every organisation |
+| **revocation** | changing it means restarting every node, so it is rarely rotated and a leaked token stays valid indefinitely |
+| **attribution** | every change in the audit trail is attributed to "the admin token", so no change can be traced to a program |
+| **blast radius** | the console needs to write people and applications; a monitoring script needs to read a version number. Both get the same unlimited credential, and a leak of either exposes every organisation |
 
 ## Scopes
 
@@ -73,8 +73,7 @@ Each scope opens these endpoints:
 
 **A write scope implies the matching read scope.** `clients:write` can read a
 client without also being granted `clients:read`. A token that may change a thing
-can also read it. Requiring both would also have removed access from every token
-already issued when the read endpoints were added. The implication runs one way
+can also read it. The implication runs one way
 only: a read scope never grants a write.
 
 **Groups get their own pair rather than riding on `users:*`.** A group decides
@@ -121,10 +120,8 @@ A token minted over the API **always expires**: ninety days unless
 working for `grace_s`, so the replacement can be deployed first. That is a day
 unless told, at most a week, and 0 for none.
 
-`signari admin-token create` now gives ninety days too, unless `-expires-in` is
-given. `-expires-in 0` is the deliberate way to make one that never expires. Until
-October 2026 tokens never expired by default, and only the command-line interface
-(CLI) could make or revoke one.
+`signari admin-token create` gives ninety days too, unless `-expires-in` is
+given. `-expires-in 0` is the deliberate way to make one that never expires.
 
 Minting, rotating and revoking are each audited: `admin.token_created`,
 `admin.token_rotated` (naming the replacement), and `admin.token_revoked`.
@@ -145,9 +142,8 @@ Three fields narrow a token:
 | `attribute_names` | User attributes, by declared name, whose values it may read, set, clear or release (`-attributes` on `signari admin-token create`). `GET /admin/users/{id}/attributes` gives only these, and says nothing of the others, not even that the person has them. A name the organisation does not declare is refused when the token is made |
 
 **Field-level access** (Application Security Verification Standard,
-[ASVS](security-review-asvs.md) 5.0.0 V8.2.3). Before November 2026 `users:read`
-read every attribute value a person held, personal ones unsealed. So a help desk's
-lookup token read what a payroll integration's needed.
+[ASVS](security-review-asvs.md) 5.0.0 V8.2.3). Narrowing to attributes keeps a help
+desk's lookup token from reading what a payroll integration's token needs.
 
 A token narrowed to attributes is refused what would reach the others another
 way. A claim mapper releasing one, or deleting another's mapper, is refused. So
@@ -161,8 +157,7 @@ with credentials and redirect URIs, that it is then forbidden to manage.
 Narrowing on one kind does not affect the other: a token narrowed to named
 clients can still create a group if it holds `groups:write`.
 
-**Unset means every object**, which is what every token issued before this
-existed carries. The restriction is opt-in, for the same reason
+**Unset means every object.** The restriction is opt-in, for the same reason
 [`If-Match`](admin-api.md#conditional-writes) is.
 
 **An empty list means *none*, not everything.** If `[]` meant unrestricted, an
@@ -171,8 +166,7 @@ administrator who cleared a list to revoke access would grant all of it instead.
 Reads are narrowed as well as writes, to the same objects.
 
 **Client IDs match exactly.** They are case-sensitive keys, so `app` and `APP` are
-two clients, and a token for one cannot touch the other. The comparison was once
-case-insensitive, and such a token could read and disable both. Group IDs are
+two clients, and a token for one cannot touch the other. Group IDs are
 universally unique identifiers (UUIDs), and they match in their canonical form,
 however they are written.
 
@@ -186,8 +180,7 @@ authentication history.
 named to particular clients or groups that also holds `audit:read`. It sees an
 event when the event's client, or the group in its detail, is one the token may
 act on. An event about neither, such as a person's sign-in, is not shown to it.
-Unrestricted tokens see the whole organisation as before. A one-client token used
-to read the entire organisation's trail, every other client's events included.
+Unrestricted tokens see the whole organisation.
 
 **`organizations:write` needs an unscoped token as well as the scope.** Holding it
 on a token scoped to one organisation grants nothing. Creating an organisation is
@@ -219,9 +212,7 @@ decided:
 - the existing row, on an update, inside the same transaction that would modify it.
 
 Enforcing it in only one would leave a boundary that holds for new records and not
-for edits, while appearing enforced. `patchClient` had no organisation lookup
-before this. It changed a client without ever reading
-which organisation owned it, so one was added.
+for edits, while appearing enforced.
 
 A token created with `-org`, and an unscoped token, get these answers:
 
@@ -251,8 +242,8 @@ log. Whoever finds one also knows what it is.
 ## Break-glass
 
 The environment token, `SIGNARI_ADMIN_TOKEN`, is kept as a "break-glass"
-credential: the one for an emergency, when nothing else works. It still works,
-still grants everything, and still needs **no database**. It is kept for when the
+credential: the one for an emergency, when nothing else works. It grants
+everything, and needs **no database**. It is kept for when the
 database is broken, since a credential stored in the database cannot help then.
 
 It is treated as exceptional rather than equivalent:
@@ -264,15 +255,14 @@ It is treated as exceptional rather than equivalent:
 A deployment can set no environment token at all and run entirely on scoped
 tokens. That is the better configuration.
 
-## Why authentication now reads the database
+## Why authentication reads the database
 
-The old check was a constant-time comparison against one environment variable.
-The reasoning was that a database lookup turns a guessing attempt into a query.
-That avoided load, but it also meant no revocation, no expiry, no attribution and
-no organisation boundary.
+A constant-time comparison against one environment variable would spare the
+database a query for each guess. It would also mean no revocation, no expiry, no
+attribution and no organisation boundary.
 
 The lookup is one indexed probe on a SHA-256. A 256-bit random token cannot be
-guessed. The risk is a leak, and the old design could not revoke a leaked token.
+guessed. The risk is a leak, and a token the database holds can be revoked.
 Revocation takes effect on the **next request**, with no restart:
 
 ```
@@ -290,9 +280,9 @@ tells an attacker which of their guesses was once real.
 trail then names a credential that can be revoked, rather than one shared by every
 program.
 
-Adding it showed that **`PATCH /admin/clients/{id}` wrote no audit event**.
-Disabling a client cuts a compromised integration off from every person at once,
-and there was no record of who did it. It is now audited.
+**`PATCH /admin/clients/{id}` is audited too.** Disabling a client cuts a
+compromised integration off from every person at once, so the record says who did
+it.
 
 ### Attribution and the hash chain
 
@@ -328,7 +318,7 @@ engine names is shown to the administrator:
 | --- | --- |
 | `403 insufficient_scope` | "this token does not hold users:write" |
 | `403 outside_token_organisation` | "this token may only act on organisation …" |
-| `403 outside_token_objects` | "this token is restricted to named clients and … is not one of them", or groups, or attributes. Until November 2026 these went out as `outside_token_organisation`, with "outside this token's organisation" in front |
+| `403 outside_token_objects` | "this token is restricted to named clients and … is not one of them", or groups, or attributes |
 | `401` | "…may have been revoked or expired — run `signari admin-token list`" |
 
 ## Signing in to the console through Signari
@@ -338,7 +328,8 @@ with their own [administrative role](admin-api.md#administrative-roles), instead
 a token every administrator shares. Once it is configured, a password admits only
 the break-glass account.
 
-Set it up with the engine's CLI and the console's environment:
+Set it up with the engine's command-line interface (CLI) and the console's
+environment:
 
 ```sh
 # the console's own client, designated for the Admin API
@@ -357,7 +348,7 @@ The console reads these settings:
 | console setting | |
 |---|---|
 | `SIGNARI_ISSUER` | The issuer administrators sign in at, as its discovery document names it |
-| `SIGNARI_CONSOLE_CLIENT_ID`, `SIGNARI_CONSOLE_CLIENT_SECRET` | The console's client. Both unset, the console signs in with its local accounts as before |
+| `SIGNARI_CONSOLE_CLIENT_ID`, `SIGNARI_CONSOLE_CLIENT_SECRET` | The console's client. Both unset, the console signs in with its local accounts |
 | `SIGNARI_CONSOLE_REDIRECT_URI` | Where Signari returns to; `<console>/signari/callback` unless set |
 
 The sign-in is the authorization code flow with Proof Key for Code Exchange

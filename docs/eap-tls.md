@@ -113,9 +113,6 @@ recorded as `login.succeeded`, or as `login.failed` with reason `no_identity`,
 `unknown_user` or `inactive`. It is recorded by the account's subject ID when
 there is one.
 
-Until October 2026, nothing recorded a certificate sign-in. The listener logged
-the username, and nothing else said who had joined the network.
-
 ## The encryption keys
 
 An Access-Accept without MPPE keys authenticates the supplicant, then leaves it

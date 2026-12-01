@@ -72,8 +72,8 @@ It is at `http://localhost:8098/admin`. It connects as `signari_admin`.
 before migration 0001 would make it without one. For a volume made before that,
 set the password with `ALTER ROLE signari_admin PASSWORD '…'`.
 
-This was measured from an empty volume. The console's own
-`signari:verify-boundary` passes every check from inside its container:
+On an empty volume, the console's own `signari:verify-boundary` passes every check
+from inside its container:
 
 - connected as `signari_admin`;
 - `core` denied for reads and writes;
@@ -171,15 +171,14 @@ authority (CA) under `deploy/tls`, which signs the engine's certificate for
 `localhost`.
 
 That CA carries `keyUsage`, as Request for Comments (RFC) 5280 requires of a CA
-certificate. Python 3.13 and later refuse one without it. Until 15 November 2026
-this one had none, so every Python client refused the chain.
+certificate. Python 3.13 and later refuse one without it.
 
-With `first-run` on, the engine starts after `bootstrap` has finished. The first
-measured run started them side by side. The engine found no signing keys yet, and
-exited. Without the profile, the engine does not wait for it.
+With `first-run` on, the engine starts after `bootstrap` has finished, because it
+cannot start before `bootstrap` has made its signing keys. Without the profile,
+the engine does not wait for it.
 
-This was measured from an empty volume in November 2026. One `up`, the link and a
-password later, the demo answered "Signed in as" the first person, with nothing
+From an empty volume, one `up`, the link and a password are enough: the demo
+answers "Signed in as" the first person, with nothing
 typed into a database.
 
 ## Also present

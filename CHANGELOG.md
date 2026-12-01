@@ -1243,6 +1243,12 @@ once the page describes only the rule. A date is given where the record had one.
   other applications, and a long janitor pass held connections that requests were
   waiting for. The workers have their own pool now, sized by
   `SIGNARI_DB_WORKER_MAX_CONNS`.
+- **The compose demo's CA had no `keyUsage`** (until 15 November 2026). RFC 5280
+  requires it of a CA certificate, and Python 3.13 and later refuse one without it, so
+  every Python client refused the chain. The CA under `deploy/tls` carries it now.
+- **The compose demo started the engine beside `bootstrap`.** The engine found no
+  signing keys yet and exited. With the `first-run` profile, the engine now starts after
+  `bootstrap` has finished.
 
 ### Import
 

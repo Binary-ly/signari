@@ -233,7 +233,7 @@ Access Protocol (LDAP) and the Remote Authentication Dial-In User Service
 |---|---|
 | code lifetime | **5 minutes**, shorter than email's ten, because a text arrives in seconds and sits on a lock screen |
 | resend interval | 60s within one sign-in, because every message costs money. Another sign-in is texted a code of its own at once, within the daily allowances per number and per organisation |
-| taken for | the sign-in, or the password reset, it was sent for, and no other: as for [email codes](email-otp.md#one-live-code-never-a-queue-of-them). An LDAP bind, a RADIUS request and the desktop sign-in take none; a bind took one until November 2026 |
+| taken for | the sign-in, or the password reset, it was sent for, and no other: as for [email codes](email-otp.md#one-live-code-never-a-queue-of-them). An LDAP bind, a RADIUS request and the desktop sign-in take none |
 | attempts per code | 5 |
 | wrong codes in a row, across codes | 100, then the factor is switched off and the holder told, as an authenticator app is. No code is sent or accepted until a number is proved again. A right code resets the count |
 | one live code | "send another" replaces, never accumulates |

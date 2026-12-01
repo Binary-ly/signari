@@ -45,8 +45,7 @@ the same way.
 
 `-events` names types from the [catalogue](#event-catalogue). A name nothing records
 is refused, with the nearest one suggested: `login.failure` is answered with
-`login.failed`. Before October 2026 such a name was stored, and the subscription
-received nothing.
+`login.failed`.
 
 The test delivery's type, `signari.test`, is not recorded and is in no catalogue.
 It goes to the subscription named, whatever its filter.

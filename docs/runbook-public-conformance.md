@@ -37,7 +37,7 @@ specifications call "relying parties", compare `iss` as an exact string, and so
 does the conformance suite. A trailing slash, http instead of https, or a stale
 hostname fails every check. The error names the token, not the configuration.
 
-This was verified working:
+A working setup looks like this:
 
 ```
 issuer                : https://<random>.trycloudflare.com

@@ -749,8 +749,8 @@ migrate](password-migration.md).
 
 **General term.** Breaking code on purpose, one change at a time, to check that a
 test fails each time. A test that still passes was not checking that code. See
-[receiving security events](shared-signals-receiver.md), whose reviews record
-their passes.
+[emerging standards](emerging-standards.md), which uses it to check that each
+requirement Signari claims is enforced.
 
 ### Mutual TLS
 

@@ -66,10 +66,6 @@ signari: the database is at 163, ahead of this binary (161), and migration
          upgrade (docs/upgrading.md)
 ```
 
-Until October 2026 every binary refused every database but its own version, so a
-previous-release node that restarted during a rolling upgrade crash-looped, and
-the only way back from any upgrade was a restore.
-
 The declaration is the line `-- signari:compatible-with-previous` in a
 migration's leading comment. The ledger records it when the migration is
 applied, because the previous binary has never seen the file. `migrate status`
@@ -85,10 +81,7 @@ prints the oldest binary that may serve the database.
 
 A restored database is checked like any other. It matches its own ledger: a
 test dumps and restores a database migrated from empty and fails on any line of
-the fingerprint the round trip changes. The first run of this drill found one,
-a CHECK written with `BETWEEN`, which PostgreSQL renders differently once it has
-parsed its own rendering again. A database restored by the runbook was refused
-at startup as hand-patched, until migration 0161 rewrote it.
+the fingerprint the round trip changes.
 
 ## The drill
 
@@ -243,10 +236,8 @@ goes on reporting it.
 |---|---|
 | Runs on | 16 and later. An older major is refused rather than assumed to work: `signari verify`, `serve` and `migrate` refuse it before applying anything |
 | Tested on | 16 and 17, the whole engine suite against each. A later major runs, and `signari doctor` warns that it was not tested here |
-| Not 15 | Every migration applies on 15, but 15 writes out a view's definition differently, with each column qualified by its table. So the schema fingerprints differently there, and a release pinned to the fingerprint would refuse every 15 database. 16 and 17 fingerprint the same schema alike, since November 2026: 17 lists `MAINTAIN` among a table owner's privileges and 16 has no such privilege, so the owner's own is left out |
+| Not 15 | Every migration applies on 15, but 15 writes out a view's definition differently, with each column qualified by its table. So the schema fingerprints differently there, and a release pinned to the fingerprint would refuse every 15 database. 16 and 17 fingerprint the same schema alike: 17 lists `MAINTAIN` among a table owner's privileges and 16 has no such privilege, so the owner's own is left out |
 | Bootstrap | needs a role that may create roles, one of them with `BYPASSRLS` (`signari_maintenance`), and grant schemas to them: a superuser on your own server. Whether a managed service's administrator role may do this is the service's to say, and has not been tried here |
-
-Until October 2026 nothing declared a range, and nothing checked one.
 
 ## Upgrading PostgreSQL
 

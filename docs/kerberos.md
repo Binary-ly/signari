@@ -39,9 +39,7 @@ there, as "Sign in with your domain account", when both of these are true:
 - the organisation's [sign-in flow](flows.md) admits a ticket.
 
 An organisation whose flow admits a ticket and nothing else is sent there straight
-from the authorization request, with no page at all. Until November 2026, nothing
-linked it. So a ticket signed somebody in only through a link the administrator
-gave people themselves.
+from the authorization request, with no page at all.
 
 `/login/kerberos` answers **only for a host with a keytab behind it**, and is a
 `404` otherwise. A route answering `401 WWW-Authenticate: Negotiate` with no
@@ -192,7 +190,7 @@ waiting for approval is refused, not taken over. Each account it makes is record
 as `kerberos.user_created`.
 
 The two can be set on a Kerberos realm from `signari kerberos add-realm` and the
-Admin API. A Kerberos realm registered before they existed has neither.
+Admin API. A Kerberos realm has neither unless it is given them.
 
 Forwarding a ticket to the engine (GSS delegation) is not offered. A forwarded
 credential is a person's ticket-granting ticket, and nothing here would use one.
@@ -335,6 +333,4 @@ Key Distribution Center (KDC), takes a ticket from it, and checks that SPNEGO
 accepts it (`TestARealKDCsTicketIsAccepted`). It also checks a password against
 that KDC, and then against an impostor in its place that says yes to any password.
 The impostor must be refused (`TestAPasswordIsCheckedAgainstARealKDCAndNotAnImpostor`).
-The first ticket from a real MIT KDC found a defect. Its tickets carry a Privilege
-Attribute Certificate with no Windows logon block, and SPNEGO refused every one. No
-ticket from a real Active Directory domain controller has been through this.
+No ticket from a real Active Directory domain controller has been through this.

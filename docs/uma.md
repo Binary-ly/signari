@@ -34,8 +34,7 @@ client -> AS        grant_type=urn:...:uma-ticket, ticket=...   -> RPT
 client -> RS        Authorization: Bearer <RPT>
 ```
 
-The client exchanging the ticket needs the grant, which defaults to off. Until October 2026
-`set-grants` refused this grant type, so no client could be given it. To give a
+The client exchanging the ticket needs the grant, which defaults to off. To give a
 client the grant:
 
 ```sh
@@ -54,13 +53,12 @@ For the same reason, Client-Initiated Backchannel Authentication
 
 ## The requesting party
 
-The "requesting party" is whoever is asking for access. Until August 2026, this
-server answered from policy alone, and treated the **client** as the requesting
-party. That made the UMA grant a client-credentials exchange with extra steps,
-which works but is not what UMA is for. In UMA, a "resource owner" writes policy
-about a **person** Signari may never have provisioned.
+The "requesting party" is whoever is asking for access. Treating the **client**
+as the requesting party would make the UMA grant a client-credentials exchange
+with extra steps, which works but is not what UMA is for. In UMA, a "resource
+owner" writes policy about a **person** Signari may never have provisioned.
 
-There are now three ways a request can carry one:
+There are three ways a request can carry one:
 
 | | |
 |---|---|
@@ -235,8 +233,8 @@ make would wait for nothing, while a refusal is something it can act on.
 ### "Can identify somebody" is a per-client fact
 
 A simpler rule would be that *unidentified always means `need_info`*. That is
-wrong for the machine-to-machine deployments this grant served before claims
-gathering existed. There, policy is written about **clients**, and the client is
+wrong for machine-to-machine deployments. There, policy is written about
+**clients**, and the client is
 the requesting party. Sending one of those a `redirect_user` hint invites it to
 redirect a person who does not exist, and §3.3.6 says so itself:
 
@@ -245,8 +243,7 @@ redirect a person who does not exist, and §3.3.6 says so itself:
 
 **Registered claims redirection URIs are the switch.** They are the deployment
 saying, per client, "this one acts for people". They are set explicitly with
-`signari client set-claims-redirects`, not inferred. Every client that existed
-before this feature keeps the answer it used to get.
+`signari client set-claims-redirects`, not inferred.
 
 ### Both hints, when there are hints at all
 
@@ -428,14 +425,13 @@ what the organisation did.
 
 The endpoint takes a PAT and nothing else, as §1.3 has it ("MUST use OAuth and
 require a valid PAT to secure its protection API endpoints"). A client's own
-credentials, which it took until November 2026, are answered `401`. A resource
-server that sent them gets an organisation's PAT by the client credentials grant,
-with the same credentials, and sends that instead.
+credentials are answered `401`. A resource server that has only those gets an
+organisation's PAT by the client credentials grant, with the same credentials,
+and sends that instead.
 
 `resource_type` is this server's own, and not in the specification. When it is
-given, it names an object of the model that was never registered. That is how this
-server answered before it had registration. It still does, for a resource server
-that keeps its resources to itself.
+given, it names an object of the model that was never registered. It is for a
+resource server that keeps its resources to itself.
 
 ### What a person shares
 

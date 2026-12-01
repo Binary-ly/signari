@@ -62,7 +62,7 @@ Three rules apply:
   which Request for Comments (RFC) 7232 does not permit, and gets a 400. Ignoring
   it would perform an unconditional write for a caller who asked for a
   conditional one.
-- **Omitting `If-Match` is unconditional**, exactly as before. Preconditions are
+- **Omitting `If-Match` is unconditional.** Preconditions are
   available, not mandatory. A mandatory one would break every existing caller.
 
 `If-Match: *` means "if any configuration exists", per RFC 7232 §3.1.
@@ -72,10 +72,6 @@ page was rendered from. It reads that version before the rows it shows. A
 confirmation opened before somebody else's change is refused with nothing
 written. The page then shows the change and carries its version, so trying again
 works.
-
-Until October 2026 the console read the version immediately before each write.
-That caught only two saves in the same moment, so the scenario above still
-happened through the console.
 
 ### Why the version is global rather than per-resource
 
@@ -89,9 +85,6 @@ their own timers.
 moves the version in its own transaction. A trigger on every `core` table bumps it
 for a session that the command-line interface (CLI) has marked as itself.
 Request-path and background writes do not carry the mark, and move nothing.
-
-Until October 2026 only three CLI commands moved it. So a conditional write read
-before `client disable` applied over it, and put the client back.
 
 The cost is that an unrelated change elsewhere invalidates your tag. So a
 conditional write can be refused when nothing touched *your* object. The benefit
@@ -135,9 +128,8 @@ must be a universally unique identifier (UUID) in its canonical form, lower case
 `8-4-4-4-12`. Otherwise the request is `400 invalid_request`.
 
 PostgreSQL accepts other spellings of the same uuid, braced or with a hyphen after
-every four digits. A check that read an ID more strictly than the write it guarded
-once let a `users:write` token take over an administrator. One spelling at the
-boundary means every check, write and audit record names the row the same way.
+every four digits. One spelling at the boundary means every check, write and audit
+record names the row the same way.
 
 An `org_id` in a body is held to the same rule. A write naming an organisation
 that does not exist, in a body or a path, is `404 organization_not_found`. A token
@@ -237,15 +229,13 @@ refusal shares one `Error` schema (`error`, `detail`, and the two versions of a
 
 A test calls every operation and holds what it answers to its schema, an
 undeclared field included. So the document and the engine cannot drift apart
-unseen. The meaning of each field, what absent does, stays on this page. Until
-October 2026 the document had no bodies at all.
+unseen. The meaning of each field, what absent does, stays on this page.
 
 The OpenAPI document needs no token. It describes the shape of the API and no
 data, the same facts you are reading here.
 
-Every timestamp is RFC 3339 with the offset's minutes (`2026-10-22T14:51:46.035024+02:00`).
-Most read endpoints wrote `+02`, which RFC 3339 does not allow and a strict parser
-refuses. A person's factors used a space for the `T`.
+Every timestamp is RFC 3339 with the offset's minutes (`2026-10-22T14:51:46.035024+02:00`),
+never `+02` alone, which RFC 3339 does not allow and a strict parser refuses.
 
 ### Admin tokens
 
@@ -545,9 +535,9 @@ redefine one would be a setting that changes nothing.
 | | |
 |---|---|
 | `GET /admin/clients` | List, paged. `?limit=` (max 200) and `?cursor=` |
-| `GET /admin/clients/{clientID}` | One client's whole configuration: every setting it has, by its column name (grant and response types, scopes, PKCE, token lifetimes, signing algorithm, authentication method and public `jwks`, mutual-TLS rule, sign-out endpoints, CIBA delivery, exchange, DPoP, hybrid review date, assertion issuers, claims redirects, portal fields and the rest), with its `redirect_uris` sorted. Never the secret hash or the registration token's. Until October 2026 it gave seven fields, so a caller could not compare a desired configuration with Signari's |
+| `GET /admin/clients/{clientID}` | One client's whole configuration: every setting it has, by its column name (grant and response types, scopes, PKCE, token lifetimes, signing algorithm, authentication method and public `jwks`, mutual-TLS rule, sign-out endpoints, CIBA delivery, exchange, DPoP, hybrid review date, assertion issuers, claims redirects, portal fields and the rest), with its `redirect_uris` sorted. Never the secret hash or the registration token's |
 | `POST /admin/clients` | Register a client. `require_pkce` defaults to `true` for confidential clients as well as public ones; `false` is an explicit opt-out and is refused for a public client |
-| `PATCH /admin/clients/{clientID}` | `enabled`, `require_pkce`, `may_exchange` and `exchange_audiences`. Only the fields sent are changed, and the response gives what was set. `enabled: false` holds from the next request: the client's outstanding access tokens introspect as inactive and are refused by userinfo, token exchange, transaction tokens and the credential endpoint. A resource server that checks only the signature accepts them until they expire, at most the client's access-token lifetime. A public client cannot drop PKCE, and cannot be granted token exchange (`400 confidential_client_required`). `exchange_audiences` replaces the list of audiences the client may exchange tokens for besides itself; an entry with whitespace is `400 invalid_audience`. `post_logout_redirect_uris` (replaces the list), `frontchannel_logout_uri` (empty clears) and `frontchannel_logout_session_required` register sign-out, see [signing out](logout.md#registering-an-applications-sign-out); a URI that breaks the redirect-URI rules is `400 invalid_logout_uri`. `access_token_ttl_s` (60 to 3600), `refresh_token_ttl_s` (300 to 31536000) and `refresh_reuse_grace_s` (0 to 30, one retry of a refresh whose answer was lost) set the token lifetimes, as `signari client set-lifetimes` does, and `id_token_signed_response_alg` (ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512 or EdDSA) what signs the client's tokens and `access_token_signed_response_alg` what signs its access tokens alone, `""` going back, as `signari client set-alg` does, `authorization_signed_response_alg` what signs its authorization responses, holding it to asking for them signed ([jarm](jarm.md)), `userinfo_signed_response_alg` what signs its userinfo responses, `introspection_signed_response_alg` what signs an introspection answer it asks for as a JWT, `id_token_encrypted_response_alg`, `userinfo_encrypted_response_alg`, `authorization_encrypted_response_alg` and `introspection_encrypted_response_alg` with their `_enc` what is encrypted to it, as `signari client set-encryption` does ([response encryption](response-encryption.md)), `roles_claim` the claim they carry a person's roles in the application under, as `signari client set-roles-claim` does, `login_ui_url` the page of [its own](headless-sign-in.md) a sign-in is sent to, as `signari client set-login-ui` does, `subject_type`, `public` or [`pairwise`](pairwise-subjects.md), and `sector`, as `signari client set-subject-type` does, `security_profile`, `none`, [`fapi2`](fapi2.md) or `fapi2-message-signing`, as `signari client set-profile` does, judged on where the whole request leaves the client, and `access_token_format`, `jwt` or `opaque`, as `signari client set-token-format` does, refused unless the instance holds an active key of it; `require_pushed_authorization_requests` and `first_party` are the switches `client set-par` and `client set-first-party` set; `admin_api` designates the client for the Admin API, as `client set-admin-api` does, and needs `privileged-users:write` (see [Administrative roles](#administrative-roles)); changing, deleting or rotating the secret of a designated client needs it too (`403 privileged_target`); `issuer_alias` pins the client to a live alias of its instance (`""` clears), as `client set-issuer-alias` does; `minimum_acr` (`"1"` to `"4"`: a single factor, multi-factor, multi-factor with a passkey or security key, or with a key bound to its device) is the weakest authentication the client accepts, as `client set-acr` sets it; `consent_lifetime_s` (3600 to 315360000, or 0 for never) is how long a person's consent to it lasts before they are asked again, as `client set-lifetimes -consent-ttl` sets it; out of bounds is `400 invalid_client_setting`. Through the same code as their CLI verbs, so the two refuse alike: `grant_types` (`client set-grants`, each one this server dispatches), `backchannel_token_delivery_mode` and `backchannel_client_notification_endpoint` (`client set-ciba`; either alone keeps the other), `allow_hybrid` with `hybrid_review_by` (`client set-hybrid`, YYYY-MM-DD; `false` turns it off and takes `code id_token` out of the response types), `claims_redirect_uris` (`client set-claims-redirects`, https and no fragment), `dpop_bound_access_tokens` (`client set-dpop`), `exchange_requires_audience_match` (`client set-exchange-containment`) and `jwt_bearer_providers` (`client set-assertion-issuers`, each a provider of the client's organisation), and `authorization_detail_types`, the whole list of RFC 9396 types it may ask for, each one its organisation registered (`rar allow` adds one; `400 invalid_authorization_details_type` names one it did not). `localized_names`, the client's name in other languages by BCP 47 tag, `{"ja": "日本語の名前"}`, replacing what it had, `{}` for none (`client name`; `400 invalid_client_name` for a tag that is not one, two tags differing only in case, an empty name or more than 32; see [applications that register themselves](dynamic-registration.md#the-name-in-other-languages)); the client's record reads it back. `jwks` (`client set-keys`: public keys only, and it moves the client to `private_key_jwt` and drops its secret, unless `keep_auth_method` is true) and the mutual-TLS rule (`client set-tls`: `tls_subject_dn`, `tls_san_dns`, `tls_san_uri`, `tls_san_ip`, `tls_san_email` or a self-signed `tls_certificate` in PEM, exactly one, which replaces the rule; `tls_bound_tokens` alone keeps it). And what only `signari apply` set, held as it holds them: `display_name`, `redirect_uris` (replaces the set, at least one, each by the shared redirect rules), `scopes` (each standard or declared for the organisation), `initiate_login_uri`, `logo_uri` and `portal_hidden`; and `backchannel_logout_uri` (https, no fragment, which a dynamic registration is now held to as well) and `backchannel_logout_session_required`, which nothing could set for a client registered by hand. Each change is audited with what it was and what it became. A field it cannot set (`client_type`, `org_id`, `created_at`, a misspelling) is `400 invalid_json` naming it; until October 2026 one was dropped and the answer was 200 |
+| `PATCH /admin/clients/{clientID}` | `enabled`, `require_pkce`, `may_exchange` and `exchange_audiences`. Only the fields sent are changed, and the response gives what was set. `enabled: false` holds from the next request: the client's outstanding access tokens introspect as inactive and are refused by userinfo, token exchange, transaction tokens and the credential endpoint. A resource server that checks only the signature accepts them until they expire, at most the client's access-token lifetime. A public client cannot drop PKCE, and cannot be granted token exchange (`400 confidential_client_required`). `exchange_audiences` replaces the list of audiences the client may exchange tokens for besides itself; an entry with whitespace is `400 invalid_audience`. `post_logout_redirect_uris` (replaces the list), `frontchannel_logout_uri` (empty clears) and `frontchannel_logout_session_required` register sign-out, see [signing out](logout.md#registering-an-applications-sign-out); a URI that breaks the redirect-URI rules is `400 invalid_logout_uri`. `access_token_ttl_s` (60 to 3600), `refresh_token_ttl_s` (300 to 31536000) and `refresh_reuse_grace_s` (0 to 30, one retry of a refresh whose answer was lost) set the token lifetimes, as `signari client set-lifetimes` does, and `id_token_signed_response_alg` (ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512 or EdDSA) what signs the client's tokens and `access_token_signed_response_alg` what signs its access tokens alone, `""` going back, as `signari client set-alg` does, `authorization_signed_response_alg` what signs its authorization responses, holding it to asking for them signed ([jarm](jarm.md)), `userinfo_signed_response_alg` what signs its userinfo responses, `introspection_signed_response_alg` what signs an introspection answer it asks for as a JWT, `id_token_encrypted_response_alg`, `userinfo_encrypted_response_alg`, `authorization_encrypted_response_alg` and `introspection_encrypted_response_alg` with their `_enc` what is encrypted to it, as `signari client set-encryption` does ([response encryption](response-encryption.md)), `roles_claim` the claim they carry a person's roles in the application under, as `signari client set-roles-claim` does, `login_ui_url` the page of [its own](headless-sign-in.md) a sign-in is sent to, as `signari client set-login-ui` does, `subject_type`, `public` or [`pairwise`](pairwise-subjects.md), and `sector`, as `signari client set-subject-type` does, `security_profile`, `none`, [`fapi2`](fapi2.md) or `fapi2-message-signing`, as `signari client set-profile` does, judged on where the whole request leaves the client, and `access_token_format`, `jwt` or `opaque`, as `signari client set-token-format` does, refused unless the instance holds an active key of it; `require_pushed_authorization_requests` and `first_party` are the switches `client set-par` and `client set-first-party` set; `admin_api` designates the client for the Admin API, as `client set-admin-api` does, and needs `privileged-users:write` (see [Administrative roles](#administrative-roles)); changing, deleting or rotating the secret of a designated client needs it too (`403 privileged_target`); `issuer_alias` pins the client to a live alias of its instance (`""` clears), as `client set-issuer-alias` does; `minimum_acr` (`"1"` to `"4"`: a single factor, multi-factor, multi-factor with a passkey or security key, or with a key bound to its device) is the weakest authentication the client accepts, as `client set-acr` sets it; `consent_lifetime_s` (3600 to 315360000, or 0 for never) is how long a person's consent to it lasts before they are asked again, as `client set-lifetimes -consent-ttl` sets it; out of bounds is `400 invalid_client_setting`. Through the same code as their CLI verbs, so the two refuse alike: `grant_types` (`client set-grants`, each one this server dispatches), `backchannel_token_delivery_mode` and `backchannel_client_notification_endpoint` (`client set-ciba`; either alone keeps the other), `allow_hybrid` with `hybrid_review_by` (`client set-hybrid`, YYYY-MM-DD; `false` turns it off and takes `code id_token` out of the response types), `claims_redirect_uris` (`client set-claims-redirects`, https and no fragment), `dpop_bound_access_tokens` (`client set-dpop`), `exchange_requires_audience_match` (`client set-exchange-containment`) and `jwt_bearer_providers` (`client set-assertion-issuers`, each a provider of the client's organisation), and `authorization_detail_types`, the whole list of RFC 9396 types it may ask for, each one its organisation registered (`rar allow` adds one; `400 invalid_authorization_details_type` names one it did not). `localized_names`, the client's name in other languages by BCP 47 tag, `{"ja": "日本語の名前"}`, replacing what it had, `{}` for none (`client name`; `400 invalid_client_name` for a tag that is not one, two tags differing only in case, an empty name or more than 32; see [applications that register themselves](dynamic-registration.md#the-name-in-other-languages)); the client's record reads it back. `jwks` (`client set-keys`: public keys only, and it moves the client to `private_key_jwt` and drops its secret, unless `keep_auth_method` is true) and the mutual-TLS rule (`client set-tls`: `tls_subject_dn`, `tls_san_dns`, `tls_san_uri`, `tls_san_ip`, `tls_san_email` or a self-signed `tls_certificate` in PEM, exactly one, which replaces the rule; `tls_bound_tokens` alone keeps it). And the fields `signari apply` sets, held as it holds them: `display_name`, `redirect_uris` (replaces the set, at least one, each by the shared redirect rules), `scopes` (each standard or declared for the organisation), `initiate_login_uri`, `logo_uri` and `portal_hidden`; and `backchannel_logout_uri` (https, no fragment, which a dynamic registration is held to as well) and `backchannel_logout_session_required`. Each change is audited with what it was and what it became. A field it cannot set (`client_type`, `org_id`, `created_at`, a misspelling) is `400 invalid_json` naming it |
 | `DELETE /admin/clients/{clientID}` | Remove the client and everything issued under it. Real deletion, not a flag: every code, token, refresh family, consent, pushed request and device authorisation cascades with it. The audit trail keeps its records: `audit_events.client_id` has no foreign key, so the history of a client outlives the client. Returns `refresh_families_revoked`: the refresh token families that could still be redeemed and now cannot. Access tokens are signed JWTs recorded nowhere, so there is no count of them to give |
 | `POST /admin/clients/{clientID}/rotate-secret` | New secret, shown once. The previous one stops working immediately |
 | `GET /admin/clients/{clientID}/id-jag-audiences` | The authorization servers a client may have a cross-application grant for: each `audience`, `remote_client_id`, `resources`, `scopes` and `alg` (see [cross-application access](id-jag.md)). `clients:read` |
@@ -582,7 +572,7 @@ organisation, before anything can be stored in it:
 
 | | |
 |---|---|
-| `GET /admin/organizations/{orgID}/attributes` | The organisation's declarations: `id`, `name`, `display_name`, `value_type`, `personal`, `user_readable`, `user_writable` and `required`, the names a declaration is made with. Until October 2026 they came back as `ID`, `ValueType` and the like, unlike every other response. Needs `config:read` |
+| `GET /admin/organizations/{orgID}/attributes` | The organisation's declarations: `id`, `name`, `display_name`, `value_type`, `personal`, `user_readable`, `user_writable` and `required`, the names a declaration is made with. Needs `config:read` |
 | `PUT /admin/organizations/{orgID}/attributes` | Declare or update one. Needs `organizations:write` |
 | `GET /admin/users/{userID}/attributes` | One person's values. Needs `users:read` |
 | `PUT /admin/users/{userID}/attributes` | Set values. Needs `users:write` |
@@ -619,7 +609,7 @@ and a `number` takes a JSON number. Anything else is
 `string` holds anything, and a `date` is stored as given.
 
 Values are typed when they are released as claims, so `yes` stored in a boolean
-went out as `false`. For the same reason, `value_type` can change only while the
+would go out as `false`. For the same reason, `value_type` can change only while the
 attribute holds no values (`409 attribute_type_in_use`). A value an identity
 provider's mapping supplies that does not fit is skipped, as one over its length
 limit is.
@@ -644,7 +634,6 @@ Their own writes go through the same typed, sealed write as this API's. They are
 refused for an attribute they may not write, rather than skipped, and are audited
 `user.attributes_updated`, names only. An attribute that is neither readable nor
 writable is the administrator's alone, and appears on no page the person sees.
-Until October 2026 all three were stored and honoured nowhere.
 
 ### Claim mappers
 
@@ -684,9 +673,9 @@ not receive a token carrying their job title anyway. Leaving it empty releases
 unconditionally, which is right for something every client needs to function.
 
 A scope it names must be standard or declared by the organisation, or the mapper
-is refused with `400 unknown_scope`. A typo used to make a mapper that released
-nothing to anybody, and looked configured. `signari doctor` names a mapper saved
-before that check that waits for neither.
+is refused with `400 unknown_scope`. Otherwise a typo would make a mapper that
+releases nothing to anybody, and looks configured. `signari doctor` names any
+stored mapper that waits for a scope that is neither.
 
 **A mapper cannot write a protocol claim.** `sub`, `iss`, `aud`, `exp`, `acr`,
 `amr`, `cnf` and the rest are refused by the database. One writing `sub` would let
@@ -760,13 +749,12 @@ It stays a CLI operation, where the person running it is on the host. There is a
 test asserting a request body carrying it has no effect.
 
 **Writes that touch impersonation also need `privileged-users:write`.** Setting
-the flag was never possible here, but joining a flagged group was, and joining is
-what grants the power. The same went for people. A `users:write` token could
-change a flagged member's email address, remove their factors, set their
-attributes or delete them. Each of these let a `users:write` token take over or
-remove an account that may impersonate.
+the flag is not possible here, but joining a flagged group grants the same power.
+Changing a flagged member's email address, removing their factors, setting their
+attributes or deleting them would let a `users:write` token take over or remove an
+account that may impersonate.
 
-The following are now refused with `403 privileged_target`, unless the token also
+So the following are refused with `403 privileged_target`, unless the token also
 holds `privileged-users:write`:
 
 - any write on a group that may impersonate, including adding or removing a
@@ -776,7 +764,7 @@ holds `privileged-users:write`:
 
 The refusal is written to the audit trail as `admin.privileged_refused`.
 
-Ending a privileged person's sessions is the exception, and still needs only
+Ending a privileged person's sessions is the exception, and needs only
 `users:write`. It only takes access away. An incident responder has to be able to
 sign out a compromised administrator with the token they already hold.
 
@@ -792,7 +780,7 @@ the token could act on both.
 
 | | |
 |---|---|
-| `GET /admin/users/{userID}/sessions` | Live sessions for a person, newest first, paged with `limit` and `cursor` like the other lists. Until October 2026 it stopped at 200 with no way to see the rest |
+| `GET /admin/users/{userID}/sessions` | Live sessions for a person, newest first, paged with `limit` and `cursor` like the other lists |
 | `DELETE /admin/users/{userID}/sessions` | End all of them |
 | `GET /admin/users/{userID}/consents` | What the person sees at `/account/connected`: each application they consented to, that holds a live grant or that holds a UMA persisted claims token about them, with its scopes, when it was granted, how many refresh grants are live, until when an offline one lasts and until when the last persisted claims token does (`persisted_claims_until`, null for none). A token narrowed to named clients sees only those. `users:read` |
 | `POST /admin/users/{userID}/credential-offers` | `{"client_id": "wallet", "credential_configurations": ["staff-id"], "tx_code": true, "tx_code_length": 6, "expires_in_s": 300, "credential_issuer": "https://id.example.com"}` mints an OID4VCI Credential Offer for the person, as `signari credential offer` does, and answers it as `offer` and as the `offer_uri` a wallet opens (shown as a QR code or deep link; `"by_reference": true` keeps the offer here so that URI is short), with `expires_at` and, when asked for, the `tx_code`. `"authorization_code": true` has the holder sign in to take it up: the offer carries an `issuer_state` rather than a code, and takes no transaction code. Whoever holds the offer, with its transaction code if it has one, redeems it into a token for the person through that client, so send the transaction code by another channel; both are answered once and kept only as hashes, and the answer is `Cache-Control: no-store`. The issuer defaults to the organisation's instance. A client of another organisation or one the token is not limited to, an unknown or repeated configuration, an offer lasting past an hour, a transaction code outside 4 to 12 digits or an issuer that is not `https` is `400 invalid_credential` (`403` for a client outside the token); a client not registered for the offer's grant is `409 client_cannot_redeem`. A person who may impersonate needs `privileged-users:write`. Audited `admin.credential_offered`, never the codes; `users:write` |

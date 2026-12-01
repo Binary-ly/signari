@@ -71,10 +71,10 @@ The `signari` command on the host works on the database directly, where an
 administrator can already do anything, so the rule is not applied there.
 Organisation deletion is one of those commands, and already takes two steps.
 
-## Measured
+## An example
 
-This was measured in November 2026, through `signari api` against a running
-engine. The organisation had erasure wait, and three tokens:
+Here, an organisation has erasure wait and three tokens, and each request is made
+with `signari api`:
 
 | | Answer |
 |---|---|
@@ -84,5 +84,5 @@ engine. The organisation had erasure wait, and three tokens:
 | A second `subjects:erase` token approves it | `200 approved`; the person gone |
 | Taking `subject_erasure` away, even with the break-glass token | `202`, waiting |
 
-The trail read `admin.approval_requested`, `admin.approval_failed`,
+The trail reads `admin.approval_requested`, `admin.approval_failed`,
 `admin.subject_erased` (by the approver) and `admin.approval_granted`.

@@ -260,6 +260,41 @@ once the page describes only the rule. A date is given where the record had one.
 - **An export could hold more rows than its verification had read** (October 2026). The
   chain was verified in one snapshot and the rows were read in another. Both are now read
   from one snapshot.
+- **Every LDAP rename put both usernames in the audit trail** (October 2026), in
+  plaintext in the row's detail, inside the hash chain, where erasure cannot reach. A
+  rename records that the username moved, not what to, and names the entry by its
+  subject ID.
+- **A refused LDAP write was a log line, not an audit entry** (October 2026). The line
+  named the account, and an attempt to change the directory without permission did not
+  appear in the trail. It is audited as `ldap.write_refused`, with the operation, by the
+  account's subject ID.
+- **An entry's time sat outside its hash** (October 2026). `occurred_at` defaulted to the
+  database's clock and was not hashed, so a row's time could be rewritten and the chain
+  still verified. The engine sets it, and from hash version 2 the hash covers it.
+- **About 115 commands wrote and recorded nothing** (October 2026), among them granting
+  impersonation, rotating keys and creating admin tokens. Migration 0140's triggers
+  notice that a command wrote, and every command that writes leaves a record, its own or
+  `admin.cli_command`.
+- **The audit table carried a `detail_enc` column nothing wrote or read** (October
+  2026). It was meant for personal detail sealed under the subject's key, and was
+  dropped. The chain hashes the plaintext `detail`, so nothing personal is written
+  there.
+- **The trail could only grow** (October 2026): nothing could shrink it without breaking
+  the chain. `signari audit archive` moves the oldest entries to a file that verifies on
+  its own, and the trail left verifies from it.
+- **A one-client admin token read the entire organisation's trail**, every other
+  client's events included. A token narrowed to clients or groups reads only the events
+  about its own objects.
+- **`PATCH /admin/clients/{id}` wrote no audit event**, so disabling a client, which cuts
+  a compromised integration off from every person at once, left no record of who did
+  it. Adding admin token attribution to the trail showed it. It is audited now.
+- **An event subscription could name a type nothing records** (October 2026). The
+  name was stored, and the subscription received nothing. Such a name is refused now,
+  with the nearest one suggested.
+- **A RADIUS outpost's sign-ins were recorded as LDAP binds naming no outpost**
+  (November 2026), and every wrong password was recorded twice, which doubled the
+  sign-in counts on `/metrics` too. Each password an outpost checks is recorded once
+  now, with `via` set to the protocol it arrived on and `outpost` to the outpost's name.
 
 ### Authorization
 
@@ -284,6 +319,55 @@ once the page describes only the rule. A date is given where the record had one.
 - **Resource and subject search answered from the relation graph alone** (October 2026),
   and listed a document for a subject whose missing second factor would have refused it.
   Each candidate is now evaluated in full, as `/access/v1/evaluation` evaluates it.
+- **Default-deny could not be written in an access policy.** The first design expected
+  it to be a rule with no `when`, but every matching rule applies, so such a rule also
+  matched the requests the earlier rules had approved, and denied them. It is
+  `default: deny` at the top of the file.
+- **The access policy was asked only at the authorization endpoint, the portal, remote
+  access and WS-Federation** (October 2026). A deny rule for an application blocked its
+  browser sign-ins, and still let through its smart-TV, SAML and CIBA ones, and every
+  refresh of a token already issued. It is asked at every way into an application.
+- **A grant with no sign-in behind it was decided like a refresh** (October 2026). A rule
+  admitting an application only from the office network held at its sign-in page, and
+  did nothing about anybody holding an assertion for it. Such a grant refuses a
+  where-from condition now.
+- **Forward authentication checked neither host nor organisation nor policy**
+  (October 2026). Anyone who could sign in anywhere in the deployment passed every
+  protected host of every organisation. The verify endpoint now checks that the host
+  is one of the signed-in person's organisation's protected hosts and is enabled, and
+  that the access policy allows it.
+- **At forward authentication, the travel condition let everybody through** (October
+  2026). The network and device conditions refused there, because the request comes
+  from the proxy and carries its address. The travel condition read the missing
+  address as "not checked" and counted that as met. All three refuse there now.
+- **The Traefik and Caddy forward-authentication recipes pointed at `/proxy/verify`**
+  (October 2026), and `signari proxy check` passed them. Traefik and Caddy hand a
+  `401` to the browser as it is, so a person behind them saw an error page and was
+  never sent to sign in. The recipes point at `/proxy/verify/redirect` now, and the
+  check's browser probe fails a set-up that strands a browser on the `401`.
+- **Every forward-authentication path rule minded case** (November 2026), so an
+  application that did not had to be given each spelling a `deny` should cover. A
+  `deny` or `auth` rule now meets every spelling of its path, and a `public` rule only
+  the spelling written.
+- **The forward-authentication recheck read only the session row.** So a deactivation
+  that ended no session, such as a SCIM PUT with `"active": false`, left the proxy
+  cookie working for the rest of its 30 minutes. The recheck reads the person as well
+  now.
+- **A `users:write` admin token could take over an administrator**, because a check
+  read an ID more strictly than the write it guarded, and PostgreSQL accepts other
+  spellings of the same uuid, braced or with a hyphen after every four digits. An ID
+  in a path or a body must now be a UUID in its canonical form, so every check, write
+  and audit record names the row the same way.
+- **A `users:write` admin token could take over or remove an account that may
+  impersonate.** Setting `may_impersonate` was never possible through the Admin API,
+  but joining a flagged group was, and joining is what grants the power. A
+  `users:write` token could also change a flagged member's email address, remove
+  their factors, set their attributes or delete them. Each is now refused with
+  `403 privileged_target`, unless the token also holds `privileged-users:write`.
+- **The UMA permission endpoint took a client's own credentials** (November 2026),
+  though UMA §1.3 requires a protection API access token (PAT). They are answered `401`
+  now, and a resource server gets an organisation's PAT by the client credentials grant
+  instead.
 
 ### Client authentication and tokens
 
@@ -333,6 +417,112 @@ once the page describes only the rule. A date is given where the record had one.
   together.
 - **Transaction tokens: a token with no `exp` passed the expiry checks** (August 2026).
   No path could produce one, since only Signari signs them. Both checks refuse it now.
+- **Nothing could grant token exchange, while discovery advertised the grant** (October
+  2026). `signari client set-exchange`, the Admin API's client PATCH (`may_exchange`,
+  `exchange_audiences`) and `signari apply` (`token_exchange`) set it now.
+- **Nothing made the links the jwt-bearer grant mints for** (October 2026), so the
+  documented set-up minted nothing without SQL. A key-publishing issuer is never a
+  sign-in option, and no command could link an assertion's `sub` to a local account.
+  `signari idp link`, `idp links` and `idp unlink` create, list and remove those links
+  now.
+- **The `token_issue` hook was asked at the authorization code only** (October 2026),
+  and the claims it was allowed to contribute were checked and then thrown away. It is
+  asked at every grant, and the claims `signari provider claims` allows go into the
+  access token.
+- **Any registered application could run a device flow**, whatever it was registered
+  for, though the default `grant_types` does not include it. Three grants were gated
+  one by one, `authorization_code` in `oauth.ValidateCodeRedemption` and
+  `client_credentials` and `refresh_token` in their handlers, and the device grant in
+  none of them, so the registration was not consulted. It was found while wiring
+  OID4VCI, which needed the same check. One check in one place now covers every grant
+  the token endpoint dispatches, and the device authorization endpoint checks too.
+- **The device flow checked the client ID after the code was consumed.** The caller
+  checked it after `PollDeviceCode`, which marks an approved code redeemed, so anyone
+  holding a leaked device code could present any client ID and have the approval
+  burned. The legitimate device then received only `expired_token`. The client ID is
+  verified inside the polling transaction, before anything is consumed.
+- **A draft of the device flow's user code normalisation broke correct codes.** It mapped
+  "confusable" characters to what the reader supposedly meant, rewrote `L`, which is in
+  the alphabet, and mapped `Z` to a character that is not. Normalisation forgives case,
+  hyphens, spaces and underscores, and nothing else, and
+  `TestNormalizeDoesNotRewriteAlphabetCharacters` pins it.
+- **The device flow's per-record attempt counter could not work.** `failed_attempts`
+  destroyed a record after five wrong guesses, but a wrong code has no record to charge,
+  since Signari cannot know which one was aimed at. It was removed before it shipped,
+  and the verification endpoint is rate limited instead.
+- **Any `http` or `https` URI was accepted as a `resource`** (October 2026), so an
+  application could have a token minted for any API that trusts this issuer, another
+  organisation's included. A resource must now be registered for the application's
+  organisation, with `signari resource add`, and an unregistered one is refused
+  `invalid_target`.
+- **`client_credentials` ignored `resource`**, and set the token's audience to the
+  application, the Admin API's audience aside. So a service sending one for an
+  unregistered resource was given a token. It is refused `invalid_target` now, and a
+  registered resource becomes the token's audience.
+- **A pushed request's handle was spent by the first page**, which looked like single
+  use but meant that a person who was not already signed in could not finish a pushed
+  request. The handle is now spent in the transaction that issues the code.
+- **`signari client set-grants` refused the CIBA grant** (October 2026), so no
+  application could be given it.
+- **CIBA's ping and push modes notified nobody** (October 2026). The person's answer
+  was recorded but no delivery was released, so both modes were advertised and parked
+  a delivery, and neither notified its application. The tests approved by writing the
+  decision directly, which skipped the page where the release was missing. They go
+  through `/account/requests` now.
+- **A CIBA `client_notification_token` was also copied into the request row in the
+  clear**, and never read back. Migration 0132 dropped that column, so the token is
+  kept only in the parked delivery, sealed under the root key.
+- **CIBA `acr_values` were stored but never checked** (October 2026). An approval must
+  now meet them, and an acr value Signari does not implement is never treated as met.
+- **The CIBA prompt limit was counted per person only**, so one application spending
+  the allowance denied that person CIBA from every other application. It is counted
+  per person and per application now.
+- **A refusal went in the query whatever response mode was asked for**, so an
+  application listening at a fragment saw nothing. A refusal now travels the way the
+  response would have: in the fragment for a hybrid request unless another mode was
+  asked for, and through the form for `form_post`.
+- **A fragment was percent-encoded twice** (November 2026). A script reading
+  `location.hash` found `iss` still percent-encoded and, checking it as RFC 9207
+  says, refused every hybrid response as a mix-up. The repository's own tests decoded
+  twice and agreed with it; the OpenID Foundation's Hybrid plan, which decodes once as
+  a browser does, found it. A fragment is encoded once now.
+- **Only dynamic registration refused a redirect URI with a fragment** (November
+  2026). Every other way of registering an application accepted one, though RFC 6749
+  §3.1.2 says the endpoint URI "MUST NOT include a fragment component". Every way
+  refuses it now.
+- **`response_type` was compared as a raw string**, so of two spellings of one
+  request, `id_token code` and `code id_token`, one was accepted and the other refused,
+  until a test caught it. It is compared as a set now.
+- **The device flow's guessing limit was global**, which made it a denial of service.
+  User codes are drawn from one space shared by every device, so the limit belongs on
+  the guesser, and it is per address now.
+- **Dynamic registration's shared allowance was spent before the check on who may
+  register**, so anybody could exhaust it with invalid requests. Only a caller allowed
+  to register can spend it now.
+- **Nothing could let a dynamically registered application have a secret**, so every
+  registered application was public whatever the policy said. `signari registration
+  enable -allow-confidential` sets it, and the whole policy is written on each run.
+- **Dynamic registration dropped `subject_type`**, so an application that asked for
+  pairwise subjects was handed the ID that every other application sees. Every
+  response says the application's `subject_type` now.
+- **A claim mapper's scope was not checked**, so a typo made a mapper that released
+  nothing to anybody, and looked configured. A scope a mapper names must now be
+  standard or declared by the organisation, or the mapper is refused with
+  `400 unknown_scope`, and `signari doctor` names a mapper saved before that check
+  that waits for neither.
+- **`signari client set-grants` refused the UMA grant type** (October 2026), so no
+  client could be given `urn:ietf:params:oauth:grant-type:uma-ticket`. It accepts it now.
+- **`signari client set-grants` refused the jwt-bearer grant** (October 2026), so no
+  application could be given it. It accepts it now.
+- **A jwt-bearer assertion minted tokens for a person who had disconnected the
+  application** (October 2026). Its next assertion mints no token for them now, and
+  consenting again at sign-in restores it.
+- **jwt-bearer assertions without `jti` were accepted, and skipped replay protection.**
+  Nothing told the administrator which issuers were unprotected. An assertion without
+  `jti` is refused now, and an issuer that sends none gets a specific error in the log.
+- **OpenID Connect discovery advertised three endpoints that did not exist.** An
+  endpoint is advertised only once it works now, a rule the Shared Signals transmitter
+  metadata follows too.
 
 ### Signing in
 
@@ -386,6 +576,155 @@ once the page describes only the rule. A date is given where the record had one.
   unexpected error in a claim is logged rather than taken for a spent link.
 - **`prompt=create` was ignored, and so was any unknown `prompt` value** (until October
   2026). An unknown value is an error now.
+- **The re-authentication window was fixed, and covered the sign-in methods only**
+  (October 2026). `signari instance reauth-window` sets it for each organisation, 1m to
+  24h, and it covers the password, the sign-in methods, the recovery codes, the
+  sessions and the connected applications.
+- **Every session lasted twelve hours, used or not, and every grant ended with its
+  session** (October 2026), so `offline_access` lasted only while the person stayed
+  signed in. `signari instance session-lifetime` sets the lifetime, an idle limit and
+  how long an offline grant lasts.
+- **A passkey sign-in whose signature counter did not advance could not be refused**
+  (October 2026): the refusal could not be switched on. `signari webauthn policy
+  -refuse-cloned`, on by default, refuses it.
+- **A passkey counter that fell to zero raised no signal.** Signari checked WebAuthn §7.2
+  step 21 with an **and** where the specification has an **or**, so a credential whose
+  stored counter was non-zero and that presented zero was ignored. A comment said such
+  an authenticator had stopped counting, and that rejecting it would lock a person out,
+  though Signari did not reject such a sign-in. The condition follows the specification
+  now.
+- **An invitation could not be revoked** (October 2026). Sign-up refused a revoked
+  invitation, but nothing could revoke one, so a link sent to the wrong address stayed
+  good until it expired. `signari invite revoke` closes one at once.
+- **Two organisations could share an upstream provider's slug**, and its sign-in URL,
+  which names no organisation, routed at random between them. A slug is unique across
+  the deployment.
+- **An upstream provider could not be disabled** (October 2026). The switch existed in
+  the schema and was read on every path, and nothing could turn it off.
+  `signari idp disable` and `idp enable` do.
+- **Nothing could register an application's sign-out addresses** (October 2026). Every
+  `post_logout_redirect_uri` was refused and the front channel reached no application,
+  and only dynamic registration could set the back channel, unchecked: nothing could set
+  `backchannel_logout_uri` or `backchannel_logout_session_required` for a client
+  registered by hand, and a dynamic registration's back-channel logout URI was not held
+  to https with no fragment. `signari client set-logout` sets all three,
+  `PATCH /admin/clients/{clientID}` sets the redirects, the front channel and both
+  back-channel fields, `signari apply` sets the redirects and the front channel, and a
+  back-channel URI, a dynamic registration's included, must be https with no fragment.
+- **A `post_logout_redirect_uri` that was not registered was answered 400** (November
+  2026). By then the session at Signari had ended, but the front channel, the SAML
+  applications and the provider the person came through had not been told, so a
+  mistyped address left the person signed in to all of those. The sign-out finishes,
+  and only the return to the application stops.
+- **An LDAP bind took a texted code, and a desktop sign-in an emailed or texted code
+  sent for a browser's sign-in** (November 2026). Each emailed or texted code is taken
+  only for the sign-in it was sent for now, and nothing at a bind sends one.
+- **A person could not choose the language of their pages** (October 2026).
+  `signari user locale` set the notices' language, and pages followed the browser
+  alone. The **Language** selector on `/account` saves the choice on the account and in
+  a cookie every page reads.
+- **What a person was told about their own input or sign-in was an English sentence for
+  every reader** (November 2026), and in places an error's own text. The helpers that
+  render it take a message key, and `TestEveryMessageKeyIsUsedAndEveryUsedKeyExists`
+  fails the build on a key missing from `en.json`.
+- **Only an administrator could remove an authenticator app** (October 2026), so
+  somebody who had moved to a new phone was asked at every sign-in for an authenticator
+  they no longer had. `/account/security` removes it, under the recent-sign-in rule.
+- **Nothing told a person about a sign-in from a new device** (October 2026). The session
+  list showed it only to somebody who went looking. Such a sign-in is mailed to the
+  person, and texted where a number is verified.
+- **A passkey that stopped being backed up was only audited** (October 2026). The person
+  is told as well, by mail and by text where a number is verified, as WebAuthn §6.1.3
+  asks.
+- **Signing in as a second account signed the first one out** (October 2026), and
+  `prompt=select_account` could only ask for a fresh sign-in. The browser now keeps
+  both accounts signed in, and the person chooses between them.
+- **A sign-in an application started could not be cancelled** (November 2026). The
+  only way out was to close the page, and the application received no answer.
+  **Cancel** now sends the application `error=access_denied` with its `state`, as RFC
+  6749 §4.1.2.1 describes.
+- **Under `fips140=only`, checking a one-time code the module refuses panicked the
+  request** (October 2026), at the moment the person typed a code. A SHA-1 code, or
+  one from a token seed under 112 bits, is refused with an error now.
+- **Nothing walked the `unenrolment` flow designation** (October 2026), so deleting an
+  account was an administrator's act only. A person can now delete their own account
+  at `/account/delete`, held to the flow's proof rule.
+- **A second factor did not waive the password reset delay** (October 2026): the
+  waiver existed and nothing called it. A second factor proven on the reset link's
+  page now waives it, recorded as `account.password_reset` with `waived_by`.
+- **A sign-in walked past every flow stage it did not act on**, so
+  `password, kerberos, session` read as two proofs and was a password sign-in. A
+  sign-up or recovery stopped at such a stage with a 501 the first time somebody tried
+  it. Neither told the administrator. A file that names a stage its journey does not
+  run is now refused when it is parsed, naming the stage.
+- **A flow naming `enrol_mfa` was refused when parsed** (October 2026), and an
+  unconditional `mfa` turned away everybody with nothing enrolled. `enrol_mfa` now
+  holds the sign-in of somebody with no second factor until they enrol an
+  authenticator app.
+- **A sign-up rule's requirement of a proved address was consulted by nothing**
+  (October 2026), so a rule naming one domain let anybody sign up, and straight in, as
+  any address there. The `verify_email` stage now holds such a sign-in until a code
+  sent to the address comes back.
+- **The flow walker passed `password` and `passkey` whatever had been presented**
+  (October 2026). `passkey, session` admitted a password, and a `one_of` of a
+  conditional passkey and a password let a passkey holder in on a password. A
+  sign-in's proving stage must now be the proof presented, and a sign-in by any other
+  is refused as `flow_requires_another_proof`.
+- **A flow naming `email_otp` at sign-in was refused when it was parsed** (October
+  2026). Such a flow now turns on sign-in by an emailed code.
+- **`risk_elevated` read false at every sign-in** (October 2026). It now holds on
+  impossible travel or a sign-in from a country the person has never signed in from,
+  given a GeoIP source and history.
+- **A security key or passkey did not count as a second factor after a password**
+  (October 2026). A person whose one factor beyond the password was a key signed in
+  on the password alone, and an application sending `acr_values=2` was told the
+  account had no second factor. After a password, the code page now offers a button
+  that asks for the key, and password plus key gives a multi-factor session.
+- **A sign-in the form could not raise to multi-factor looped** (October 2026).
+  Somebody with a factor whose flow never asks a password sign-in for one, and with no
+  passkey, was brought back to the form by `acr_values=2` or a client's floor. They
+  are refused with `unmet_authentication_requirements` now.
+- **Nothing set a multi-factor floor for a client** (October 2026).
+  `signari client set-acr` sets one now, checked at authorization, at device and
+  backchannel approvals, and at every refresh.
+- **Every per-address budget and the captcha counter keyed an IPv6 client by its full
+  address** (October 2026). Stepping to the next address in the subnet reset the
+  budget, so it limited nothing. They key the /64 now.
+- **Password-reset notices and sign-in codes shared one SMS allowance.** Anybody can
+  request a reset for anybody, so enough requests stopped a person receiving sign-in
+  codes, and enough across an organisation stopped everyone in it. Codes and account
+  notices draw on separate allowances now.
+- **The official FIDO metadata BLOB did not load** (October 2026). It is signed through
+  a chain with two intermediates, and the WebAuthn library read only the first, so the
+  log said `certificate signed by unknown authority` and every registration under an
+  allow-list was refused. It loads now.
+- **The configuration reference gave `SIGNARI_PASSWORD_MIN_LENGTH`'s default as 8.** It
+  is 15, the floor for a password used on its own.
+- **A desktop sign-in signed in on the password alone under an `mfa` stage that runs for
+  everybody**, when the person had nothing enrolled, because the desktop asked only
+  whether a factor was enrolled. Such a person is refused at the desktop now, as at the
+  sign-in page.
+- **The desktop endpoint's reply time told failures apart** (October 2026). An unknown
+  username or a missing credential was answered before any hashing. Each refusal spends
+  one password hash now, as a wrong password does.
+- **Desktop sign-in charged no budget** (October 2026), so an outpost token could spend
+  its whole allowance of calls guessing one person's password. Each failure is charged
+  to the account's sign-in budget now, the one the sign-in page and LDAP draw on.
+- **Nothing linked a Kerberos sign-in** (November 2026), so a ticket signed somebody in
+  only through a link the administrator gave people themselves. The sign-in page links
+  to `/login/kerberos` when the host has a keytab and the flow admits a ticket, and a
+  flow that admits only a ticket is sent there straight from the authorization request.
+- **SPNEGO refused every ticket from a real MIT Kerberos KDC.** Its tickets carry a
+  Privilege Attribute Certificate with no Windows logon block. The first ticket from a
+  real MIT KDC found it. Every CI run now takes a ticket from one and checks that SPNEGO
+  accepts it (`TestARealKDCsTicketIsAccepted`).
+- **An answer to a prompt replaced the one before it** (October 2026). Editing a prompt
+  kept the answers given to the old text, and asked nobody again. Each answer is its own
+  row now, with the version it answered, and a changed prompt is put to everybody again.
+  Answers from before then are version 1, and what they answered was not kept.
+- **An upstream SAML response signed at both the response and the assertion was
+  refused** (November 2026). The two signatures were counted together. Each is verified
+  in its place now, and both must verify.
 
 ### Directories, groups and provisioning
 
@@ -412,6 +751,69 @@ once the page describes only the rule. A date is given where the record had one.
   `SIGNARI_LDAP_SEARCH_GROUP`.
 - **The LDAP outpost served only plaintext** (until October 2026). It serves LDAPS, and
   refuses to start without a certificate unless `-ldap-insecure` says otherwise.
+- **A SCIM source could not be disabled.** The switch existed and was read on every
+  request, and nothing could turn it off. `signari scim-source disable` and
+  `scim-source enable` do.
+- **No command read back what a directory sync recorded.** Every sync recorded when it
+  ran, how many people it created, updated and deactivated, and its last error.
+  `signari dir list` shows them.
+- **A SCIM DELETE of a person or group that was not there answered `204`** (October
+  2026), as if it had removed somebody. It answers `404`, as RFC 7644 §3.6 requires, so
+  a retried deprovisioning learns it is done.
+- **The SCIM filter `userName eq "a" or userName eq "b"` was read as a search for one
+  person with an odd name**, which matched nobody and invited a duplicate create. A
+  value is JSON, so it is two comparisons.
+- **LDAP group membership was read at bind** (October 2026), so a connection opened
+  before someone left the search or write group kept listing or rewriting the directory
+  until it was closed. Membership is read on every operation.
+- **The LDAP listener served plaintext when it had no certificate**, with only a warning.
+  A deployment that ended TLS in front of the engine, and so started it with no
+  certificate, received every directory password in clear. It refuses to start unless
+  `SIGNARI_LDAP_INSECURE=1` asks for plaintext by name.
+- **An LDAP filter the directory could not evaluate was FALSE** (October 2026), so
+  `(!(shoeSize=12))` returned the entire directory. It is Undefined, and stays Undefined
+  through a NOT, so it matches nothing.
+- **An LDAP search read the first 500 people and filtered those** (October 2026), so
+  nobody after them could be found by any search. Every person can be found, and a
+  truncated result says so.
+- **Any one-level or subtree LDAP search under the base returned the whole directory**
+  (October 2026), wherever it was based. The search base and scope are honoured.
+- **The LDAP listener ignored critical controls**, so a client that made a server-side
+  sort a condition of its search got the search without it. An operation carrying a
+  critical control other than paged results is answered `unavailableCriticalExtension`
+  (12).
+- **A parallel burst of wrong LDAP binds was hashed in full before the first failure was
+  counted.** The guessing budgets were read before the Argon2 verification and charged
+  only after it, so every bind that arrived while others were being verified read a
+  count under the limit. Each bind claims its place first, and hands it back unless the
+  password is wrong.
+- **Every LDAP entry lacked `sn`**, a MUST attribute of the `person` class each one
+  declared, so every entry was schema-invalid, and `cn` was the username, since Signari
+  stored no display name. It was found while working out what an `add` would have to
+  require. `display_name`, `surname` and `given_name` columns hold `cn`, `sn` and
+  `givenName`.
+- **The LDAP directory's `delete userPassword` deleted the password of somebody with no
+  passkey at all**, leaving an account nobody could sign in to. It passes the rule for
+  removing a password: the entry must hold at least two passkeys.
+- **An attribute's `user_readable`, `user_writable` and `required` were stored and
+  honoured nowhere** (October 2026). They now decide what the person sees and sets on
+  `/account/profile` and the sign-up form.
+- **`yes` stored in a boolean attribute went out as `false`** when it was released as
+  a claim. A value must now fit its attribute's type, or it is refused with
+  `400 invalid_attribute_value`, and `value_type` can change only while the attribute
+  holds no values.
+- **An LDAP outpost's token listed every account in the organisation when used directly
+  against the core.** The outpost enforced its search group itself. Since migration
+  0142 the group is recorded on the outpost's registration and enforced by the core.
+- **An LDAP outpost answered a bind "wrong password" when the core could not be
+  reached** (November 2026), which sends people to reset passwords they typed
+  correctly. It answers `unavailable` (52) now.
+- **Binds through an outpost had no per-address budget**, since the socket at the core
+  is the outpost's, so one host could go on guessing by changing usernames. The outpost
+  tells the core the address a bind reached it from now, and the failed sign-in budget
+  applies to that address.
+- **Directory sync fetched no groups** (October 2026), so group mappings changed
+  nothing. A source fetches groups when `-fetch-groups` is set, which is off by default.
 
 ### Other protocols
 
@@ -449,6 +851,184 @@ once the page describes only the rule. A date is given where the record had one.
   `Authorization: Bearer`.
 - **Shared Signals: the receiver accepted duplicate JSON members** (August 2026). It
   refuses them through `internal/jsonstrict`.
+- **No remote access session opened through the engine** (October 2026). The panic
+  recovery every request passes through hid the connection a WebSocket upgrade takes
+  over, so a signed-in person opening a connection got `501 Not Implemented`, and the
+  session was recorded as `upgrade failed`, on every deployment. The harness serves the
+  proxy without the engine's middleware, so it did not show this. Every response
+  wrapper passes the connection through now.
+- **An open remote access channel asked nothing after it opened** (October 2026), and
+  stayed open until the browser tab closed. Every 30 seconds it asks whether the
+  session is live, the policy still allows it and the person is still in the
+  connection's group.
+- **The remote access viewer wrote over guacd's reason** (November 2026). It said
+  "Disconnected." as the session closed, even when guacd had given a reason. The reason
+  stays on screen.
+- **Nothing recorded a certificate sign-in** (October 2026). The EAP-TLS listener logged
+  the username, and nothing else said who had joined the network. Every outcome is
+  audited, with `via: eap-tls` and the certificate's serial.
+- **SAML: `-sign-responses` and `-sign-assertions=false` were stored and ignored**
+  (October 2026), so every response signed the assertion only. Both are honoured now.
+- **SAML: metadata that began with an XML comment was refused** (November 2026), and
+  Shibboleth's metadata generator begins every document with one. A comment before or
+  after the document element is allowed now, because it is in no element's text and
+  under no signature.
+- **SAML: every signing certificate had the same name**, `O=Signari, CN=<host>`
+  (October 2026). A provider that trusts every published certificate finds the
+  signer's by name, and xmlsec1 verified a response with three such certificates
+  loaded in one order and found no key in another. Each certificate now names its key
+  in its subject, `OU=key <kid>`.
+- **SAML required an in-process RSA private key and refused every other** (October
+  2026). Signing now goes through the key's `crypto.Signer` alone, so a key whose
+  private half never leaves a key store signs SAML as a software key does.
+- **SAML: nothing recorded a signed AuthnRequest's ID** (October 2026), though the
+  table for it documented the rule. Its ID is now recorded when the assertion is
+  issued, and the same request presented again is answered with a `Requester` status
+  and no assertion.
+- **SAML: an application with an EC key was refused** (October 2026), on the redirect
+  binding as an unsupported signature algorithm and on the POST binding as a
+  signature that did not verify. A P-256 key can sign with `ecdsa-sha256` on either
+  binding now.
+- **SAML: every `LogoutResponse` left as an auto-submitting POST form.** That included
+  endpoints registered as `HTTP-Redirect`, which was all of them, since that was the
+  only binding `saml add-sp` could store. A provider expecting `SAMLResponse`,
+  `SigAlg` and `Signature` as query parameters got a form POST, and had nothing to
+  parse. The binding is stored and honoured now.
+- **SAML: a request that named one binding and a URL registered for the other was
+  answered by POST**, whatever it asked for. It is refused now.
+- **OID4VCI: the token endpoint resolved a client before it dispatched on the grant
+  type.** That would have refused as `invalid_client` every conformant wallet, which
+  redeems a pre-authorized code with `grant_type` and `pre-authorized_code` alone. The
+  client is now chosen when the offer is minted, and read back from the code at
+  redemption.
+- **OID4VCI: the credential endpoint accepted any access token audienced to the
+  issuer** (October 2026). A sign-in token from an unrelated client minted any
+  configuration for its subject, bound to whatever key the caller proved, and a token
+  its client had revoked kept minting until it expired. It now accepts only a token
+  that a redeemed offer minted, for the configurations that offer named.
+- **OID4VCI: no batch could be issued** (November 2026). The `c_nonce` was spent at
+  the first proof, so it refused the second. It is spent once per request now.
+- **OID4VCI: a spent or unknown `c_nonce` was answered `invalid_proof`**, as was a
+  proof with no nonce, and `invalid_proof` tells a wallet to give up. A spent or
+  unknown nonce is now `invalid_nonce`, after which a wallet retrieves a new one
+  (§8.3.1.2). A request with no `proofs` was `invalid_credential_request`, and is
+  `invalid_proof` now.
+- **OID4VCI: migration 0081 scoped the `c_nonce` to an organisation**, which forced an
+  unauthenticated endpoint to guess one. Migration 0082 took that back.
+- **OID4VCI: nothing decoded an authorization detail's `claims`** (November 2026), so
+  a wallet that marked a claim mandatory was given a credential without it, with no
+  error. A mandatory claim the configuration does not carry is now refused at the
+  authorization endpoint, and one the person's record has no value for at the
+  credential endpoint.
+- **OID4VCI: the credential endpoint read no attesters** (October 2026), so every
+  attested proof was refused. It now reads the organisation's attesters on every
+  request.
+- **SD-JWT: the code cited a draft, and section numbers that had moved** (August
+  2026). It still cited `draft-ietf-oauth-selective-disclosure-jwt` nine months after
+  it was published as RFC 9901, and its SD-JWT VC citations had not followed the
+  drafts' renumbering: `typ` at §3.2.1 for §2.2.1, the registered claims red list at
+  §3.2.2.2 for §2.2.2.3 in four places, salt entropy at §4.2.1 for §9.3, and draft-18
+  dated 10 August 2026 for 3 August 2026. The review that found them found no defect
+  in the implementation.
+- **Shared Signals: nothing could change a stream's status.** The column was read and
+  nothing wrote it. `signari ssf set-status` now sets it, to SSF 1.0 §8.1.2.1's
+  `enabled`, `paused` or `disabled`.
+- **Shared Signals: `credential-change` was advertised and accepted in
+  `ssf add-stream -events` while nothing emitted it.** Only events Signari emits are
+  advertised now.
+- **Shared Signals: the receiver's fetch of a transmitter's keys ignored
+  `SIGNARI_CA_BUNDLE`** (October 2026). It now trusts the named authority, as every
+  other outbound call does.
+- **WS-Federation ignored `wreq` and `wreqptr`** (November 2026), though either carries
+  a WS-Trust token request that the specification makes the authoritative source of the
+  request's parameters. Both are refused with `400` now.
+- **WS-Federation issued tokens across organisations and for disabled applications.**
+  The endpoint was first written with neither check, so a session in one organisation
+  could get a signed token for another organisation's application, or for one its
+  administrator had switched off. The endpoint, the SAML endpoint and the function that
+  signs the assertion for both protocols make both checks now.
+- **WS-Federation sent applications nothing at sign-out** (November 2026). The page that
+  confirms a sign-out loads each application's reply URL with `wa=wsignoutcleanup1.0`
+  now, as WS-Federation 1.2 §13.2.4 has the identity provider do.
+- **A WS-Federation token could be sent with no signature** to a provider set with
+  `saml signing -sign-assertions=false`. The token is always signed now, and that
+  setting is not read for WS-Federation.
+- **EAP-TLS under TLS 1.3 could not finish** (November 2026). The byte of application
+  data RFC 9190 has the server send before EAP-Success was not sent, and the keys given
+  to the access point were derived with the wrong arguments, so a real supplicant could
+  finish only under TLS 1.2. `eapol_test` from wpa_supplicant 2.10 checks both versions
+  now.
+- **A RADIUS request with two passwords was accepted on the first** (October 2026). Only
+  a second `User-Name` was rejected, so a request carrying the right password first, and
+  anything after it, was accepted, and a proxy that read the other would have checked
+  something else. A second `User-Name`, `User-Password` or `State` is rejected now.
+- **The EAP-TLS certificate chain buffer could grow without limit.** Its one-megabyte
+  cap held only when the first fragment declared a total length, so a supplicant that
+  declared none could grow the buffer for as long as it kept sending. The cap holds
+  whatever the fragments declare now.
+- **No test exercised OpenID Federation's shortest-chain rule.** Inverting it to prefer
+  the longest chain passed every test in the package, since the end-to-end federation
+  has one anchor and one path. `TestTheShortestValidChainIsPreferred` builds a topology
+  with a real choice now.
+- **Shared Signals: the receiver answered errors `401`**, with a uniform body, so as not
+  to tell an unauthenticated caller which issuers it was configured for. RFC 8935 §2.3
+  requires `400`. It answers `400` with a registered error code now.
+- **Shared Signals: the receiver's error responses had no `Content-Language` header**,
+  which RFC 8935 §2.3 says they MUST include. They have one now.
+- **Shared Signals: the receiver answered with an unregistered error code,
+  `internal_error`** (RFC 8935 §2.4). It uses registered codes only now.
+- **Shared Signals: `exp` in a SET was ignored, then honoured as an expiry.** Ignoring it
+  let a deliberately time-boxed event be acted on afterwards. Honouring it still
+  accepted a SET with a future expiry, which SSF 1.0 §4.1.7 forbids so that a SET cannot
+  be shaped like an ID token. A SET carrying `exp` is refused now.
+- **Shared Signals: a top-level `sub` in a SET was not refused**, though SSF 1.0 §4.1.2
+  forbids it. The receiver had been written against RFC 8417 alone. A SET carrying
+  `sub` is refused now, an empty string included.
+- **Shared Signals: a token with several event entries was refused outright**, which
+  rejected conforming transmitters. RFC 8417 §2.2 permits several entries describing one
+  event. They are accepted now when every entry is permitted, and applied in one
+  transaction.
+- **Shared Signals: the receiver found a source by issuer alone** (October 2026), and
+  whichever organisation's row the database returned answered for two organisations
+  sharing a transmitter. The other organisation's events were refused for their
+  audience, and had the two shared an audience, its events would have been resolved in
+  the first organisation's directory. A source is chosen by issuer and audience together
+  now. The migration that made it so refuses to run while two organisations hold one
+  pair, and names them.
+- **Shared Signals: Signari's own events carried their subject only inside the event
+  object**, the pre-1.0 CAEP shape, so an SSF 1.0 receiver found no top-level `sub_id`
+  and could not tell who an event was about. Publishing `spec_version: "1_0"` made it
+  worse, by advertising conformance to Final. Events carry a top-level `sub_id` now,
+  with the event-level `subject` kept alongside.
+- **Shared Signals: the receiver read `subject` before `sub_id`**, so for an event
+  carrying both it could act on a different principal from a conformant 1.0 receiver.
+  `sub_id` comes first now, and two subjects that disagree are refused.
+- **Shared Signals: the receiver ignored the top-level `sub_id`.** A conformant SSF 1.0
+  transmitter, Signari included, could send a `session-revoked` event that passed every
+  check and named no one. The session stayed alive, the event was reported as a
+  success, and nothing recorded the failure. The receiver reads the top level as well as
+  the event body now.
+- **Shared Signals: comparing two subjects ignored `iss`**, so `user-42` at two issuers
+  read as one principal, and a transmitter could name its own person in the event body
+  and somebody else's at the top level. The within-event check had the same flaw since
+  it was written. `subjectsDiffer` compares `iss` as well as `sub` now.
+- **Shared Signals: a Complex Subject revoked nothing.** The receiver read `format`,
+  `iss`, `sub` and `email` off the subject object directly, so a §3.3 Complex Subject
+  matched nobody and was recorded `no_matching_user`. It is resolved through its `user`
+  member now.
+- **Shared Signals: a SET whose `aud` was a single string was refused as
+  `malformed claims`.** `aud` was parsed as an array only, so the whole claim set failed
+  to unmarshal, though SSF 1.0 §4.1.8, RFC 7519 §4.1.3 and three of the specification's
+  own example SETs use the string form. Both forms are accepted now, and checked.
+- **Shared Signals: Critical subject members were ignored.** The receiver read `format`,
+  `iss`, `sub` and `email` and ignored every other member, so a session revocation a
+  transmitter scoped to one device by marking the member Critical was applied to every
+  session the person had. Each source has its own Critical members now, and an event
+  with one the receiver cannot process is discarded, as SSF 1.0 §3.6 requires.
+- **Shared Signals: Signari transmitted SETs but published no
+  `/.well-known/ssf-configuration`**, so a receiver had no way to learn its issuer,
+  signing keys or delivery method without an administrator telling it out of band.
+  §7.1's document is served there now.
 
 ### Running Signari
 
@@ -464,6 +1044,211 @@ once the page describes only the rule. A date is given where the record had one.
 - **The policy diagram drew arrows between applications' rules**, as if they applied in
   sequence, and cut rule names at 30 characters whatever the room. The universal rules are
   a band above a grid now, and names are cut to the width available.
+- **Every command was cancelled at 60 seconds** (October 2026), which cut off an audit
+  export of a large trail, and a migration building an index or waiting for another
+  migrate, partway through. A command that edits configuration has 60 seconds, one
+  whose work grows with the data has no limit, and `-timeout` replaces either.
+- **A command that named something by a slug, a name or an address acted on every
+  organisation's row of that name**, or on whichever one came back first (October
+  2026). Without `-org`, the name must belong to exactly one organisation, or the
+  command refuses and asks which.
+- **`user create`, `client create`, `rac add` and `audit checkpoint` took the oldest
+  organisation, whatever `-org` said** (October 2026).
+- **One set of every flag served every command** (October 2026), so a mistyped command's
+  flags were accepted and did nothing, and every failure exited 1. A remote access
+  connection registered with `-password`, which is `user create`'s flag, was registered
+  with no password. A flag a command does not read is refused, and a command used
+  wrongly exits 2.
+- **The command reference listed a `signari delete` for months, though it never
+  existed.** The test meant to catch that could not see the page's tables.
+- **The Admin API had one token, in an environment variable, that granted everything, in
+  every organisation, with no expiry.** Changing it meant restarting every node, so a
+  leaked token stayed valid indefinitely; every change was attributed to "the admin
+  token"; and a monitoring script held the same credential as the console. Each program
+  has its own scoped admin token, and the environment token is kept for break-glass.
+- **Admin tokens never expired by default, and only the command line could make or
+  revoke one** (October 2026). A token lasts ninety days unless told otherwise, and the
+  Admin API mints, rotates and revokes them.
+- **`users:read` read every attribute value a person held, personal ones unsealed**
+  (November 2026), so a help desk's lookup token read what a payroll integration's
+  needed. A token can be narrowed to named attributes.
+- **A refusal for a token narrowed to named objects went out as
+  `outside_token_organisation`** (November 2026), with "outside this token's
+  organisation" in front. It is `outside_token_objects`.
+- **Admin token client IDs were compared without regard to case**, so a token for `app`
+  could read and disable `APP`. They match exactly.
+- **`patchClient` changed a client without reading which organisation owned it**, so the
+  organisation boundary held for new records and not for edits. An update checks the
+  existing row, inside the transaction that would modify it.
+- **Panics were caught by `net/http` itself**, and written to stderr in Go's own format
+  with no correlation id, which a log processor could not parse. `withRecovery` catches
+  them, and logs `err`, `method`, `path`, `correlation_id` and `stack`.
+- **LDAP binds and RADIUS sign-ins logged the username they were given, valid or not**
+  (October 2026), an LDAP write refusal the bound DN, and an EAP-TLS refusal the
+  certificate's subject. They log none of it, and `TestNoLogLineNamesAPerson` fails on
+  a log call that names a person.
+- **`scripts/build-release.sh` built only the binary** (October 2026). Nothing built a
+  pinned image, and nothing refused to tag an unpinned one.
+- **The schema fingerprint covered only columns and constraints** (October 2026). A
+  policy dropped by hand left the digest as it was, and so did FORCE ROW LEVEL SECURITY
+  turned off, a view given to a role that bypasses it, or a table granted to the
+  console, so every hand change that opens one organisation's rows to another passed the
+  check. It covers the organisation boundary too.
+- **The fingerprint the ledger recorded never matched a read made anywhere else**
+  (October 2026), because the migrations set `search_path = core, public`. Names are
+  read with only `pg_catalog` on the search path.
+- **The same schema fingerprinted differently on PostgreSQL 16 and 17** (November
+  2026), so a release pinned on 17 would have refused a 16 database. 17 lists an owner's
+  `MAINTAIN` among what it holds, and 16 has none. Fingerprint scheme 3 leaves an
+  owner's own `MAINTAIN` out.
+- **An unpinned binary compared nothing** (October 2026). It compares the live schema
+  with what the ledger recorded for the latest migration.
+- **`signari apply` rewrote the fields a file left out from their defaults** (October
+  2026), though the plan said they kept their values. An apply that moved one redirect
+  URI switched back on a client an administrator had disabled, renamed it to its
+  identifier, and reset its scopes.
+- **A file that declared another organisation's client rewrote it** (October 2026). The
+  client was planned as a create, and the apply rewrote the other organisation's client,
+  redirect URIs included. Such a file is refused by name.
+- **An extension provider registered before October 2026 had no signing secret**, so the
+  engine's calls to it were unsigned. Registration prints a secret, every call carries
+  `Signari-Signature`, and a provider with none is called unsigned until it is rotated.
+- **The console read the configuration version immediately before each write**
+  (October 2026). That caught only two saves in the same moment, so a save from a
+  page rendered before somebody else's change still undid it. The console now sends,
+  with every write, the version each page was rendered from.
+- **Only three CLI commands moved the configuration version** (October 2026), so a
+  conditional write read before `client disable` applied over it, and put the client
+  back. A trigger on every `core` table now moves it for a session the CLI has marked
+  as itself.
+- **The Admin API's OpenAPI document had no bodies** (October 2026). Each operation
+  now has typed request and response schemas, and a test holds every answer to its
+  schema.
+- **Admin API timestamps were not all RFC 3339.** Most read endpoints wrote the
+  offset as `+02`, which RFC 3339 does not allow and a strict parser refuses, and a
+  person's factors used a space for the `T`. Every timestamp now carries the offset's
+  minutes.
+- **`GET /admin/clients/{clientID}` gave seven fields** (October 2026), so a caller
+  could not compare a desired configuration with Signari's. It now gives every
+  setting the client has.
+- **`PATCH /admin/clients/{clientID}` dropped a field it could not set and answered
+  200** (October 2026). Such a field is now `400 invalid_json`, naming it.
+- **Attribute declarations came back as `ID`, `ValueType` and the like** (October
+  2026), unlike every other Admin API response. They now come back by the names a
+  declaration is made with.
+- **`GET /admin/users/{userID}/sessions` stopped at 200** (October 2026), with no way
+  to see the rest. It is now paged with `limit` and `cursor`, like the other lists.
+- **`serve` could not start under `fips140=only`** (October 2026). The root key and
+  each subject key gave AES-GCM a nonce of their own, which the module refuses ("use
+  of GCM with arbitrary IVs is not allowed"), so the engine stopped while unwrapping
+  its first signing key. Both now let the module make the nonce
+  (`NewGCMWithRandomNonce`), in the same stored layout, so every sealed value opens.
+- **Every binary refused every database but its own version** (October 2026). So a
+  previous-release node that restarted during a rolling upgrade crash-looped, and the
+  only way back from any upgrade was a restore. A migration can now be declared
+  compatible with the release before (`-- signari:compatible-with-previous`), and a
+  binary serves a database ahead of it when every migration since its own version is.
+- **A database restored by the runbook was refused at startup as hand-patched.** A
+  CHECK written with `BETWEEN`, which PostgreSQL renders differently once it has parsed
+  its own rendering again, changed the schema's fingerprint in the round trip. The
+  first run of the restore drill found it, and migration 0161 rewrote it. A test now
+  dumps and restores a database migrated from empty, and fails on any line of the
+  fingerprint the round trip changes.
+- **Nothing declared which PostgreSQL versions Signari runs on, and nothing checked**
+  (October 2026). An older major than 16 is now refused: `signari verify`, `serve` and
+  `migrate` refuse it before applying anything.
+- **Each node read its signing keys once at startup, and never again.** After a
+  rotation, the new `next` key was in the database and in neither of two running
+  nodes' JWKS. So it never reached any application, the day-long wait protected
+  nothing, and after a restart the nodes would begin signing with a key no application
+  had cached. Each rotation command succeeded while the nodes went on publishing the
+  old set. It was found by rotating against two running nodes and reading their JWKS.
+  Each node now reads its keys again every minute.
+- **Two of the key set's read methods took the snapshot twice in one operation**, once
+  to size a slice and once to fill it, so a replacement landing between the two would
+  size from one set and copy from another. Each operation takes one snapshot now.
+- **`signari keys rotate` refused any algorithm that had no key already** (November
+  2026). So although EdDSA and PS256 could be chosen for a client, nothing could
+  publish a key for them. Any algorithm now gets its first key the same way, published
+  and then promoted.
+- **Key rotation stopped at `passive`.** The state diagram said
+  `next → active → passive → removed`, and `MinPassiveBeforeRetire` had been declared
+  from the beginning, but nothing read it. Passive keys stayed in the JWKS, so the
+  published set grew with every rotation. `signari keys retire` is now the last step.
+- **`core.admin_tokens` had no row-level security**, although every other table that
+  holds an organisation's data had it `FORCE`d. Nothing was exposed while only the
+  engine read the table, but once the console read it, one organisation's screen
+  could have listed every organisation's credentials, by name and scope. The table
+  now has the `admin_tokens_org_isolation` policy.
+- **Three console screens failed with a 500 error on real data**, because Filament
+  could not inject the parameters of three column closures. Their tests passed,
+  because an empty list evaluates no column closures. The tests now assert that a
+  real provider's entity ID is visible, not only that the page returns 200.
+- **The configuration reference said `SIGNARI_ROOT_KEY_REF` named an external key.** It
+  is the label stored beside every value the root key seals, and fetches no key. A root
+  key held in a key management service is not built yet.
+- **A client could hold a connection for as long as it liked** by sending its body a
+  byte a minute. Every listener now allows 10 seconds for headers, 30 to read a whole
+  request, 60 to answer it and 120 for an idle keep-alive.
+- **No table was ever pruned** (October 2026). The janitor deletes the rows nothing
+  reads any more now, under the `SIGNARI_RETENTION_*` settings, and password history
+  keeps the newest `SIGNARI_PASSWORD_HISTORY` hashes.
+- **The configuration reference and the Helm chart's example trusted the whole pod
+  network as proxies.** A trusted address is believed about who the client is, so every
+  pod in the cluster could set `X-Forwarded-For`, spend another client's budget and pass
+  a network rule. Neither does now.
+- **`SIGNARI_CA_BUNDLE` was read by sign-out and event delivery alone**, so a key set
+  behind an internal authority failed with an unknown-authority error that did not name
+  the cause. It is added to the system roots for every outbound HTTPS call now.
+- **`SIGNARI_ALLOW_PRIVATE_DELIVERY` replaced the address check with none at all**, so a
+  client's sign-out or CIBA notification URL could read the instance's credentials. It
+  opens the private ranges now, and no cloud metadata endpoint is reached in any form
+  that carries one.
+- **Sign-out delivery did not go through `safedial`.** `outbox/tls.go` built a plain
+  `http.Client`, so sign-out delivery, whose destination the client chooses, had neither
+  the save-time check nor the dialler check that webhooks had. It uses
+  `safedial.Transport()` now.
+- **An allowance could reach a cloud metadata endpoint.** The first version of the check
+  knew only the first endpoint address, so allowing `fd00::/8` or `100.64.0.0/10`
+  reached the others. No allowance reopens any of them now.
+- **A parked notice was counted as pending**, so one of them made the oldest pending
+  notice's age grow without limit.
+- **The Admin API was not counted in the HTTP metrics** (October 2026), so every write
+  to the deployment went unmeasured. It is counted under its own `/admin/…` route
+  patterns now.
+- **Three metric series were served and never incremented** (October 2026), so they
+  always read zero. `TestEveryDeclaredMetricIsIncremented` fails now on a series that
+  nothing outside a test increments.
+- **An unset `SIGNARI_TEST_DSN` skipped the database tests without saying so**, which
+  once let a mutation harness report eight covered guards as uncovered. Running the
+  suite without a database needs `SIGNARI_ALLOW_SKIPPED_DB_TESTS=1` now.
+- **The outpost's systemd unit gave up after five quick failures** (November 2026). It
+  had neither `StartLimitIntervalSec=0` nor `RestartSec`, so systemd stopped ("Start
+  request repeated too quickly") and left the outpost down after its core returned. The
+  unit on the outposts page has both now.
+- **An outpost could not reach a core whose certificate an internal authority issued**
+  (November 2026). It trusted the system's roots alone. It reads `SIGNARI_CA_BUNDLE`
+  now.
+- **The console fetched the administrator's avatar from ui-avatars.com** (November
+  2026), with their initials in the address, on every screen with an account menu,
+  through Filament's default avatar provider. The console draws it as a data URI now,
+  and its content policy is `default-src 'self'` with `data:` images.
+- **An erasure left the account behind** (October 2026). It destroyed the key and
+  deactivated the account, so the address, username and names stayed in the clear. A
+  person who had never enrolled a second factor had no key, and was refused as unknown
+  with nothing erased. An erasure removes the account in the same transaction now, and
+  such a person is given a `core.subject_keys` row already marked erased.
+- **The background workers shared the request pool** (October 2026). A burst of
+  sign-ins left the outbox waiting to deliver the sign-out notices that end sessions at
+  other applications, and a long janitor pass held connections that requests were
+  waiting for. The workers have their own pool now, sized by
+  `SIGNARI_DB_WORKER_MAX_CONNS`.
+- **The compose demo's CA had no `keyUsage`** (until 15 November 2026). RFC 5280
+  requires it of a CA certificate, and Python 3.13 and later refuse one without it, so
+  every Python client refused the chain. The CA under `deploy/tls` carries it now.
+- **The compose demo started the engine beside `bootstrap`.** The engine found no
+  signing keys yet and exited. With the `first-run` profile, the engine now starts after
+  `bootstrap` has finished.
 
 ### Import
 
@@ -473,3 +1258,35 @@ once the page describes only the rule. A date is given where the record had one.
 - **`signari import keycloak` gave every client the browser grants alone** (August 2026),
   so a client that also made machine-to-machine calls failed at cutover. Grants are
   derived from each client now, and a public client never gets `client_credentials`.
+- **A password migration source could not be tested before it was enabled**
+  (October 2026), so a broken source was found by the first person to sign in after
+  `enable`. `signari migration-source test` asks the source as a pending person's
+  first sign-in will, and names the step that stopped it.
+- **A migration source that could not be reached counted as a wrong password**
+  (October 2026). An outage now tells the person that sign-in is temporarily
+  unavailable, and is not counted against them.
+- **Under `fips140=only`, an imported hash the module refuses panicked the sign-in.**
+  These are phpass and WordPress (MD5), MD5-crypt and Apache's apr1, yescrypt, the
+  LDAP `{SSHA}`, `{SHA}`, `{SMD5}` and `{MD5}` schemes, and PBKDF2 with SHA-1 or a
+  salt shorter than 128 bits. Each now fails with an error that says to reset the
+  password.
+- **A `signari import keycloak` dry run counted every person as created** (October
+  2026), and said nothing of what would be left behind. A dry run is the import itself,
+  run in a transaction that is rolled back, so its report is what the import would do.
+- **A SAML client with no NameID format came out of `signari import keycloak` as
+  `persistent`** (October 2026). The source server sends such a client the username when
+  the request asks for no format. It is skipped and named now.
+- **A username or address conflict failed the whole of `signari import keycloak`.** A
+  person whose username belongs to another account here under a different address is
+  skipped and named now, and where either side has no address they are taken to be the
+  same person.
+- **A password with `hashIterations` above one million came through
+  `signari import keycloak`, then was refused at every attempt.** It is skipped and named
+  with the count now.
+- **`signari import keycloak` required PKCE only of public clients**, so every imported
+  confidential client accepted an authorization request without a challenge. Every
+  client created here requires it now, and the import report lists each confidential
+  client this applies to.
+- **`signari import keycloak` wrote no names** (October 2026). It read `firstName` and
+  `lastName` and wrote neither, so no name was released at all. They become the
+  account's given name, surname and display name now.

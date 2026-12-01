@@ -31,8 +31,7 @@ complete.
 later rotation can tell which key sealed what. It fetches no key from anywhere:
 the key itself comes only from `SIGNARI_ROOT_KEY` or `SIGNARI_ROOT_KEY_FILE`, and
 `serve` and `doctor` both refuse a deployment that sets the label alone, or a key
-file they would refuse. A root key held in a key management service (KMS) is not built yet. This said the
-label named an external key instead.
+file they would refuse. A root key held in a key management service (KMS) is not built yet.
 
 ### Rotating the root key with the deployment running
 
@@ -61,8 +60,7 @@ command reads `pg_stat_activity` and names the nodes that are behind. A node of
 an earlier release carries no tag. Under the default names it is refused as one
 that cannot say; under a name of its own it cannot be seen at all. Upgrade every
 node before rotating. Run no other command that seals, such as `radius
-add-client`, with the old key during step 3. Until October 2026 the only way was
-the stopped rotation below.
+add-client`, with the old key during step 3.
 
 ### Rotating the root key with the deployment stopped
 
@@ -120,8 +118,7 @@ one is older than the period, promotes it once it has been published for a day,
 and retires a passive key once no token it signed can still be valid. These are
 the steps `keys rotate` and `keys retire` take, decided by the same rules, and
 each is audited as `keys.rotated` with `automatic: true`. Signing moves to the
-new key on every node within the key refresh interval. Until October 2026 keys
-rotated only when someone ran the command.
+new key on every node within the key refresh interval.
 
 ### Signing keys in a hardware module
 
@@ -165,7 +162,7 @@ effect.
 | `SIGNARI_TLS_CLIENT_CA` | Authorities that may issue client certificates for RFC 8705 mutual-TLS. Absent, `tls_client_auth` is refused rather than relaxed |
 | `SIGNARI_TLS_ECH_KEYS` | Comma-separated key files from `signari ech new`, newest first: the public listener takes [Encrypted Client Hello](encrypted-client-hello.md) (ECH), so the name a browser asks for is not sent in the clear. A client refused ECH is told to retry with the first; the rest are still accepted, for clients holding an older DNS answer. The listener then takes TLS 1.3 only. Set without `SIGNARI_TLS_CERT`, or with a file that cannot work (its configuration not its own key's, two keys with one config id), the engine refuses to start |
 | `SIGNARI_ADMIN_ADDR` | Listen address for the Admin API. Absent, it does not start |
-| `SIGNARI_ADMIN_RATE`, `SIGNARI_ADMIN_TOKEN_RATE` | The Admin API's request rates, a second: everything arriving at the listener (default 100), and one token's share (default 50), each allowed a burst of twice. 1 to 100000, and one token cannot be allowed more than the listener; anything else stops the engine from starting rather than falling back to a default. A provisioning run larger than the defaults needed this; `GET /admin/system` reports what is in force |
+| `SIGNARI_ADMIN_RATE`, `SIGNARI_ADMIN_TOKEN_RATE` | The Admin API's request rates, a second: everything arriving at the listener (default 100), and one token's share (default 50), each allowed a burst of twice. 1 to 100000, and one token cannot be allowed more than the listener; anything else stops the engine from starting rather than falling back to a default. A provisioning run larger than the defaults needs this; `GET /admin/system` reports what is in force |
 | `SIGNARI_METRICS_ADDR` | Listen address for `GET /metrics` in the Prometheus text format. Absent, nothing is collected and nothing is served. **Its own listener, like the Admin API**: serving metrics from the public listener would publish request rates, error rates and sign-in failure counts to anyone who can reach the sign-in page, usually the whole internet. No label ever carries an identifier (see below) |
 | `SIGNARI_OTLP_TRACES_ENDPOINT` | A collector's OpenTelemetry Protocol (OTLP) traces URL, over HTTP, such as `http://localhost:4318/v1/traces`. Set, every request, the queries it runs and the calls it makes are sent there as spans; absent, nothing is recorded and nothing is installed. No span carries an identifier. See [Tracing](tracing.md) |
 | `SIGNARI_OTLP_HEADERS` | Headers sent with every export, as `name=value` pairs separated by commas: a collector's API key, usually. Refused with a plain `http://` collector anywhere but loopback, as the key would cross the network in clear |
@@ -181,8 +178,8 @@ effect.
 
 Every listener (public, Admin API and metrics) allows 10 seconds for headers, 30
 to read a whole request, 60 to answer it and 120 for an idle keep-alive. These
-are not settings. Before them a client could send its body a byte a minute and
-hold a connection for as long as it liked. The remote-access tunnel is a
+are not settings. They stop a client that sends its body a byte a minute from
+holding a connection for as long as it likes. The remote-access tunnel is a
 WebSocket, and upgrading to one clears these deadlines for that connection, so
 a remote desktop is bounded by its session checks instead.
 
@@ -210,7 +207,7 @@ from that instance's designated applications.
 Some things stay with the process rather than an instance:
 
 - **TLS.** The certificate must cover every host, or TLS is terminated in front.
-- **LDAP and RADIUS.** Each listener serves one organisation, as it always has.
+- **LDAP and RADIUS.** Each listener serves one organisation.
 - **The audit chain's head.** It is signed with the first instance's keys.
 - **Metrics.** The signing-key age is the first instance's, and the refresh
   failure count is the worst of all the instances.
@@ -232,7 +229,7 @@ rows that nothing reads any more. Each is a Go duration of at least `1h`.
 Password history keeps the newest `SIGNARI_PASSWORD_HISTORY` hashes per person,
 the depth the reuse check reads, and keeps every one when that is unset. Each
 pass logs what it deleted, and `signari_janitor_rows_deleted_total{table}`
-counts it. Until October 2026 none of these tables was ever pruned.
+counts it.
 
 The audit trail is not among them: it is append-only and hash-chained, and
 pruning it means archiving a verified segment first, which is not built yet.
@@ -271,11 +268,10 @@ maximum, **refuses to start**: a typo that fell back to the default would look
 like a pool that had been sized, and would be found under load.
 
 Every instance of `serve` opens up to the maximum, plus the one connection it
-starts with. The sum across instances, the console and anything else that
-connects must stay under PostgreSQL's `max_connections`, or the last instance to
-grow its pool is refused connections in the middle of a sign-in. The pool also
-serves the janitor, the outbox and the signing-key refresh, so a maximum sized
-to request concurrency alone is a little short. The
+starts with and the background workers' own pool (`SIGNARI_DB_WORKER_MAX_CONNS`).
+The sum across instances, the console and anything else that connects must stay
+under PostgreSQL's `max_connections`, or the last instance to grow its pool is
+refused connections in the middle of a sign-in. The
 `signari_db_pool_connections_max` gauge reports the maximum the pool is running
 with, and `signari_db_pool_connections_acquired` sitting at it while latency
 climbs is the pool running out.
@@ -295,11 +291,11 @@ variable set every client shares one bucket. Twenty wrong passwords from anyone
 then lock everyone out for five minutes, and two hundred wrong client secrets
 lock out every confidential client.
 
-An IPv6 client is budgeted by its **/64**, not its full address. A host can
-use any address in its subnet, and privacy addresses rotate by themselves. A
-budget keyed by the /128 was reset by stepping to the next address, so it
-limited nothing. Network rules and logs still see the full address. Until
-October 2026 every budget and the captcha counter keyed the /128.
+An IPv6 client is budgeted by its **/64**, not its full address, and so is the
+captcha counter. A host can use any address in its subnet, and privacy
+addresses rotate by themselves. A budget keyed by the /128 would be reset by
+stepping to the next address, so it would limit nothing. Network rules and logs
+see the full address.
 
 When a request arrives from one of the trusted proxies, the client is the
 rightmost address in the forwarding chain that is not itself a trusted proxy.
@@ -335,14 +331,13 @@ address is believed about who the client is. Trusting a whole pod network
 (`10.42.0.0/16` on k3s) therefore lets every pod in the cluster set
 `X-Forwarded-For`, spend another client's budget and pass a network rule. If
 the proxy has no stable address, give it one, or let a NetworkPolicy admit only
-the proxy to the engine's port before you trust a range. This page and the Helm
-chart's example used to trust the whole pod network.
+the proxy to the engine's port before you trust a range.
 
 ### Behind a TCP balancer
 
 A balancer that forwards TCP rather than HTTP has no header to write, so every
-connection to the LDAP listener, or to an HTTP listener behind it, carried the
-balancer's address. Every bind and sign-in shared one budget. PROXY protocol
+connection to the LDAP listener, or to an HTTP listener behind it, carries the
+balancer's address, and every bind and sign-in shares one budget. PROXY protocol
 version 2 is how such a balancer says who the client was. Name the balancer and
 the listeners it sits in front of:
 
@@ -363,8 +358,6 @@ With PROXY protocol on, trusted proxies and `SIGNARI_CLIENT_IP_SOURCE=socket`
 is a valid combination, since the socket address is then the client's. An HTTP
 proxy in front of a PROXY-speaking balancer can still add `X-Forwarded-For`,
 and the header is believed only from the addresses you trusted, as above.
-Until October 2026 there was no way to run a listener behind a TCP balancer
-without the shared budget.
 
 ## Mail
 
@@ -425,9 +418,9 @@ See [SMS](sms.md), including why it is the weakest factor offered here.
 
 Codes (sign-in and enrolment) and account notices draw on separate allowances.
 Anybody can request a password reset for anybody, and each request texts a
-notice. When the two shared one allowance, enough requests stopped a person
-receiving sign-in codes, and enough across an organisation stopped everyone in
-it. Notices are still capped, by their own ceiling, so the most a deployment
+notice. With one shared allowance, enough requests would stop a person
+receiving sign-in codes, and enough across an organisation would stop everyone
+in it. Notices are capped too, by their own ceiling, so the most a deployment
 can be billed is twice each limit.
 
 Text messages are the one factor where an attacker can spend your money. A
@@ -483,7 +476,7 @@ covers. Heads also leave the database: the audit stream carries them like any
 other entry, and an export prints the newest. Keep one, and `signari audit
 verify -head @<file>` holds the chain against it even if every head in the
 database was removed. `signari doctor` warns when no head is newer than twice
-the interval. Until October 2026 there were no heads.
+the interval.
 
 ## Audit streaming
 
@@ -531,11 +524,6 @@ The BLOB must be signed by the FIDO production root, wherever it comes from; an
 unsigned or wrongly signed one is refused. The startup log says `loaded the FIDO
 metadata catalogue` with a count when it worked.
 
-Until October 2026 the official BLOB did not load at all. It is now signed
-through a chain with two intermediates, and the WebAuthn library read only the
-first of them. The log said `certificate signed by unknown authority`, and every
-registration under an allow-list was refused.
-
 | Variable | Meaning |
 |---|---|
 | `SIGNARI_FIDO_MDS_PATH` | Path to a mounted copy of the FIDO Metadata Service BLOB. Best for air-gapped or pinned deployments. Wins over the URL if both are set |
@@ -571,7 +559,7 @@ See [Remote access](remote-access.md).
 |---|---|
 | `SIGNARI_LDAP_ADDR` | Listen address |
 | `SIGNARI_LDAP_BASE_DN` | Base DN served |
-| `SIGNARI_LDAP_INSECURE` | `1` permits the LDAP listener to accept binds without TLS. Without it, a listener given no `-tls-cert` **refuses to start**, because every simple bind carries a password. It used to warn and listen anyway, which is exactly what happens behind a TLS-terminating proxy that starts the engine with no certificate. Only reasonable bound to loopback behind a terminator you control. The LDAP outpost has `SIGNARI_OUTPOST_LDAP_INSECURE` for the same decision |
+| `SIGNARI_LDAP_INSECURE` | `1` permits the LDAP listener to accept binds without TLS. Without it, a listener given no `-tls-cert` **refuses to start**, because every simple bind carries a password. Only reasonable bound to loopback behind a terminator you control. The LDAP outpost has `SIGNARI_OUTPOST_LDAP_INSECURE` for the same decision |
 | `SIGNARI_LDAP_ORG_ID` | Required with more than one organisation |
 | `SIGNARI_LDAP_USER_ATTR` | Attribute carrying the username |
 | `SIGNARI_LDAP_ANONYMOUS_SEARCH` | Permit anonymous search. Off by default |
@@ -625,9 +613,9 @@ See [CAPTCHA](captcha.md).
 | `SIGNARI_GEOIP_STATIC` | A fixed mapping, for testing |
 | `SIGNARI_GEOIP_ASN_DB` | An IP-to-autonomous system number (ASN) database in MaxMind's format (GeoLite2-ASN, GeoIP2-ISP, DB-IP's IP-to-ASN Lite) for a policy's `from_asns` and `not_from_asns`. Read once at startup, not bundled and not downloaded, like `SIGNARI_GEOIP_DB`. A file that cannot be opened, or is not an ASN or ISP database, is logged at startup and named by `signari doctor`, and maps no address to an ASN; it does not stop the process |
 | `SIGNARI_GEOIP_ASN_STATIC` | Ranges mapped by hand, `203.0.113.0/24=64500;2001:db8::/32=64501`, first match in the order written. Takes precedence over `SIGNARI_GEOIP_ASN_DB` |
-| `SIGNARI_CA_BUNDLE` | A PEM file of certificate authorities **added** to the system roots for every outbound HTTPS call: delivery, transmitter and issuer keys, `jwks_uri`, federation, discovery, directory sync, an outpost's calls to its core. Read once at startup, and a file that cannot be read or holds no certificate **stops the process**. It used to be read by sign-out and event delivery alone, so a key set behind an internal authority failed with an unknown-authority error that did not name the cause. Trusting an authority opens no address: an internal destination is still named in `SIGNARI_OUTBOUND_ALLOW_PRIVATE` |
-| `SIGNARI_ALLOW_PRIVATE_DELIVERY` | Permit sign-out and event delivery to private, loopback and link-local addresses. **Off by default.** A `backchannel_logout_uri` is chosen by the *client*, so without the check a registered client can have this engine POST a signed `logout_token` into your internal network on every sign-out. Set `1` only if your applications are internal. Even then no cloud metadata endpoint is reached, in any form that carries one (see [Internal destinations](#internal-destinations)). The switch once replaced the address check with none at all, so a client's sign-out or CIBA notification URL could read the instance's credentials. Trusting an internal CA (`SIGNARI_CA_BUNDLE`) is a different decision and does not imply this one. |
-| `SIGNARI_SCIM_CA_BUNDLE` | Authorities added for SCIM targets specifically, on top of `SIGNARI_CA_BUNDLE`. With that unset it also covers delivery, as it did before the general setting existed |
+| `SIGNARI_CA_BUNDLE` | A PEM file of certificate authorities **added** to the system roots for every outbound HTTPS call: delivery, transmitter and issuer keys, `jwks_uri`, federation, discovery, directory sync, an outpost's calls to its core. Read once at startup, and a file that cannot be read or holds no certificate **stops the process**. Trusting an authority opens no address: an internal destination is still named in `SIGNARI_OUTBOUND_ALLOW_PRIVATE` |
+| `SIGNARI_ALLOW_PRIVATE_DELIVERY` | Permit sign-out and event delivery to private, loopback and link-local addresses. **Off by default.** A `backchannel_logout_uri` is chosen by the *client*, so without the check a registered client can have this engine POST a signed `logout_token` into your internal network on every sign-out. Set `1` only if your applications are internal. Even then no cloud metadata endpoint is reached, in any form that carries one (see [Internal destinations](#internal-destinations)). Trusting an internal CA (`SIGNARI_CA_BUNDLE`) is a different decision and does not imply this one. |
+| `SIGNARI_SCIM_CA_BUNDLE` | Authorities added for SCIM targets specifically, on top of `SIGNARI_CA_BUNDLE`. With that unset it also covers delivery |
 | `SIGNARI_OUTBOUND_ALLOW_PRIVATE` | Comma-separated addresses or prefixes, such as `10.20.0.0/16,192.168.7.9`, that outbound requests may reach although they are private. **Empty by default.** See [Internal destinations](#internal-destinations) below |
 | `SIGNARI_ADMIN_TOKEN` | Bearer token for the Admin API. To `serve`, the break-glass token it accepts; to `signari api` and a command run with `-admin-url`, the token it presents (or `-token-file`), never taken as a flag's value |
 | `SIGNARI_ADMIN_URL` | The Admin API's address for `signari api`, such as `https://admin.example.com:8443`: `https`, or `http` to loopback only, since the token would otherwise cross a network in the clear. It trusts `SIGNARI_CA_BUNDLE`. Setting it moves no other command off the database: those that have an endpoint mode use it only when given `-admin-url` |
@@ -670,7 +658,7 @@ An SMS webhook on loopback (`SIGNARI_SMS_WEBHOOK_URL=http://127.0.0.1:…`) is
 reachable without the list: you wrote that exact address down. The allowance
 covers loopback only, and a redirect from it is still checked.
 
-`SIGNARI_ALLOW_PRIVATE_DELIVERY` is the older, wider switch for sign-out and event
+`SIGNARI_ALLOW_PRIVATE_DELIVERY` is a wider switch for sign-out and event
 delivery. It opens every private range for those paths. The metadata endpoints
 and the two translators above stay refused. If your applications are
 internal, prefer listing their addresses here.
@@ -723,7 +711,7 @@ and the CLI. See
 
 | | |
 |---|---|
-| `SIGNARI_PASSWORD_MIN_LENGTH` | Floor, counted in characters not bytes (default 15, the floor for a password used on its own; this said 8) |
+| `SIGNARI_PASSWORD_MIN_LENGTH` | Floor, counted in characters not bytes (default 15, the floor for a password used on its own) |
 | `SIGNARI_PASSWORD_MIN_SCORE` | Guess-strength floor, 0–4 (default **3**). It makes no network call and discloses nothing, so it is on by default: a default that accepted `Password123!` would let weak passwords through |
 | `SIGNARI_PASSWORD_HISTORY` | Refuse reuse of the last N passwords. 0 (default) disables it |
 | `SIGNARI_PASSWORD_BREACH_CHECK` | `1` to consult Have I Been Pwned. Off by default, so that upgrading the binary does not start outbound calls you did not ask for |
@@ -827,25 +815,20 @@ password. See [desktop and workstation sign-in](desktop-login.md).
 | `go_goroutines`, `go_heap_objects_bytes`, `go_memory_total_bytes`, `go_gc_cycles_total`, `process_start_time_seconds` | the Go runtime |
 
 The backlog series query the database at scrape time, with a two-second
-deadline, and read `NaN` when it cannot be reached. Until October 2026 there was
-one latency histogram across every route, and none of the backlog, provider,
-build or runtime series existed. Parked notices were briefly counted as pending
-too, so one of them made the oldest pending notice's age grow without limit.
+deadline, and read `NaN` when it cannot be reached.
 
 The [monitoring kit](../deploy/monitoring/README.md) has alert rules and a
 Grafana dashboard built on these series.
 
 The HTTP series covers the Admin API as well as the protocol listener, under
-its own `/admin/…` route patterns. Until October 2026 the Admin API was not
-counted at all, so every write to the deployment went unmeasured.
+its own `/admin/…` route patterns.
 
 Sign-ins and authentication failures are counted from the audit trail, so every
 sign-in path that records one (the form, LDAP, RADIUS, an outpost, Kerberos, a
 passkey) is counted. Tokens are counted where the token endpoint answers 200.
 Client-authentication failures are counted where a client's secret,
-certificate or assertion is checked. Until October 2026 those three series were
-served and nothing incremented them, so they always read zero. `TestEveryDeclaredMetricIsIncremented` now fails on a
-series that nothing outside a test increments.
+certificate or assertion is checked. `TestEveryDeclaredMetricIsIncremented`
+fails on a series that nothing outside a test increments.
 
 **No label ever carries an identifier**: not a person's id, subject, email,
 username, client id, session id, token or IP address. This is enforced
@@ -889,5 +872,5 @@ them as undocumented and so nobody sets them in production expecting an effect.
 | `SIGNARI_TEST_PKCS11_MODULE` | The SoftHSM module for the tests built with `-tags pkcs11`, where it is not in one of the places SoftHSM installs it |
 | `SIGNARI_TEST_VAULT_ADDR`, `SIGNARI_TEST_VAULT_TOKEN` | A Vault or OpenBao server, and a token that may mount and unmount, for the transit tests. Each test mounts a transit engine of its own and removes it. Unset, they skip |
 | `SIGNARI_REQUIRE_INTEROP` | Set, a test that checks the engine against another implementation (the `jose` library through `interop/verify.mjs`, MIT Kerberos's KDC) fails when that implementation is missing, rather than skipping. CI sets it, having installed them, so the checks cannot stop running unnoticed |
-| `SIGNARI_ALLOW_SKIPPED_DB_TESTS` | Set to `1` to run the suite without a database. Most tests then skip, and the run proves little. The flag makes that an explicit choice rather than the result of an unset `SIGNARI_TEST_DSN`, which once let a mutation harness report eight covered guards as uncovered |
+| `SIGNARI_ALLOW_SKIPPED_DB_TESTS` | Set to `1` to run the suite without a database. Most tests then skip, and the run proves little. The flag makes that an explicit choice rather than the result of an unset `SIGNARI_TEST_DSN` |
 | `SIGNARI_PAGE_PREVIEW_DIR` | Directory to write a rendered copy of every sign-in page into, for looking at. Four variants each (your system setting, light, dark, and one carrying brand colours), plus an `index.html` contact sheet per variant. `SIGNARI_PAGE_PREVIEW_DIR=/tmp/pages go test ./internal/pages/ -run Preview`. Use it when changing a page or writing a theme: validation proves the cross-site request forgery (CSRF) token survived, not that the button is still visible |

@@ -145,9 +145,9 @@ Data sources: `signari_organization` (by `id` or `slug`), `signari_group` (by
 ## The concurrent-apply hole, and why this provider does not have it
 
 Terraform's read-modify-write cycle has a gap that most providers live with.
-`plan` reads the world, a human reads the plan, `apply` writes it — and between
-the read and the write, anything may have changed. Another apply from a
-colleague, a CI pipeline, somebody clicking in the admin console. Terraform
+`plan` reads what the server holds, a person reads the plan, and `apply` writes
+it. Between the read and the write, anything may have changed. Another apply
+from a colleague, a CI pipeline, somebody clicking in the admin console. Terraform
 detects none of it: it sends the update, the server accepts it, and the other
 change is gone. Both writes are recorded as successful, because both were.
 
@@ -190,7 +190,7 @@ transaction holding the row lock, so it is not itself racy.
 A survey of the comparable self-hosted identity providers, read against current
 upstream source on 25 August 2026, found no administrative API in the field that
 accepts a precondition on a write. A provider for one of those cannot offer this
-however it is written — the server has to support it.
+however it is written, because the server has to support it.
 
 ### Many writes in one apply
 
@@ -293,10 +293,10 @@ go test ./...
 Unit tests run against an in-process fake and need nothing else.
 
 The end-to-end tests drive the same client against a **real** Admin API, because
-a fake proves only that the client is self-consistent — it cannot catch a wrong
-belief about the contract, such as an `ETag` the real server never sends on
-reads. That failure would silently downgrade every write to unconditional while
-every unit test stayed green.
+a fake proves only that the client is self-consistent. It cannot catch a wrong
+assumption about the contract, such as an `ETag` the real server never sends on
+reads. That mistake would make every write unconditional, and every unit test
+would still pass.
 
 ```
 SIGNARI_E2E_ENDPOINT=http://127.0.0.1:18081 \

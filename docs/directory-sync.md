@@ -112,7 +112,7 @@ changes nothing. Fix it upstream and sync again.
 
 A run is one transaction. Anything else writing addresses or usernames in that
 organisation waits for it to commit. Creating 100,000 people takes about eight
-seconds, measured on a laptop, and a later run touches only what changed.
+seconds on a laptop, and a later run touches only what changed.
 
 ## A failed page is an error
 
@@ -157,9 +157,9 @@ are left alone. So a schedule is safe to set before a source is trusted.
 When Signari runs on several nodes, one node takes each source. A sync that runs
 past thirty minutes loses its turn.
 
-## Verified
+## What a sync does in each case
 
-These were checked against the real schema and a fake of each API:
+A sync handles each of these cases as shown:
 
 | | |
 |---|---|
@@ -203,21 +203,16 @@ from a source saying somebody is in no groups. Removals are bounded by the same
 ceiling as deactivations.
 
 Fetching is off by default, because it needs more of the upstream than reading
-people does. Until October 2026 no source fetched a group at all, so group
-mappings changed nothing.
+people does.
 
-## What is not verified
+## Compatibility
 
-The **LDAP** source has been run against a real OpenLDAP server, over Transport
-Layer Security ([TLS](glossary.md#tls)) with a private certificate authority
-(CA). That run included a rename across organisational units and a server-side
-size limit. See [LDAP as a source](ldap-source.md).
+The **LDAP** source works with OpenLDAP, over Transport Layer Security
+([TLS](glossary.md#tls)) with a private certificate authority (CA). That includes
+a rename across organisational units and a server-side size limit. See
+[LDAP as a source](ldap-source.md).
 
-**Neither the Google nor the Entra adapter has been run against real Google or
-real Microsoft.** The fakes match the documented response shapes. That proves
-pagination, error handling, credential exchange and the reconciler, but not that
-the shapes are right.
-
-That needs credentials for each service. Until then, the reconciler and its
-safeguards are tested, and compatibility with the real services is not. Run a dry
+The Google and Entra adapters follow the documented response shapes. Pagination,
+error handling, credential exchange and the reconciler work against those shapes.
+**Whether real Google and real Microsoft match them is not yet known.** Run a dry
 run first, and read it.

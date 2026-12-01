@@ -164,9 +164,9 @@ flavour: Active Directory uses objectGUID, OpenLDAP and FreeIPA use entryUUID or
 ipaUniqueID
 ```
 
-## Verified against a real server
+## An example with OpenLDAP
 
-This was checked against OpenLDAP's `slapd` with a private CA, over `ldaps://`.
+This is what syncs do with OpenLDAP's `slapd`, a private CA and `ldaps://`:
 
 | | |
 |---|---|
@@ -176,9 +176,9 @@ This was checked against OpenLDAP's `slapd` with a private CA, over `ldaps://`.
 | server `sizelimit` smaller than the directory | **error**, not a short list |
 | directory emptied upstream | **refused** at 66%, nothing written |
 
-In the rename case, `uid=alice,ou=people` became
+In the rename case, `uid=alice,ou=people` becomes
 `uid=alice.anderson,ou=engineering,ou=people`, with a new address and a new
-display name. Only `entryUUID` was unchanged, and that was enough:
+display name. Only `entryUUID` is unchanged, and that is enough:
 
 ```
 update  alice.anderson@example.test: "alice@example.test" -> "alice.anderson@example.test"
@@ -209,10 +209,9 @@ Searches use RFC 2696 paged results. A plain search stops at the directory
 server's size limit and **reports success**. A sync reading that short list would
 treat the missing people as having left.
 
-The test above shows this. With the directory's `sizelimit` below the number of
-people in it, the sync errors, instead of reporting that 13 of 15 people left the
-company.
+With the directory's `sizelimit` below the number of people in it, the sync
+errors, instead of reporting that 13 of 15 people left the company.
 
-The bind matters when testing this. `slapd`'s `rootdn` is exempt from
+The bind matters when you test this. `slapd`'s `rootdn` is exempt from
 `sizelimit`. So a test that binds as that administrator account does not reach
 the limit.

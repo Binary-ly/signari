@@ -207,9 +207,6 @@ and is applied nowhere. `{}` clears either. A Trust Anchor serves the
 `federation_fetch_endpoint` it MUST publish; see [OpenID
 Federation](openid-federation.md#enabling-it).
 
-Until November 2026 the command refused both from every entity, by a rule written
-before that endpoint was built.
-
 ### `trust_mark_issuers` and the empty array
 
 The claim lists, for each type identifier, the issuers that may issue it:

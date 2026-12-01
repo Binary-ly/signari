@@ -416,15 +416,9 @@ provider's `name`, `name_id_format` and `enabled`. They
 take their defaults when the object is created, and are left alone afterwards
 unless the file names them.
 
-Until October 2026 the plan said this and the apply did not. Any change to an
-object rewrote these fields from their defaults. Take an apply that moved one
-redirect URI. It switched back on a client an administrator had disabled, renamed
-it to its identifier, and reset its scopes.
-
 **A `client_id` belongs to one organisation.** Client IDs are unique across the
 deployment. So a file that declares a client another organisation owns is
-refused by name. Until October 2026 that client was planned as a create, and the apply
-rewrote the other organisation's client, redirect URIs included.
+refused by name.
 
 ## Absence is not deletion
 

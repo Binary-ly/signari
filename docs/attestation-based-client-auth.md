@@ -129,8 +129,8 @@ and leaves Signari correct:
 ## What is implemented, against draft-10 (24 August 2026)
 
 `internal/abca/abca.go` tracks
-`draft-ietf-oauth-attestation-based-client-auth-10` (6 July 2026). It was
-re-verified against the draft text on this date. Implemented in full:
+`draft-ietf-oauth-attestation-based-client-auth-10` (6 July 2026). Implemented in
+full:
 
 - The §6.1 **challenge endpoint**, and both header artefacts.
 - All twelve §7.1 checks. They include exactly one header, the required claims,

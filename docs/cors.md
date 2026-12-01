@@ -46,12 +46,6 @@ The authorization endpoint is reached by navigation, never by `fetch`. Its
 response may already carry an authorization code. So a script that can read it
 cross-origin turns a redirect-based flow into a readable one.
 
-The policy is a `switch` whose `corsClientOrigin` case already lists several
-`/oauth2/...` paths. The natural way to add the next OAuth endpoint is to widen
-that case, and the authorization endpoint could be added the same way by mistake.
-So `TestTheAuthorizationEndpointNeverGetsCORS` asserts it, and the mutation that
-adds `oidc.PathAuthorize` to that case fails it.
-
 ## Where the allowed origins come from
 
 Signari allows the origins of the application's own registered redirect URIs.
@@ -67,8 +61,7 @@ list only widens what a browser may read, never what it may do.
 
 ## Credentials are never allowed
 
-`Access-Control-Allow-Credentials` is absent from every response, and a test
-enforces that it stays absent.
+`Access-Control-Allow-Credentials` is absent from every response.
 
 OAuth clients authenticate with a secret or an assertion inside the request, not
 with ambient cookies. Signari's session cookie is `__Host-` prefixed and
@@ -77,12 +70,9 @@ SameSite=Lax so that it does not travel cross-site.
 Setting the credentials flag alongside a reflected origin would undo that, and no
 application needs it.
 
-The test skips comment lines, because `cors.go` names the header in a comment to
-record why it is absent.
+## Examples
 
-## Verified against a running engine
-
-These requests were made against a live Signari:
+These are the answers to four cross-origin requests:
 
 | Request | Result |
 |---|---|

@@ -6,9 +6,6 @@ Before you depend on Signari, you want to know how much one server can do, and
 what changes as the number of people grows. This page answers that with
 measurements, not estimates.
 
-These were Signari's first runs under sustained load. Each run below also found
-something wrong, and the page says what.
-
 > [!NOTE]
 > These numbers are a floor and a shape, not a benchmark. Read [what this is
 > not](#what-this-is-not) before you quote one, and [reproducing](#reproducing) to
@@ -16,7 +13,7 @@ something wrong, and the page says what.
 
 ## The numbers
 
-The first run used one instance and one PostgreSQL, on an 8-core laptop with
+This run used one instance and one PostgreSQL, on an 8-core laptop with
 16 GB of RAM. Six concurrent workers drove **complete authorization-code flows**:
 authorize → sign-in → resume → token exchange. Each worker had its own cookie jar
 and Proof Key for Code Exchange ([PKCE](glossary.md#pkce)) verifier.
@@ -74,9 +71,9 @@ connections     8
 Before the advisory lock was added, the audit chain forked whenever two events
 were written at once. See [the audit chain fork](audit-chain-fork.md).
 
-This "soak", a long run under steady load, is the first evidence the fix holds at
-scale. The only forks in that database are the two at rows 135/136 and 279/280
-that predate it. Nothing above row 2,531 forked at all.
+This "soak", a long run under steady load, added no forks. The only forks in that
+database are the two at rows 135/136 and 279/280, which predate the fix. Nothing
+above row 2,531 forked at all.
 
 On a database created after the fix, the export verifies:
 
@@ -118,9 +115,8 @@ refresh              4.56     20.2          3.05     11.3
 userinfo             1.50     6.52          1.12     5.45
 ```
 
-The size of the directory does not show in these figures. Getting there took the
-fixes below. Each problem was found by counting the rows read by sequential scan
-during the run, rather than by the clock:
+The size of the directory does not show in these figures. Getting there took
+fixes in two places:
 
 - **On every sign-in.** An organisation's budgets were read through the text of
   its key, which no index serves. The instance's first organisation was read and
@@ -130,12 +126,8 @@ during the run, rather than by the clock:
   trail, 3.4 s at five million events, every minute for the life of the
   deployment.
 
-The janitor had more problems than the seed data could show. Five more sweeps had
-no index, on tables that were cheap only because they were empty.
-
-So the tests now run a real pass and a real sign-in past the planner. They ask of
-each statement whether any index could serve it, rather than keeping a list of
-statements somebody remembered.
+Five more janitor sweeps had no index, on tables that were cheap only because they
+were empty.
 
 This is one node on one machine, so read it for the shape. A sign-in makes many
 round trips, and what a network between the engine and its database does to it is
@@ -143,8 +135,8 @@ not in these numbers. The next section measures that.
 
 ## Three nodes, a million people, the database across the network
 
-This was measured in November 2026, on two rented Linux machines in one data
-centre. Each was an AMD EPYC 9655P, with 16 threads and 32 GB.
+The figures in this section come from two rented Linux machines in one data
+centre, in November 2026. Each was an AMD EPYC 9655P, with 16 threads and 32 GB.
 
 One machine held PostgreSQL 17 alone. The engines reached it over Transport Layer
 Security ([TLS](glossary.md#tls)), with a scram-sha-256 password. A `SELECT 1` on
@@ -208,9 +200,9 @@ The run is in [the scale bench](../tools/bench/scale/README.md),
 `tools/bench/scale`. `database.sh` and `seed.sql` run on the database's machine,
 and `nodes.sh` on the nodes'.
 
-It was run again from those scripts on a second, fresh pair of machines. Every
-operation came within the first run's interval, still with no errors. Client
-credentials ran at 20,673 ± 891 a second, sign-in 281 ± 3, refresh 9,809 ± 216.
+On a second, fresh pair of machines, the same scripts put every operation within
+the intervals above, with no errors. Client credentials ran at 20,673 ± 891 a
+second, sign-in 281 ± 3, refresh 9,809 ± 216.
 
 ## A hundred thousand people
 
@@ -251,14 +243,13 @@ On a table loaded seconds before, with no vacuum yet, the same last page was p50
 to see whether it was visible. Autovacuum fixed that within a minute, and the
 figures above are from after it.
 
-The [AuthZEN](glossary.md#authzen) evaluations were 17 ms until this was measured.
-A batch named its subject once per question, and the join found their relations
-once per mention. So a hundred questions cost twelve times what ten did, on the
-same five statements. Counting statements, which a test does, could not see it.
-The lists are made distinct now.
+The [AuthZEN](glossary.md#authzen) evaluations used to take 17 ms. A batch named
+its subject once per question, and the join found their relations once per
+mention. So a hundred questions cost twelve times what ten did, on the same five
+statements. The lists are made distinct now.
 
-Loading a hundred thousand people found more problems than the measurements did:
-it took over half an hour and did not finish. Bringing people in took time that
+Loading a hundred thousand people took over half an hour and did not finish.
+Bringing people in took time that
 grew with the square of how many, and only on a deployment that had never held
 any:
 
@@ -268,7 +259,7 @@ any:
 | the same, into an organisation of 100 | 243 s | 1.1 s |
 | a realm import of 16,000 people, new deployment | 267 s | 17 s |
 
-There were three causes, each hidden from a test by a database that already had
+There were three causes, and none of them shows on a database that already has
 statistics in it:
 
 - The check that an address is nobody's username made one plan for the whole
@@ -302,14 +293,13 @@ Every page read all 100,000 people and sorted them, for one row or a hundred.
 which is the text, and no index holds that. And `id::text > $1` is not a seek, so
 a later page walked from the start.
 
-Neither shows on a table a test can fill, and the first run of the load driver
-found both. The people, group, group member, invitation and client lists all page
-by the key now. A test runs every read the Admin API has past the planner.
+The people, group, group member, invitation and client lists all page by the key
+now.
 
 By default a token gets 50 requests a second (`SIGNARI_ADMIN_TOKEN_RATE`). So that
 is what a deployment will see, and it is now the limit, not the database.
 
-That test found three more that a page never showed. All three have indexes now:
+Three more reads, which a page never showed, have indexes now:
 
 - A deployment-wide read of the audit trail sorted the whole trail, because
   nothing led with its time.
@@ -317,24 +307,22 @@ That test found three more that a page never showed. All three have indexes now:
   for each subscription.
 - A Duo integration counted its enrolments through the whole table.
 
-Two things went wrong measuring this, and they are the reason for "the same
-setup".
+Two things about the setup change these figures.
 
-The first runs of the fixed code answered 44 a second. Nothing had analysed the
-table since it was filled, so the planner took 100,000 rows for a handful. A real
-table has statistics by then, and a load test run straight after a bulk load does
-not. So analyse first.
+Analyse the table first. Straight after a bulk load, nothing has analysed it, so
+the planner takes 100,000 rows for a handful. The fixed code then answered 44 a
+second. A real table has statistics by then.
 
-A batch of three runs also read a quarter of the others, for no reason that was
-found. So two builds are measured in turn, more than once, before a result is
+Runs also vary: one batch of three read a quarter of the others, for no known
+reason. So two builds are measured in turn, more than once, before a result is
 trusted.
 
-Recording a token's use on every request looked like the cause of the 44. It was
-not. With it and without it, in turn, the runs overlap, and it stayed as it was.
+Recording a token's use on every request is not what held the rate at 44. Runs
+with it and without it, in turn, overlap.
 
 ## Everything else a deployment does
 
-None of this had been measured before. It used the same machine and 100,000 people.
+This used the same machine and 100,000 people.
 The engine ran against a real upstream built into the load driver: an OpenID
 provider, a SCIM server and a directory. There were two or three runs of each with
 no errors, but for the two long runs at the end:
@@ -367,14 +355,11 @@ paced at 6,000 a minute per client, which is 100 a second through one
 application. So those lines are short windows under that, and not rates to
 sustain.
 
-Measuring these found three problems:
+These figures are from after three fixes:
 
 **A sign-in through a provider that began at an application ended at a 404.**
 After the upstream sign-in, the engine sent the person to `/authorize`. It serves
-`/oauth2/authorize`. Every earlier check of a provider stopped at
-the session. The test beside the code had the same wrong path written out, so it
-passed. It took a driver that insists on a redeemed code at the end. The router
-now checks every path written down for a browser.
+`/oauth2/authorize`. The router now checks every path written down for a browser.
 
 **Starting a device sign-in had no limit.** It answered 3,000 a second, each one a
 row that lives ten minutes. The client authenticates nothing when it is public. A pushed request had been fixed for exactly that, and this had not. It is
@@ -422,7 +407,7 @@ introspection                   2,250 ±  40       2,777 ± 106     +23%
 a token issued and revoked      1,165 ± 113       1,465 ± 227     +26%
 ```
 
-The same night, two more cuts were measured on the same machine.
+Two more cuts were measured on the same machine.
 
 A device that is waiting for a person to approve it is now answered in one
 statement a poll. Each poll was a transaction of four round trips. The rate went
@@ -490,8 +475,8 @@ CPU in one decision. On every render of the sign-in page, it decided whether the
 sign-in flow takes an emailed code. That answer depends on the flow alone, and a
 loaded flow now keeps it once worked out.
 
-Counting each request's statements then showed something else. An authorization
-request that renders the page read its client 8 times in 18 statements. The page
+An authorization request that renders the page also read its client 8 times in 18
+statements. The page
 asks whose it is several times over, and only the sign-in page's own handlers kept
 the answer for the request. Every render keeps it now, and the instance's first
 organisation with it.

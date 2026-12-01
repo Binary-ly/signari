@@ -77,13 +77,12 @@ That is ~35 bits, comfortably past the 20 RFC 8628 §5.1 asks for against a
 rate-limited endpoint.
 
 Normalisation forgives case, hyphens, spaces and underscores, and **nothing
-else**. A draft mapped "confusable" characters to what the reader supposedly
-meant. It rewrote `L`, which *is* in the alphabet, and mapped `Z` to a character
-that is not. That turns a correct code into one that can never match, and the
-failure is hard to reproduce.
-`TestNormalizeDoesNotRewriteAlphabetCharacters` now pins the rule.
+else**. Mapping "confusable" characters to what the reader supposedly meant
+would rewrite letters that *are* in the alphabet, such as `L`. That turns a
+correct code into one that can never match, and the failure is hard to
+reproduce. `TestNormalizeDoesNotRewriteAlphabetCharacters` pins the rule.
 
-## Rate limiting, and the counter that was removed
+## Rate limiting
 
 The verification endpoint is rate limited (3/s, burst 10), which is what RFC 8628
 §5.1 asks for.
@@ -97,23 +96,21 @@ nothing, while its ID is on every device running it. So without this pacing,
 anybody could have Signari write as many rows as they liked. Past the limit, the
 answer is `429` with `Retry-After`.
 
-A per-record attempt counter was drafted first: `failed_attempts` on the table,
-with the record destroyed after five wrong guesses. It was removed before it
-shipped, because it cannot work. When somebody types a wrong code, there is no
-record to charge it to, since Signari cannot know which one they were aiming at.
-
-It would have been a column nothing increments and a function nothing calls, the
-kind of unreachable code described in [security scanning](security-scanning.md).
+There is no attempt counter on each record. When somebody types a wrong code,
+there is no record to charge it to, since Signari cannot know which one they were
+aiming at. Such a counter would be a column nothing increments and a function
+nothing calls, the kind of unreachable code described in [security
+scanning](security-scanning.md).
 
 ## What is checked, in what order
 
-The order matters. The first version got it wrong.
+The order matters.
 
 The client ID is verified **inside the polling transaction, before anything is
-consumed**. Originally the caller checked it *after* `PollDeviceCode`, which marks
-an approved code redeemed. So anyone holding a leaked device code could present
-any client ID and have the approval burned. The legitimate device then received
-only `expired_token`: a denial of service against a completed sign-in.
+consumed**. `PollDeviceCode` marks an approved code redeemed. Checked after it,
+anyone holding a leaked device code could present any client ID and have the
+approval burned. The legitimate device would then receive only `expired_token`: a
+denial of service against a completed sign-in.
 
 The full order: client ID → expiry → already-redeemed → polling interval →
 status.
@@ -127,25 +124,15 @@ would apply the rule only while approval is still pending.
 
 ## The client must be registered for the grant
 
-This check was added while wiring OpenID for Verifiable Credential Issuance
-(OID4VCI, see [OID4VCI](oid4vci.md)), which needed the same one. Until then, the
-device grant was not gated anywhere.
+An application runs a device flow only when it is registered for the device
+grant. The column default, `{authorization_code,refresh_token}`, does not
+include it. RFC 6749 §5.2 names the error for an application that is not
+registered. `unauthorized_client` is *"The authenticated client is not
+authorized to use this authorization grant type"*.
 
-RFC 6749 §5.2 names the error for it. `unauthorized_client` is *"The
-authenticated client is not authorized to use this authorization grant type"*.
-Three grants were gated individually:
-
-- `authorization_code` inside `oauth.ValidateCodeRedemption`;
-- `client_credentials` and `refresh_token` in their handlers.
-
-The device grant was gated in none of them. So any registered application could
-run a device flow, whatever it was registered for. The column default,
-`{authorization_code,refresh_token}`, does not include it. So the registration
-was not permissive: it was not consulted.
-
-Gating each grant in the handler that serves it let one be missed. So the check
-now lives in one place that every grant passes through, plus the device
-**authorization** endpoint.
+The check lives in one place that every grant passes through, plus the device
+**authorization** endpoint. Gating each grant in the handler that serves it
+would let one be missed.
 
 Both are needed. The token-endpoint check alone would let an application that may
 not finish a device flow still start one. It could therefore still display a code
@@ -166,8 +153,7 @@ signari client set-grants -client-id <id> \
 
 ## Verified end to end
 
-These requests were made against a running Signari, and each got the answer
-shown:
+Against a running Signari, each of these requests gets the answer shown:
 
 | | |
 |---|---|
@@ -179,7 +165,7 @@ shown:
 | approve, then poll | tokens issued |
 | **replay the same device code** | `expired_token`, single use |
 
-The ID token was checked:
+In the ID token that is issued:
 
 - `sub` matches the person who approved;
 - `amr`, the methods they signed in with, is `["pwd"]`, which matches how they

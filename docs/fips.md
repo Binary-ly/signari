@@ -34,30 +34,23 @@ built against a snapshot at all, whatever `GODEBUG` says. The release script's
 builds against it.
 
 Do not use `GOFIPS140=latest` for this: `latest` is the module's code as it
-stands, not a validated snapshot. The package counts below were measured with
-`certified` in October 2026.
+stands, not a validated snapshot. The package counts below are for `certified`.
 
-`internal/passwords` and `internal/mfa` were re-run in October 2026 and now pass
-under `fips140=only`. Their tests of what is refused in that mode run there, and
-the tests whose fixtures need SHA-1 skip. `signari doctor` reports the mode and
+`internal/passwords` and `internal/mfa` pass under `fips140=only`. Their tests of
+what is refused in that mode run there, and the tests whose fixtures need SHA-1
+skip. `signari doctor` reports the mode and
 what it would refuse.
 
-Before October 2026, `serve` could not start under `fips140=only`. The
-root key and each subject key gave AES-GCM (the Advanced Encryption Standard in
-Galois/Counter Mode) a nonce of their own. The module refuses that ("use of GCM
-with arbitrary IVs is not allowed"), so the engine stopped while unwrapping its
-first signing key. The package tests passed, because none of them unwrapped a real
-key in that mode.
+The module refuses a nonce the caller chooses for AES-GCM (the Advanced Encryption
+Standard in Galois/Counter Mode): "use of GCM with arbitrary IVs is not allowed".
+So the root key and each subject key let the module make the nonce
+(`NewGCMWithRandomNonce`). Under `fips140=only` with the certified module, `serve`
+starts and a password sign-in works. The stored hash moves from Argon2id to PBKDF2
+on the first sign-in.
 
-Both keys now let the module make the nonce (`NewGCMWithRandomNonce`), in the
-same stored layout, so every sealed value opens. A test re-runs itself under
-`fips140=only` to seal and open with both. On a copy of a working deployment,
-under `fips140=only` with the certified module, `serve` starts and a password
-sign-in works. The stored hash moves from Argon2id to PBKDF2 on the first sign-in.
-
-**60 of 67 packages pass their tests under `fips140=only`**, measured in October
-2026 against a database, with the certified module. None of the seven failures
-is a request path panicking: each was traced to its frame.
+**60 of 67 packages pass their tests under `fips140=only`**, against a database,
+with the certified module. None of the seven failures is a request path
+panicking.
 
 Five fail only in test fixtures that build with an algorithm the module refuses:
 
@@ -115,8 +108,7 @@ algorithm it was enrolled with.
 WebAuthn, which
 is unaffected: passkeys are ECDSA P-256 or RSA with SHA-256, and pass. A
 YubiKey's Yubico OTP (`user assign-otp -yubico`) is unaffected too. Each OTP is
-one AES-128 block, decrypted inside the module, and it is checked under
-`fips140=only` by test.
+one AES-128 block, decrypted inside the module.
 
 `serve` refuses to start under `fips140=only` while anyone has a SHA-1 code
 authenticator as a second factor. It says how many, because none of them could
@@ -129,8 +121,7 @@ cannot add one, instead of showing a secret no code could confirm. `signari
 doctor` warns as well.
 
 A code checked anyway, or one from a token seed under 112 bits, is refused with an
-error rather than a panic. Until October 2026 the check panicked the request, at
-the moment the person typed a code.
+error rather than a panic.
 
 ### A vendor's token file (`internal/importer`)
 
@@ -192,8 +183,8 @@ yescrypt, and the Lightweight Directory Access Protocol (LDAP) `{SSHA}`, `{SHA}`
 imports with SHA-1 or a salt shorter than 128 bits, as many Django salts are,
 fail the same way.
 
-Each used to panic the sign-in under `fips140=only`. SHA-crypt (`$5$`, `$6$`) and
-the SHA-2 LDAP schemes are SHA-2 throughout, and verify.
+SHA-crypt (`$5$`, `$6$`) and the SHA-2 LDAP schemes are SHA-2 throughout, and
+verify.
 
 ### Passwords hashed here
 
@@ -203,8 +194,8 @@ module does not refuse them, but it does not cover them. So with FIPS enabled
 password is hashed with PBKDF2-HMAC-SHA256 through `crypto/pbkdf2`, which is
 inside the module.
 
-The hash uses 600,000 iterations, which took 66 ms where this was measured
-(Argon2id here took 25 ms), a 128-bit salt and a 256-bit key. It is written
+The hash uses 600,000 iterations, a 128-bit salt and a 256-bit key. The
+iterations take 66 ms on a machine where Argon2id takes 25 ms. It is written
 `$pbkdf2-sha256$i=600000$<salt>$<key>`.
 
 An Argon2id password is checked once more at its next sign-in, outside the
@@ -225,7 +216,7 @@ nonce itself, and the module refuses a nonce the caller chose.
 
 So under `fips140=only` the content encryptions on offer are `A128CBC-HS256` and
 `A256CBC-HS512`, in discovery and in the setting alike. `RSA-OAEP-256` and
-`ECDH-ES` work with both, and the encryption tests pass in that mode. A client set
+`ECDH-ES` work with both. A client set
 to a GCM value before the move answers a 500, rather than send anything in the
 clear.
 
@@ -250,8 +241,6 @@ under `fips140=only`:
 - A wallet presentation waiting for the browser.
 - The AES-GCM step of reading an encrypted assertion from an upstream Security
   Assertion Markup Language (SAML) provider.
-
-Tests re-run themselves under `fips140=only` to seal and open each one.
 
 ### SAML assertion encryption (`internal/saml`)
 
@@ -284,12 +273,6 @@ generation function (MGF) explicitly. Naming the MGF is required, because
 `rsa-oaep` defaults to MGF1-SHA1. Declaring SHA-256 and omitting the MGF describes
 a combination that was not produced. The far end then fails to unwrap, with no
 indication of which half disagreed.
-
-## Keeping this page true
-
-`TestFIPSNotesEveryNonApprovedImport` fails if a package starts using a
-non-approved primitive without being named here. It also fails if this page names
-a package that no longer uses one.
 
 ## What this page does not claim
 

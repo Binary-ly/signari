@@ -33,9 +33,6 @@ With `-tag`, it refuses a working tree with uncommitted changes, since the tag
 would name a commit the release was not built from. It records the fingerprint in
 the tag's message. It does not push.
 
-Until October 2026 it built only the binary. Nothing built a pinned image, and
-nothing refused to tag an unpinned one.
-
 `signari version` shows the pin on its last line:
 
 ```
@@ -75,29 +72,24 @@ organisation boundary those tables rest on:
 - The attributes of `signari_engine`, `signari_admin` and `signari_maintenance`,
   BYPASSRLS among them, and the roles each is a member of.
 
-Until October 2026 it covered only columns and constraints. So a policy dropped
-by hand left the digest as it was. So did FORCE ROW LEVEL SECURITY turned off, a
-view given to a role that bypasses it, or a table granted to the console. So
-every hand change that opens one organisation's rows to another passed the check.
-
 An index added for speed is left out on purpose, so that an administrator can
 tune the database without the engine refusing to start.
 
 Names are read with only `pg_catalog` on the search path. So they render
 schema-qualified, whatever the session's search path is. The migrations set
-`search_path = core, public` for their session. Until October 2026, the
-fingerprint the ledger recorded under it never matched a read made anywhere else.
+`search_path = core, public` for their session, and the fingerprint the ledger
+records under it matches a read made anywhere else.
 
 A table owner's own `MAINTAIN` is left out. PostgreSQL 17 added the privilege and
-lists it among what an owner holds, and 16 has none. So until November 2026 the
-same schema fingerprinted differently on the two, and a release pinned on 17 would
-have refused a 16 database. `MAINTAIN` granted to anybody else still counts, since
-it would let them lock and vacuum the engine's tables.
+lists it among what an owner holds, and 16 has none. So the same schema has one
+fingerprint on both, and a release pinned on 17 accepts a 16 database. `MAINTAIN`
+granted to anybody else still counts, since it would let them lock and vacuum the
+engine's tables.
 
 15 renders view definitions differently again, and is below the supported range
-([which PostgreSQL](upgrading.md#which-postgresql)). The change is fingerprint
-scheme 3. A ledger row computed by scheme 2 is not compared until the next
-migration records one, as for an upgrade of PostgreSQL.
+([which PostgreSQL](upgrading.md#which-postgresql)). Leaving out an owner's
+`MAINTAIN` is fingerprint scheme 3. A ledger row computed by scheme 2 is not
+compared until the next migration records one, as for an upgrade of PostgreSQL.
 
 ## An unpinned binary compares with the ledger
 
@@ -113,8 +105,7 @@ signari: schema drift: the live schema (972190dfe14c) is not what migration 159
 
 That catches a hand change. It does not catch one made together with a rewrite
 of the ledger row, which the database being checked cannot be trusted to report.
-Only a pinned binary refuses that. Until October 2026 an unpinned binary compared
-nothing.
+Only a pinned binary refuses that.
 
 A row recorded under another PostgreSQL major version is not compared. The
 catalogue may render the same schema differently, and refusing to start after a
@@ -151,8 +142,9 @@ $ signari-unpinned serve
 (serves)
 ```
 
-That was before the ledger comparison. An unpinned binary now refuses with
-`schema drift` instead, unless the ledger row was rewritten too.
+The unpinned binary serves because a ledger row recorded before 0159 is never
+compared. On a database from 0159 on, it refuses with `schema drift` instead,
+unless the ledger row was rewritten too.
 
 ## Why the build needs a PostgreSQL
 

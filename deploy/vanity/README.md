@@ -30,11 +30,11 @@ curl -s "https://signari.dev/engine?go-get=1" | grep go-import
 GOPROXY=direct GOFLAGS=-mod=mod go install signari.dev/engine/cmd/signari@latest
 ```
 
-The second command is the real test — it is what a stranger runs. Once
+The second command is the real test, because it is what a new user runs. Once
 proxy.golang.org has cached a version, the domain being briefly down no longer
-breaks `go get`, but the FIRST resolution needs it reachable.
+breaks `go get`, but the first resolution needs it reachable.
 
 ## Moving the code later
 
 Edit the repo URL in `index.html`. Nothing else changes, and no downstream import
-path breaks — which is the whole point of not using a GitHub path.
+path breaks. That is the reason for not using a GitHub path.

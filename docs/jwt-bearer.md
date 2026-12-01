@@ -40,14 +40,12 @@ signari idp link -slug github-actions \
 ```
 
 The application also needs the grant itself, like every grant the token endpoint
-serves. Until October 2026 `set-grants` did not accept this one, so no
-application could be given it.
+serves.
 
 An assertion mints tokens for the local account its `sub` is linked to. An issuer
 that only publishes keys is never a sign-in option, so no sign-in creates that
 link. Instead, `idp link` creates one, `idp links` lists them and `idp unlink`
-removes one. Until October 2026 nothing could, and this set-up minted nothing
-without SQL.
+removes one.
 
 A subject acts as one person, and a person is one subject at an issuer. So to
 point a workload at another account, run `idp unlink` and then `idp link`.
@@ -117,8 +115,8 @@ trust to every provider given the first.
 
 No consent is asked for beforehand. A workload never sees a consent screen, and
 pairing the application with the issuer is your authorisation. But once a person
-disconnects the application, its next assertion mints no token for them. Before
-October 2026 it did. Consenting again at sign-in restores it.
+disconnects the application, its next assertion mints no token for them.
+Consenting again at sign-in restores it.
 
 Every failure returns the same `invalid_grant` and the same sentence. The real
 reason is in the log, against a correlation ID.
@@ -148,7 +146,7 @@ signari client set-assertion-issuers -client-id ci-deploy -issuers github-action
 ```
 
 An empty list permits nothing, not everything. That is the default for every
-application, including ones registered before pairing existed.
+application.
 
 Shared Signals Framework (SSF) event sources follow the same rule (see
 [Shared Signals](ssf-caep.md)). Reading an empty list as "everything" would turn
@@ -221,11 +219,8 @@ other's assertions by choosing colliding identifiers. The record carries the
 assertion's own `exp`, so the janitor, Signari's clean-up job, can drop it once
 the assertion has expired.
 
-`jti` is required, which is also stricter than the RFC.
-
-Earlier versions accepted assertions without one, and skipped replay protection
-for them. Nothing told the administrator which issuers were unprotected. Now an
-assertion without `jti` is refused.
+`jti` is required, which is also stricter than the RFC. An assertion without
+`jti` is refused.
 
 Every issuer this grant is for emits `jti`. An issuer that does not gets a
 specific error in the log.

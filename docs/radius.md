@@ -140,8 +140,8 @@ So Signari:
 
 - **Refuses** an Access-Request carrying no `Message-Authenticator`, with no
   warning mode and no setting to allow it. A request without it cannot be
-  authenticated, and accepting it is the vulnerability. Verified: such a request gets **no reply
-  at all**, and never reaches the credential checker.
+  authenticated, and accepting it is the vulnerability. Such a request gets **no
+  reply at all**, and never reaches the credential checker.
 - **Always emits** `Message-Authenticator`, **first**, in every response.
 
 A response's `Message-Authenticator` is computed as RFC 3579 §3.2 says: over the
@@ -149,8 +149,6 @@ packet while it still carries the **request** authenticator. Those sixteen bytes
 are then overwritten with the Response Authenticator before the packet is sent.
 A device verifies the response by putting back the request authenticator it
 sent, so a response checked against its own bytes never verifies.
-`TestResponseCarriesMessageAuthenticatorFirst` sends a request, and verifies
-Signari's Access-Accept against the request authenticator, as a device does.
 
 The full fix is RADIUS over Transport Layer Security
 ([TLS](glossary.md#tls)), in RFC 6614, which takes the attacker off the path. That is a deployment decision. Run this on a network segment you trust,
@@ -212,28 +210,19 @@ somebody over TLS with one byte of application data, before EAP-Success. It says
 so only after asking about the certificate's owner. So somebody refused is sent
 EAP-Failure, and never that byte.
 
-Until November 2026, that byte was not sent. The keys given to the access point
-were also derived with the wrong arguments. So a real supplicant could finish only
-under TLS 1.2.
-
-This is checked with `eapol_test` from wpa_supplicant 2.10. It compares the keys
-in the Accept with the ones it derived for itself. They match under both versions,
-on a whole handshake and a resumed one. A response whose EAP Identifier is not the
-outstanding request's is discarded with no reply, as RFC 3748 requires.
+The keys in the Accept match the ones wpa_supplicant 2.10 derives for itself,
+under both TLS versions, on a whole handshake and a resumed one. A response whose
+EAP Identifier is not the outstanding request's is discarded with no reply, as
+RFC 3748 requires.
 
 **A zero-length attribute is refused.** It would not advance the parse cursor, so
 the loop would spin forever on a packet an attacker sends once.
 
 **A request means one thing.** One with a second `User-Name`, a second
-`User-Password` or a second `State` is rejected. Until October 2026, only a second
-`User-Name` was. With two passwords, the first was checked. So a request carrying
-the right one first, and anything after it, was accepted. A proxy that read the
-other would have checked something else.
+`User-Password` or a second `State` is rejected.
 
 **A certificate chain is reassembled up to one megabyte**, whatever its fragments
-declare. The cap used to hold only when the first fragment declared a total
-length. So a supplicant that declared none could grow the buffer for as long as it
-kept sending.
+declare.
 
 **Binds go through the same credential path** as every other way into Signari:
 the same Argon2 parameters, the same throttling and the same audit trail. That
@@ -246,10 +235,9 @@ busy long after the client had retransmitted and given up. One that has waited
 that long in the queue is dropped unanswered. One that runs out of time at the
 hasher is rejected.
 
-## Verified on the wire
+## On the wire
 
-Against `signari serve` with a listener bound, using a RADIUS client written
-separately from the engine:
+With its listener bound, `signari serve` answers each kind of request like this:
 
 | request | result |
 | --- | --- |
@@ -262,8 +250,8 @@ separately from the engine:
 Silence rather than a rejection is deliberate for the last three. Replying at all
 confirms that a RADIUS server is here, and turns the port into a discovery tool.
 
-The test client verifies the response's `Message-Authenticator` against the
-**request** authenticator, per RFC 3579 §3.2.
+In this table, "verified" means the response's `Message-Authenticator` checks out
+against the **request** authenticator, per RFC 3579 §3.2.
 
 ## One credential path
 
@@ -277,7 +265,7 @@ The same path also decides what the Password Authentication Protocol (PAP) does
 for somebody the sign-in page would ask for a second factor. See [a password
 alone, and a second factor](ldap.md#a-password-alone-and-a-second-factor).
 
-Under `refuse_when_mfa`, the default since migration 0128, a right password with
+Under `refuse_when_mfa`, the default, a right password with
 no code is answered with an **Access-Challenge**. That is a prompt for the device
 to show, and a State for its next request, which carries the code where the
 password was. That State is good once, for two minutes, from that device and for

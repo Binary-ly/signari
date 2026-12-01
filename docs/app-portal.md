@@ -138,6 +138,3 @@ Machine-to-machine applications are service accounts. A portal that listed them
 would show the organisation's internal service inventory to every employee.
 Existing applications without the authorization code grant were hidden by the
 migration that introduced this, so upgrading does not disclose any of them.
-
-Each of those exclusions has a test. Each test was checked by removing the
-condition and confirming that the test failed.

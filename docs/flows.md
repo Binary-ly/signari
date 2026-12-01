@@ -113,8 +113,7 @@ through Back-Channel Logout, and the account is deleted, audited
 `account.deleted`. The address is then sent one last message. An unenrolment's `done` is held to the
 proof rule a `session` is held to, so `[done]` is refused. The built-in flow
 accepts every way in; `stages: [deny]` closes self-service deletion, and
-`stages: [passkey, done]` lets only a passkey sign-in delete. Until October 2026
-nothing walked this designation, and deletion was an administrator's act only.
+`stages: [passkey, done]` lets only a passkey sign-in delete.
 
 ### What a recovery flow governs, and what it refuses
 
@@ -137,7 +136,7 @@ over the mailbox can be stopped by the owner cancelling, and a second factor is
 what that somebody does not have. While the delay runs, the page offers the
 factor in place of waiting, and the reset is recorded as waived by it
 (`account.recovery_factor_proven`, then `account.password_reset` with
-`waived_by`). Until October 2026 the waiver existed and nothing called it.
+`waived_by`).
 
 A stage the engine cannot execute in a recovery journey, such as `sms_otp` as
 the proving channel or `passkey` recovery, **refuses the file** when
@@ -192,11 +191,8 @@ session, and the browser sent to the step's `to`), `deny` (refused)
 `password_change` is there too, because it takes a password but *sets* a
 credential rather than checking one.
 
-**A flow may name only the stages its journey runs.** A sign-in used to walk
-past every stage it did not act on, so `password, kerberos, session` read as two
-proofs and was a password sign-in. A sign-up or recovery stopped at such a
-stage with a 501 the first time somebody tried it. Neither told the administrator,
-so the file is now refused when it is parsed, naming the stage.
+**A flow may name only the stages its journey runs.** A file that names any other
+is refused when it is parsed, naming the stage.
 
 | `on:` | stages it runs |
 |---|---|
@@ -265,9 +261,7 @@ is multi-factor; under `password, enrol_mfa, session` it is password-only. The
 enrolment pages answer only a sign-in this stage held, and never for somebody
 who has a factor, so a password cannot be used through them to replace an
 existing authenticator. Only an authenticator app can be enrolled here; a
-passkey is added from the account page. Until October 2026 a flow naming
-`enrol_mfa` was refused when parsed, and an unconditional `mfa` turned away
-everybody with nothing enrolled.
+passkey is added from the account page.
 
 ### Confirming a self-sign-up's address
 
@@ -286,9 +280,7 @@ administrator made, or self-sign-ups under a rule with `-verify-email=false`,
 have nothing outstanding and pass. A wrong code counts against the same
 per-account budget as a second factor, and twenty across codes close the
 confirmation; resetting the password from the emailed link then proves the
-address instead, as any completed reset does. Until October 2026 the rule's
-setting was consulted by nothing, so a rule naming one domain let anybody sign
-up, and straight in, as any address there.
+address instead, as any completed reset does.
 
 ### A sign-in's proving stage is the proof presented
 
@@ -352,12 +344,9 @@ organisation, its own Kerberos realm's or, on a host with none, the deployment's
 first organisation; anywhere else the page is shown, since the Negotiate route there
 answers `404`. See [Kerberos](kerberos.md).
 
-**Until October 2026 the walker passed `password` and `passkey` whatever had
-been presented.** `passkey, session` admitted a password, and the `one_of` at
-the top of this page let a passkey holder in on a password. A flow written
-before then that names only `password` now refuses passkey, Kerberos and
-provider sign-ins; add them as `one_of` alternatives to keep admitting them.
-`signari flow paths` shows every journey a file admits.
+A flow that names only `password` refuses passkey, Kerberos and provider sign-ins.
+Add them as `one_of` alternatives to admit them. `signari flow paths` shows every
+journey a file admits.
 
 ### Asking a service of your own
 
@@ -389,8 +378,6 @@ The session records amr `otp`, one factor. After an emailed code,
 page neither sends nor accepts an email code, because the same mailbox twice is
 still one factor. [Email codes](email-otp.md#signing-in-with-an-emailed-code-alone)
 covers the pages, the pacing and what is withheld from somebody guessing names.
-Until October 2026 a flow naming `email_otp` at sign-in was refused when it was
-parsed.
 
 ### Conditions
 
@@ -441,10 +428,10 @@ from. Both need a GeoIP source, `SIGNARI_GEOIP_DB` or `SIGNARI_GEOIP_STATIC`
 (see [configuration](configuration.md)), and history: with neither, nothing
 fires, so a first sign-in, or a deployment with no database, is never stopped
 for want of a signal. `{stage: mfa, when: risk_elevated}` asks for the second
-factor only then. Until October 2026 a sign-in read it false.
+factor only then.
 
-A flow stored before this rule existed, or written to the table directly, no
-longer loads. That organisation is served the last flow that loaded, or the
+A stored flow that breaks this rule, as one written to the table directly can,
+does not load. That organisation is served the last flow that loaded, or the
 built-in one after a restart. The engine logs the refusal once per document,
 and `signari doctor` reports it as critical, naming the organisation.
 
@@ -517,8 +504,8 @@ can miss.
 
 ## Defaults
 
-A deployment that has written no flow file runs the built-in ones, which
-reproduce exactly the journey the engine ran when the sequence was fixed Go:
+A deployment that has written no flow file runs the built-in ones, which give
+this journey:
 
 ```
 captcha (if required) -> password, passkey, kerberos or federated (whichever was presented)
@@ -535,7 +522,8 @@ the default journey is held to the same rules as an administrator's file.
 Applied with `flow apply`, the file drives the live sign-in:
 
 - **whether a second factor is demanded**: `when: user_has_second_factor`
-  reproduces the old behaviour; unconditional demands one of everybody; `when:
+  demands one of everybody who has one enrolled; unconditional demands one of
+  everybody; `when:
   client_requires_mfa` demands one only when an application sends
   `acr_values=2`, or the client requires it (below)
 - **which of the post-authentication stages run, and in what order**: the
@@ -557,11 +545,8 @@ authentication](social-login.md#a-providers-multi-factor-authentication).
 
 A registered security key or passkey is one of those factors: after a password,
 the code page offers a button that asks for it, and password plus key gives a
-multi-factor session. Until October 2026 it was not. A person whose one factor
-beyond the password was a key signed in on the password alone, and an
-application sending `acr_values=2` was told the account had no second factor. Anybody
-who has registered a passkey and signs in with a password is now asked for the
-key as well; signing in with the passkey itself is unchanged.
+multi-factor session. Anybody who has registered a passkey and signs in with a
+password is asked for the key as well.
 
 ### Remembering a device
 
@@ -589,7 +574,7 @@ checked wherever a person's session here gives the client tokens:
   `unmet_authentication_requirements` rather than shown the sign-in form again.
   So is someone with a factor whose flow never asks a password sign-in for one
   and who has no passkey, for `acr_values=2` as well: the form could only give
-  them one factor, and brought them back to it. Until October 2026 that looped.
+  them one factor, and would bring them back to it.
   `client_requires_mfa` holds for the client's sign-ins, so a flow that demands
   a factor only on request demands it here
 - **a device or backchannel approval** from a single-factor session is refused,
@@ -599,8 +584,7 @@ checked wherever a person's session here gives the client tokens:
 
 Token exchange and the JSON Web Token (JWT) bearer grant are not held to it, because neither
 starts from a session here: one carries a token already issued, the other an
-assertion from an issuer you trust. Until October 2026 nothing set a floor for
-a client.
+assertion from an issuer you trust.
 
 ### Above multi-factor: a passkey or security key
 
@@ -613,8 +597,8 @@ Two rungs go above `2`, as a floor (`-minimum-acr 3` or `4`) or in a request's
 | `4` | the same with a key bound to its device. A synced passkey can be copied to another device, so it does not reach `4` |
 
 These are this engine's rungs, not values another server will recognise. A
-session still records `1` or `2`, so an ID token says what it said before. A
-request that asked for `3` or `4` and got it is told that value instead. An
+session records `1` or `2`, and an ID token says one of those. A request that
+asked for `3` or `4` and got it is told that value instead. An
 account with no key that reaches the rung is refused with
 `unmet_authentication_requirements`. With one, the sign-in form says which
 sign-in the application wants. The floor reaches approvals and refreshes as `2`

@@ -71,9 +71,6 @@ first sign-in will, and names the step that stopped it:
   template's `noSuchObject` reads differently from a wrong password;
 - `answer`: the token endpoint refused, as when it does not know Signari's client.
 
-Before October 2026 there was no test, so a broken source was found by the first
-person to sign in after `enable`.
-
 A source is created disabled. While it is enabled, the password a pending person
 types is sent to it, so it stays off until you enable it.
 
@@ -100,8 +97,7 @@ Some protections are always on, whatever the source:
 - **An outage is not a wrong password.** Sometimes the old system cannot be
   reached, or its certificate cannot be verified. Then the person is told sign-in
   is temporarily unavailable. The attempt is not counted against them. A wrong password is charged
-  like any other. Until October 2026 a directory that could not be reached counted
-  as a wrong password.
+  like any other.
 
 ## Watching the cutover
 

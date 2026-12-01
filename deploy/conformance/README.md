@@ -1,11 +1,10 @@
 # OIDF conformance testing
 
-Everything else in this repository is verified by tests written from the same
-reading of the specifications that produced the implementation. If that reading
-is wrong, the tests are wrong in the same direction and agree with each other.
-The `interop/` checks break part of that circle by verifying tokens with an
-independent JOSE library; this breaks the rest, by having a third party drive the
-protocol and judge the answers.
+The rest of this repository's tests were written from the same reading of the
+specifications as the code they test. If that reading is wrong, the tests are
+wrong in the same way and still pass. The `interop/` checks cover part of this by
+verifying tokens with an independent JOSE library. The conformance suite covers
+the rest: a third party drives the protocol and judges the answers.
 
 ## Current state, measured 29 November 2026 on a GitHub runner
 
@@ -167,31 +166,31 @@ stalls any more.
 
 **`prompt=login` looped forever.** `SessionSufficient` returned `StepUpForced`
 for it unconditionally, and the sign-in handler resumed by replaying the
-authorization query verbatim — `prompt=login` included. A correct password
-produced the sign-in form again, and again. No relying party using `prompt=login`
-could ever complete authentication. Fixed in `resumeAfterSignIn`, which consumes
-the prompt values the sign-in has just satisfied (`login`, `select_account`) and
-leaves `consent` alone. Locked down by
+authorization query verbatim, `prompt=login` included. A correct password
+brought back the sign-in form every time, so no relying party using
+`prompt=login` could complete authentication. Fixed in `resumeAfterSignIn`,
+which consumes the prompt values the sign-in has just satisfied (`login`,
+`select_account`) and leaves `consent` alone. Locked down by
 `TestSignInConsumesTheReauthPromptItSatisfied`.
 
 **A request object was ignored rather than refused.** Discovery advertises
 `request_parameter_supported: false`, but nothing read or rejected the parameter,
-so an authorization carrying a `request` object proceeded on the query parameters
-instead — silently discarding the integrity protection the client had asked for.
+so an authorization carrying a `request` object went ahead on the query parameters
+instead and dropped the integrity protection the client had asked for.
 The suite reported it as a missing `state` and a mismatched nonce, several steps
 from the cause. `ValidateAuthz` now answers `request_not_supported` /
 `request_uri_not_supported` over the redirect, per OIDC Core 6.1/6.2, and the
-module reports SKIPPED with zero failures because the feature is now honestly
-declined. Locked down by `TestARequestObjectIsRefusedRatherThanIgnored`.
+module reports SKIPPED with zero failures because the request is refused instead
+of ignored. `TestARequestObjectIsRefusedRatherThanIgnored` covers it.
 
 **`prompt=consent` looped forever too.** The same defect on the other resume
 path, found by `oidcc-refresh-token`. The branch honouring `prompt=consent`
-deliberately ignores the stored grant and re-lists every scope — the client asked
-the user to look again — so replaying the query after the decision committed
-rendered the identical page, and pressing Allow never got anywhere. Both resume
-paths now share `consumePrompt`, which drops only what has actually been
-satisfied: sign-in consumes `login` and `select_account`, granting consent
-consumes `consent`, and neither touches the other's.
+deliberately ignores the stored grant and re-lists every scope, because the
+client asked the user to look again. Replaying the query after the decision was
+committed therefore rendered the same page, and pressing Allow brought it back
+each time. Both resume paths now share `consumePrompt`, which drops only what has
+actually been satisfied: sign-in consumes `login` and `select_account`, granting
+consent consumes `consent`, and neither touches the other's.
 
 All three were invisible to every test in this repository: they all sign in
 first, none of them sends a parameter the server does not implement, and none
@@ -199,15 +198,16 @@ re-enters the authorization endpoint after answering a prompt.
 
 ## What the plans actually test
 
-- **Basic OP** — the authorization code flow end to end, plus the negative cases:
-  code exchange, ID token signature and claims (`iss`, `aud`, `exp`, `iat`,
+- **Basic OP** covers the authorization code flow end to end, plus the negative
+  cases: code exchange, ID token signature and claims (`iss`, `aud`, `exp`, `iat`,
   `nonce`, `at_hash`), UserInfo, scope handling, redirect-URI validation,
   `state`/`nonce` echo, and error responses.
-- **Config OP** — the discovery document. This is where implementations usually
-  fail, and always for the same reason: **the metadata claims something the server
-  does not enforce.** Advertising `S256` without requiring it, or listing a
-  signing algorithm with no active key, passes a unit test and fails here.
-- **Form Post OP** — `response_mode=form_post`.
+- **Config OP** covers the discovery document. This is where implementations
+  usually fail, and always for the same reason: **the metadata claims something
+  the server does not enforce.** Advertising `S256` without requiring it, or
+  listing a signing algorithm with no active key, passes a unit test and fails
+  here.
+- **Form Post OP** covers `response_mode=form_post`.
 
 ## Four things that had to be right, none of which failed loudly
 
@@ -219,10 +219,10 @@ derived from it. With `http://` the discovery checks fail one after another and
 it reads like seven separate bugs; it is one.
 
 **The redirect URI must be the suite's own base URL.** The suite serves itself at
-`https://localhost.emobix.co.uk:8443` — a public DNS name that resolves to
-127.0.0.1, set in its `docker-compose.yml` as `--fintechlabs.base_url`. Registering
-`https://localhost:8443/...` looks right and matches nothing, so every Basic OP
-module dies on `redirect_uri is not registered for this client`.
+`https://localhost.emobix.co.uk:8443`, set in its `docker-compose.yml` as
+`--fintechlabs.base_url`. The name is in public DNS and resolves to 127.0.0.1.
+Registering `https://localhost:8443/...` looks right and matches nothing, so every
+Basic OP module dies on `redirect_uri is not registered for this client`.
 
 **Two callbacks, not one twice.** Several modules need the query-parameter variant
 
@@ -238,8 +238,8 @@ URI and never registered the variant at all.
 **PKCE has to be optional for these two clients.** Clients default to
 `require_pkce`, per RFC 9700 and OAuth 2.1. The OIDC Basic profile predates that
 rule and sends no challenge, so a client demanding one refuses every
-authorization request with `code_challenge is required` — and the browser lands
-on an error page, which surfaces as the misleading
+authorization request with `code_challenge is required`. The browser lands on an
+error page, and the suite reports the misleading
 `Unable to locate element with ID: 'u'`.
 
 `client create -require-pkce=false` scopes the exception to the client being
@@ -248,13 +248,13 @@ other client still gets `require_pkce = true`, and
 `TestPKCEIsRequiredByDefaultInBothPlaces` fails the build if either the flag
 default or the column default moves.
 
-## Networking, which is the part that bites
+## Networking
 
 The suite runs inside the container runtime. An engine listening on the macOS
-host at `localhost:8099` is unreachable from it. This cannot be papered over with
-port forwarding, because **relying parties compare the issuer byte-for-byte** —
-so `docker-compose.yml` gives the engine the network alias `signari-engine` and
-the issuer is set to match.
+host at `localhost:8099` is unreachable from it. Port forwarding does not fix
+this, because **relying parties compare the issuer byte-for-byte**. So
+`docker-compose.yml` gives the engine the network alias `signari-engine`, and the
+issuer is set to match.
 
 The suite is a JVM, so it will not trust a private CA until the certificate is in
 the truststore **and the process has restarted**; a JVM reads the truststore once,
@@ -265,9 +265,9 @@ at startup. `setup.sh` does both.
 The suite hardcodes HtmlUnit: `BrowserControl.java:312` constructs a
 `ResponseCodeHtmlUnitDriver` with no configuration to substitute a real browser
 or a remote WebDriver. HtmlUnit intermittently fails to run the JavaScript on the
-suite's **own** callback page — the page whose only job is to POST
-`window.location.hash` to an implicit submit URL — so a module reaches the
-callback and then sits in WAITING forever:
+suite's **own** callback page, the page whose only job is to POST
+`window.location.hash` to an implicit submit URL. A module then reaches the
+callback and stays in WAITING indefinitely:
 
     CreateRandomImplicitSubmitUrl :: Created random implicit submission URL
     WebRunner                     :: Completed processing of webpage
@@ -287,19 +287,19 @@ Four things it has to get right, each of which a real browser does silently:
 
 - **HTML-unescape hidden inputs.** `authz` carries the whole authorization query,
   so inside an attribute every separator is `&amp;`. Posting the raw text back
-  makes the engine redirect to a URL whose second parameter is named `amp;nonce`
-  — which looks like the server emitting a malformed `Location`.
+  makes the engine redirect to a URL whose second parameter is named `amp;nonce`,
+  which looks like the server emitting a malformed `Location`.
 - **Unescape the implicit submit URL.** Thymeleaf inlines it as a JS string
   literal, so every `/` arrives as `\/`.
 - **Send `decision=allow` on consent.** It is carried by the submit *button*, not
   by a hidden input, so posting only the hidden fields sends no decision and the
-  engine answers `access_denied` — which reads as "the user declined" rather than
+  engine answers `access_denied`. That reads as "the user declined" rather than
   "the harness forgot to click". The consent form also emits one `scope` input
   per scope, so the fields must be a list, not a map.
 - **One session per module, not per URL.** A module that authorizes twice needs
   the cookie from the first round; throwing it away makes `auth_time` change and
-  `oidcc-max-age-10000` fail on `CheckIdTokenAuthTimeClaimsSameIfPresent` — an
-  engine defect that is really the harness discarding the session.
+  `oidcc-max-age-10000` fail on `CheckIdTokenAuthTimeClaimsSameIfPresent`. That
+  looks like an engine defect, but it is the harness discarding the session.
 
 A red herring worth recording: `org.htmlunit.ScriptException: syntax error ...
 bootstrap.min.js` is HtmlUnit failing to parse Bootstrap on the **suite's own**
@@ -310,19 +310,19 @@ ignored.
 
 Recorded so a green run is read accurately rather than as "nothing left to do".
 
-- **`oidcc-codereuse-30seconds`** — after a code is replayed, the access token
+- **`oidcc-codereuse-30seconds`**: after a code is replayed, the access token
   already issued from it still works at UserInfo. RFC 6749 section 4.1.2 says the
   server SHOULD revoke all tokens issued from a reused code; refresh-token
-  families ARE revoked (`RevokeFamilyForCode`), but this module requests no
+  families are revoked (`RevokeFamilyForCode`), but this module requests no
   `offline_access`, so there is no family and therefore no grant to revoke.
   Closing it means recording every issued access token's `jti` so it can be
-  denied later — `core.revoked_jtis` is a denylist and issuance is stateless
-  today. That is a deliberate architectural trade (a write per token issued), not
-  a bug to patch quietly.
-- **`oidcc-scope-email`, `oidcc-alternate-happy-flow`** — `email` appears in the
+  denied later. Today issuance is stateless, and `core.revoked_jtis` is a
+  denylist. Recording them would cost a write per token issued, so this is a
+  design decision rather than a defect.
+- **`oidcc-scope-email`, `oidcc-alternate-happy-flow`**: `email` appears in the
   ID token when only the `email` scope was requested and no claims request was
   made. Permitted, but the suite expects code-flow claims to come from UserInfo.
-- **`oidcc-scope-profile`, `oidcc-claims-essential`** — `name` and other profile
+- **`oidcc-scope-profile`, `oidcc-claims-essential`**: `name` and other profile
   claims are absent from UserInfo. The conformance user is created with an email
   and nothing else, so there is nothing to return; give it profile data before
   reading anything into this.

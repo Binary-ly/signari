@@ -29,6 +29,9 @@ signari resource list -org <uuid>
 signari resource remove -org <uuid> -resource https://api.example.com
 ```
 
+With nothing registered, `signari resource list` says so. An application that
+sends `resource` is then refused.
+
 The Admin API has the same three: `GET`, `PUT` and `DELETE` on
 `/admin/organizations/{orgID}/resource-servers` (see
 [the Admin API](admin-api.md)).
@@ -59,18 +62,3 @@ administrator has registered that MCP server.
 
 Token exchange keeps its own, narrower allow-list. The audiences an application
 may exchange for are set per application with `signari client set-exchange`.
-
-## Upgrading
-
-Until October 2026 any http(s) URI was accepted. So an application could have a
-token minted for any API that trusts this issuer, another organisation's included.
-
-After upgrading, an application that sends `resource` is refused until its
-resource servers are registered. `signari resource list` with nothing registered
-says so.
-
-`client_credentials` used to ignore `resource`, and set the token's audience to
-the application, the Admin API's audience aside. So a service sending one for an
-unregistered resource was given a token. It is now refused `invalid_target`.
-A service sending a registered resource now gets a token with that audience, no
-longer with its own client ID.

@@ -52,7 +52,7 @@ because applications decide access on it. `groups: ["admin"]` grants access, and
 the grant is enforced by software that Signari does not control and cannot
 audit.
 
-Two rules follow from that, and both are tested against a running Signari.
+Two rules follow from that.
 
 ### Membership is read at issuance, never cached
 
@@ -62,9 +62,8 @@ anywhere near `core.sessions`. Suppose Ada signs in this morning and is removed
 from a group at lunchtime. Her session must not still make tokens that claim the
 group she was removed from.
 
-Reading membership costs one indexed database query for each token. It was
-verified against a running Signari, where the next ID token after a removal no
-longer carried the group:
+Reading membership costs one indexed database query for each token. The next ID
+token after a removal no longer carries the group:
 
 ```
 remove alice from oncall

@@ -122,9 +122,7 @@ the nginx recipe below.
 
 ## nginx
 
-This recipe was verified end to end against nginx 1.31. An anonymous request was
-sent to sign in, and a signed-in request was served. A forged `X-Forwarded-User` was
-replaced with the real subject, and access was refused again after sign-out.
+This recipe is for nginx 1.31.
 
 Here is the nginx `server` block for one protected application, n8n at
 `n8n.example.com`:
@@ -194,16 +192,9 @@ person behind them sees an error page and is never sent to sign in.
 
 `/proxy/verify/redirect` answers a browser loading a page (`GET` or `HEAD`,
 accepting `text/html`) with `302` to sign in. It keeps the `401` for everything
-else, so an API client is not handed a redirect to a page it cannot use. Until
-October 2026 these recipes pointed at `/proxy/verify`, and `proxy check` passed
-them.
+else, so an API client is not handed a redirect to a page it cannot use.
 
-Both recipes below were run end to end in November 2026, in Traefik 3.1 and Caddy
-2.8. They stood in front of an application that prints what it receives. An anonymous page load
-was sent to sign in, and an API call was refused with `401`. After sign-in, the
-application received the person's identity headers. A forged `X-Forwarded-User` from
-the client was replaced with the real one, and `signari proxy check` found nothing
-open.
+The recipes below are for Traefik 3.1 and Caddy 2.8.
 
 Check yours with `signari proxy check`. Its browser probe fails a set-up that
 strands a browser on the `401`.
@@ -259,14 +250,13 @@ n8n.example.com {
 Envoy uses its `ext_authz` filter, over HTTP. It relays a refusal to the browser as
 Traefik and Caddy do, so it too points at `/proxy/verify/redirect`.
 
-Measured against Envoy 1.31, there are two differences. Envoy adds the request's
-own path and query to that path, asking at `/proxy/verify/redirect/dashboard?tab=1`.
-It also asks with the request's own method.
+Envoy 1.31 differs from them in two ways. It adds the request's own path and query
+to that path, asking at `/proxy/verify/redirect/dashboard?tab=1`. It also asks with
+the request's own method.
 
 Signari answers anything below the path, by any method. It reads what is asked
 about from the `X-Forwarded-*` headers. Envoy sets none of its own, so the
-configuration tells it to set them. This recipe was run end to end like the two
-above, with the same results:
+configuration tells it to set them:
 
 ```yaml
 - name: envoy.filters.network.http_connection_manager
@@ -370,17 +360,11 @@ three things:
 3. **Network, device and travel conditions are treated as unknown, so they
    refuse**. The request that reaches the verify endpoint comes from the proxy, so
    its address is the proxy's own. A `from_networks` rule checked against it would
-   let everybody in from inside the office the proxy sits in. Until October 2026
-   this held for the network and device conditions only. The travel condition read
-   the missing address as "not checked", counted that as met, and let everybody
-   through.
+   let everybody in from inside the office the proxy sits in.
 
 The answer is `403` and not `401`, because the person is signed in and may not
 reach this application. A `401` would send them back to sign in. Signari would let
 them through, and they would arrive here again, in a loop.
-
-Until October 2026 none of this was checked. Anyone who could sign in anywhere in
-the deployment passed every protected host of every organisation.
 
 ## An application on another domain
 
@@ -408,12 +392,7 @@ location /.signari/ {
 }
 ```
 
-This was measured with nginx 1.31.8 in November 2026, with two applications on a
-domain the issuer shares nothing with. The sign-in worked, and the page asked for
-was served with the person's headers. A forged `X-Forwarded-User` was replaced. The
-neighbouring application signed in on the same session, with no second password. A
-link that ends a sign-in was refused in another browser. Sign-out at the issuer
-ended it at the application.
+This block is for nginx 1.31.8.
 
 Without `proxy_redirect off`, no browser can sign in through this block. The
 default in nginx rewrites `Location: https://auth.example.com/proxy/start?…` to
@@ -444,7 +423,8 @@ only in the browser that started the sign-in.
 A cookie set this way names its application, and is refused at any other, the same
 organisation's included. Everything else is as it was. The session is checked on
 every request, so signing out at the issuer ends it. It needs signing in once per
-application, instead of once per parent domain.
+application, instead of once per parent domain. A neighbouring application signs in
+on the same session, with no second password.
 
 Registering a host this way changes what its proxy has to do, so do the two
 together. Until `/.signari/` is routed, the person is sent to a page the application
@@ -518,11 +498,10 @@ compared:
 - A path parameter (`/a;x/b`).
 - Anything still encoded once decoded (`/a/%252e`).
 
-Each of those was sent, spelled as it is here, through the nginx, Traefik, Caddy and
-Envoy configurations on this page. Each was refused before the application saw it,
-signed in or not. Envoy's `normalize_path` resolves some first. It then sends the
-resolved path to the engine and the application alike, so the two still judge one
-path.
+With the nginx, Traefik, Caddy and Envoy configurations on this page, each of those
+is refused before the application sees it, signed in or not. Envoy's
+`normalize_path` resolves some first. It then sends the resolved path to the
+engine and the application alike, so the two still judge one path.
 
 An application that uses paths like these cannot have rules on its host.
 
@@ -531,9 +510,6 @@ spelling of its path. So `deny /admin/**` refuses `/ADMIN/users` to an applicati
 that serves it as `/admin/users`. A `public` rule meets only the spelling written,
 so `public /static/**` does not open `/STATIC/` to anybody. No spelling gets more
 than the one the rule names.
-
-Until November 2026 every rule minded case. An application that did not had to be
-given each spelling a `deny` should cover.
 
 Two things are still yours to get right.
 
@@ -675,8 +651,8 @@ The 401 carries the same `Location` as any other refusal, so a proxy that turns
 refusals into a sign-in goes on doing so. That also means a program sees the
 challenge only if your proxy hands it the 401.
 
-nginx's `auth_request` passes a 401's `WWW-Authenticate` on by itself, as checked
-with nginx 1.31.8. So do not add it again with `add_header`, which sends it twice.
+In nginx 1.31.8, `auth_request` passes a 401's `WWW-Authenticate` on by itself. So
+do not add it again with `add_header`, which sends it twice.
 The nginx recipe above, though, sends every 401 to sign in with `error_page`. Serve
 programs from a location without that line.
 
@@ -687,9 +663,6 @@ rechecks the live session on every request, so signing out of Signari revokes pr
 access immediately. Forward authentication cannot be used to outlive a sign-out.
 
 The recheck also reads the person. A session whose person is no longer active is
-refused, whichever path deactivated them.
-
-The check used to read only the session row. So a deactivation that ended no
-session left the proxy cookie working for the rest of its 30 minutes. One example is
-a [System for Cross-domain Identity Management (SCIM)](glossary.md#scim) PUT with
-`"active": false`.
+refused, whichever path deactivated them, even when the deactivation ended no
+session. One example is a [System for Cross-domain Identity Management
+(SCIM)](glossary.md#scim) PUT with `"active": false`.

@@ -80,7 +80,7 @@ all.
 An external identity is matched on `(provider, subject)`: the upstream it came
 from, and the person's identifier there. Never on email.
 
-## Signature wrapping, tested five ways
+## Signature wrapping
 
 XML signature wrapping (XSW) attacks work by making the verifier and the
 application look at different elements. `ConsumeResponse` returns the assertion
@@ -97,8 +97,7 @@ forged assertion nested inside the signed one      refused
 duplicate IDs                                      refused
 ```
 
-The test runs each **twice**: once normally, and once with the outermost guard
-switched off, to show that the inner checks refuse it too.
+The inner checks refuse each of them too, even without the outermost guard.
 
 Without the assertion-count guard, no payload yields the forged subject, but one
 is accepted while returning the genuine one. That is harmless in itself, but a
@@ -114,8 +113,7 @@ assertion somebody else signed is refused. Any other signature in the document,
 wherever it is, refuses the whole document.
 
 Many providers sign both levels when told to sign the response and the
-assertion. Until November 2026, the two were counted together and every such
-response was refused. A sign-in through a public test provider found it.
+assertion.
 
 ## Unsolicited sign-in is off
 
@@ -136,15 +134,10 @@ one creates a new orphaned account each time somebody signs in.
 So a transient NameID is refused at configuration **and** at sign-in, with the
 fix in the message.
 
-## Verified against a live engine
+## Example: an assertion and its replays
 
-This was checked against a running Signari, not only in unit tests. A signed
-assertion was posted to the running ACS endpoint. It was signed by an
-independent implementation (`lxml` + `cryptography`), with a different
-canonicaliser and different cryptography from the engine's `goxmldsig`.
-
-So the result shows two implementations agreeing, rather than one library
-agreeing with itself. Each case, and what Signari did:
+Signari answers a signed assertion posted to its ACS endpoint, and each attempt
+to reuse or alter it, like this:
 
 | | |
 |---|---|
@@ -155,19 +148,9 @@ agreeing with itself. Each case, and what Signari did:
 | no RelayState (unsolicited) | refused |
 | subject tampered, signature untouched | refused: signature |
 
-Each was refused for a different reason. The re-signed case is the only one
-that shows the replay table refusing anything. The first three were caught
-earlier in the chain, by `InResponseTo`.
-
-### When the two signers disagreed
-
-The first signature the Python signer produced was **rejected**. The cause was
-whitespace: `lxml`'s `remove()` takes the element *and its tail text*, while the
-enveloped-signature transform removes only the element. So the signer digested a
-document the verifier would never see.
-
-The bug was in the test harness. It took a signature from a second
-implementation to find which side was wrong.
+Each refusal has a different reason. The re-signed case is the only one the
+replay table refuses. The first three are caught earlier in the chain, by
+`InResponseTo`.
 
 ## Email addresses are recorded as verified
 

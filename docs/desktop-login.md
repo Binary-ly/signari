@@ -70,14 +70,11 @@ Whether a second factor is required is decided by the sign-in flow. It is the sa
 question that Lightweight Directory Access Protocol ([LDAP](glossary.md#ldap)) and
 Remote Authentication Dial-In User Service ([RADIUS](glossary.md#radius)) ask.
 
-Enrol an authenticator, and the desktop path demands it from the next attempt. This
-was verified by enrolling one and watching the same correct password stop being
-sufficient.
+Enrol an authenticator, and the desktop path demands it from the next attempt.
 
 Under a flow whose `mfa` stage runs for everybody, a person with nothing enrolled is
 refused at the desktop, as at the sign-in page. No code they could type would be
-right. That case used to sign in on the password alone, because the desktop asked
-only whether a factor was enrolled.
+right.
 
 `password_only_binds` does not apply here. It exists for protocols that cannot carry
 a code, and this one can.
@@ -88,8 +85,7 @@ their recovery codes.
 
 An emailed or texted code cannot be used either. Each is taken only for the sign-in
 it was sent for, and this exchange sends none (see [email
-codes](email-otp.md#one-live-code-never-a-queue-of-them)). Until November 2026 one
-sent for a browser's sign-in was taken here.
+codes](email-otp.md#one-live-code-never-a-queue-of-them)).
 
 ## Its own outpost kind
 
@@ -110,32 +106,15 @@ Telling the failures apart there would make it an endpoint for finding out which
 accounts exist, on a workstation.
 
 They take the same time too: each refusal spends one password hash, as a wrong
-password does. Until October 2026 the others were answered before any hashing, so
-the time of the reply told them apart.
+password does.
+
+A second-factor credential the root key cannot unseal is the exception. It returns
+a server error rather than a refusal, since a credential that cannot be opened is a
+server problem.
 
 Each failure is charged to the account's sign-in budget. It is the one the sign-in
 page and LDAP draw on: 30 failures in 15 minutes. The attempt past it is refused with
 `429` before any hashing, and a right password costs nothing.
 
-Until October 2026 the desktop charged nothing. So an outpost token could spend its
-whole allowance of calls guessing one person's password.
-
 Every attempt, successful or not, is written to the audit trail with the outpost that
 made it.
-
-## What has been verified, and what has not
-
-These were verified against a running engine:
-
-- A correct password authenticates.
-- A wrong one, and an unknown username, return the identical refusal.
-- An LDAP token is refused.
-- Enrolling an authenticator makes the same correct password insufficient.
-
-**Not verified:** the wrong-second-factor path, end to end. The test credential was
-a placeholder the root key could not unseal. So that attempt returned a server error
-rather than a refusal. That is the expected answer, since a credential that cannot
-be opened is a server problem. But it means the refusal path itself is covered only by the
-browser flow's tests, not by this endpoint's.
-
-**Not shipped:** the Windows credential provider.

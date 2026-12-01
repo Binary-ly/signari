@@ -86,8 +86,8 @@ refusal is recorded as `scim.privileged_refused`.
 
 ## Retries are free
 
-A create sent twice makes one person. This was verified live: two identical
-creates, one link in the database, and the same id both times.
+A create sent twice makes one person: one link in the database, and the same id
+both times.
 
 ## DELETE means deactivate
 
@@ -107,7 +107,7 @@ signed in.
 
 A DELETE of a person or group that is not there answers `404`, as RFC 7644 §3.6
 requires of a resource already deleted. So a retried deprovisioning learns it is
-done. Until October 2026 it answered `204`, as if it had removed somebody.
+done.
 
 ## Deactivation ends sessions
 
@@ -236,9 +236,9 @@ these are not:
 |---|---|
 | sort, etag, changePassword | `ServiceProviderConfig` says `supported: false` |
 
-Signari does not advertise a capability that answers 404. So `/Groups` entered
-`/ResourceTypes` only when it was implemented, and `ResourceTypes` counts its own
-list, rather than carrying a number beside it that can drift.
+Signari does not advertise a capability that answers 404. So `/ResourceTypes`
+lists only what is implemented, and counts its own list, rather than carrying a
+number beside it that can drift.
 
 A list takes a filter in RFC 7644's grammar: `and`, `or`, `not`, brackets, and
 every attribute comparison of its Table 3, over what the two resources return.
@@ -278,8 +278,7 @@ person. That covers:
 - a filter of more than 256 terms.
 
 A value is JSON, so a string is quoted, and `userName eq "a" or userName eq "b"`
-is two comparisons. It used to be read as a search for one person with an odd
-name, which matched nobody and invited a duplicate create.
+is two comparisons.
 
 ## Bulk
 

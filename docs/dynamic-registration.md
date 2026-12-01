@@ -123,7 +123,7 @@ Registration is held to these limits:
 | scopes | intersected with an allow-list, default `openid profile email` |
 | client type | public unless `-allow-confidential` |
 | initial access tokens | optional use count, optional expiry, revocable with `registration revoke` |
-| rate limit | 20 attempts per address per hour, counted before anything else, then a shared allowance of three a second that only a caller allowed to register can spend. The shared allowance used to be spent before that check, so anybody could exhaust it with invalid requests |
+| rate limit | 20 attempts per address per hour, counted before anything else, then a shared allowance of three a second that only a caller allowed to register can spend |
 
 At the ceiling, registration is **refused**. Signari never deletes an existing
 application to make room for a new one.
@@ -141,8 +141,7 @@ asks for a `token_endpoint_auth_method` other than `none` gets a client secret i
 the response.
 
 The whole policy is written each time `registration enable` runs, so leaving the
-flag off turns it off again. Nothing could set it before, so every registered
-application was public whatever the policy said.
+flag off turns it off again.
 
 ## Redirect URIs are held to the same standard
 
@@ -171,9 +170,7 @@ checks, and has to list every redirect URI. An update cannot move the redirect
 URIs out of the sector the application already has.
 
 [Pairwise subjects](pairwise-subjects.md#clients-that-register-themselves) has the
-rules. Every response says the application's `subject_type`. Before, the field
-was dropped, so an application that asked for pairwise was handed the ID that
-every other application sees.
+rules. Every response says the application's `subject_type`.
 
 ## Managing a registration
 
@@ -198,9 +195,9 @@ At registration, "not enabled here", "no token" and "bad token" also answer
 identically. Distinguishing them would let a caller map where registration is
 open.
 
-## Verified end to end
+## Example: a self-registered application signs in
 
-An application that registered itself completed a real sign-in:
+Here, an application registers itself and completes a sign-in:
 
 ```
 POST /oauth2/register            -> 201, client_id dyn_LoxEUrkC0B…
@@ -213,19 +210,18 @@ POST /oauth2/token (PKCE)        -> Bearer, scope "openid profile"
                                     id_token aud dyn_LoxEUrkC0B…
 ```
 
-In this example, `state` was preserved and the RFC 9207 `iss` was present. Proof
-Key for Code Exchange (PKCE, see the [glossary](glossary.md#pkce)) was enforced,
-and the audience was correct.
+In this example, `state` is preserved and the RFC 9207 `iss` is present. Proof
+Key for Code Exchange (PKCE, see the [glossary](glossary.md#pkce)) is enforced,
+and the audience is correct.
 
-The ceiling was tested by registering past it: `created`, then
+Registering past a ceiling of 5 answers `created`, then
 `this organisation has reached its limit of 5`.
 
 ## A note on the parked-return redirect
 
-While this was being tested, `&amp;` appeared in a `Location` header and looked
-like a bug. It was not. The `authz` value is HTML-escaped in the form, and a
-browser unescapes it before submitting, but `curl` does not. The test's extraction
-posted the escaped text, and Signari echoed it back.
+The `authz` value is HTML-escaped in the form. A browser unescapes it before
+submitting, but `curl` does not. A script that posts the escaped text gets `&amp;`
+back in the `Location` header, because Signari echoes what it was sent.
 
 The path does put data a person can influence into a `Location` header, so it
 is guarded by `parkedReturn`. It requires a same-origin path, and refuses `//host`, `/\host`, backslashes anywhere,

@@ -26,6 +26,8 @@ use RuntimeException;
  * Read through the view, written through the engine, which refuses a palette
  * nobody can read and says why: the check has one home, and this screen shows
  * its answer rather than repeating it.
+ *
+ * @property-read Schema $form the schema form() builds, which Filament resolves by name
  */
 class OrganisationBrand extends Page
 {

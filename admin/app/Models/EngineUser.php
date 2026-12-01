@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use RuntimeException;
 
 /**
@@ -20,6 +21,22 @@ use RuntimeException;
  *
  * Writes go through the engine's Admin API. There is no exception, including
  * "just this one script".
+ *
+ * The view's columns (engine migration 0003):
+ *
+ * @property-read string $id
+ * @property-read string $org_id
+ * @property-read string|null $username
+ * @property-read string|null $email
+ * @property-read Carbon|null $email_verified_at
+ * @property-read string $status
+ * @property-read string $migration_state
+ * @property-read Carbon $created_at
+ * @property-read Carbon $updated_at
+ * @property-read bool $has_password
+ * @property-read bool $password_is_current
+ * @property-read int $passkey_count
+ * @property-read bool $totp_enabled
  */
 class EngineUser extends Model
 {

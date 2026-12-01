@@ -150,7 +150,11 @@ class ConsoleHardeningTest extends TestCase
                 'a forwarded https was believed with no proxy trusted');
 
             config(['app.trusted_proxies' => '127.0.0.1, 10.0.0.0/8']);
-            $this->app->getProvider(AppServiceProvider::class)->boot();
+            $provider = $this->app->getProvider(AppServiceProvider::class);
+            if (! $provider instanceof AppServiceProvider) {
+                $this->fail('AppServiceProvider is not registered');
+            }
+            $provider->boot();
             $this->withHeaders($forwarded)->get('/admin/login')
                 ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
 

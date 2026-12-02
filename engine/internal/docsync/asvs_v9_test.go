@@ -21,7 +21,7 @@ import (
 // This engine parses signed tokens in nine places — access tokens, ID tokens,
 // DPoP proofs, SSF events, federation trust chains, upstream OIDC, Apple client
 // secrets, private_key_jwt, ABCA attestations. Each passes its own allowlist to
-// jose.ParseSigned, which is the right shape: the library makes the list
+// jose.ParseSignedCompact, which is the right shape: the library makes the list
 // mandatory, so it cannot be forgotten.
 //
 // What it cannot do is stop a future edit adding jose.HS256 "so the test client
@@ -40,7 +40,9 @@ func TestNoTokenVerifierAcceptsNoneOrHMAC(t *testing.T) {
 	// bypass; HS* in a codebase that otherwise uses asymmetric keys is how a
 	// public key becomes a verification secret.
 	banned := regexp.MustCompile(`jose\.(None|HS256|HS384|HS512)\b`)
-	parseCall := regexp.MustCompile(`(jose|jwt)\.ParseSigned\(`)
+	// Every form of the parser: the compact one the engine uses, the JSON one,
+	// and the older one that takes either.
+	parseCall := regexp.MustCompile(`(jose|jwt)\.ParseSigned(Compact|JSON)?\(`)
 
 	var offenders []string
 	var sites int

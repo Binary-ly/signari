@@ -16,6 +16,11 @@ and its entry says how.
   accepted a batch but the stream's position could not be saved afterwards, the pump
   reported success, so the next pass sent the batch again with nothing in the log to
   explain the duplicate. It now logs `audit streaming batch failed` with the reason.
+- **The installer takes a prefix and a staging directory,** as `--prefix` and
+  `--destdir` or `PREFIX` and `DESTDIR` in the environment. The prefix chooses where
+  the program goes. The staging directory builds a package's tree: the program and
+  the service's unit, and nothing else on the machine. See
+  [installation](docs/installation.md#where-it-installs).
 - CI now measures statement coverage of the engine and the console on every change,
   runs staticcheck on the engine and the Terraform provider, and checks the console
   with Pint and Larastan.

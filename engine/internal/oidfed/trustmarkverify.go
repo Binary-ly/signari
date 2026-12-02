@@ -438,7 +438,7 @@ func parseTrustMarkJWS(raw string) (*jose.JSONWebSignature, error) {
 	if raw == "" {
 		return nil, fmt.Errorf("the Trust Mark is empty")
 	}
-	tok, err := jose.ParseSigned(raw, trustMarkAlgorithms)
+	tok, err := jose.ParseSignedCompact(raw, trustMarkAlgorithms)
 	if err != nil {
 		return nil, fmt.Errorf("this did not parse as a signed JWT with an "+
 			"acceptable algorithm: %w", err)

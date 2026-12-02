@@ -4,6 +4,61 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## Unreleased
+
+- **Signed and encrypted objects are read only in the compact serialization.** Every
+  JWT, key proof, client assertion, request object, Security Event Token, Entity
+  Statement, Trust Mark and encrypted response Signari receives is now read in the
+  compact form, which is the only form a JWT takes. Until now the JSON serialization
+  was parsed too, so a Security Event Token sent as JSON with one signature was
+  accepted. One sent with several signatures was already refused.
+- **Audit streaming reports a batch whose position it could not save.** When the sink
+  accepted a batch but the stream's position could not be saved afterwards, the pump
+  reported success, so the next pass sent the batch again with nothing in the log to
+  explain the duplicate. It now logs `audit streaming batch failed` with the reason.
+- **The `federation`, `trust-mark` and `client-metadata` commands work on a database
+  with several instances.** They now act on the instance `SIGNARI_ISSUER` names, as
+  every other command does. Until now they ignored it, so with more than one instance
+  they always refused, with an error telling you to set the variable they did not read.
+- **A Trust Anchor's organisation has to be in its own instance.** `signari federation
+  add-anchor` and the Admin API's `PUT .../federation/anchors` accepted an
+  organisation of another instance. Relying parties the anchor vouched for were then
+  registered there, so one instance's anchor admitted clients to another instance's
+  people. Both now refuse it, as the client-metadata rules already did. An anchor
+  already set this way keeps working until it is set again; `signari federation
+  anchors` shows each anchor's organisation.
+- **A provisioning target in dry-run mode is only ever previewed.** Until now
+  `signari scim sync -apply`, and the Admin API's sync with `{"apply": true}`, ran on
+  it. A Google Workspace or Entra target was then written to for real, since neither
+  read the setting. A SCIM target sent nothing but recorded links with no account
+  behind them, so a sync with two or more people to create failed. With
+  `-on-deactivate delete` it also dropped the links of accounts it had not deleted,
+  so they were never deleted after dry run was turned off. Such a sync now previews,
+  and answers `applied: false`.
+- **`signari idp apple-secret` seals the client secret it mints.** It stored the
+  secret unsealed, where every other provider secret is sealed with the root key. So
+  after it ran, the Apple provider could not be loaded for sign-in, and
+  `signari keys rewrap-root` stopped at it.
+- **`signari uma requests` no longer crashes for an organisation with no
+  authorization model.** With a request waiting, it stopped on a nil pointer. It now
+  lists the request and says there is no relation to grant until a model is
+  installed, as the Admin API already did.
+- **The janitor's pass line counts every sweep.** Spent attestation challenges, used
+  assertions and request objects, and poll events left by a receiver that stopped
+  were swept without being counted. A pass that did only those logged nothing.
+- **`signari scim verify` no longer says a target it skipped agrees.** A Google
+  Workspace or Entra target has no SCIM interface to read, and was skipped. The
+  summary then said every target agreed with the directory. It now says how many
+  targets were not verified.
+- **The installer takes a prefix and a staging directory,** as `--prefix` and
+  `--destdir` or `PREFIX` and `DESTDIR` in the environment. The prefix chooses where
+  the program goes. The staging directory builds a package's tree: the program and
+  the service's unit, and nothing else on the machine. See
+  [installation](docs/installation.md#where-it-installs).
+- CI now measures statement coverage of the engine and the console on every change,
+  runs staticcheck on the engine and the Terraform provider, and checks the console
+  with Pint and Larastan.
+
 ## v0.2.1 — 2026-11-30
 
 - **The sign-in pages and the console are drawn in Signari's identity by default:**

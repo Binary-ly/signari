@@ -1828,6 +1828,11 @@ func normaliseProxyHost(raw string) (string, error) {
 func proxyHostWrite(ctx context.Context, conn *pgx.Conn, orgID, host, event string,
 	change func(tx pgx.Tx) (int64, error)) error {
 
+	// A protected host is always an organisation's. Without this the change
+	// reached the database and came back as a uuid syntax error.
+	if orgID == "" {
+		return fmt.Errorf("give -org")
+	}
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return err
@@ -2653,6 +2658,10 @@ func idpDomainsSet(ctx context.Context, conn *pgx.Conn, slug, domains string) er
 	if len(list) == 0 {
 		fmt.Printf("%s: nobody is sent here by their address\n", slug)
 		return nil
+	}
+	// As the store keeps them, folded, so the answer is what a sign-in matches.
+	for i, d := range list {
+		list[i] = strings.ToLower(strings.TrimSpace(d))
 	}
 	fmt.Printf("%s: signs in addresses at %s\n", slug, strings.Join(list, ", "))
 	fmt.Println("\n  A local password in these domains goes on working, for the account that has to")
@@ -3502,7 +3511,7 @@ func migrationSourceAdd(ctx context.Context, conn *pgx.Conn, orgID, kind, name, 
 			return fmt.Errorf("a -kind kerberos source is a -realm, and the deployment's keytab reaches it")
 		}
 	default:
-		return fmt.Errorf("-kind is oidc_password, ldap or hook for a migration source")
+		return fmt.Errorf("-kind is oidc_password, ldap, hook or kerberos for a migration source")
 	}
 	var root *keys.RootKey
 	if secret != "" {

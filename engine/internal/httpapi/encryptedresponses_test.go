@@ -57,7 +57,7 @@ func (c *encryptingClient) set(t *testing.T, sql string) {
 // decrypted opens what was encrypted to the client.
 func (c *encryptingClient) decrypted(t *testing.T, raw string) string {
 	t.Helper()
-	object, err := jose.ParseEncrypted(raw, []jose.KeyAlgorithm{jose.ECDH_ES}, []jose.ContentEncryption{jose.A256GCM})
+	object, err := jose.ParseEncryptedCompact(raw, []jose.KeyAlgorithm{jose.ECDH_ES}, []jose.ContentEncryption{jose.A256GCM})
 	if err != nil {
 		t.Fatalf("not encrypted: %q: %v", raw, err)
 	}

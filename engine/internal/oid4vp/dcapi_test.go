@@ -58,7 +58,7 @@ func TestASignedBrowserRequestNamesItsOrigin(t *testing.T) {
 	if protocol != ProtocolSigned || len(data) != 1 {
 		t.Fatalf("protocol %q, data %v", protocol, data)
 	}
-	tok, err := jose.ParseSigned(data["request"].(string), Algorithms())
+	tok, err := jose.ParseSignedCompact(data["request"].(string), Algorithms())
 	if err != nil {
 		t.Fatal(err)
 	}

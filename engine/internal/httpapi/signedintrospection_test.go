@@ -71,7 +71,7 @@ func (rs *resourceServer) set(t *testing.T, sql string) {
 // verifiedIntrospection reads a response as a resource server should, typ first.
 func (rs *resourceServer) verifiedIntrospection(t *testing.T, raw string) (map[string]any, map[string]any) {
 	t.Helper()
-	token, err := jose.ParseSigned(raw, []jose.SignatureAlgorithm{jose.ES256, jose.RS256})
+	token, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.ES256, jose.RS256})
 	if err != nil {
 		t.Fatalf("no signed response in %q: %v", raw, err)
 	}
@@ -202,7 +202,7 @@ func TestAnIntrospectionAnswerIsSignedThenEncrypted(t *testing.T) {
 	rs.set(t, `introspection_signed_response_alg = 'ES256', introspection_encrypted_response_alg = 'ECDH-ES',
 		introspection_encrypted_response_enc = 'A256GCM', jwks = '`+string(jwks)+`'::jsonb`)
 	rec := rs.introspect(t, introspectionJWT, rs.asked(rs.access))
-	object, err := jose.ParseEncrypted(rec.Body.String(), []jose.KeyAlgorithm{jose.ECDH_ES}, []jose.ContentEncryption{jose.A256GCM})
+	object, err := jose.ParseEncryptedCompact(rec.Body.String(), []jose.KeyAlgorithm{jose.ECDH_ES}, []jose.ContentEncryption{jose.A256GCM})
 	if err != nil {
 		t.Fatalf("not encrypted: %.200s: %v", rec.Body, err)
 	}

@@ -176,7 +176,7 @@ func decodeAdd(op *ber.Packet) (*addRequest, error) {
 	}
 	dn, ok := op.Children[0].Value.(string)
 	if !ok {
-		dn = string(op.Children[0].Data.Bytes())
+		dn = op.Children[0].Data.String()
 	}
 	req := &addRequest{DN: dn, Attrs: map[string][]string{}}
 
@@ -187,10 +187,10 @@ func decodeAdd(op *ber.Packet) (*addRequest, error) {
 			return nil, fmt.Errorf("an attribute in the add request has %d fields",
 				len(a.Children))
 		}
-		name := string(a.Children[0].Data.Bytes())
+		name := a.Children[0].Data.String()
 		var vals []string
 		for _, v := range a.Children[1].Children {
-			vals = append(vals, string(v.Data.Bytes()))
+			vals = append(vals, v.Data.String())
 		}
 		if equalFold(name, "objectClass") {
 			req.Classes = append(req.Classes, vals...)
@@ -304,7 +304,7 @@ func decodeModify(op *ber.Packet) (string, []Change, error) {
 	}
 	dn, ok := op.Children[0].Value.(string)
 	if !ok {
-		dn = string(op.Children[0].Data.Bytes())
+		dn = op.Children[0].Data.String()
 	}
 
 	var out []Change
@@ -321,10 +321,10 @@ func decodeModify(op *ber.Packet) (string, []Change, error) {
 		if len(mod.Children) < 1 {
 			return "", nil, fmt.Errorf("a modification carries no attribute type")
 		}
-		c := Change{Op: ChangeOp(opnum), Attr: string(mod.Children[0].Data.Bytes())}
+		c := Change{Op: ChangeOp(opnum), Attr: mod.Children[0].Data.String()}
 		if len(mod.Children) > 1 {
 			for _, v := range mod.Children[1].Children {
-				c.Values = append(c.Values, string(v.Data.Bytes()))
+				c.Values = append(c.Values, v.Data.String())
 			}
 		}
 		out = append(out, c)
@@ -398,7 +398,7 @@ func (s *Server) handleDelete(ctx context.Context, c net.Conn, sess *session,
 	}
 	// DelRequest ::= [APPLICATION 10] LDAPDN -- the DN is the whole request, not
 	// a sequence, so it is read from the packet's own data.
-	dn := string(op.Data.Bytes())
+	dn := op.Data.String()
 
 	// §4.8: "Only leaf entries (those with no subordinate entries) can be
 	// deleted." The base itself is not a leaf, and neither is anything that is
@@ -447,8 +447,8 @@ func decodeModifyDN(op *ber.Packet) (*modifyDNRequest, error) {
 			len(op.Children))
 	}
 	req := &modifyDNRequest{
-		DN:     string(op.Children[0].Data.Bytes()),
-		NewRDN: string(op.Children[1].Data.Bytes()),
+		DN:     op.Children[0].Data.String(),
+		NewRDN: op.Children[1].Data.String(),
 	}
 	// deleteoldrdn is a BOOLEAN. Read from Value when the parser gave one and
 	// from the raw byte otherwise: a context-tagged boolean does not always
@@ -462,7 +462,7 @@ func decodeModifyDN(op *ber.Packet) (*modifyDNRequest, error) {
 		req.DeleteOldRDN = len(b) > 0 && b[0] != 0
 	}
 	if len(op.Children) > 3 {
-		req.NewSuperior = string(op.Children[3].Data.Bytes())
+		req.NewSuperior = op.Children[3].Data.String()
 		req.HasSuperior = true
 	}
 	return req, nil

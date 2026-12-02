@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -192,25 +193,20 @@ func TestMalformedPayloadsAreRefused(t *testing.T) {
 // A token with TWO signatures, in the JSON general serialisation RFC 7515
 // defines.
 //
-// go-jose parses that form, so this is not hypothetical: without the count
-// check, `tok.Signatures[0].Header` reads the FIRST signature's header while the
-// verification loop may succeed on the second. An attacker who can get one
-// legitimate signature alongside their own then controls which header is
-// inspected and which key is checked — the `kid`, the `typ` and the algorithm
-// are all read from a signature that was never the one verified.
+// If that form were read, `tok.Signatures[0].Header` would be the FIRST
+// signature's header while the verification could succeed on the second. An
+// attacker who can get one legitimate signature alongside their own would then
+// control which header is inspected and which key is checked: the `kid`, the
+// `typ` and the algorithm would all come from a signature that was never the
+// one verified.
 //
 // Constructed with one real key and one attacker key over the same payload, so
 // the token is genuinely dual-signed rather than merely malformed.
 //
-// WHICH defence fires: go-jose's. Disabling our explicit count check still
-// refuses this token, with "no key verifies it" — jose.JSONWebSignature.Verify
-// declines a multi-signature object and requires VerifyMulti instead. So our
-// check is defence in depth, and no test here can distinguish its removal.
-//
-// It is kept, and this comment exists, because that inheritance is exactly the
-// kind of thing that stops being true quietly: a JOSE library change, or a
-// future need for VerifyMulti, would make our guard the only thing standing and
-// nothing would have told us.
+// WHICH defence fires: the parse. A SET is sent "represented as a JSON Web
+// Token" (RFC 8935 §2.1), and a JWT is only ever in the compact serialisation,
+// which has room for one signature, so Verify reads the compact form alone. The
+// signature-count check after it is defence in depth for a future parser.
 func TestATokenWithTwoSignaturesIsRefused(t *testing.T) {
 	tr := newTransmitter(t)
 	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -234,15 +230,20 @@ func TestATokenWithTwoSignaturesIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, verr := Verify(context.Background(), &KeyFetcher{}, tr.source(), string(general), now); verr == nil {
+	_, verr := Verify(context.Background(), &KeyFetcher{}, tr.source(), string(general), now)
+	if verr == nil {
 		t.Fatal("a dual-signed token was accepted; the header inspected and the " +
 			"key verified can then be different signatures")
 	}
+	if !errors.Is(verr, ErrNotVerified) || !strings.Contains(verr.Error(), "compact") {
+		t.Errorf("refused, but not because it is not a compact JWT: %v", verr)
+	}
 }
 
-// And the same construction with ONE signature must still work, or the test
-// above would pass merely because the general serialisation is unsupported.
-func TestTheGeneralSerialisationWithOneSignatureStillVerifies(t *testing.T) {
+// The JSON serialisation is refused even with ONE good signature, because a SET
+// is a JWT and a JWT is compact. The same claims signed by the same key in the
+// compact form verify, so the refusal is the serialisation and not the key.
+func TestTheJSONSerialisationIsRefusedEvenWithOneSignature(t *testing.T) {
 	tr := newTransmitter(t)
 	now := time.Now()
 
@@ -257,9 +258,13 @@ func TestTheGeneralSerialisationWithOneSignatureStillVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Verify(context.Background(), &KeyFetcher{}, tr.source(), string(general), now); err != nil {
-		t.Fatalf("a singly-signed general serialisation was refused, so the "+
-			"dual-signature test above proves nothing: %v", err)
+	if _, err := Verify(context.Background(), &KeyFetcher{}, tr.source(), string(general), now); err == nil {
+		t.Fatal("a SET in the JSON serialisation was accepted; RFC 8935 §2.1 " +
+			"sends a SET as a JWT, which is compact only")
+	}
+	if _, err := Verify(context.Background(), &KeyFetcher{}, tr.source(), raw(t, tr, goodClaims(now)), now); err != nil {
+		t.Fatalf("the same claims and key in the compact form were refused, so "+
+			"the refusal above proves nothing about the serialisation: %v", err)
 	}
 }
 

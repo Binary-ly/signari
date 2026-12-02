@@ -213,7 +213,7 @@ func (f *signInFixture) fetchVP(t *testing.T, loc *url.URL, leaf *x509.Certifica
 	if rec.Code != http.StatusOK || rec.Result().Header.Get("Content-Type") != "application/oauth-authz-req+jwt" {
 		t.Fatalf("the request URI answered %d %q: %.300s", rec.Code, rec.Result().Header.Get("Content-Type"), rec.Body)
 	}
-	tok, err := jose.ParseSigned(rec.Body.String(), []jose.SignatureAlgorithm{jose.ES256})
+	tok, err := jose.ParseSignedCompact(rec.Body.String(), []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
 		t.Fatal(err)
 	}

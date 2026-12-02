@@ -26,13 +26,20 @@
 #      binary's SHA-256 is the one SHA256SUMS gives; with cosign installed,
 #      nothing unless the bundle shows the release workflow signed it too.
 #      There is no option to skip either check
-#   3. installs it to /usr/local/bin as root, else to ~/.local/bin
+#   3. installs it to $PREFIX/bin: PREFIX is /usr/local as root, else ~/.local
 #   4. as root under systemd, makes a signari system user, /etc/signari
 #      (root:signari 0750)
 #      and a hardened unit, signari.service, which it does not start
 #   5. runs `signari setup`, which asks at the terminal what it cannot work out
 #      (through /dev/tty when this script's input is the pipe), and with no
 #      terminal at all asks nothing, as with --yes
+#
+# PREFIX and DESTDIR are read from the environment, as make reads them, or from
+# --prefix and --destdir. With DESTDIR it builds a package's tree instead: the
+# binary at $DESTDIR$PREFIX/bin/signari and the unit at
+# $DESTDIR/etc/systemd/system/signari.service, naming $PREFIX/bin/signari, and
+# nothing else. It makes no user, runs no setup and records nothing for
+# signari uninstall, because none of that is this machine's.
 #
 # Anywhere else it says so, and prints how to run Signari with Docker, or to
 # build it with Go, whichever is here.
@@ -51,6 +58,9 @@
 #   --version vX.Y.Z           the release to install (default: the latest)
 #   --dry-run                  print every command instead of running it
 #   --allow-downgrade          install a release older than the one installed
+#   --prefix PATH              install the binary to PATH/bin (default: $PREFIX, else
+#                              /usr/local as root and ~/.local otherwise)
+#   --destdir PATH             stage the files under PATH for a package (default: $DESTDIR)
 #   --docker                   build the release's image and run it with Docker Compose
 #   --dir PATH                 with --docker: the compose project's directory (default ~/signari)
 #   --yes                      passed to setup: ask nothing, take the defaults
@@ -92,6 +102,9 @@ SU_DSN_FILE=""
 DATABASE=""
 ADDR=""
 DIR=""
+# From the environment unless an option names them, as for make install.
+PREFIX=${PREFIX:-}
+DESTDIR=${DESTDIR:-}
 TMP=""
 OS=""
 ARCH=""
@@ -244,6 +257,9 @@ usage() {
   --version vX.Y.Z           the release to install (default: the latest)
   --dry-run                  print every command instead of running it
   --allow-downgrade          install a release older than the one installed
+  --prefix PATH              install the binary to PATH/bin (default: $PREFIX, else
+                             /usr/local as root and ~/.local otherwise)
+  --destdir PATH             stage the files under PATH for a package (default: $DESTDIR)
   --docker                   build the release's image and run it with Docker Compose
   --dir PATH                 with --docker: the compose project's directory (default ~/signari)
   --yes                      passed to setup: ask nothing, take the defaults
@@ -287,10 +303,48 @@ parse_args() {
       --addr=*) ADDR=${1#*=}; shift ;;
       --dir) need_value "$@"; DIR=$2; shift 2 ;;
       --dir=*) DIR=${1#*=}; shift ;;
+      --prefix) need_value "$@"; PREFIX=$2; shift 2 ;;
+      --prefix=*) PREFIX=${1#*=}; shift ;;
+      --destdir) need_value "$@"; DESTDIR=$2; shift 2 ;;
+      --destdir=*) DESTDIR=${1#*=}; shift ;;
       -h | --help) usage; exit 0 ;;
       *) die "$1 is not an option this installer takes (--help lists them)" ;;
     esac
   done
+}
+
+# resolve_prefix settles where the binary goes. Both paths are absolute: a
+# relative one would land wherever this happened to run, and the unit names it.
+resolve_prefix() {
+  if [ "$DOCKER" = 1 ]; then
+    if [ -n "$PREFIX" ] || [ -n "$DESTDIR" ]; then
+      die "--docker writes a compose project and installs no binary, so it takes no --prefix or --destdir" \
+        "(nor PREFIX or DESTDIR in the environment)"
+    fi
+    return 0
+  fi
+  if [ -z "$PREFIX" ]; then
+    if [ "$(id -u)" = 0 ]; then
+      PREFIX=/usr/local
+    else
+      PREFIX="$HOME/.local"
+    fi
+  fi
+  case $PREFIX in
+    /*) ;;
+    *) die "the prefix $PREFIX is not an absolute path" ;;
+  esac
+  case $DESTDIR in
+    '' | /*) ;;
+    *) die "the destdir $DESTDIR is not an absolute path" ;;
+  esac
+  # A trailing slash would double up in $PREFIX/bin and in the unit.
+  while [ "$PREFIX" != / ] && [ "${PREFIX%/}" != "$PREFIX" ]; do PREFIX=${PREFIX%/}; done
+  while [ "${DESTDIR%/}" != "$DESTDIR" ]; do DESTDIR=${DESTDIR%/}; done
+  if [ "$PREFIX" = / ]; then PREFIX=""; fi
+  if [ -n "$DESTDIR" ]; then
+    log "staging under $DESTDIR, for a binary that will run as ${PREFIX}/bin/signari"
+  fi
 }
 
 detect_platform() {
@@ -431,36 +485,40 @@ version_lt() {
 }
 
 install_binary() {
-  if [ "$(id -u)" = 0 ]; then
-    bindir=/usr/local/bin
-  else
-    bindir="$HOME/.local/bin"
-  fi
+  bindir="$PREFIX/bin"
+  # BIN is where the binary runs from; dest is where this run writes it, which
+  # differs only under DESTDIR.
   BIN="$bindir/signari"
+  dest="$DESTDIR$BIN"
   # Never back to an older release unless asked: its schema may be behind the
   # database's, which it would refuse to serve.
-  if [ -x "$BIN" ] && [ "$ALLOW_DOWNGRADE" != 1 ]; then
-    have_v=$("$BIN" version 2>/dev/null | awk '$1 == "version" {print $2; exit}')
+  if [ -x "$dest" ] && [ "$ALLOW_DOWNGRADE" != 1 ]; then
+    have_v=$("$dest" version 2>/dev/null | awk '$1 == "version" {print $2; exit}')
     case $have_v in
       v[0-9]*)
         if version_lt "$VERSION" "$have_v"; then
-          die "$BIN is $have_v, newer than $VERSION, so nothing was installed: give --allow-downgrade to" \
+          die "$dest is $have_v, newer than $VERSION, so nothing was installed: give --allow-downgrade to" \
             "install $VERSION over it, once you know its schema is not behind the database's"
         fi
         ;;
     esac
   fi
-  if [ "$DRY_RUN" != 1 ] && [ -x "$BIN" ] && [ "$(sha256_of "$BIN" 2>/dev/null)" = "$SUM" ]; then
-    say "$BIN is $VERSION already"
-    log "skip: $BIN is $VERSION already"
+  if [ "$DRY_RUN" != 1 ] && [ -x "$dest" ] && [ "$(sha256_of "$dest" 2>/dev/null)" = "$SUM" ]; then
+    say "$dest is $VERSION already"
+    log "skip: $dest is $VERSION already"
   else
-    run mkdir -p "$bindir" || die "could not make $bindir"
-    run install -m 0755 "$TMP/$ASSET" "$BIN" || die "could not install $BIN"
+    run mkdir -p "$DESTDIR$bindir" || die "could not make $DESTDIR$bindir"
+    run install -m 0755 "$TMP/$ASSET" "$dest" || die "could not install $dest"
     if [ "$DRY_RUN" != 1 ]; then
-      say "installed $BIN"
-      log "installed $BIN"
-      REPLACED=1
+      say "installed $dest"
+      log "installed $dest"
+      if [ -z "$DESTDIR" ]; then
+        REPLACED=1
+      fi
     fi
+  fi
+  if [ -n "$DESTDIR" ]; then
+    return 0
   fi
   record binary "$BIN"
   case ":$PATH:" in
@@ -473,7 +531,7 @@ install_binary() {
 # leaves it nothing writable but its private /tmp, and it needs no
 # ReadWritePaths; the root key and the env file are only read.
 write_unit() {
-  unit=/etc/systemd/system/signari.service
+  unit="$DESTDIR/etc/systemd/system/signari.service"
   if [ -e "$unit" ] && ! head -n 1 "$unit" | grep -q '^# Written by the Signari installer'; then
     say "$unit is there and the installer did not write it, so it is left as it is"
     return 0
@@ -538,10 +596,29 @@ SystemCallErrorNumber=EPERM
 [Install]
 WantedBy=multi-user.target
 EOF
+  if [ -n "$DESTDIR" ]; then
+    mkdir -p "$(dirname "$unit")" || die "could not make $(dirname "$unit")"
+  fi
   install -m 0644 "$TMP/signari.service" "$unit" || die "could not write $unit"
   say "wrote $unit"
   log "wrote $unit"
-  record unit "$unit"
+  if [ -z "$DESTDIR" ]; then
+    record unit "$unit"
+  fi
+}
+
+# stage finishes a DESTDIR run: the unit beside the binary, and a word on what
+# the package itself has to do, since this run did none of it.
+stage() {
+  write_unit
+  if [ "$DRY_RUN" = 1 ]; then
+    return 0
+  fi
+  say ""
+  say "Staged under $DESTDIR, for a package. Nothing else on this machine was changed: the"
+  say "package's own scripts make the signari system user and /etc/signari (root:signari"
+  say "0750), and the person installing it runs $BIN setup."
+  log "staged under $DESTDIR"
 }
 
 # As root under systemd: the service's own user, its directory and its unit.
@@ -823,6 +900,7 @@ main() {
     say "dry run: every command is printed, and none is run"
   fi
   log_open "$@"
+  resolve_prefix
   detect_platform
   resolve_version
   if [ "$DOCKER" = 1 ]; then
@@ -837,6 +915,11 @@ main() {
   download
   verify
   install_binary
+  if [ -n "$DESTDIR" ]; then
+    stage
+    log "result ok"
+    return 0
+  fi
   service
   run_setup
   # A running service goes on running the binary it started with.

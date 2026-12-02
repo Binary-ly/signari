@@ -90,7 +90,7 @@ func (f *directoryFixture) serveWith(t *testing.T, cfg ldapd.Config) *ldapclient
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { _ = s.Serve(ctx, ln) }()
 	t.Cleanup(func() { cancel(); _ = ln.Close() })
-	c, err := ldapclient.Dial("tcp", ln.Addr().String())
+	c, err := ldapclient.DialURL("ldap://" + ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}

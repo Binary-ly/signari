@@ -214,7 +214,7 @@ func (c *Config) HealthCheck(ctx context.Context) error {
 		Code          int    `json:"code"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		return fmt.Errorf("Duo answered something that is not JSON (HTTP %d)", resp.StatusCode)
+		return fmt.Errorf("the Duo API answered something that is not JSON (HTTP %d)", resp.StatusCode)
 	}
 	if out.Stat != "OK" {
 		// The detail is the part with a fix attached: a wrong secret key and an
@@ -223,7 +223,7 @@ func (c *Config) HealthCheck(ctx context.Context) error {
 		if out.MessageDetail != "" {
 			detail += ": " + out.MessageDetail
 		}
-		return fmt.Errorf("Duo refused the health check: %s (code %d)", detail, out.Code)
+		return fmt.Errorf("the Duo API refused the health check: %s (code %d)", detail, out.Code)
 	}
 	return nil
 }
@@ -321,14 +321,14 @@ func (c *Config) Exchange(ctx context.Context, code, expectedUsername string) (*
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("Duo refused the exchange: %s", duoError(resp.StatusCode, body))
+		return nil, fmt.Errorf("the Duo API refused the exchange: %s", duoError(resp.StatusCode, body))
 	}
 
 	var tok struct {
 		IDToken string `json:"id_token"`
 	}
 	if err := json.Unmarshal(body, &tok); err != nil || tok.IDToken == "" {
-		return nil, fmt.Errorf("Duo returned no id_token")
+		return nil, fmt.Errorf("the Duo API returned no id_token")
 	}
 	return c.VerifyIDToken(tok.IDToken, expectedUsername, time.Now())
 }
@@ -374,7 +374,7 @@ func (c *Config) VerifyIDToken(raw, expectedUsername string, now time.Time) (*Re
 	}
 	if subtle.ConstantTimeCompare([]byte(strings.ToLower(username)),
 		[]byte(strings.ToLower(expectedUsername))) != 1 {
-		return nil, fmt.Errorf("Duo authenticated %q, but the account being signed "+
+		return nil, fmt.Errorf("the Duo token is for %q, but the account being signed "+
 			"into is %q. A second factor proved for one person is not a second "+
 			"factor for another", username, expectedUsername)
 	}
@@ -387,7 +387,7 @@ func (c *Config) VerifyIDToken(raw, expectedUsername string, now time.Time) (*Re
 	if ar, ok := claims["auth_result"].(map[string]any); ok {
 		if s, ok := ar["status"].(string); ok && !strings.EqualFold(s, "allow") {
 			reason, _ := ar["status_msg"].(string)
-			return nil, fmt.Errorf("Duo did not allow the authentication: %s (%s)", s, reason)
+			return nil, fmt.Errorf("the Duo result did not allow the authentication: %s (%s)", s, reason)
 		}
 	}
 	if ctx, ok := claims["auth_context"].(map[string]any); ok {

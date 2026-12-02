@@ -251,7 +251,7 @@ func verifyWith(es Statement, rawJWKS json.RawMessage) error {
 	// permit -- and what an allow-list is for -- is a symmetric algorithm, where
 	// the "public" key in a published jwks would also be the signing key, so any
 	// holder of the statement could re-sign it.
-	tok, err := jose.ParseSigned(es.Raw, []jose.SignatureAlgorithm{
+	tok, err := jose.ParseSignedCompact(es.Raw, []jose.SignatureAlgorithm{
 		jose.RS256, jose.RS384, jose.RS512,
 		jose.PS256, jose.PS384, jose.PS512,
 		jose.ES256, jose.ES384, jose.ES512,

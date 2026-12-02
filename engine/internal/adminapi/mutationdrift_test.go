@@ -1053,8 +1053,8 @@ func allMutatingRoutes() []mutatingRoute {
 			path: func(t *testing.T, s *Server) string {
 				return "/admin/instances/" + newDriftFederatedInstance(t, s) + "/federation/anchors"
 			},
-			body: func(t *testing.T, s *Server, _ string) string {
-				return `{"entity_id":"https://anchor.example.test","org_id":"` + newDriftOrg(t, s) +
+			body: func(t *testing.T, s *Server, path string) string {
+				return `{"entity_id":"https://anchor.example.test","org_id":"` + newDriftOrgIn(t, s, strings.Split(path, "/")[3]) +
 					`","jwks":{"keys":[` + driftJWK + `]}}`
 			},
 		},
@@ -1063,7 +1063,7 @@ func allMutatingRoutes() []mutatingRoute {
 			path: func(t *testing.T, s *Server) string {
 				id := newDriftFederatedInstance(t, s)
 				if err := store.SetFederationAnchor(context.Background(), s.db, id, store.FederationAnchor{
-					EntityID: "https://anchor.example.test", OrgID: newDriftOrg(t, s), JWKS: []byte(`{"keys":[` + driftJWK + `]}`)}); err != nil {
+					EntityID: "https://anchor.example.test", OrgID: newDriftOrgIn(t, s, id), JWKS: []byte(`{"keys":[` + driftJWK + `]}`)}); err != nil {
 					t.Fatal(err)
 				}
 				return "/admin/instances/" + id + "/federation/anchors?entity_id=https://anchor.example.test"

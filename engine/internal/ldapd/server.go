@@ -464,7 +464,7 @@ const (
 func (s *Server) handleExtended(c net.Conn, sess *session, messageID int64, op *ber.Packet) bool {
 	var oid string
 	if len(op.Children) > 0 {
-		oid = string(op.Children[0].Data.Bytes())
+		oid = op.Children[0].Data.String()
 	}
 
 	switch oid {

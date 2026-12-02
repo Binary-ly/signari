@@ -156,6 +156,34 @@ program was built and signed by Signari's own release workflow.
 Run as root on a machine with systemd, the installer also writes a `signari`
 service, but does not start it. [Start Signari](#start-signari) shows how.
 
+### Where it installs
+
+The installer puts the `signari` program in `/usr/local/bin` when you run it as
+root, and in `~/.local/bin` otherwise. To choose another place, give a prefix.
+The program goes in the prefix's `bin` directory, and the service runs it from
+there:
+
+```sh
+curl -fsSL https://signari.dev/install | sh -s -- --prefix /opt/signari
+```
+
+Setting `PREFIX` in the environment does the same.
+
+To build a package instead of installing, give a staging directory as well, with
+`--destdir` or `DESTDIR`. The installer then writes the program to
+`$DESTDIR$PREFIX/bin/signari` and the service's unit to
+`$DESTDIR/etc/systemd/system/signari.service`, and changes nothing else on the
+machine:
+
+```sh
+curl -fsSL https://signari.dev/install | sh -s -- --destdir /tmp/signari-package --prefix /usr
+```
+
+In this example, the unit runs `/usr/bin/signari`. The installer does not create
+the `signari` system account, run setup, or record the files for
+`signari uninstall`. Your package's own scripts create the account and
+`/etc/signari`, and whoever installs the package runs `signari setup`.
+
 ### Platforms
 
 Release programs exist today for Linux on x86-64 only. On any other platform,

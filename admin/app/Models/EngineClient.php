@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use RuntimeException;
 
 /**
@@ -14,6 +15,25 @@ use RuntimeException;
  * Note what the view deliberately does NOT expose: client_secret_hash. A secret
  * hash has no reason to cross into the admin plane, and the surest way to keep it
  * out of a screenshot, a log, or a CSV export is for it never to arrive.
+ *
+ * The view's columns (engine migration 0148):
+ *
+ * @property-read string $client_id
+ * @property-read string $org_id
+ * @property-read string $display_name
+ * @property-read string $client_type
+ * @property-read bool $enabled
+ * @property-read list<string> $grant_types
+ * @property-read list<string> $response_types
+ * @property-read list<string> $scopes
+ * @property-read bool $require_pkce
+ * @property-read string $id_token_signed_alg
+ * @property-read int $access_token_ttl_s
+ * @property-read int $refresh_token_ttl_s
+ * @property-read string|null $backchannel_logout_uri
+ * @property-read Carbon $created_at
+ * @property-read Carbon $updated_at
+ * @property-read list<string> $redirect_uris
  */
 class EngineClient extends Model
 {
@@ -28,16 +48,16 @@ class EngineClient extends Model
     public $timestamps = false;
 
     protected $casts = [
-        'enabled'             => 'boolean',
-        'require_pkce'        => 'boolean',
-        'grant_types'         => 'array',
-        'response_types'      => 'array',
-        'scopes'              => 'array',
-        'redirect_uris'       => 'array',
-        'access_token_ttl_s'  => 'integer',
+        'enabled' => 'boolean',
+        'require_pkce' => 'boolean',
+        'grant_types' => 'array',
+        'response_types' => 'array',
+        'scopes' => 'array',
+        'redirect_uris' => 'array',
+        'access_token_ttl_s' => 'integer',
         'refresh_token_ttl_s' => 'integer',
-        'created_at'          => 'datetime',
-        'updated_at'          => 'datetime',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 
     public function save(array $options = []): bool

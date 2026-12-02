@@ -100,11 +100,11 @@ func decodeFilter(p *ber.Packet) (*filter, error) {
 		}
 		kind := map[ber.Tag]filterKind{filterTagEquality: filterEquality, filterTagGreaterOrEqual: filterGreaterOrEqual,
 			filterTagLessOrEqual: filterLessOrEqual, filterTagApprox: filterApprox}[p.Tag]
-		return &filter{Kind: kind, Attr: string(p.Children[0].Data.Bytes()),
-			Value: string(p.Children[1].Data.Bytes())}, nil
+		return &filter{Kind: kind, Attr: p.Children[0].Data.String(),
+			Value: p.Children[1].Data.String()}, nil
 
 	case filterTagPresent:
-		return &filter{Kind: filterPresent, Attr: string(p.Data.Bytes())}, nil
+		return &filter{Kind: filterPresent, Attr: p.Data.String()}, nil
 
 	case filterTagSubstring:
 		return decodeSubstrings(p), nil
@@ -128,9 +128,9 @@ func decodeSubstrings(p *ber.Packet) *filter {
 	if len(parts) == 0 || len(parts) > maxSubstrings {
 		return unsupported
 	}
-	f := &filter{Kind: filterSubstring, Attr: string(p.Children[0].Data.Bytes())}
+	f := &filter{Kind: filterSubstring, Attr: p.Children[0].Data.String()}
 	for i, part := range parts {
-		value := string(part.Data.Bytes())
+		value := part.Data.String()
 		if value == "" {
 			return unsupported
 		}
@@ -163,11 +163,11 @@ func decodeExtensible(p *ber.Packet) *filter {
 	for _, part := range p.Children {
 		switch part.Tag {
 		case 1:
-			f.Rule = string(part.Data.Bytes())
+			f.Rule = part.Data.String()
 		case 2:
-			f.Attr = string(part.Data.Bytes())
+			f.Attr = part.Data.String()
 		case 3:
-			f.Value, hasValue = string(part.Data.Bytes()), true
+			f.Value, hasValue = part.Data.String(), true
 		case 4:
 			raw := part.Data.Bytes()
 			f.DNAttributes = len(raw) == 1 && raw[0] != 0

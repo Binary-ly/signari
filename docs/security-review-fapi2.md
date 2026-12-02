@@ -285,9 +285,9 @@ gets an error naming the key type and the bit length. It does not get the "no
 registered key verified it" message, which would send an integrator to the wrong
 place.
 
-Elliptic curve keys need no separate gate in practice: `jose.ParseSigned` pins the
-algorithm list, and P-256 upward all clear 224 bits. But the check is written for
-both, so the floor does not depend on that coincidence holding.
+Elliptic curve keys need no separate gate in practice: `jose.ParseSignedCompact`
+pins the algorithm list, and P-256 upward all clear 224 bits. But the check is
+written for both, so the floor does not depend on that coincidence holding.
 
 ### §5.4.3, Handling Duplicate Key Identifiers
 

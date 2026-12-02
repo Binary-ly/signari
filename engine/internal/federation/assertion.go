@@ -42,7 +42,7 @@ var assertionAlgorithms = []jose.SignatureAlgorithm{
 func VerifyAssertion(ctx context.Context, hc *http.Client, cache *JWKSCache,
 	c Config, raw string) ([]byte, error) {
 
-	sig, err := jose.ParseSigned(raw, assertionAlgorithms)
+	sig, err := jose.ParseSignedCompact(raw, assertionAlgorithms)
 	if err != nil {
 		return nil, fmt.Errorf("the assertion did not parse: %w", err)
 	}

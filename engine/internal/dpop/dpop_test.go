@@ -360,7 +360,7 @@ func TestQueryAndFragmentAreIgnoredInHTU(t *testing.T) {
 }
 
 func TestAccessTokenHashIsStable(t *testing.T) {
-	if AccessTokenHash("abc") != AccessTokenHash("abc") {
+	if first, second := AccessTokenHash("abc"), AccessTokenHash("abc"); first != second {
 		t.Error("not deterministic")
 	}
 	if AccessTokenHash("abc") == AccessTokenHash("abd") {

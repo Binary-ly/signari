@@ -97,15 +97,15 @@ func ValidateJWTProof(raw string, ctx ProofContext, now time.Time) (*ProofKey, e
 	// (MAC)". Enforced by the allow-list rather than by inspecting the header:
 	// a symmetric algorithm would let anybody who knows the public key forge a
 	// proof, since the "public" key would also be the verification secret.
-	tok, err := jose.ParseSigned(raw, algs)
+	//
+	// A key proof is a JWT, and a JWT is only ever in the compact serialization
+	// (RFC 7519 §1), which carries exactly one signature. So a JSON-serialized
+	// object, with one signature or several, is refused here, and the error says
+	// why rather than blaming the key.
+	tok, err := jose.ParseSignedCompact(raw, algs)
 	if err != nil {
-		return nil, fmt.Errorf("the key proof did not parse: %w", err)
+		return nil, fmt.Errorf("the key proof is not a JWT in compact serialization: %w", err)
 	}
-	// go-jose's Verify also refuses a multi-signature object, so this check is
-	// not the only thing standing -- but without it the refusal reads "the
-	// signature does not verify", which is false and sends an integrator looking
-	// at their key. The check is here to make the error tell the truth, and the
-	// test asserts the reason rather than merely the refusal.
 	if len(tok.Signatures) != 1 {
 		return nil, fmt.Errorf("a key proof must carry exactly one signature")
 	}

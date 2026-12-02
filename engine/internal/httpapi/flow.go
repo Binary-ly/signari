@@ -3047,10 +3047,7 @@ func writeTokenError(w http.ResponseWriter, e *oauth.TokenError) {
 }
 
 func splitScopes(s string) []string {
-	var out []string
-	for _, f := range splitFields(s) {
-		out = append(out, f)
-	}
+	out := splitFields(s)
 	if out == nil {
 		out = []string{}
 	}

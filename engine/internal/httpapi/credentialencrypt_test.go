@@ -177,7 +177,7 @@ func (s *sealingWallet) opened(t *testing.T, rec *httptest.ResponseRecorder) map
 	if rec.Header().Get("Content-Type") != "application/jwt" {
 		t.Fatalf("it answered %d %q: %.200s", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
 	}
-	object, err := jose.ParseEncrypted(rec.Body.String(), []jose.KeyAlgorithm{jose.ECDH_ES}, []jose.ContentEncryption{jose.A256GCM})
+	object, err := jose.ParseEncryptedCompact(rec.Body.String(), []jose.KeyAlgorithm{jose.ECDH_ES}, []jose.ContentEncryption{jose.A256GCM})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,13 +252,17 @@ func TestWhatCannotBeSealedToIsRefusedFirst(t *testing.T) {
 		return n
 	}
 	before := count()
+	privateD, err := s.private.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, change := range map[string]map[string]any{
 		"compressed":          {"zip": "DEF"},
 		"no alg":              {"alg": nil},
 		"a key wrap with RSA": {"alg": "RSA1_5"},
 		"another enc":         {"enc": "A192GCM"},
 		"a signing key":       {"use": "sig"},
-		"a private key":       {"d": base64.RawURLEncoding.EncodeToString(s.private.D.FillBytes(make([]byte, 32)))},
+		"a private key":       {"d": base64.RawURLEncoding.EncodeToString(privateD)},
 	} {
 		rec := s.post(t, "/oid4vci/credential", "application/jwt",
 			seal(t, s.issuerKey(t), s.body(t, s.walletEncryption(t, change))))

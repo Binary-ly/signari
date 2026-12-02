@@ -207,7 +207,7 @@ func (f *tmFixture) fetch(t *testing.T, markType, sub string) (int, string, stri
 // decodeStatus verifies the response is a signed status JWT and returns it.
 func (f *tmFixture) decodeStatus(t *testing.T, body []byte) oidfed.StatusResponse {
 	t.Helper()
-	tok, err := jose.ParseSigned(string(body), []jose.SignatureAlgorithm{jose.ES256})
+	tok, err := jose.ParseSignedCompact(string(body), []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
 		t.Fatalf("the status response is not a signed JWT: %v\nbody: %s", err, body)
 	}
@@ -588,7 +588,7 @@ func TestATrustMarkSurvivesTheRoundTripFromIssuerToReader(t *testing.T) {
 	// rather than from the struct that produced them: a claim that is correct
 	// in Go and wrong after marshalling is exactly the kind of fault this test
 	// is for.
-	tok, err := jose.ParseSigned(rec.Body.String(), []jose.SignatureAlgorithm{jose.ES256})
+	tok, err := jose.ParseSignedCompact(rec.Body.String(), []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -54,9 +54,6 @@ func NewEAPCertAuthenticator(db *pgxpool.Pool, orgID, identityFrom string) *EAPC
 	return &EAPCertAuthenticator{db: db, orgID: orgID, identityFrom: identityFrom}
 }
 
-// oidUPN is the Microsoft userPrincipalName other-name in a SAN.
-var oidUPN = []int{1, 3, 6, 1, 4, 1, 311, 20, 2, 3}
-
 // AuthenticateCertificate returns the username a certificate represents.
 //
 // Every outcome is audited, by subject when there is an account. The

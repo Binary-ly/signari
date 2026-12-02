@@ -7,7 +7,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/oschwald/maxminddb-golang/v2"
 )
@@ -175,7 +174,6 @@ func (m *mmdbResolver) Close() error { return m.db.Close() }
 type missingResolver struct {
 	path   string
 	reason string
-	once   sync.Once
 }
 
 func (m *missingResolver) Resolve(string) Location { return Location{Known: false} }

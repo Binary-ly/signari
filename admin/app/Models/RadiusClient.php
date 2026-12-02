@@ -30,7 +30,7 @@ class RadiusClient extends Model
     public $timestamps = false;
 
     protected $casts = [
-        'enabled'    => 'boolean',
+        'enabled' => 'boolean',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];

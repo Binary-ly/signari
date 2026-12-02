@@ -256,8 +256,8 @@ than a sample.
 The engine parses signed tokens in nine places: access tokens, ID tokens,
 Demonstrating Proof of Possession (DPoP) proofs, SSF events, federation trust chains, upstream OIDC, Apple client secrets,
 `private_key_jwt`, ABCA attestations. Each passes its own allowlist to
-`jose.ParseSigned`. The library makes the list mandatory, so it cannot be
-forgotten.
+`jose.ParseSignedCompact`, which reads only the compact form a JWT takes. The
+library makes the list mandatory, so it cannot be forgotten.
 
 That cannot prevent a later edit adding `jose.HS256` to one of the eight "so the
 test client works". A reviewer looking at that file sees a plausible list.
@@ -271,9 +271,9 @@ allowlist:
   engine/internal/dpop/dpop.go:73: jose.HS256,
 ```
 
-It also refuses to pass if it finds fewer than five `ParseSigned` sites, so it
-cannot succeed by walking the wrong directory. That mistake once let a mutation
-harness report eight covered guards as uncovered.
+It also refuses to pass if it finds fewer than five files that parse signed
+tokens, so it cannot succeed by walking the wrong directory. That mistake once
+let a mutation harness report eight covered guards as uncovered.
 
 Accepting only asymmetric algorithms goes further than V9.1.2 asks. The requirement
 allows both families with "additional controls... to prevent key confusion". With

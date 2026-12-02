@@ -56,7 +56,6 @@ class AccessPolicyResource extends Resource
         return __('Access policy');
     }
 
-
     public static function table(Table $table): Table
     {
         return AccessPoliciesTable::configure($table);

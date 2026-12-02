@@ -8,15 +8,14 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
-use Illuminate\Support\Carbon;
-use RuntimeException;
-
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use RuntimeException;
 
 class EngineUsersTable
 {
@@ -36,11 +35,11 @@ class EngineUsersTable
                     ->formatStateUsing(fn (string $state): string => $state === 'pending'
                         ? __('Waiting for approval') : __($state))
                     ->color(fn (string $state): string => match ($state) {
-                        'active'      => 'success',
+                        'active' => 'success',
                         'deactivated' => 'danger',
-                        'locked'      => 'warning',
-                        'pending'     => 'warning',
-                        default       => 'gray',
+                        'locked' => 'warning',
+                        'pending' => 'warning',
+                        default => 'gray',
                     })
                     ->sortable(),
 
@@ -81,11 +80,11 @@ class EngineUsersTable
                 // The KEYS stay English because they are the stored values the
                 // filter matches on; only what an operator reads is translated.
                 SelectFilter::make('status')->label(__('Status'))->options([
-                    'active'      => __('Active'),
+                    'active' => __('Active'),
                     'deactivated' => __('Deactivated'),
-                    'locked'      => __('Locked'),
+                    'locked' => __('Locked'),
                     // A self-sign-up under a rule that requires approval.
-                    'pending'     => __('Waiting for approval'),
+                    'pending' => __('Waiting for approval'),
                 ]),
 
                 Filter::make('needs_rehash')
@@ -177,18 +176,18 @@ class EngineUsersTable
         // it approves it, and the engine emails the person that they can sign in.
         return Action::make('toggleActive')
             ->label(fn ($record): string => match ($record->status) {
-                'active'  => __('Deactivate'),
+                'active' => __('Deactivate'),
                 'pending' => __('Approve'),
-                default   => __('Reactivate'),
+                default => __('Reactivate'),
             })
             ->icon(fn ($record): string => $record->status === 'active'
                 ? 'heroicon-m-no-symbol' : 'heroicon-m-check-circle')
             ->color(fn ($record): string => $record->status === 'active' ? 'danger' : 'success')
             ->requiresConfirmation()
             ->modalDescription(fn ($record): string => match ($record->status) {
-                'active'  => __('They will be signed out of every application immediately, not just prevented from signing in again.'),
+                'active' => __('They will be signed out of every application immediately, not just prevented from signing in again.'),
                 'pending' => __('They signed up themselves. Approved, they can sign in, and they are told so by email.'),
-                default   => __('They will be able to sign in again. Existing sessions were already ended and do not come back.'),
+                default => __('They will be able to sign in again. Existing sessions were already ended and do not come back.'),
             })
             ->action(function ($record, $livewire): void {
                 try {
@@ -206,9 +205,9 @@ class EngineUsersTable
                 $ended = (int) ($r['sessions_ended'] ?? 0);
                 Notification::make()
                     ->title(match ($record->status) {
-                        'active'  => __('User deactivated'),
+                        'active' => __('User deactivated'),
                         'pending' => __('User approved'),
-                        default   => __('User reactivated'),
+                        default => __('User reactivated'),
                     })
                     // trans_choice, not "session(s)": the same defect the
                     // front-channel logout page had, and wrong in English at one.

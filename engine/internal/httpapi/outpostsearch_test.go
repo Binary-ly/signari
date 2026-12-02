@@ -278,7 +278,7 @@ func TestAnLDAPClientBehindAnOutpostSearchesAsTheCoreAllows(t *testing.T) {
 		t.Cleanup(func() { cancel(); _ = ln.Close() })
 		go func() { _ = srv.Serve(ctx, ln) }()
 
-		c, err := ldapclient.Dial("tcp", ln.Addr().String())
+		c, err := ldapclient.DialURL("ldap://" + ln.Addr().String())
 		if err != nil {
 			t.Fatal(err)
 		}

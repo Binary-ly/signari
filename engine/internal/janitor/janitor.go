@@ -563,6 +563,9 @@ func (s Stats) Log(log *slog.Logger) {
 	add("duo_challenges_swept", s.DuoChallengesSwept)
 	add("factor_challenges_swept", s.FactorChallengesSwept)
 	add("impersonations_expired", s.ImpersonationsExpired)
+	add("attestation_challenges_purged", s.AttestationChallengesPurged)
+	add("assertions_swept", s.AssertionsSwept)
+	add("poll_events_purged", s.PollEventsPurged)
 	for _, table := range store.RetentionTables {
 		add(table+"_deleted", int64(s.Retained[table]))
 	}

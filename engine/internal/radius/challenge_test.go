@@ -13,7 +13,6 @@ import (
 // codeAuth needs a code of everybody, as an organisation refusing a password
 // alone does.
 type codeAuth struct {
-	fakeAuth
 	asked []string
 }
 

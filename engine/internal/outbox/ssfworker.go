@@ -27,8 +27,6 @@ import (
 
 // ssfPending is one queued event.
 type ssfPending struct {
-	id       int64
-	attempts int
 	StreamID string `json:"stream_id"`
 	ClientID string `json:"client_id"`
 	Endpoint string `json:"endpoint"`

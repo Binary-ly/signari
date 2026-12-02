@@ -17,10 +17,10 @@ class AdminTokensTable
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => __($state))
                     ->color(fn (string $state): string => match ($state) {
-                        'active'        => 'success',
+                        'active' => 'success',
                         'expiring soon' => 'warning',
-                        'never used'    => 'warning',
-                        default         => 'gray',
+                        'never used' => 'warning',
+                        default => 'gray',
                     })
                     ->sortable(),
 
@@ -60,11 +60,11 @@ class AdminTokensTable
                 // The KEYS stay English because they are the stored values the
                 // filter matches on; only what an operator reads is translated.
                 SelectFilter::make('state')->label(__('State'))->options([
-                    'active'        => __('active'),
+                    'active' => __('active'),
                     'expiring soon' => __('expiring soon'),
-                    'never used'    => __('never used'),
-                    'expired'       => __('expired'),
-                    'revoked'       => __('revoked'),
+                    'never used' => __('never used'),
+                    'expired' => __('expired'),
+                    'revoked' => __('revoked'),
                 ]),
             ])
             ->defaultSort('created_at', 'desc')

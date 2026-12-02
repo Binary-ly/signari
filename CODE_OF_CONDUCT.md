@@ -11,13 +11,15 @@ publishing somebody's private details are not accepted, whoever they come from.
 
 ## Reporting
 
-A conduct report is read by the maintainer only, and the reporter's identity is
-not shared with the person reported.
+A conduct report is handled by the maintainer, and the reporter's identity is not
+shared with the person reported.
 
 - Open a [private report](https://github.com/Binary-ly/signari/security/advisories/new)
-  and begin its title with "Conduct:". That form is meant for vulnerabilities,
-  but it is the one channel to the maintainer that nobody else can read, and a
-  conduct report sent through it is treated as one, not as an advisory.
+  and begin its title with "Conduct:". That form is meant for vulnerabilities, but
+  it is private: only the repository's administrators can read it, who are the
+  maintainer and the person [governance](GOVERNANCE.md#continuity) names to carry
+  on the project. A conduct report sent through it is treated as one, not as an
+  advisory.
 - A comment that should come down quickly can also be reported to GitHub itself,
   from its **⋯** menu, with **Report content**.
 

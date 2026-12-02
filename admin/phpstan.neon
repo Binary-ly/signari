@@ -1,0 +1,15 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app/
+        - bootstrap/app.php
+        - config/
+        - database/
+        - routes/
+        - tests/
+    level: 5
+    # The models' property types are PHPDoc describing the engine's views, which the
+    # console does not own; a check of them at run time (ReadModelSmoke) is not dead code.
+    treatPhpDocTypesAsCertain: false

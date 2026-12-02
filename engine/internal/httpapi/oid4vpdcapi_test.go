@@ -92,7 +92,7 @@ func walletSees(t *testing.T, f *signInFixture, page dcPage, slug string) map[st
 		t.Fatal(err)
 	}
 	signed, _ := page.request["request"].(string)
-	tok, err := jose.ParseSigned(signed, oid4vp.Algorithms())
+	tok, err := jose.ParseSignedCompact(signed, oid4vp.Algorithms())
 	if err != nil {
 		t.Fatalf("the page's request is not a signed request object: %v", err)
 	}

@@ -50,7 +50,7 @@ class LogoutDeliveryTest extends TestCase
             'INSERT INTO core.outbox (topic, payload, attempts, delivered_at, last_error)
              VALUES (?, ?::jsonb, ?, ?::timestamptz, ?) RETURNING id',
             ['backchannel_logout', json_encode(['client_id' => $clientId, 'sid' => 'sid-'.Str::random(6)]),
-             $attempts, $delivered, $error]
+                $attempts, $delivered, $error]
         )->id;
         $this->ids[] = $id;
 

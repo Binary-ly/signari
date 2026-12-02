@@ -36,7 +36,7 @@ import (
 // longer period in which a captured code is worth something.
 const duoChallengeTTL = 5 * time.Minute
 
-// duoOutcome is what startDuo did.
+// duoOutcome is what actOnDuo did.
 type duoOutcome int
 
 const (
@@ -49,22 +49,15 @@ const (
 	// person has nothing else to present. The caller carries on WITHOUT a
 	// second factor and records why (recordDuoFailOpen).
 	//
-	// Reported, not acted on. startDuo used to finish the sign-in itself, by
+	// Reported, not acted on. The Duo step used to finish the sign-in itself, by
 	// opening a transaction and calling completeSignIn -- whose mfa stage, still
-	// unsatisfied by a password, called startDuo again, which failed open again
+	// unsatisfied by a password, started Duo again, which failed open again
 	// and opened another transaction, each level holding its own, until the pool
 	// was empty and every sign-in in the deployment waited on a Duo outage.
 	duoFailedOpen
 )
 
-// startDuo sends the browser to Duo, or reports why it cannot.
-func (s *Server) startDuo(w http.ResponseWriter, r *http.Request,
-	userID, orgID, authzQuery string, amr []string) duoOutcome {
-	return s.actOnDuo(w, r, s.probeDuo(r.Context(), s.db, userID, orgID),
-		userID, orgID, authzQuery, amr)
-}
-
-// duoProbe is everything startDuo has to know before it acts: whether Duo
+// duoProbe is everything actOnDuo has to know before it acts: whether Duo
 // applies to this person, and whether it answers.
 //
 // Gathered apart from acting so the sign-in walk can ask through its own

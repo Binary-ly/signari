@@ -405,6 +405,9 @@ type SyncResult struct {
 	// Failures name each account that could not be changed, and why.
 	Failures []string
 	Groups   []GroupChange
+	// DryRun is a target that only says what it would do: the pass was a
+	// preview whatever was asked, and sent nothing.
+	DryRun bool
 }
 
 // listPageSize is how many accounts one page of a target's list asks for.
@@ -475,6 +478,13 @@ type GroupChange struct {
 // a group's members need.
 func Sync(ctx context.Context, db DB, t scim.Target, hc *http.Client, apply bool) (SyncResult, error) {
 	var r SyncResult
+	// A target in dry-run mode is previewed, never applied. Applying it reached
+	// a Google or Entra target for real, since neither checks the flag; and at a
+	// SCIM target, whose client sends nothing, it recorded links with no account
+	// behind them and dropped the links of accounts it had not deleted.
+	if t.DryRun {
+		apply, r.DryRun = false, true
+	}
 	desired, err := store.SCIMDesiredState(ctx, db, t)
 	if err != nil {
 		return r, err

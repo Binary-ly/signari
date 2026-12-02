@@ -123,9 +123,11 @@ class VerifyBoundary extends Command
         $this->line('');
         if ($failures > 0) {
             $this->line("  <fg=red;options=bold>{$failures} boundary check(s) FAILED</>");
+
             return self::FAILURE;
         }
         $this->line('  <fg=green;options=bold>boundary holds</>');
+
         return self::SUCCESS;
     }
 }

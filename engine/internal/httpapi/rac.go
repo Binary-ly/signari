@@ -292,7 +292,7 @@ func (p wsPeer) ReadMessage(ctx context.Context) ([]byte, error) {
 	typ, data, err := p.ws.Read(ctx)
 	if err != nil {
 		if websocket.CloseStatus(err) == websocket.StatusNormalClosure {
-			return nil, rac.NormalClose
+			return nil, rac.ErrNormalClose
 		}
 		return nil, err
 	}
@@ -307,7 +307,7 @@ func (p wsPeer) ReadMessage(ctx context.Context) ([]byte, error) {
 func (p wsPeer) WriteMessage(ctx context.Context, data []byte) error {
 	err := p.ws.Write(ctx, websocket.MessageText, data)
 	if err != nil && websocket.CloseStatus(err) == websocket.StatusNormalClosure {
-		return rac.NormalClose
+		return rac.ErrNormalClose
 	}
 	return err
 }

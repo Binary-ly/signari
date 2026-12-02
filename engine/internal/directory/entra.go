@@ -138,10 +138,10 @@ func (e *EntraSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 					"User.Read.All application permission, or admin consent was " +
 					"never granted for it"
 			}
-			return nil, fmt.Errorf("Microsoft Graph answered %d: %s", status, msg)
+			return nil, fmt.Errorf("the Microsoft Graph API answered %d: %s", status, msg)
 		}
 		if decErr != nil {
-			return nil, fmt.Errorf("Graph's answer did not parse: %w", decErr)
+			return nil, fmt.Errorf("the Microsoft Graph answer did not parse: %w", decErr)
 		}
 
 		for _, u := range body.Value {
@@ -217,10 +217,10 @@ func (e *EntraSource) groupIDs(ctx context.Context, token, userID string) ([]str
 			if status == http.StatusForbidden {
 				msg += " -- group sync needs the GroupMember.Read.All application permission"
 			}
-			return nil, fmt.Errorf("Microsoft Graph answered %d for the groups of %s: %s", status, userID, msg)
+			return nil, fmt.Errorf("the Microsoft Graph API answered %d for the groups of %s: %s", status, userID, msg)
 		}
 		if decErr != nil {
-			return nil, fmt.Errorf("Graph's group answer did not parse: %w", decErr)
+			return nil, fmt.Errorf("the Microsoft Graph group answer did not parse: %w", decErr)
 		}
 		for _, g := range body.Value {
 			ids = append(ids, g.ID)
@@ -261,7 +261,7 @@ func (e *EntraSource) accessToken(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("the token response did not parse: %w", err)
 	}
 	if body.AccessToken == "" {
-		return "", fmt.Errorf("Entra refused the credential: %s %s",
+		return "", fmt.Errorf("the Microsoft Entra token endpoint refused the credential: %s %s",
 			body.Error, body.ErrorDescription)
 	}
 	return body.AccessToken, nil

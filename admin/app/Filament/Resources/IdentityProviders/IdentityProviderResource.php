@@ -69,7 +69,6 @@ class IdentityProviderResource extends Resource
         return 'warning';
     }
 
-
     public static function table(Table $table): Table
     {
         return IdentityProvidersTable::configure($table);

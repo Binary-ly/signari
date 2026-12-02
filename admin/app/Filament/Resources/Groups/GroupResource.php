@@ -53,7 +53,6 @@ class GroupResource extends Resource
         return __('Groups');
     }
 
-
     public static function table(Table $table): Table
     {
         return GroupsTable::configure($table);

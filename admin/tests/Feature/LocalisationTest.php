@@ -106,9 +106,9 @@ class LocalisationTest extends TestCase
         sort($missing);
 
         $this->assertSame([], $missing,
-            "lang/ar.json is missing ".count($missing)." string(s). A partial ".
-            "translation still renders -- half in each language -- which reads ".
-            "as a broken page rather than an untranslated one.");
+            'lang/ar.json is missing '.count($missing).' string(s). A partial '.
+            'translation still renders -- half in each language -- which reads '.
+            'as a broken page rather than an untranslated one.');
     }
 
     public function test_the_arabic_catalogue_has_no_entries_nothing_uses(): void

@@ -51,7 +51,7 @@ class ClientEnableDisableTest extends TestCase
         $this->assertSame($clientId, $row?->client_id);
         $this->client = (array) $row;
 
-        $this->operator = new User();
+        $this->operator = new User;
         $this->operator->name = 'Operator';
         $this->operator->email = 'op-'.Str::random(10).'@example.test';
         $this->operator->password = bcrypt('irrelevant');

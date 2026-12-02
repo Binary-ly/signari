@@ -175,7 +175,7 @@ func decodeBind(op *ber.Packet) (*bindRequest, error) {
 	// parsers may decode a context-tagged octet string as a string only
 	// sometimes, and a password read as an empty string when it was not empty
 	// would be a very bad failure in exactly this function.
-	req.Password = string(auth.Data.Bytes())
+	req.Password = auth.Data.String()
 	return req, nil
 }
 
@@ -281,7 +281,7 @@ func pagedResultsOf(controls *ber.Packet) (*pagedResults, error) {
 		if !ok || size < 0 {
 			return nil, fmt.Errorf("the paged results size is not a size")
 		}
-		return &pagedResults{size: int(size), cookie: string(seq.Children[1].Data.Bytes())}, nil
+		return &pagedResults{size: int(size), cookie: seq.Children[1].Data.String()}, nil
 	}
 	return nil, nil
 }

@@ -62,7 +62,7 @@ class ConfigurationScreensTest extends TestCase
 
     private function operatorFor(?string $orgId): User
     {
-        $user = new User();
+        $user = new User;
         $user->name = 'Operator';
         $user->email = 'cfg-'.Str::random(10).'@example.test';
         $user->password = bcrypt('irrelevant');

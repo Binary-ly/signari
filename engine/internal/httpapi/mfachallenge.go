@@ -105,7 +105,7 @@ func (s *Server) challengeMFA(w http.ResponseWriter, r *http.Request, p duoProbe
 	// step for the cookie to admit anybody to.
 	//
 	// When Duo is configured but unreachable and the deployment fails closed,
-	// startDuo renders the refusal itself; when it is not configured, or the
+	// actOnDuo renders the refusal itself; when it is not configured, or the
 	// user is not enrolled, the ordinary code prompt follows.
 	switch s.actOnDuo(w, r, p, userID, orgID, authzQuery, amr) {
 	case duoTookOver:

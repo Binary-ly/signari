@@ -2,6 +2,7 @@
 
 namespace Tests\Concerns;
 
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -28,7 +29,7 @@ trait SeedsEngineState
     /** @var list<array{instance: string, org: string}> */
     private array $plantedEngineState = [];
 
-    protected function maintenance(): \Illuminate\Database\Connection
+    protected function maintenance(): Connection
     {
         return DB::connection('maintenance');
     }
@@ -60,9 +61,9 @@ trait SeedsEngineState
             'INSERT INTO core.clients (client_id, org_id, display_name, client_type, client_secret_hash, enabled)
              VALUES (?, ?::uuid, ?, ?, ?, ?)',
             [$clientId, $orgId, 'Console test client', $confidential ? 'confidential' : 'public',
-             // Never verified by anything the console does; present only so the
-             // row is shaped like a real confidential client.
-             $confidential ? 'fixture-not-a-real-hash' : null, $enabled]
+                // Never verified by anything the console does; present only so the
+                // row is shaped like a real confidential client.
+                $confidential ? 'fixture-not-a-real-hash' : null, $enabled]
         );
 
         return $clientId;

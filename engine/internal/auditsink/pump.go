@@ -95,7 +95,8 @@ func (p *Pump) once(ctx context.Context) (int, error) {
 	}
 	// The batch is ordered by id ascending, so the last one is the high-water mark.
 	last := records[len(records)-1].ID
-	if err := audit.AdvanceStreamCursor(ctx, tx, last); err == nil {
+	err = audit.AdvanceStreamCursor(ctx, tx, last)
+	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {

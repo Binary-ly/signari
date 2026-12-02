@@ -69,7 +69,7 @@ key is reported when you run the command, not as a failed sign-in later:
 
 ```
 checking these keys against Duo... failed
-signari: Duo refused the health check: invalid_client: Failed to verify
+signari: the Duo API refused the health check: invalid_client: Failed to verify
 signature. (code 40103)
 
   Nothing has been stored.

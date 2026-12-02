@@ -357,6 +357,10 @@ func (s *Server) putAnchor(w http.ResponseWriter, r *http.Request) {
 		return audit.Write(ctx, tx, audit.Event{Type: "admin.federation_anchor_set", AdminTokenID: TokenIDFrom(ctx),
 			Detail: map[string]any{"instance_id": instanceID, "entity_id": anchor.EntityID, "org_id": anchor.OrgID}})
 	})
+	if errors.Is(err, store.ErrAnchorOrgElsewhere) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_anchor", "detail": err.Error()})
+		return
+	}
 	if writeOrgRefusal(w, err) || s.writeFederationFailure(w, err, instanceID) {
 		return
 	}

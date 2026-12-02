@@ -95,7 +95,7 @@ func TestATokenCannotMintAWiderOne(t *testing.T) {
 	var minted map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &minted)
 	exp, _ := time.Parse(time.RFC3339, fmt.Sprint(minted["expires_at"]))
-	if rec.Code != http.StatusCreated || exp.Sub(time.Now()) < 89*24*time.Hour || exp.Sub(time.Now()) > 91*24*time.Hour {
+	if rec.Code != http.StatusCreated || time.Until(exp) < 89*24*time.Hour || time.Until(exp) > 91*24*time.Hour {
 		t.Errorf("a token minted with no lifetime: %d expires %v", rec.Code, minted["expires_at"])
 	}
 }

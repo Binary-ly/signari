@@ -216,9 +216,7 @@ func TestAnAllowListIsNotPassedByClaimingAnApprovedModel(t *testing.T) {
 	session := &http.Cookie{Name: SessionCookieName, Value: j.signInAndReturnCookie(t)}
 
 	var claimed [16]byte
-	for i, h := range []byte{0xee, 0x88, 0x28, 0x79, 0x72, 0x1c, 0x49, 0x13, 0x97, 0x75, 0x3d, 0xfc, 0xce, 0x97, 0x07, 0x2a} {
-		claimed[i] = h
-	}
+	copy(claimed[:], []byte{0xee, 0x88, 0x28, 0x79, 0x72, 0x1c, 0x49, 0x13, 0x97, 0x75, 0x3d, 0xfc, 0xce, 0x97, 0x07, 0x2a})
 	for _, format := range []string{"none", "packed"} {
 		begin := j.post(t, "/account/passkeys/begin", nil, session)
 		device := &virtualAuthenticator{origin: j.auth.origin}

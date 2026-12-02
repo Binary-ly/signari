@@ -40,13 +40,13 @@ func TestAnAdminTokenFromTheCLIExpiresUnlessToldNotTo(t *testing.T) {
 	}
 	stamp := time.Now().UnixNano()
 	if at := expiry(fmt.Sprintf("cli-default-%d", stamp), 0, false); at == nil ||
-		at.Sub(time.Now()) < 89*24*time.Hour || at.Sub(time.Now()) > 91*24*time.Hour {
+		time.Until(*at) < 89*24*time.Hour || time.Until(*at) > 91*24*time.Hour {
 		t.Errorf("with no -expires-in the token expires %v, want in ninety days", at)
 	}
 	if at := expiry(fmt.Sprintf("cli-never-%d", stamp), 0, true); at != nil {
 		t.Errorf("-expires-in 0 gave an expiry, %v", at)
 	}
-	if at := expiry(fmt.Sprintf("cli-day-%d", stamp), 24*time.Hour, true); at == nil || at.Sub(time.Now()) > 25*time.Hour {
+	if at := expiry(fmt.Sprintf("cli-day-%d", stamp), 24*time.Hour, true); at == nil || time.Until(*at) > 25*time.Hour {
 		t.Errorf("-expires-in 24h gave %v", at)
 	}
 }

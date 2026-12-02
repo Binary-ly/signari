@@ -53,7 +53,7 @@ class StaleFormTest extends TestCase
         $orgId = $this->plantOrganisation();
         $this->clientId = $this->plantClient($orgId);
 
-        $this->operator = new User();
+        $this->operator = new User;
         $this->operator->name = 'Operator';
         $this->operator->email = 'op-'.Str::random(10).'@example.test';
         $this->operator->password = bcrypt('irrelevant');

@@ -208,7 +208,7 @@ func TestAChainResolvesThroughThisDeployment(t *testing.T) {
 		t.Errorf("served as %q", got)
 	}
 	signed := rec.Body.String()
-	parsed, err := jose.ParseSigned(signed, []jose.SignatureAlgorithm{jose.ES256})
+	parsed, err := jose.ParseSignedCompact(signed, []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
 		t.Fatal(err)
 	}

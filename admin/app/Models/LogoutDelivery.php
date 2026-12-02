@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use RuntimeException;
 
 /**
@@ -15,6 +16,23 @@ use RuntimeException;
  *
  * A `parked` row is not a warning. It is a specific person who believes they
  * signed out of a specific application and did not.
+ *
+ * The view's columns (engine migration 0124):
+ *
+ * @property-read int $id
+ * @property-read string|null $client_id
+ * @property-read string|null $sid
+ * @property-read string|null $user_id
+ * @property-read string $org_id
+ * @property-read string|null $client_name
+ * @property-read string|null $backchannel_logout_uri
+ * @property-read Carbon $queued_at
+ * @property-read Carbon|null $delivered_at
+ * @property-read int $attempts
+ * @property-read Carbon|null $next_attempt_at
+ * @property-read string|null $last_error
+ * @property-read string $status
+ * @property-read string $age
  */
 class LogoutDelivery extends Model
 {
@@ -25,10 +43,10 @@ class LogoutDelivery extends Model
     public $timestamps = false;
 
     protected $casts = [
-        'queued_at'       => 'datetime',
-        'delivered_at'    => 'datetime',
+        'queued_at' => 'datetime',
+        'delivered_at' => 'datetime',
         'next_attempt_at' => 'datetime',
-        'attempts'        => 'integer',
+        'attempts' => 'integer',
     ];
 
     public function save(array $options = []): bool

@@ -8,6 +8,7 @@
 
 ## Before it is merged
 
-- [ ] It builds, is formatted and vetted (`go build ./... && go vet ./... && test -z "$(gofmt -l .)"` in `engine/`).
+- [ ] It builds, is formatted and vetted (`go build ./... && go vet ./... && test -z "$(gofmt -l .)"` in `engine/`), and `staticcheck ./...` passes.
+- [ ] A console change passes `vendor/bin/pint --test` and `vendor/bin/phpstan analyse --memory-limit=1G` in `admin/`.
 - [ ] A new or changed command, setting or Admin API route is on `docs/cli.md`, `docs/configuration.md` or `docs/admin-api.md`.
 - [ ] A first contribution has signed the Contributor License Agreement, which the CLA check asks for.

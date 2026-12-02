@@ -83,7 +83,7 @@ func TestAPublicClientMayStillRevokeItsOwnToken(t *testing.T) {
 
 	// And it actually worked, rather than returning the 200 that §2.2 also uses
 	// for tokens it did nothing about.
-	status, body = f.post(t, url.Values{"grant_type": {"refresh_token"},
+	status, _ = f.post(t, url.Values{"grant_type": {"refresh_token"},
 		"refresh_token": {refresh}, "client_id": {f.clientID}})
 	if status == http.StatusOK {
 		t.Fatal("the refresh token still worked after a 200 from /revoke, so the " +

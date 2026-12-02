@@ -53,8 +53,22 @@ func (a FederationAnchor) Validate() error {
 	return nil
 }
 
-// SetFederationAnchor adds an anchor to the list, or replaces what it says.
-func SetFederationAnchor(ctx context.Context, q Execer, instanceID string, a FederationAnchor) error {
+// ErrAnchorOrgElsewhere is an anchor naming an organisation of another instance.
+var ErrAnchorOrgElsewhere = errors.New("that organisation is not in this instance")
+
+// SetFederationAnchor adds an anchor to the list, or replaces what it says. Its
+// organisation has to be one of the instance's: the relying parties it vouches for
+// are registered there, and an organisation of another instance would have one
+// instance's anchor admitting clients to another's people.
+func SetFederationAnchor(ctx context.Context, q outpostDB, instanceID string, a FederationAnchor) error {
+	var here bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM core.organizations WHERE id = $1::uuid AND instance_id = $2::uuid)`,
+		a.OrgID, instanceID).Scan(&here); err != nil {
+		return err
+	}
+	if !here {
+		return ErrAnchorOrgElsewhere
+	}
 	marks := a.TrustMarks
 	if marks == nil {
 		marks = []string{}

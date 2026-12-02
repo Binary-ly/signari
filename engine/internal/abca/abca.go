@@ -133,7 +133,7 @@ func VerifyAttestation(raw string, trusted *jose.JSONWebKeySet, now time.Time) (
 			"so no attestation can be verified; register an attester's key first")
 	}
 
-	tok, err := jose.ParseSigned(raw, allowedAlgs)
+	tok, err := jose.ParseSignedCompact(raw, allowedAlgs)
 	if err != nil {
 		return nil, fmt.Errorf("the client attestation is not a JWS signed with a "+
 			"supported asymmetric algorithm: %w", err)
@@ -256,7 +256,7 @@ type popClaims struct {
 func VerifyPoP(raw string, key *jose.JSONWebKey, audience, expectedChallenge string,
 	now time.Time) (*PoP, error) {
 
-	tok, err := jose.ParseSigned(raw, allowedAlgs)
+	tok, err := jose.ParseSignedCompact(raw, allowedAlgs)
 	if err != nil {
 		return nil, fmt.Errorf("the client attestation PoP is not a JWS signed with a "+
 			"supported asymmetric algorithm: %w", err)

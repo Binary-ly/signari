@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/jackc/pgx/v5"
 
@@ -20,7 +21,7 @@ func clientMetadataAllow(ctx context.Context, conn *pgx.Conn, prefix, org, scope
 	if err := rule.Validate(); err != nil {
 		return err
 	}
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -36,7 +37,7 @@ func clientMetadataRules(ctx context.Context, conn *pgx.Conn, format string) err
 	if err != nil {
 		return err
 	}
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -62,7 +63,7 @@ func clientMetadataForget(ctx context.Context, conn *pgx.Conn, prefix string) er
 	if prefix == "" {
 		return fmt.Errorf("-url-prefix is required")
 	}
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}

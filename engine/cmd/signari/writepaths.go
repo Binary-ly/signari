@@ -1828,6 +1828,11 @@ func normaliseProxyHost(raw string) (string, error) {
 func proxyHostWrite(ctx context.Context, conn *pgx.Conn, orgID, host, event string,
 	change func(tx pgx.Tx) (int64, error)) error {
 
+	// A protected host is always an organisation's. Without this the change
+	// reached the database and came back as a uuid syntax error.
+	if orgID == "" {
+		return fmt.Errorf("give -org")
+	}
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return err
@@ -3502,7 +3507,7 @@ func migrationSourceAdd(ctx context.Context, conn *pgx.Conn, orgID, kind, name, 
 			return fmt.Errorf("a -kind kerberos source is a -realm, and the deployment's keytab reaches it")
 		}
 	default:
-		return fmt.Errorf("-kind is oidc_password, ldap or hook for a migration source")
+		return fmt.Errorf("-kind is oidc_password, ldap, hook or kerberos for a migration source")
 	}
 	var root *keys.RootKey
 	if secret != "" {

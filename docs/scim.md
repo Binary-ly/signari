@@ -133,7 +133,8 @@ without end.
 **`-on-deactivate`** is `deactivate` (reversible, keeps history), `delete`, or
 `nothing`. The default is `deactivate`.
 
-**Dry run** records what would be sent without sending it, so you can see what a
+**Dry run** makes every sync of the target a preview, `-apply` or not: it reports
+what would be sent, sends nothing and changes nothing here, so you can see what a
 new integration will do to a production target before it does it.
 
 **`SIGNARI_SCIM_CA_BUNDLE`** adds a certificate authority (CA) for these

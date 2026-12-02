@@ -83,6 +83,14 @@ func umaRequests(ctx context.Context, conn *pgx.Conn, orgID, format string) erro
 	if err != nil {
 		return err
 	}
+	// With no model nothing can be granted, as the Admin API's list says; asking a
+	// nil model for its relations dereferenced it.
+	candidates := func(p *store.PendingRequest) []string {
+		if model == nil {
+			return nil
+		}
+		return store.UMACandidateRelations(model, p)
+	}
 	if !out.text() {
 		for _, p := range pending {
 			perms := make([]map[string]any, 0, len(p.Permissions))
@@ -93,7 +101,7 @@ func umaRequests(ctx context.Context, conn *pgx.Conn, orgID, format string) erro
 			out.add(map[string]any{"id": p.ID, "requesting_party": p.RequestingParty,
 				"requesting_party_email": p.RequestingPartyEmail, "client_id": p.ClientID,
 				"resource_server": p.ResourceServer, "created_at": p.CreatedAt.UTC(), "permissions": perms,
-				"candidate_relations": nonNilList(store.UMACandidateRelations(model, p))})
+				"candidate_relations": nonNilList(candidates(p))})
 		}
 		return out.flush()
 	}
@@ -113,9 +121,12 @@ func umaRequests(ctx context.Context, conn *pgx.Conn, orgID, format string) erro
 		// operator has to choose one and the model is the only place that answer
 		// exists -- and reading a compiled authorization model to find out is not
 		// a reasonable thing to ask of somebody approving a request.
-		if cands := store.UMACandidateRelations(model, p); len(cands) > 0 {
+		if cands := candidates(p); len(cands) > 0 {
 			fmt.Printf("  grant   signari uma approve -uma-request %s -relation %s\n",
 				p.ID, strings.Join(cands, " | "))
+		} else if model == nil {
+			fmt.Println("  grant   the organisation has no authorization model, so there is no " +
+				"relation to grant; `signari authz set-model` installs one")
 		} else {
 			fmt.Println("  grant   NO relation in this model grants every scope asked " +
 				"for; the model has to change before this can be approved")

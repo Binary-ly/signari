@@ -439,7 +439,9 @@ func (s *Server) syncSCIMTarget(w http.ResponseWriter, r *http.Request) {
 	if failures == nil {
 		failures = []string{}
 	}
-	out := map[string]any{"slug": slug, "applied": req.Apply, "created": result.Created,
+	// A target in dry-run mode is previewed whatever was asked, and applied says
+	// what happened.
+	out := map[string]any{"slug": slug, "applied": req.Apply && !result.DryRun, "created": result.Created,
 		"recreated": result.Recreated, "deactivated": result.Deactivated, "deleted": result.Deleted,
 		"failed": result.Failed, "failures": failures, "groups": groups}
 	if syncErr != nil {
@@ -448,7 +450,7 @@ func (s *Server) syncSCIMTarget(w http.ResponseWriter, r *http.Request) {
 	// Recorded whether or not every change succeeded: what reached the target
 	// has happened. Unconditional, as above.
 	version, err := s.mutate(ctx, func(tx pgx.Tx) error {
-		detail := map[string]any{"slug": slug, "apply": req.Apply, "created": result.Created,
+		detail := map[string]any{"slug": slug, "apply": req.Apply && !result.DryRun, "created": result.Created,
 			"recreated": result.Recreated, "deactivated": result.Deactivated, "deleted": result.Deleted,
 			"failed": result.Failed}
 		if syncErr != nil {

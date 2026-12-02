@@ -3739,6 +3739,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 		}
 	}
 	if len(echPaths) > 0 && (tlsCert == "" || tlsKey == "") {
+		_ = ln.Close()
 		return fmt.Errorf("SIGNARI_TLS_ECH_KEYS is set and the listener has no -tls-cert: " +
 			"Encrypted Client Hello is part of TLS, so there would be nothing to encrypt it in")
 	}
@@ -5225,7 +5226,7 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 		return nil
 	}
 
-	var criticals, unreachable, findings int
+	var criticals, unreachable, findings, skipped int
 	for _, t := range targets {
 		desired, err := store.SCIMDesiredState(ctx, conn, t)
 		if err != nil {
@@ -5251,6 +5252,7 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 		if t.Kind != "" && t.Kind != "scim" {
 			fmt.Printf("%s: %s targets are written through their own API and have "+
 				"no SCIM surface to verify\n", t.Slug, t.Kind)
+			skipped++
 			continue
 		}
 		rep, err := scim.Verify(ctx, scim.NewClient(t, hc), expected, nil)
@@ -5282,15 +5284,25 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 	case unreachable > 0:
 		return fmt.Errorf("%d target(s) could not be reached, so their state is unknown",
 			unreachable)
+	case skipped == len(targets):
+		// Nothing was read, so nothing can be said to agree.
+		fmt.Println("  No target was verified: only a SCIM server can be.")
+		return nil
 	case findings > 0:
 		// Exit 0: nobody has access they should not, which is what this command
 		// gates on. But saying "every target agrees" here would be a plain
 		// falsehood -- it printed the disagreements four lines earlier.
 		fmt.Printf("  %d finding(s), none of them a security problem. "+
 			"Nobody has access they should not.\n", findings)
-		return nil
+	case skipped > 0:
+		fmt.Println("  Every SCIM target agrees with this directory.")
+	default:
+		fmt.Println("  Every target agrees with this directory.")
 	}
-	fmt.Println("  Every target agrees with this directory.")
+	// The sentence above is about the targets it read, never one it did not.
+	if skipped > 0 {
+		fmt.Printf("  %d target(s) written through their own API were not verified.\n", skipped)
+	}
 	return nil
 }
 
@@ -5305,6 +5317,7 @@ func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply boo
 		return err
 	}
 
+	previewed := 0
 	for _, t := range targets {
 		hc, err := scimHTTPClient()
 		if err != nil {
@@ -5326,15 +5339,23 @@ func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply boo
 			return err
 		}
 		verb := "would"
-		if apply {
+		if apply && !r.DryRun {
 			verb = "did"
 		}
 		fmt.Printf("  %s: %s create %d (%d recreated), deactivate %d, delete %d, failed %d\n",
 			t.Slug, verb, r.Created, r.Recreated, r.Deactivated, r.Deleted, r.Failed)
+		if r.DryRun && apply {
+			fmt.Printf("  %s is in dry-run mode, so nothing was sent to it. `dry_run: false` "+
+				"for it in the configuration file, then `signari apply`, lets it be written to.\n", t.Slug)
+			previewed++
+		}
 	}
 
 	if !apply {
 		fmt.Println("\n  Nothing was sent. Re-run with -apply to make these changes.")
+		return nil
+	}
+	if previewed == len(targets) {
 		return nil
 	}
 	fmt.Println("\n  Run `signari scim verify` to confirm the targets agree.")
@@ -7537,7 +7558,7 @@ func eapTunnelsFromEnv() (*radius.EAPTunnelConfig, error) {
 		case "peap":
 			cfg.PEAP = true
 		default:
-			return nil, fmt.Errorf("SIGNARI_EAP_TUNNELS names %q; the tunnels there are are ttls and peap", m)
+			return nil, fmt.Errorf("SIGNARI_EAP_TUNNELS names %q; the tunnels there are ttls and peap", m)
 		}
 	}
 	certFile, keyFile := os.Getenv("SIGNARI_EAP_TLS_CERT"), os.Getenv("SIGNARI_EAP_TLS_KEY")
@@ -8665,6 +8686,13 @@ func idpAppleSecret(ctx context.Context, conn *pgx.Conn, slug, team, keyID, keyF
 		return fmt.Errorf("reading the .p8 key: %w", err)
 	}
 
+	// Sealed like every other provider secret: the loader opens this column with
+	// the root key, so a secret written in clear left the provider unable to load,
+	// and a database backup would have held it readable.
+	root, err := rootKey()
+	if err != nil {
+		return fmt.Errorf("sealing the Apple client secret needs the root key: %w", err)
+	}
 	secret, expiry, err := federation.MintAppleSecret(federation.AppleSecretInput{
 		TeamID:        team,
 		ClientID:      clientID,
@@ -8674,9 +8702,13 @@ func idpAppleSecret(ctx context.Context, conn *pgx.Conn, slug, team, keyID, keyF
 	if err != nil {
 		return err
 	}
+	sealed, err := root.Seal([]byte(secret), "idp_client_secret")
+	if err != nil {
+		return fmt.Errorf("sealing the Apple client secret: %w", err)
+	}
 	if _, err := conn.Exec(ctx,
 		`UPDATE core.identity_providers SET client_secret = $2, updated_at = now()
-		  WHERE slug = $1`, slug, secret); err != nil {
+		  WHERE slug = $1`, slug, sealed); err != nil {
 		return err
 	}
 

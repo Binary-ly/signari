@@ -71,7 +71,7 @@ func TestCodeReuseRevokesTheTokensTheStolenCodeAlreadyProduced(t *testing.T) {
 
 	// 4. The half that was never verified: the lineage is dead. The successor
 	//    from step 2 descends from the stolen code, so it must not survive.
-	status, body = f.post(t, url.Values{"grant_type": {"refresh_token"},
+	status, _ = f.post(t, url.Values{"grant_type": {"refresh_token"},
 		"refresh_token": {next}, "client_id": {f.clientID}})
 	if status == http.StatusOK {
 		t.Fatal("a refresh token descended from a reused authorization code still " +

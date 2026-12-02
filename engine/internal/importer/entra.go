@@ -175,9 +175,7 @@ func ImportEntra(ctx context.Context, tx pgx.Tx, orgID string, exp *EntraExport,
 		if strings.EqualFold(u.UserType, "Guest") && p.Off == "" {
 			guests++
 		}
-		for _, k := range u.rest {
-			p.Lost = append(p.Lost, k)
-		}
+		p.Lost = append(p.Lost, u.rest...)
 		people = append(people, p)
 	}
 	src := hostedSource{Name: "Entra ID", Dropped: []string{"every password (none is exported)"}}

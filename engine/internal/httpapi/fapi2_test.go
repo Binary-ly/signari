@@ -27,10 +27,9 @@ import (
 // DPoP, as it would be by `set-keys`, `set-dpop` and `set-par`.
 type fapi2Client struct {
 	*tokenFixture
-	key     *ecdsa.PrivateKey
-	proofs  *proofKey
-	jtis    int
-	refresh string
+	key    *ecdsa.PrivateKey
+	proofs *proofKey
+	jtis   int
 }
 
 func newFAPI2Client(t *testing.T) *fapi2Client {

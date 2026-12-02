@@ -99,7 +99,7 @@ func startServerWith(t *testing.T, cfg Config, a Authenticator) string {
 
 func dial(t *testing.T, addr string) *ldapclient.Conn {
 	t.Helper()
-	c, err := ldapclient.Dial("tcp", addr)
+	c, err := ldapclient.DialURL("ldap://" + addr)
 	if err != nil {
 		t.Fatal(err)
 	}

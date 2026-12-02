@@ -54,7 +54,7 @@ func TestTheUserListFilters(t *testing.T) {
 	if got := list("email=" + url.QueryEscape(strings.ToUpper(exact))); len(got) != 1 || got[0] != strings.ToLower(exact) {
 		t.Errorf("an exact address in another case found %v", got)
 	}
-	if got := list(fmt.Sprintf("q=filter.&status=pending")); len(got) != 1 || !strings.HasPrefix(got[0], "filter.other") {
+	if got := list("q=filter.&status=pending"); len(got) != 1 || !strings.HasPrefix(got[0], "filter.other") {
 		t.Errorf("a prefix with a status found %v", got)
 	}
 	// The underscore in a prefix is a character, not LIKE's any-one wildcard:

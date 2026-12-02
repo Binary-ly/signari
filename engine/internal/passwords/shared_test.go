@@ -16,7 +16,7 @@ import (
 // sized for our own Argon2 cost, whatever the stored hash declared.
 
 func TestThereIsOneHasherPerProcess(t *testing.T) {
-	if Shared() != Shared() {
+	if first, second := Shared(), Shared(); first != second {
 		t.Fatal("Shared returned two hashers, so there are two budgets")
 	}
 }

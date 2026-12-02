@@ -236,8 +236,13 @@ func coseKey(raw cbor.RawMessage) (crypto.PublicKey, error) {
 			if px == nil {
 				return nil, errors.New("the device key's compressed point is not on its curve")
 			}
-			// The uncompressed form of a point UnmarshalCompressed has put on the curve.
-			point = elliptic.Marshal(curve, px, py)
+			// The uncompressed form (SEC 1 §2.3.3) of a point UnmarshalCompressed
+			// has put on the curve: 0x04, then X and Y each padded to the field size.
+			size := (curve.Params().BitSize + 7) / 8
+			point = make([]byte, 1+2*size)
+			point[0] = 4
+			px.FillBytes(point[1 : 1+size])
+			py.FillBytes(point[1+size:])
 		} else {
 			return nil, errors.New("the device key's y is neither a coordinate nor a sign bit")
 		}

@@ -1595,17 +1595,3 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
-
-// constantTimeEqual compares without leaking length or content through timing.
-func constantTimeEqual(a, b string) bool {
-	if len(a) != len(b) {
-		// Length alone is not secret here (the token length is fixed by config),
-		// and comparing different lengths in constant time is not meaningful.
-		return false
-	}
-	var diff byte
-	for i := 0; i < len(a); i++ {
-		diff |= a[i] ^ b[i]
-	}
-	return diff == 0
-}

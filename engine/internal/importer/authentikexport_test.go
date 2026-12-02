@@ -49,10 +49,14 @@ func TestAnAuthentikDumpImportsWhatItCanAndNamesTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	point, err := key.PublicKey.Bytes() // 0x04, X, Y
+	if err != nil {
+		t.Fatal(err)
+	}
 	cose, err := webauthncbor.Marshal(webauthncose.EC2PublicKeyData{
 		PublicKeyData: webauthncose.PublicKeyData{KeyType: int64(webauthncose.EllipticKey),
 			Algorithm: int64(webauthncose.AlgES256)},
-		Curve: 1, XCoord: key.PublicKey.X.FillBytes(make([]byte, 32)), YCoord: key.PublicKey.Y.FillBytes(make([]byte, 32))})
+		Curve: 1, XCoord: point[1:33], YCoord: point[33:]})
 	if err != nil {
 		t.Fatal(err)
 	}

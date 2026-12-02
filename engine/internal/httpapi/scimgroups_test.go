@@ -25,16 +25,15 @@ import (
 )
 
 type scimFixture struct {
-	srv    *Server
-	pool   *pgxpool.Pool
-	orgID  string
-	token  string
-	userA  string // /Users resource id
-	userB  string
-	nameA  string
-	nameB  string
-	srcID  string
-	groups []string
+	srv   *Server
+	pool  *pgxpool.Pool
+	orgID string
+	token string
+	userA string // /Users resource id
+	userB string
+	nameA string
+	nameB string
+	srcID string
 	// queries counts the statements the pool sends.
 	queries *statementCount
 }

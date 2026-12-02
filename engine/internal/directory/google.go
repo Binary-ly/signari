@@ -182,10 +182,10 @@ func (g *GoogleSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 					"for this service account, or the impersonated administrator " +
 					"lacks the directory scope"
 			}
-			return nil, fmt.Errorf("Google answered %d: %s", resp.StatusCode, msg)
+			return nil, fmt.Errorf("the Google Directory API answered %d: %s", resp.StatusCode, msg)
 		}
 		if decErr != nil {
-			return nil, fmt.Errorf("Google's answer did not parse: %w", decErr)
+			return nil, fmt.Errorf("the Google Directory API answer did not parse: %w", decErr)
 		}
 
 		for _, u := range body.Users {
@@ -263,10 +263,10 @@ func (g *GoogleSource) groupEmails(ctx context.Context, token, userKey string) (
 			if resp.StatusCode == http.StatusForbidden {
 				msg += " -- group sync needs " + ScopeGroupRead + " granted to the service account"
 			}
-			return nil, fmt.Errorf("Google answered %d for the groups of %s: %s", resp.StatusCode, userKey, msg)
+			return nil, fmt.Errorf("the Google Directory API answered %d for the groups of %s: %s", resp.StatusCode, userKey, msg)
 		}
 		if decErr != nil {
-			return nil, fmt.Errorf("Google's group answer did not parse: %w", decErr)
+			return nil, fmt.Errorf("the Google Directory API group answer did not parse: %w", decErr)
 		}
 		for _, gr := range body.Groups {
 			emails = append(emails, gr.Email)
@@ -354,7 +354,7 @@ func (g *GoogleSource) tokenForScope(ctx context.Context, scope string) (string,
 		return "", fmt.Errorf("the token response did not parse: %w", err)
 	}
 	if body.AccessToken == "" {
-		return "", fmt.Errorf("Google refused the service account assertion: %s %s",
+		return "", fmt.Errorf("the Google token endpoint refused the service account assertion: %s %s",
 			body.Error, body.ErrorDescription)
 	}
 	return body.AccessToken, nil

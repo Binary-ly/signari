@@ -2,7 +2,6 @@ package sdjwt
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -214,19 +213,6 @@ func TestSplitRefusesMalformed(t *testing.T) {
 			t.Errorf("%q was accepted", in)
 		}
 	}
-}
-
-func mustDecode(t *testing.T, s string) []byte {
-	t.Helper()
-	d, err := Parse(s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := json.Marshal([]any{d.Salt, d.Name, d.Value})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
 }
 
 // The issuance path and the verifier helper must compute the same digest.

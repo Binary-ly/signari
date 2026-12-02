@@ -272,10 +272,6 @@ func (c *Client) RefreshTokenTTLSeconds() int {
 	return c.RefreshTTL
 }
 
-// Store reads clients. It takes the querier rather than a pool so callers can
-// pass a transaction and get a consistent read alongside the rest of a request.
-type Store struct{ q pgx.Tx }
-
 // Querier is the subset of pgx we need, satisfied by both *pgx.Conn and pgx.Tx.
 type Querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -549,8 +545,6 @@ func contains(hay []string, needle string) bool {
 	}
 	return false
 }
-
-var _ = Store{}
 
 // MayUseAssertionsFrom reports whether this client may present an assertion from
 // a given provider.

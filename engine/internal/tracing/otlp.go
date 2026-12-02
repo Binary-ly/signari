@@ -298,7 +298,7 @@ func keyValue(k *pb, kv attribute.KeyValue) {
 			v.key(4, wireFixed64)
 			*v = binary.LittleEndian.AppendUint64(*v, math.Float64bits(kv.Value.AsFloat64()))
 		default:
-			s := kv.Value.Emit()
+			s := kv.Value.String()
 			v.key(1, wireBytes)
 			v.varint(uint64(len(s)))
 			*v = append(*v, s...)

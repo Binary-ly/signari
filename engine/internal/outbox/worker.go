@@ -165,12 +165,6 @@ func (w *Worker) drainAll(ctx context.Context, d drainer) {
 	}
 }
 
-type pending struct {
-	id       int64
-	notice   store.LogoutNotice
-	attempts int
-}
-
 // claimLease is how long a claimed row is hidden from other instances.
 //
 // Long enough that a batch in flight is never picked up twice, short enough

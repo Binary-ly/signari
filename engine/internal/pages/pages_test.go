@@ -978,11 +978,7 @@ func dynamicKeyPrefixes(t *testing.T) []string {
 	t.Helper()
 
 	concat := regexp.MustCompile(`"([a-z][a-z0-9]*(?:\.[a-z0-9_]+)*\.)"\s*\+`)
-	var out []string
-	for _, key := range keysUsedInGo(t, concat) {
-		out = append(out, key)
-	}
-	return out
+	return keysUsedInGo(t, concat)
 }
 
 // keysUsedInGo finds message keys asked for from handler code.

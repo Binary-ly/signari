@@ -179,8 +179,11 @@ func randomBytes(t *testing.T, n int) []byte {
 //
 //	{1: 2 (kty EC2), 3: -7 (alg ES256), -1: 1 (crv P-256), -2: x, -3: y}
 func coseES256(k *ecdsa.PrivateKey) []byte {
-	x := k.PublicKey.X.FillBytes(make([]byte, 32))
-	y := k.PublicKey.Y.FillBytes(make([]byte, 32))
+	point, err := k.PublicKey.Bytes() // 0x04, X, Y
+	if err != nil {
+		panic(err) // a key from ecdsa.GenerateKey always encodes
+	}
+	x, y := point[1:33], point[33:]
 	out := []byte{
 		0xa5,       // map(5)
 		0x01, 0x02, // 1: 2

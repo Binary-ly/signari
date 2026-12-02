@@ -51,16 +51,16 @@ var recheckInterval = func() *atomic.Int64 {
 type Peer interface {
 	// ReadMessage returns one complete client message.
 	//
-	// The error should report a normal close distinguishably; see NormalClose.
+	// The error should report a normal close distinguishably; see ErrNormalClose.
 	ReadMessage(ctx context.Context) ([]byte, error)
 	// WriteMessage sends one message, which must contain whole instructions. It
 	// is called from two goroutines, and neither message may split the other.
 	WriteMessage(ctx context.Context, data []byte) error
 }
 
-// NormalClose is the error a Peer returns when the user closed the session
+// ErrNormalClose is the error a Peer returns when the user closed the session
 // deliberately, so it can be reported as that rather than as a failure.
-var NormalClose = errors.New("closed by the user")
+var ErrNormalClose = errors.New("closed by the user")
 
 // Proxy copies between a browser and guacd until either stops, or until
 // recheck -- when given -- says the person may no longer hold the channel, and
@@ -177,7 +177,7 @@ func forThisEnd(data []byte) (reply []byte, internal bool) {
 }
 
 func reasonFor(err error, fallback string) string {
-	if errors.Is(err, NormalClose) {
+	if errors.Is(err, ErrNormalClose) {
 		return "closed by the user"
 	}
 	return fallback

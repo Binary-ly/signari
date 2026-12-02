@@ -6471,7 +6471,7 @@ func importHostedService(ctx context.Context, conn *pgx.Conn, service, path, org
 		return fmt.Errorf("-file and -org are both required.\n\n  %s\n\nNo password comes out of it. With a "+
 			"migration source (`signari migration-source add`), people come in pending and it checks each one's "+
 			"password at their first sign-in; or register the service as a provider here (`signari idp add`) and "+
-			"name it with -via, so people sign in through it.", how)
+			"name it with -via, so people sign in through it", how)
 	}
 	f, err := os.Open(path) // #nosec G304 -- the operator names the file to import
 	if err != nil {

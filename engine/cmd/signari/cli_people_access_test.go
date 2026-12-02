@@ -386,7 +386,7 @@ func TestDuoKeysAreCheckedBeforeTheyAreKeptAndPeopleEnrolledOnlyAfter(t *testing
 	t.Setenv("SIGNARI_INSECURE_ISSUER", "1")
 
 	out, err := instRun(t, keys("DIBADBADBADBADBADBAD", secret, host)...)
-	if err == nil || !strings.Contains(err.Error(), "Duo refused the health check: invalid client (code 40301)") ||
+	if err == nil || !strings.Contains(err.Error(), "the Duo API refused the health check: invalid client (code 40301)") ||
 		!strings.Contains(err.Error(), "Nothing has been stored") || !strings.Contains(out, "checking these keys against Duo... failed") {
 		t.Errorf("keys Duo refuses: %v\n%s", err, out)
 	}

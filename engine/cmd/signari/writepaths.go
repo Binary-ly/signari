@@ -2659,6 +2659,10 @@ func idpDomainsSet(ctx context.Context, conn *pgx.Conn, slug, domains string) er
 		fmt.Printf("%s: nobody is sent here by their address\n", slug)
 		return nil
 	}
+	// As the store keeps them, folded, so the answer is what a sign-in matches.
+	for i, d := range list {
+		list[i] = strings.ToLower(strings.TrimSpace(d))
+	}
 	fmt.Printf("%s: signs in addresses at %s\n", slug, strings.Join(list, ", "))
 	fmt.Println("\n  A local password in these domains goes on working, for the account that has to")
 	fmt.Println("  survive an outage at the provider.")

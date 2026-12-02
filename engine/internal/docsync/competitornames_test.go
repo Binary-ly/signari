@@ -84,6 +84,7 @@ func TestNoCompetitorIsNamedInAPublishedFile(t *testing.T) {
 		"engine/internal/passwords/passwords.go",      // the `$keycloak$` hash prefix
 		"engine/internal/passwords/passwords_test.go", //
 		"engine/cmd/signari/main.go",                  // the import commands and their help
+		"engine/cmd/signari/cli_import_test.go",       // those commands, run on each source's export
 		"engine/internal/pages/preview_test.go",       // sample federated-provider tiles
 		// This file names them in order to forbid them.
 		"engine/internal/docsync/competitornames_test.go",

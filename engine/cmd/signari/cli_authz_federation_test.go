@@ -71,8 +71,9 @@ func authzMark(t *testing.T, claims map[string]any) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Section 7 requires a kid, so a mark without one is refused before anything else.
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key},
-		(&jose.SignerOptions{}).WithType(jose.ContentType(oidfed.TrustMarkTyp)))
+		(&jose.SignerOptions{}).WithType(jose.ContentType(oidfed.TrustMarkTyp)).WithHeader("kid", "mark-issuer-key"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func authzMark(t *testing.T, claims map[string]any) string {
 // names kid, and returns its claims.
 func authzSignedBy(t *testing.T, what, raw, typ, kid string) map[string]any {
 	t.Helper()
-	jws, err := jose.ParseSigned(raw, []jose.SignatureAlgorithm{jose.ES256})
+	jws, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
 		t.Fatalf("%s is not a signed JWT: %v\n%s", what, err, raw)
 	}

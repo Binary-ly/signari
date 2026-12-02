@@ -391,7 +391,7 @@ func TestAMigrationSourceIsConfiguredTestedAndRemoved(t *testing.T) {
 		{"register a provider for the password_verify hook first", append(add, "-kind", "hook", "-name", "Hook")},
 		{"is a -realm", append(add, "-kind", "kerberos", "-realm", "fedin.test", "-ldap-url", dirURL)},
 		{"give the realm", append(add, "-kind", "kerberos", "-name", "Realm")},
-		{"-kind is oidc_password, ldap or hook", append(add, "-kind", "radius")},
+		{"-kind is oidc_password, ldap, hook or kerberos", append(add, "-kind", "radius")},
 		{"must be ldaps://", append(add, "-kind", "ldap", "-name", "Plain", "-ldap-url", "ldap://127.0.0.1:389",
 			"-ldap-start-tls=false", "-bind-dn-template", "uid={username},dc=example")},
 		{"{username} once", append(add, "-kind", "ldap", "-name", "No template", "-ldap-url", dirURL)},

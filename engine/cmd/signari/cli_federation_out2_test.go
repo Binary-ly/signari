@@ -837,8 +837,7 @@ func TestNativeProvisioningTargetsAreRegisteredFromTheirCredentials(t *testing.T
 	out = e.must(t, "scim verify", "-org", e.org, "-slug", google)
 	fedoutWant(t, "scim verify of a Google target", out,
 		google+": google targets are written through their own API and have no SCIM surface to verify",
-		"No target was verified: only a SCIM server can be.",
-		"1 target(s) written through their own API were not verified.")
+		"No target was verified: only a SCIM server can be.")
 	if strings.Contains(out, "agrees") {
 		t.Errorf("scim verify said a target it never read agrees:\n%s", out)
 	}

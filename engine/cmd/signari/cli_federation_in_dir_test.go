@@ -163,7 +163,7 @@ func TestAnLDAPDirectoryIsTestedPreviewedSyncedAndTuned(t *testing.T) {
 	fedinRefused(t, dsn, "give -org and -slug", "dir", "add", "-kind", "ldap", "-slug", slug)
 	fedinRefused(t, dsn, "-group-attribute is for an ldap source", "dir", "add", "-org", org, "-slug", slug,
 		"-kind", "google", "-group-attribute", "memberOf")
-	fedinRefused(t, dsn, "-kind must be google, entra or ldap", "dir", "add", "-org", org, "-slug", slug, "-kind", "okta")
+	fedinRefused(t, dsn, "-kind must be google, entra or ldap", "dir", "add", "-org", org, "-slug", slug, "-kind", "nis")
 	fedinRefused(t, dsn, "give -file", "dir", "add", "-org", org, "-slug", slug, "-kind", "entra")
 	fedinRefused(t, dsn, "give the LDAP URL and base DN", "dir", "add", "-org", org, "-slug", slug, "-kind", "ldap")
 	fedinRefused(t, dsn, "refusing a plaintext bind", "dir", "add", "-org", org, "-slug", slug, "-kind", "ldap",

@@ -100,9 +100,13 @@ jobs:
         run: go test -timeout 30m ./...
       # The second run also measures statement coverage across packages, since most
       # of the engine is exercised by tests in other packages (httpapi's reach the
-      # store), and writes the total to the job's summary.
+      # store), and writes the total to the job's summary. What is measured is the
+      # engine as it ships: not the packages only tests import (storetest,
+      # ldaptest, mdoctest) or the developer's browser harness for remote access.
       - name: Test (second run, with coverage)
-        run: go test -timeout 45m -count=1 -coverpkg=./... -coverprofile="$RUNNER_TEMP/engine-cover.out" ./...
+        run: |
+          pkgs=$(go list ./... | grep -v -e '/storetest$' -e '/ldaptest$' -e '/mdoctest$' -e '/rac/harness$' | paste -sd, -)
+          go test -timeout 45m -count=1 -coverpkg="$pkgs" -coverprofile="$RUNNER_TEMP/engine-cover.out" ./...
       - name: Coverage
         run: |
           total=$(go tool cover -func="$RUNNER_TEMP/engine-cover.out" | awk '/^total:/ {print $NF}')

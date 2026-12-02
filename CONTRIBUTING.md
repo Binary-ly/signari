@@ -28,6 +28,13 @@ Open it against `main`, one focused change per pull request. It is ready when:
 
   ```sh
   go build ./... && go vet ./... && test -z "$(gofmt -l .)"
+  go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+  ```
+
+  From `admin/`, for the console:
+
+  ```sh
+  vendor/bin/pint --test && vendor/bin/phpstan analyse --memory-limit=1G
   ```
 
 - **It comes with tests of what it adds or fixes**, and the suite passes. The engine's
@@ -62,8 +69,54 @@ Open it against `main`, one focused change per pull request. It is ready when:
 
 - **Its commit messages say what changed and why it matters**, in a sentence.
 
-CI runs all of this on every pull request, and a maintainer reviews it before it is
+CI runs all of this on every pull request, and the maintainer reviews it before it is
 merged.
+
+## Code style
+
+Each language follows a published style guide, and CI enforces the parts a tool can
+check:
+
+- **Go** follows [Effective Go](https://go.dev/doc/effective_go) and the [Go Code
+  Review Comments](https://go.dev/wiki/CodeReviewComments). `gofmt`, `go vet` and
+  `staticcheck` must pass.
+- **PHP**, in the console, follows Laravel's coding style, as [Laravel
+  Pint](https://laravel.com/docs/pint)'s default `laravel` preset applies it.
+  Larastan must pass at the level set in `admin/phpstan.neon`.
+- **Documentation** follows the [docs style guide](contributing/writing-docs.md),
+  and `TestTheDocsFollowTheHouseStyle` checks its mechanical rules.
+
+An exception to a tool's rule is rare, and is explained in a comment where it
+occurs, so that a reviewer can judge it and a tool can find it later.
+
+## How a pull request is reviewed
+
+The maintainer, or a reviewer named in [governance](GOVERNANCE.md), reads every pull
+request from a contributor before it is merged, and checks:
+
+1. **That it is worth having.** It fixes a real problem or adds something the
+   [roadmap](docs/roadmap.md) wants, and it does one thing.
+2. **That it is correct.** The tests cover what changed, including the failure
+   cases, and a fix comes with a test that fails without it. CI is green.
+3. **That it is safe.** Input from outside is checked against what is allowed.
+   Every Admin API route checks the token's scopes and organisation. Nothing secret
+   reaches a log, an error message or a URL. An HTTP call to an address that a
+   request or another server can choose goes through `safedial`. No query reaches
+   another organisation's rows.
+4. **That the documentation still tells the truth.** Pages describing the changed
+   behaviour change in the same pull request.
+5. **That the CLA is signed,** for a first contribution.
+
+A contributor's pull request is merged when the maintainer or a reviewer has
+approved it and CI passes. Whoever reviews it says what must change, and why, in the
+pull request itself.
+Until a reviewer is named, the maintainer's own changes are checked by CI only.
+
+## A first contribution
+
+Issues labelled [`good first issue`](https://github.com/Binary-ly/signari/labels/good%20first%20issue)
+are small, self-contained and described well enough to start on. Say in the issue
+that you are taking one, so that two people do not.
 
 ## The Contributor License Agreement
 

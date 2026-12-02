@@ -197,6 +197,7 @@ and not on its page.
 
 | | |
 |---|---|
+| [Security model](security-model.md) | What Signari protects and what it cannot, who it defends against, where trust changes hands, and the reviews behind each claim |
 | [OWASP ASVS review](security-review-asvs.md) | OWASP ASVS 5.0, requirement by requirement |
 | [CWE Top 25 review](security-review-cwe-top25.md) | MITRE's 2025 CWE Top 25, each held where, by file and line |
 | [RFC 9700 review](security-review-rfc9700.md) | RFC 9700 (BCP 240) |
@@ -227,3 +228,9 @@ and not on its page.
 | [From Auth0](migrate-from-auth0.md) | Importing a tenant's people |
 | [From Okta](migrate-from-okta.md) | Importing an org's people |
 | [From Microsoft Entra ID](migrate-from-entra.md) | Importing a tenant's people |
+
+## The project
+
+| | |
+|---|---|
+| [Roadmap](roadmap.md) | What Signari intends to do until December 2027, and what it will not do |

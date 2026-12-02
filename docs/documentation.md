@@ -141,6 +141,7 @@
     - [Monitoring](../deploy/monitoring/README.md)
     - [Pinning a release to its schema](schema-pinning.md)
 - ## Security
+    - [Security model](security-model.md)
     - [Security inventories](security-inventories.md)
     - [Rotating signing keys](key-rotation.md)
     - [Signing keys in a hardware module](signing-keys-in-a-module.md)
@@ -168,5 +169,6 @@
     - [Every outbound connection](egress-inventory.md)
     - [Third-party dependencies](dependencies.md)
 - ## Project
+    - [Roadmap](roadmap.md)
     - [Exposing Signari for the conformance suite](runbook-public-conformance.md)
     - [OIDF conformance testing](../deploy/conformance/README.md)

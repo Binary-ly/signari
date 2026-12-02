@@ -55,7 +55,7 @@ func heldKeysSignTokens(t *testing.T, ring *keys.RootKey, skip ...keys.Algorithm
 			continue
 		}
 		published := active.PublicJWK()
-		obj, err := jose.ParseSigned(raw, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
+		obj, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
 		if err != nil {
 			t.Errorf("%s: %v", alg, err)
 			continue

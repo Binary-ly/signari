@@ -99,7 +99,7 @@ func (r *revocableFixture) bit(t *testing.T, place statusPlaceClaim) int {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/statuslist+jwt" {
 		t.Fatalf("the list answered %d %q: %.200s", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
 	}
-	object, err := jose.ParseSigned(rec.Body.String(), []jose.SignatureAlgorithm{jose.ES256})
+	object, err := jose.ParseSignedCompact(rec.Body.String(), []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
 		t.Fatal(err)
 	}

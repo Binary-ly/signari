@@ -99,7 +99,7 @@ func RecordHead(ctx context.Context, tx pgx.Tx, c *HeadClaims, kid, jws string) 
 // it covers, the hash it signed. An entry since archived is reported as such:
 // the archive file holds it.
 func CheckHead(ctx context.Context, tx pgx.Tx, jws string) (*HeadClaims, error) {
-	obj, err := jose.ParseSigned(jws, headAlgorithms)
+	obj, err := jose.ParseSignedCompact(jws, headAlgorithms)
 	if err != nil {
 		return nil, fmt.Errorf("the head is not a JWS this engine signs: %w", err)
 	}

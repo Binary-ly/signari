@@ -480,7 +480,7 @@ func (c Config) verifiedPayload(ctx context.Context, hc *http.Client, raw, kind 
 // own header algorithm to the parser is how "alg: none" and HMAC-with-the-public-key
 // confusion get in -- the attacker chooses the algorithm.
 func parseSignedToken(raw, kind string) (*jose.JSONWebSignature, error) {
-	sig, err := jose.ParseSigned(raw, []jose.SignatureAlgorithm{
+	sig, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{
 		jose.RS256, jose.RS384, jose.RS512, jose.ES256, jose.ES384, jose.PS256,
 	})
 	if err != nil {

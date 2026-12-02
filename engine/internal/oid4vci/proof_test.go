@@ -329,7 +329,9 @@ func TestAProofCarryingBothJWKAndKidIsRefused(t *testing.T) {
 
 // A JWS may carry several signatures in its JSON serialization. If more than one
 // were tolerated, "the proof verified" would not say WHICH signature verified,
-// and a second signer could ride along on a proof the first one made.
+// and a second signer could ride along on a proof the first one made. A key
+// proof is a JWT, which is compact only, so the JSON form is refused before any
+// signature is looked at.
 func TestAProofWithTwoSignaturesIsRefused(t *testing.T) {
 	one, two := newHolder(t), newHolder(t)
 	now := time.Now()
@@ -358,13 +360,11 @@ func TestAProofWithTwoSignaturesIsRefused(t *testing.T) {
 			"credential binds to is then ambiguous")
 	}
 	// Asserting the REASON, not merely the refusal. go-jose's Verify also
-	// refuses a multi-signature object, so deleting our own check still leaves
-	// the proof rejected -- but rejected as "the signature does not verify",
-	// which is false and would send an integrator looking at their key. This
-	// assertion is what notices if our check stops being the thing that fires.
-	if !strings.Contains(err.Error(), "exactly one signature") {
+	// refuses a multi-signature object, but as "the signature does not verify",
+	// which is false and would send an integrator looking at their key.
+	if !strings.Contains(err.Error(), "compact serialization") {
 		t.Errorf("refused, but for the wrong reason -- the caller is told their "+
-			"key is bad when the real fault is the number of signatures: %v", err)
+			"key is bad when the real fault is the serialization: %v", err)
 	}
 }
 

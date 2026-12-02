@@ -41,7 +41,7 @@ func (s *Set) OpenJWE(raw string, contentEncryptions []string) ([]byte, error) {
 	for _, enc := range contentEncryptions {
 		allowed = append(allowed, jose.ContentEncryption(enc))
 	}
-	object, err := jose.ParseEncrypted(raw, []jose.KeyAlgorithm{jose.ECDH_ES}, allowed)
+	object, err := jose.ParseEncryptedCompact(raw, []jose.KeyAlgorithm{jose.ECDH_ES}, allowed)
 	if err != nil {
 		return nil, fmt.Errorf("not a JWE this server takes: %w", err)
 	}

@@ -207,7 +207,7 @@ var neverDisclosed = []string{"iss", "nbf", "exp", "cnf", "vct", "vct#integrity"
 // the keys it used, which a status list is held to as well, and the chain when
 // there was one, whose revocation is checked last.
 func verifyIssuerSigned(jwt string, e Expect) (map[string]any, string, *jose.JSONWebKeySet, []*x509.Certificate, error) {
-	tok, err := jose.ParseSigned(jwt, Algorithms())
+	tok, err := jose.ParseSignedCompact(jwt, Algorithms())
 	if err != nil {
 		return nil, "", nil, nil, fmt.Errorf("the credential did not parse: %w", err)
 	}
@@ -353,7 +353,7 @@ func numericDate(claims map[string]any, name string) (time.Time, bool, error) {
 // verifyKeyBinding is RFC 9901 §7.3 step 5 (specs/rfc9901.txt:1844-1873), with
 // OID4VP's rule for aud and nonce (specs/oid4vp.txt:3627-3631).
 func verifyKeyBinding(kb, sdJWT string, holder *jose.JSONWebKey, e Expect) error {
-	tok, err := jose.ParseSigned(kb, Algorithms())
+	tok, err := jose.ParseSignedCompact(kb, Algorithms())
 	if err != nil {
 		return fmt.Errorf("the Key Binding JWT did not parse: %w", err)
 	}

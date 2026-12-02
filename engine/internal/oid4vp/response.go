@@ -64,7 +64,7 @@ func ParseResponseKey(pkcs8 []byte) (*ecdsa.PrivateKey, error) {
 // ParseResponse reads an encrypted answer's header, whose kid says which request's key
 // opens it.
 func ParseResponse(jwe string) (*jose.JSONWebEncryption, error) {
-	obj, err := jose.ParseEncrypted(jwe, []jose.KeyAlgorithm{encryptionAlgorithm}, ContentEncryptions)
+	obj, err := jose.ParseEncryptedCompact(jwe, []jose.KeyAlgorithm{encryptionAlgorithm}, ContentEncryptions)
 	if err != nil {
 		return nil, fmt.Errorf("the response is not a JWE this verifier asked for: %w", err)
 	}

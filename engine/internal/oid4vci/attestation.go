@@ -122,7 +122,7 @@ func VerifyKeyAttestation(raw string, attesters []*jose.JSONWebKey, algs []jose.
 		algs = DefaultProofAlgs()
 	}
 
-	tok, err := jose.ParseSigned(raw, algs)
+	tok, err := jose.ParseSignedCompact(raw, algs)
 	if err != nil {
 		return nil, fmt.Errorf("the key attestation did not parse: %w", err)
 	}

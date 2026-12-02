@@ -120,7 +120,7 @@ func TestAPrivateKeyAssertionIsWhatAProviderChecks(t *testing.T) {
 	if e.form.Get("client_assertion_type") != clientAssertionType {
 		t.Errorf("the assertion type is %q", e.form.Get("client_assertion_type"))
 	}
-	signed, err := jose.ParseSigned(e.form.Get("client_assertion"), []jose.SignatureAlgorithm{jose.ES256})
+	signed, err := jose.ParseSignedCompact(e.form.Get("client_assertion"), []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
 		t.Fatal(err)
 	}

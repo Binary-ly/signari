@@ -103,7 +103,7 @@ func TestAClientGetsTokensSignedAsItWasSet(t *testing.T) {
 	var published jose.JSONWebKeySet
 	get(oidc.PathJWKS, &published)
 	for _, raw := range []string{access, idToken} {
-		sig, err := jose.ParseSigned(raw, []jose.SignatureAlgorithm{jose.ES384, jose.RS512})
+		sig, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.ES384, jose.RS512})
 		if err != nil {
 			t.Fatal(err)
 		}

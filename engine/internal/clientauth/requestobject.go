@@ -74,7 +74,7 @@ func VerifyRequestObject(raw, clientID, jwksJSON string, audiences []string, now
 	// allowedAlgs holds nothing symmetric and not `none`: §10.1 says a Request Object
 	// "MUST be either signed ... or signed and then encrypted", and one signed with a
 	// shared secret proves nothing about which party holding it made it.
-	tok, err := jose.ParseSigned(raw, allowedAlgs)
+	tok, err := jose.ParseSignedCompact(raw, allowedAlgs)
 	if err != nil {
 		return nil, fmt.Errorf("the request object did not parse: %w", err)
 	}

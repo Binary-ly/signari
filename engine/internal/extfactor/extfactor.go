@@ -111,7 +111,7 @@ type responseClaims struct {
 // Verify checks a response. It says why it refused, for the log; the person is
 // told nothing that distinguishes one reason from another.
 func Verify(raw string, want Expected, now time.Time) (*Answer, error) {
-	tok, err := jose.ParseSigned(raw, algorithms)
+	tok, err := jose.ParseSignedCompact(raw, algorithms)
 	if err != nil {
 		return nil, fmt.Errorf("not a JWS signed with an asymmetric algorithm: %w", err)
 	}

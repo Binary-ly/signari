@@ -117,7 +117,7 @@ func checkStatus(ref statusRef, keys *jose.JSONWebKeySet, fetch Fetcher, now tim
 	if mt, _, err := mime.ParseMediaType(contentType); err != nil || mt != StatusTokenMedia {
 		return fmt.Errorf("the status list came as %q, not %s", contentType, StatusTokenMedia)
 	}
-	tok, err := jose.ParseSigned(string(bytes.TrimSpace(body)), Algorithms())
+	tok, err := jose.ParseSignedCompact(string(bytes.TrimSpace(body)), Algorithms())
 	if err != nil {
 		return fmt.Errorf("the status list did not parse: %w", err)
 	}

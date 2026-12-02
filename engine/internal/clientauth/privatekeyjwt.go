@@ -164,7 +164,7 @@ func VerifyPrivateKeyJWT(assertion, clientID, jwksJSON string, audiences []strin
 		return nil, fmt.Errorf("the client's registered key set is empty")
 	}
 
-	tok, err := jose.ParseSigned(assertion, allowedAlgs)
+	tok, err := jose.ParseSignedCompact(assertion, allowedAlgs)
 	if err != nil {
 		return nil, fmt.Errorf("the client assertion did not parse: %w", err)
 	}

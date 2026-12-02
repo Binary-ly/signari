@@ -505,7 +505,7 @@ func TestARelyingPartyRegistersExplicitly(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != registrationResponseType {
 			t.Fatalf("%s answered %d %q: %.300s", name, rec.Code, rec.Header().Get("Content-Type"), rec.Body)
 		}
-		token, err := jose.ParseSigned(rec.Body.String(), []jose.SignatureAlgorithm{jose.ES256})
+		token, err := jose.ParseSignedCompact(rec.Body.String(), []jose.SignatureAlgorithm{jose.ES256})
 		if err != nil {
 			t.Fatal(err)
 		}

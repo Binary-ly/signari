@@ -297,7 +297,9 @@ func Verify(ctx context.Context, f *KeyFetcher, src Source, raw string, now time
 		jose.ES256, jose.ES384, jose.ES512,
 		jose.PS256, jose.PS384, jose.PS512, jose.EdDSA,
 	}
-	tok, err := jose.ParseSigned(raw, permitted)
+	// A SET arrives "represented as a JSON Web Token" (RFC 8935 §2.1,
+	// specs/rfc8935.txt:210-211), so only the compact serialization is read.
+	tok, err := jose.ParseSignedCompact(raw, permitted)
 	if err != nil {
 		return out, fmt.Errorf("%w: %v", ErrNotVerified, err)
 	}

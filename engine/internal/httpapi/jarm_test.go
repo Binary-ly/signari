@@ -89,7 +89,7 @@ func (f *signInFixture) opened(t *testing.T, raw, issuer string) map[string]any 
 // verified checks a JWT from this server to this client: who signed it, and for whom.
 func (f *signInFixture) verified(t *testing.T, raw, issuer string) map[string]any {
 	t.Helper()
-	token, err := jose.ParseSigned(raw, []jose.SignatureAlgorithm{jose.ES256, jose.RS256})
+	token, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.ES256, jose.RS256})
 	if err != nil {
 		t.Fatalf("no signed response in %q: %v", raw, err)
 	}

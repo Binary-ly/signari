@@ -77,7 +77,7 @@ func TestTheRequestObjectIsSignedAndTyped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok, err := jose.ParseSigned(signed, []jose.SignatureAlgorithm{jose.ES256})
+	tok, err := jose.ParseSignedCompact(signed, []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
 		t.Fatal(err)
 	}

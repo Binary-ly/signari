@@ -156,7 +156,7 @@ func Verify(header, method, uri, accessToken string, now time.Time) (*Proof, err
 		return nil, fmt.Errorf("the DPoP header must carry exactly one proof")
 	}
 
-	tok, err := jose.ParseSigned(header, allowedAlgs)
+	tok, err := jose.ParseSignedCompact(header, allowedAlgs)
 	if err != nil {
 		return nil, fmt.Errorf("the DPoP proof did not parse: %w", err)
 	}
@@ -297,7 +297,7 @@ func CheckPresentation(bound bool, scheme string) error {
 // Algorithm is what signed a proof that has been verified, for a client held to
 // fewer than this package allows. "" for anything that does not parse.
 func Algorithm(header string) string {
-	tok, err := jose.ParseSigned(header, allowedAlgs)
+	tok, err := jose.ParseSignedCompact(header, allowedAlgs)
 	if err != nil || len(tok.Signatures) != 1 {
 		return ""
 	}

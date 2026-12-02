@@ -47,7 +47,7 @@ func TestWhatIsEncryptedToAClientOpensWithItsKey(t *testing.T) {
 			if strings.Count(raw, ".") != 4 {
 				t.Fatalf("%s %s is not a compact JWE: %q", tc.alg, enc, raw)
 			}
-			object, err := jose.ParseEncrypted(raw, []jose.KeyAlgorithm{jose.KeyAlgorithm(tc.alg)},
+			object, err := jose.ParseEncryptedCompact(raw, []jose.KeyAlgorithm{jose.KeyAlgorithm(tc.alg)},
 				[]jose.ContentEncryption{jose.ContentEncryption(enc)})
 			if err != nil {
 				t.Fatalf("%s %s: %v", tc.alg, enc, err)
@@ -71,7 +71,7 @@ func TestWhatIsEncryptedToAClientOpensWithItsKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	object, err := jose.ParseEncrypted(raw, []jose.KeyAlgorithm{jose.ECDH_ES}, []jose.ContentEncryption{jose.A128CBC_HS256})
+	object, err := jose.ParseEncryptedCompact(raw, []jose.KeyAlgorithm{jose.ECDH_ES}, []jose.ContentEncryption{jose.A128CBC_HS256})
 	if err != nil {
 		t.Fatal(err)
 	}

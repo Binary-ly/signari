@@ -24,9 +24,9 @@ request where the question was raised.
   small fix starts as an issue, so the approach is agreed before the code is
   written.
 - **Decisions that are expensive to reverse,** such as the database schema, the key
-  layer or the session model, are recorded as [architecture decision
-  records](adr/README.md). A decision that is later reversed keeps its record, which
-  is marked superseded.
+  layer or the session model, are recorded as architecture decision records, in
+  the repository's `adr/` folder. A decision that is later reversed keeps its
+  record, which is marked superseded.
 - **Disagreement** is argued in the issue or pull request, from what the change does.
   When it does not settle, the maintainer decides and records the reason there. A
   decision can be reopened with new evidence.

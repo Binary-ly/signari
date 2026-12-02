@@ -83,7 +83,7 @@ check:
 - **PHP**, in the console, follows Laravel's coding style, as [Laravel
   Pint](https://laravel.com/docs/pint)'s default `laravel` preset applies it.
   Larastan must pass at the level set in `admin/phpstan.neon`.
-- **Documentation** follows the [docs style guide](contributing/writing-docs.md),
+- **Documentation** follows the style guide in `contributing/writing-docs.md`,
   and `TestTheDocsFollowTheHouseStyle` checks its mechanical rules.
 
 An exception to a tool's rule is rare, and is explained in a comment where it

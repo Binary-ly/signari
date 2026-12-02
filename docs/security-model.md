@@ -154,10 +154,10 @@ applies each:
 |---|---|
 | Economy of mechanism | One dialler for every outbound HTTP call whose address a request or a stored setting can choose, one root key over everything Signari seals for itself to read back, one listener for administration |
 | Fail-safe defaults | The engine refuses to start without its root key, on a schema it was not built for, or with a key it cannot unwrap. The console's role sees no organisation it has not named |
-| Complete mediation | Revocations and administrator roles are read on every request, never cached ([ADR-007](../adr/0007-sessions-and-caching.md), [ADR-012](../adr/0012-administrator-roles.md)) |
+| Complete mediation | Revocations and administrator roles are read on every request, never cached, as decision records 7 and 12 in the repository's `adr/` folder set out |
 | Open design | The code, the reviews below and the [conformance results](../deploy/conformance/README.md) are public. Nothing depends on an algorithm being secret |
 | Separation of privilege | Erasure and ownership changes can require two administrators ([two-person approvals](approvals.md)) |
-| Least privilege | The engine never runs as a superuser, the console has no privileges on the engine's schema ([ADR-004](../adr/0004-schema-ownership.md)), and Admin API tokens are narrowed to scopes, organisations and objects |
+| Least privilege | The engine never runs as a superuser, the console has no privileges on the engine's schema (decision record 4 in `adr/`), and Admin API tokens are narrowed to scopes, organisations and objects |
 | Least common mechanism | Each person's authenticator seeds and personal attributes are sealed under their own key, and each organisation can be given its own budget of tokens and sign-ins a minute, so one cannot use up what another needs |
 | Psychological acceptability | A passkey is both the safest way to sign in and the quickest, and `signari doctor` names what to fix in plain words |
 

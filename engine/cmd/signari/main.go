@@ -9926,7 +9926,7 @@ func federationEnable(ctx context.Context, conn *pgx.Conn, hints, orgName, homep
 	if err != nil {
 		return err
 	}
-	instanceID, issuer, err := selectInstance(ctx, conn, "")
+	instanceID, issuer, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -9977,7 +9977,7 @@ func federationAddSubordinate(ctx context.Context, conn *pgx.Conn, entityID, jwk
 			return err
 		}
 	}
-	instanceID, issuer, err := selectInstance(ctx, conn, "")
+	instanceID, issuer, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -10010,7 +10010,7 @@ func federationAddAnchor(ctx context.Context, conn *pgx.Conn, entityID, org, jwk
 	if err := anchor.Validate(); err != nil {
 		return err
 	}
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -10027,7 +10027,7 @@ func federationAnchors(ctx context.Context, conn *pgx.Conn, format string) error
 	if err != nil {
 		return err
 	}
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -10053,7 +10053,7 @@ func federationRemoveAnchor(ctx context.Context, conn *pgx.Conn, entityID string
 	if entityID == "" {
 		return fmt.Errorf("-entity-id is required")
 	}
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -10079,7 +10079,7 @@ func federationSubordinates(ctx context.Context, conn *pgx.Conn, format string) 
 	if err != nil {
 		return err
 	}
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -10110,7 +10110,7 @@ func federationRemoveSubordinate(ctx context.Context, conn *pgx.Conn, entityID s
 	if entityID == "" {
 		return fmt.Errorf("-entity-id is required")
 	}
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -10123,7 +10123,7 @@ func federationRemoveSubordinate(ctx context.Context, conn *pgx.Conn, entityID s
 
 // federationShow prints what this instance publishes.
 func federationShow(ctx context.Context, conn *pgx.Conn) error {
-	instanceID, issuer, err := selectInstance(ctx, conn, "")
+	instanceID, issuer, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}

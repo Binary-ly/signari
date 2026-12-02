@@ -16,6 +16,10 @@ and its entry says how.
   accepted a batch but the stream's position could not be saved afterwards, the pump
   reported success, so the next pass sent the batch again with nothing in the log to
   explain the duplicate. It now logs `audit streaming batch failed` with the reason.
+- **The `federation`, `trust-mark` and `client-metadata` commands work on a database
+  with several instances.** They now act on the instance `SIGNARI_ISSUER` names, as
+  every other command does. Until now they ignored it, so with more than one instance
+  they always refused, with an error telling you to set the variable they did not read.
 - **The installer takes a prefix and a staging directory,** as `--prefix` and
   `--destdir` or `PREFIX` and `DESTDIR` in the environment. The prefix chooses where
   the program goes. The staging directory builds a package's tree: the program and

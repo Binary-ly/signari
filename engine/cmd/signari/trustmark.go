@@ -36,7 +36,7 @@ func trustMarkIssue(ctx context.Context, conn *pgx.Conn, markType, subject, logo
 	if err != nil {
 		return err
 	}
-	instanceID, issuer, err := selectInstance(ctx, conn, "")
+	instanceID, issuer, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func trustMarkIssue(ctx context.Context, conn *pgx.Conn, markType, subject, logo
 
 // trustMarkRevoke withdraws a Trust Mark.
 func trustMarkRevoke(ctx context.Context, conn *pgx.Conn, markType, subject, reason string) error {
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -117,7 +117,7 @@ func trustMarkList(ctx context.Context, conn *pgx.Conn, format string) error {
 	if err != nil {
 		return err
 	}
-	instanceID, issuer, err := selectInstance(ctx, conn, "")
+	instanceID, issuer, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -206,7 +206,7 @@ func trustMarkList(ctx context.Context, conn *pgx.Conn, format string) error {
 // to reject the mark, and depending on the reader, the whole document -- so one
 // bad row costs us every relying party in the federation.
 func trustMarkAccept(ctx context.Context, conn *pgx.Conn, file string) error {
-	instanceID, issuer, err := selectInstance(ctx, conn, "")
+	instanceID, issuer, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -242,7 +242,7 @@ func trustMarkAccept(ctx context.Context, conn *pgx.Conn, file string) error {
 
 // trustMarkDrop stops publishing a Trust Mark.
 func trustMarkDrop(ctx context.Context, conn *pgx.Conn, markType, issuer string) error {
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -266,7 +266,7 @@ func trustMarkDelegate(ctx context.Context, conn *pgx.Conn, markType, delegate, 
 	if err != nil {
 		return err
 	}
-	instanceID, issuer, err := selectInstance(ctx, conn, "")
+	instanceID, issuer, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -288,7 +288,7 @@ func trustMarkDelegate(ctx context.Context, conn *pgx.Conn, markType, delegate, 
 
 // trustMarkIssuers writes §3.1.2's trust_mark_issuers claim from a JSON file.
 func trustMarkIssuers(ctx context.Context, conn *pgx.Conn, file string) error {
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}
@@ -343,7 +343,7 @@ func trustMarkIssuers(ctx context.Context, conn *pgx.Conn, file string) error {
 
 // trustMarkOwners writes §3.1.2's trust_mark_owners claim from a JSON file.
 func trustMarkOwners(ctx context.Context, conn *pgx.Conn, file string) error {
-	instanceID, _, err := selectInstance(ctx, conn, "")
+	instanceID, _, err := selectInstance(ctx, conn, os.Getenv("SIGNARI_ISSUER"))
 	if err != nil {
 		return err
 	}

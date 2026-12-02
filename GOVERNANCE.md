@@ -50,12 +50,19 @@ key has to be handed on for releases to continue.
 If the maintainer cannot continue, [@mosabsomaer](https://github.com/mosabsomaer)
 closes issues, merges pull requests and publishes releases, starting within a week
 of it being confirmed that the maintainer cannot. They are an owner of the Binary-ly
-organisation on GitHub and an administrator of this repository, so they already hold
-the access this needs. A release needs nothing only the maintainer holds: anyone
-with the toolchain can run the release script, and the release workflow signs under
-its own GitHub identity, as described above.
+organisation on GitHub and an administrator of this repository, and they administer
+the Hostinger account that holds the signari.dev domain and its mail, so they
+already hold the access this needs. A release needs nothing only the maintainer
+holds: anyone with the toolchain can run the release script, and the release
+workflow signs under its own GitHub identity, as described above.
+
+They also name the next maintainer on this page. Whoever is named holds the rights
+contributors grant in the [Contributor License Agreement](CLA.md), which are granted
+to the maintainer, not to a particular person.
 
 ## Changing this page
 
 This page changes through a pull request, like any other file. A change to a role
-names the person and is made by the maintainer.
+names the person and is made by the maintainer. If the maintainer cannot continue,
+the person named under [continuity](#continuity) names the new maintainer, as that
+section describes.

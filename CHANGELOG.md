@@ -4,6 +4,22 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## Unreleased
+
+- **Signed and encrypted objects are read only in the compact serialization.** Every
+  JWT, key proof, client assertion, request object, Security Event Token, Entity
+  Statement, Trust Mark and encrypted response Signari receives is now read in the
+  compact form, which is the only form a JWT takes. Until now the JSON serialization
+  was parsed too, so a Security Event Token sent as JSON with one signature was
+  accepted. One sent with several signatures was already refused.
+- **Audit streaming reports a batch whose position it could not save.** When the sink
+  accepted a batch but the stream's position could not be saved afterwards, the pump
+  reported success, so the next pass sent the batch again with nothing in the log to
+  explain the duplicate. It now logs `audit streaming batch failed` with the reason.
+- CI now measures statement coverage of the engine and the console on every change,
+  runs staticcheck on the engine and the Terraform provider, and checks the console
+  with Pint and Larastan.
+
 ## v0.2.1 — 2026-11-30
 
 - **The sign-in pages and the console are drawn in Signari's identity by default:**

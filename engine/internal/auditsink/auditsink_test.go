@@ -57,6 +57,8 @@ type fakeSink struct {
 	fail bool
 	// slow, when set, is how long Emit takes, so two pumps overlap.
 	slow time.Duration
+	// accepted, when set, runs after Emit has accepted a batch.
+	accepted func()
 }
 
 func (f *fakeSink) Describe() string { return "fake" }
@@ -68,6 +70,9 @@ func (f *fakeSink) Emit(_ context.Context, rs []audit.StreamRecord) error {
 		return io.ErrUnexpectedEOF
 	}
 	f.got = append(f.got, rs...)
+	if f.accepted != nil {
+		f.accepted()
+	}
 	return nil
 }
 
@@ -214,5 +219,66 @@ func TestPumpForwardsAndAdvancesOnlyOnSuccess(t *testing.T) {
 	_ = pool.QueryRow(ctx, `SELECT last_id FROM core.audit_stream_state WHERE only_row`).Scan(&after)
 	if after < id {
 		t.Errorf("cursor at %d after a successful emit, want >= %d", after, id)
+	}
+}
+
+// A batch the sink accepted but whose cursor could not be recorded is reported
+// as an error, because the next pass sends it again. The pump once dropped the
+// error from recording the cursor and from the commit, and reported success.
+func TestPumpReportsACursorItCouldNotRecord(t *testing.T) {
+	dsn := os.Getenv("SIGNARI_TEST_DSN")
+	if dsn == "" {
+		t.Skip("SIGNARI_TEST_DSN not set")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	tx, err := pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.Write(context.Background(), tx, audit.Event{Type: "test.stream",
+		Retention: "security", Detail: map[string]any{"cursor": "unrecorded"}}); err != nil {
+		_ = tx.Rollback(context.Background())
+		t.Fatal(err)
+	}
+	if err := tx.Commit(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := pool.QueryRow(context.Background(),
+		`SELECT id FROM core.audit_events WHERE event_type = 'test.stream' ORDER BY id DESC LIMIT 1`).
+		Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(),
+		`UPDATE core.audit_stream_state SET last_id = $1 WHERE only_row`, id-1); err != nil {
+		t.Fatal(err)
+	}
+
+	// The sink accepts the batch and then the pass is cancelled, so recording
+	// the cursor fails after delivery.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sink := &fakeSink{accepted: cancel}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sent, err := NewPump(pool, sink, log).once(ctx)
+	if err == nil {
+		t.Fatal("the cursor was not recorded and the pump reported success, so the " +
+			"re-send that follows is unexplained")
+	}
+	if sent == 0 {
+		t.Errorf("the batch was delivered but the pump reported %d sent", sent)
+	}
+	var after int64
+	if err := pool.QueryRow(context.Background(),
+		`SELECT last_id FROM core.audit_stream_state WHERE only_row`).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != id-1 {
+		t.Errorf("cursor at %d, want %d: it was recorded after all", after, id-1)
 	}
 }

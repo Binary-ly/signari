@@ -1,0 +1,13 @@
+{{template "lone" .}}
+
+{{define "title"}}<title>{{T "Sign in"}} · Signari</title>{{end}}
+
+{{define "card"}}
+<h1>{{T "Sign in"}}</h1>
+{{with session "signari_error"}}<p class="alert" role="alert">{{.}}</p>{{end}}
+{{if .Configured}}
+<a class="btn btn-lg" href="/signari/redirect">{{T "Sign in with Signari"}}</a>
+{{else}}
+<p class="muted">{{T "Sign-in through Signari is not set up for this console."}}</p>
+{{end}}
+{{end}}

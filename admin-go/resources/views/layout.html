@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="{{locale}}" dir="{{dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+{{block "title" .}}<title>Signari</title>{{end}}
+<link rel="stylesheet" href="{{asset "console.css"}}">
+<link rel="icon" type="image/svg+xml" href="{{asset "signari-symbol-32-for-light-grounds.svg"}}">
+</head>
+<body>
+<a class="skip" href="#main">{{T "Skip to content"}}</a>
+<header class="top">
+  <a class="brand" href="/users">
+    <img class="wm wm-light" src="{{asset "signari-wordmark-for-light-grounds.svg"}}" alt="Signari" width="65" height="22">
+    <img class="wm wm-dark" src="{{asset "signari-wordmark-for-dark-grounds.svg"}}" alt="Signari" width="65" height="22">
+    <span class="brand-tag">{{T "Console"}}</span>
+  </a>
+  <div class="top-end">
+    {{with operator}}<span class="who">{{.}}</span>{{end}}
+    <form method="post" action="/sign-out">{{csrfField}}<button class="btn btn-quiet" type="submit">{{T "Sign out"}}</button></form>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="{{T "Configuration"}}">
+    <ul>
+      {{if may "users:read"}}<li><a href="/users"{{if eq .Screen "users"}} aria-current="page"{{end}}>{{T "Users"}}</a></li>{{end}}
+    </ul>
+  </nav>
+  <main id="main" class="page">{{block "content" .}}{{end}}</main>
+</div>
+</body>
+</html>

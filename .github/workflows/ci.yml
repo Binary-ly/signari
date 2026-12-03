@@ -210,6 +210,63 @@ jobs:
         working-directory: admin
         run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
+  # The console on Laravel Go (admin-go/): its six spikes and its screens walked end to
+  # end, as the console's own role against the engine's schema at head, with fixtures
+  # planted as the superuser. Laravel Go needs Go 1.27, which only this module declares.
+  console-go:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://signari_admin@localhost:5432/signari_console?sslmode=disable
+      CONSOLE_MAINTENANCE_URL: postgres://postgres@localhost:5432/signari_console?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: admin-go/go.mod
+          cache-dependency-path: admin-go/go.sum
+      - name: Engine schema at head
+        working-directory: engine
+        run: |
+          psql -h localhost -U postgres -c "CREATE DATABASE signari_console"
+          SIGNARI_DSN=postgres://postgres@localhost:5432/signari_console go run ./cmd/signari migrate bootstrap
+          SIGNARI_DSN=postgres://signari_engine@localhost:5432/signari_console go run ./cmd/signari migrate up
+      - name: Format
+        working-directory: admin-go
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Build and vet
+        working-directory: admin-go
+        run: go vet ./...
+      - name: Test
+        working-directory: admin-go
+        run: go test -race -count=1 ./...
+
+  # The release gate's own tests, among them that release/v1.json names only CI jobs and
+  # steps that exist, so renaming one fails here rather than on release day.
+  v1check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - name: Vet and test
+        working-directory: tools/v1check
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -count=1 ./...
+
   # The alert rules' PromQL, run. docsync's TestTheMonitoringNamesOnlyExportedSeries
   # holds their names and structure to what the engine exports; this evaluates every
   # alert against series that should fire it, and a healthy deployment's, which should

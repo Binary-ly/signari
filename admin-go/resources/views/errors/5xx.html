@@ -1,0 +1,10 @@
+{{template "lone" .}}
+
+{{define "title"}}<title>{{.Status}} · Signari</title>{{end}}
+
+{{define "card"}}
+<p class="status">{{.Status}}</p>
+<h1>{{if eq .Status 503}}{{T "Service unavailable"}}{{else}}{{T "Server error"}}{{end}}</h1>
+{{if and (eq .Status 503) (ne .Message .Title)}}<p class="muted">{{.Message}}</p>{{end}}
+<a class="btn btn-quiet" href="/users">{{T "Back to the console"}}</a>
+{{end}}

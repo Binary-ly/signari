@@ -1,0 +1,207 @@
+package tests
+
+// Signing in through Signari, the Go twin of admin/tests/Feature/SignariSignInTest.php.
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"signari.dev/console/handlers/users"
+	"signari.dev/console/internal/operator"
+	"signari.dev/console/internal/spiketest"
+)
+
+func TestACompletedSignInMakesThePersonAnOperatorOfTheirOrganisation(t *testing.T) {
+	m := spiketest.Maintenance(t)
+	org, other := spiketest.PlantOrganisation(t, m), spiketest.PlantOrganisation(t, m)
+	mine, theirs := spiketest.PlantUser(t, m, org), spiketest.PlantUser(t, m, other)
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+
+	page := signIn(t, client, engine, ada.ID).AssertRedirect("/users").AssertOK()
+	page.AssertSee(ada.DisplayName).AssertSee(mine).AssertDontSee(theirs)
+	if got := engine.Grants(); !slices.Equal(got, []string{"authorization_code"}) {
+		t.Errorf("the engine answered %v, want one authorization_code exchange", got)
+	}
+}
+
+func TestTheOrganisationIsTheOneTheEngineNames(t *testing.T) {
+	m := spiketest.Maintenance(t)
+	first, second := spiketest.PlantOrganisation(t, m), spiketest.PlantOrganisation(t, m)
+	inFirst, inSecond := spiketest.PlantUser(t, m, first), spiketest.PlantUser(t, m, second)
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, first, users.Scope)
+	client := console(t, engine, nil)
+	signIn(t, client, engine, ada.ID).AssertOK().AssertSee(inFirst).AssertDontSee(inSecond)
+
+	// Moved to another organisation in Signari: the console follows on the next request,
+	// with nothing of the first kept in its session to outlive the move.
+	ada.OrgID = second
+	engine.Admit(ada)
+	client.Get("/users").AssertOK().AssertSee(inSecond).AssertDontSee(inFirst)
+
+	// An organisation in the URL changes nothing: only the engine names it.
+	client.Get("/users?org_id=" + first).AssertOK().AssertDontSee(inFirst)
+}
+
+func TestAnEndedSignariSessionEndsConsoleAccessOnTheNextRequest(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+	signIn(t, client, engine, ada.ID).AssertOK()
+
+	engine.End(ada.ID)
+	client.Get("/users").AssertRedirect("/sign-in").AssertOK().AssertSee(operator.MsgEnded)
+	if len(engine.Revoked()) != 1 {
+		t.Errorf("the console gave up %d refresh tokens, want the one it held", len(engine.Revoked()))
+	}
+	client.Get("/users").AssertRedirect("/sign-in").AssertDontSee(operator.MsgEnded)
+}
+
+func TestARoleTakenAwayEndsConsoleAccessOnTheNextRequest(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+	signIn(t, client, engine, ada.ID).AssertOK()
+
+	ada.Scopes = nil
+	engine.Admit(ada)
+	client.Get("/users").AssertRedirect("/sign-in").AssertSee(operator.MsgNoRole)
+}
+
+func TestAScreenIsOfferedOnlyToTheRolesThatReadIt(t *testing.T) {
+	m := spiketest.Maintenance(t)
+	org := spiketest.PlantOrganisation(t, m)
+	someone := spiketest.PlantUser(t, m, org)
+	engine := spiketest.NewEngine(t)
+	clients := admit(engine, org, "clients:read")
+	client := console(t, engine, nil)
+
+	signIn(t, client, engine, clients.ID).AssertStatus(403).AssertDontSee(someone)
+	client.Get("/users").AssertForbidden().AssertDontSee(`href="/users" aria-current`)
+}
+
+func TestAPersonWithNoRoleIsNotAnOperator(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	nobody := admit(engine, org)
+	client := console(t, engine, nil)
+
+	signIn(t, client, engine, nobody.ID).AssertRedirect("/sign-in").AssertSee(operator.MsgNoRole)
+	client.Get("/users").AssertRedirect("/sign-in")
+}
+
+func TestAServicesTokenDoesNotSignAnyoneIn(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	service := spiketest.Person{ID: spiketest.NewID(), OrgID: org, Scopes: []string{users.Scope}, Kind: "client"}
+	engine.Admit(service)
+	client := console(t, engine, nil)
+
+	signIn(t, client, engine, service.ID).AssertRedirect("/sign-in").AssertSee(operator.MsgNotAPerson)
+	client.Get("/users").AssertRedirect("/sign-in")
+}
+
+func TestACallbackThisConsoleDidNotStartIsRefused(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+
+	client.Get("/signari/callback?code=planted&state=planted").AssertRedirect("/sign-in").AssertSee(operator.MsgNotStarted)
+	client.Get("/signari/callback?error=access_denied").AssertRedirect("/sign-in").AssertSee(operator.MsgNotSignedIn)
+
+	// A callback used once is not used again, by this browser or another.
+	start := client.WithoutRedirects().Get("/signari/redirect")
+	back := engine.Authorize(t, start.Header.Get("Location"), ada.ID)
+	client.Get(back).AssertRedirect("/users")
+	client.NewBrowser().Get(back).AssertRedirect("/sign-in").AssertSee(operator.MsgNotStarted)
+	client.Get(back).AssertRedirect("/sign-in").AssertSee(operator.MsgNotStarted)
+}
+
+func TestTheSessionIsANewOneAfterSigningIn(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+
+	before := client.Get("/sign-in").AssertOK().Request.Session().ID()
+	after := signIn(t, client, engine, ada.ID).AssertOK().Request.Session().ID()
+	if before == "" || before == after {
+		t.Fatalf("the session ID was %q before signing in and %q after: a planted session would become the signed-in one", before, after)
+	}
+}
+
+func TestATokenAboutToExpireIsRefreshed(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	engine.ExpiresIn = 60
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+	signIn(t, client, engine, ada.ID).AssertOK()
+
+	client.Travel(20 * time.Second) // 40 seconds left: more than the 30 the console allows
+	client.Get("/users").AssertOK()
+	client.Travel(15 * time.Second) // 25 left: refreshed before it is used
+	client.Get("/users").AssertOK()
+	client.Get("/users").AssertOK()
+	if got := engine.Grants(); !slices.Equal(got, []string{"authorization_code", "refresh_token"}) {
+		t.Fatalf("the engine answered %v, want the sign-in and then one refresh", got)
+	}
+
+	// A refresh the engine refuses ends the console session.
+	engine.End(ada.ID)
+	client.Travel(time.Hour)
+	client.Get("/users").AssertRedirect("/sign-in").AssertSee(operator.MsgEnded)
+}
+
+func TestSigningOutGivesUpTheRefreshToken(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+	signIn(t, client, engine, ada.ID).AssertOK().AssertSee(`action="/sign-out"`)
+
+	client.Post("/sign-out", nil).AssertRedirect("/sign-in")
+	if len(engine.Revoked()) != 1 {
+		t.Fatalf("the console gave up %d refresh tokens, want the one it held", len(engine.Revoked()))
+	}
+	client.Get("/users").AssertRedirect("/sign-in")
+}
+
+func TestSigningOutFromAnotherSiteIsRefused(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+	signIn(t, client, engine, ada.ID).AssertOK()
+
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post("/sign-out", nil).AssertStatus(419)
+	if len(engine.Revoked()) != 0 {
+		t.Fatal("a cross-site form signed the operator out")
+	}
+	client.Get("/users").AssertOK()
+}
+
+func TestSignariUnreachableIsSaidNotHidden(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+	signIn(t, client, engine, ada.ID).AssertOK()
+
+	engine.Close()
+	client.Get("/users").AssertServiceUnavailable().AssertSee(operator.MsgUnreachable)
+}
+
+func TestWithoutSignariSignInNobodyGetsIn(t *testing.T) {
+	client := spiketest.App(t, nil, nil)
+
+	client.Get("/sign-in").AssertOK().AssertSee(operator.MsgUnconfigured).AssertDontSee("/signari/redirect")
+	client.Get("/signari/redirect").AssertNotFound()
+	client.Get("/users").AssertRedirect("/sign-in")
+}

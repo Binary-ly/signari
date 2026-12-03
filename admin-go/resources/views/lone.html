@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="{{locale}}" dir="{{dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+{{block "title" .}}<title>Signari</title>{{end}}
+<link rel="stylesheet" href="{{asset "console.css"}}">
+<link rel="icon" type="image/svg+xml" href="{{asset "signari-symbol-32-for-light-grounds.svg"}}">
+</head>
+<body>
+<main class="lone">
+  <div class="card">
+    <img class="wm wm-light" src="{{asset "signari-wordmark-for-light-grounds.svg"}}" alt="Signari" width="65" height="22">
+    <img class="wm wm-dark" src="{{asset "signari-wordmark-for-dark-grounds.svg"}}" alt="Signari" width="65" height="22">
+    {{block "card" .}}{{end}}
+  </div>
+</main>
+</body>
+</html>

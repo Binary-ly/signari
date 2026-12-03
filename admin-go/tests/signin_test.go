@@ -20,8 +20,8 @@ func TestACompletedSignInMakesThePersonAnOperatorOfTheirOrganisation(t *testing.
 	ada := admit(engine, org, users.Scope)
 	client := console(t, engine, nil)
 
-	page := signIn(t, client, engine, ada.ID).AssertRedirect("/users").AssertOK()
-	page.AssertSee(ada.DisplayName).AssertSee(mine).AssertDontSee(theirs)
+	page := signIn(t, client, engine, ada.ID).AssertRedirect("/").AssertOK()
+	page.AssertSee(ada.DisplayName).AssertSee(mine).AssertDontSee(theirs).AssertSee(`href="/users" aria-current="page"`)
 	if got := engine.Grants(); !slices.Equal(got, []string{"authorization_code"}) {
 		t.Errorf("the engine answered %v, want one authorization_code exchange", got)
 	}
@@ -118,7 +118,7 @@ func TestACallbackThisConsoleDidNotStartIsRefused(t *testing.T) {
 	// A callback used once is not used again, by this browser or another.
 	start := client.WithoutRedirects().Get("/signari/redirect")
 	back := engine.Authorize(t, start.Header.Get("Location"), ada.ID)
-	client.Get(back).AssertRedirect("/users")
+	client.Get(back).AssertRedirect("/").AssertOK()
 	client.NewBrowser().Get(back).AssertRedirect("/sign-in").AssertSee(operator.MsgNotStarted)
 	client.Get(back).AssertRedirect("/sign-in").AssertSee(operator.MsgNotStarted)
 }

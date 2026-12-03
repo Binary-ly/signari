@@ -19,7 +19,9 @@ import (
 	"strings"
 	"testing"
 
+	"signari.dev/console/handlers/lists"
 	"signari.dev/console/handlers/users"
+	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/locale"
 	"signari.dev/console/internal/operator"
 	"signari.dev/console/internal/spiketest"
@@ -83,6 +85,12 @@ func TestEveryMessageIsTranslated(t *testing.T) {
 	for _, s := range users.Statuses {
 		keys = append(keys, s.Label)
 	}
+	// What the lists and the menu show through T with a key from Go, not from a view.
+	for _, screen := range lists.All {
+		keys = append(keys, screen.Keys()...)
+	}
+	keys = append(keys, lists.Placeholders...)
+	keys = append(keys, kit.MenuKeys(lists.Menu)...)
 	for _, key := range keys {
 		for _, language := range locale.Languages() {
 			if _, err := locale.Translate(language, key); err != nil {

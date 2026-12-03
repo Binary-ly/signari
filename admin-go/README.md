@@ -30,6 +30,21 @@ to their groups). `tests/` walks them end to end as an operator does, against a 
 real one does. The PHP console's break-glass password sign-in is not ported yet: with Signari sign-in unset,
 this console admits nobody.
 
+Phase 2: the read-only screens. The Audit trail and Sessions, under Activity, and Attributes, Claim mappers,
+Directories, Inbound SCIM and Scopes, under Configuration, each with the PHP screen's role, columns, search,
+sortable column, default order and empty state. `internal/kit` builds every list the same way from a
+declaration in `handlers/lists`, and one view renders them all. The menu shows an operator only the screens
+their roles read, and signing in lands on the first of them. Sessions' End session action is a write, so it
+comes with the Admin API client in phase 3.
+
+Where this console differs from the PHP one, on purpose:
+
+- A user manager delegated over groups sees only those groups' members' sessions, as on the Users screen.
+- Times are shown in UTC in digits (`2026-12-03 08:04:05 UTC`), the same in every language. The PHP screens
+  write Filament's `Dec 3, 2026 08:04:05`, with the month's name in the operator's language.
+- The columns PHP hides until the operator toggles them on (the audit trail's Request, a session's Browser)
+  are shown with More columns, all at once.
+
 ## Running the console
 
 ```sh

@@ -59,7 +59,8 @@ func Callback(r *web.Request) *web.Response {
 		slog.ErrorContext(r.Context(), "completing a console sign-in", "error", err)
 		return back(r, operator.MsgUnreachable, nil)
 	}
-	return web.Redirect("/users")
+	// Home, which knows the roles the engine named and so the first screen they read.
+	return web.Redirect("/")
 }
 
 // SignOut gives the sign-in up and empties the session.

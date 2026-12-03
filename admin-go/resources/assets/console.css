@@ -83,6 +83,7 @@ img { display: block; }
 .side h2 { font-size: 12px; font-weight: 500; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; padding: 0 10px 6px; }
 :lang(ar) .side h2 { text-transform: none; letter-spacing: 0; }
 .side ul { list-style: none; padding: 0; display: grid; gap: 2px; }
+.side-group + .side-group { margin-top: 20px; }
 .side a { display: block; padding: 6px 10px; text-decoration: none; color: var(--text-2); }
 .side a:hover { background: var(--bg-3); color: var(--text); }
 .side a[aria-current="page"] { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 500; }
@@ -91,6 +92,7 @@ img { display: block; }
 .page-head h1 { font-size: 28px; line-height: 1.2; letter-spacing: -.035em; }
 :lang(ar) .page-head h1 { letter-spacing: 0; }
 .page-head p { margin-top: 6px; color: var(--text-2); max-width: 70ch; }
+.page-head .head-end { margin-inline-start: auto; }
 
 /* a list: filters above a framed table */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px; border: 1px solid var(--line); border-bottom: 0; background: var(--bg-2); }
@@ -103,6 +105,10 @@ table.list { width: 100%; border-collapse: collapse; }
 .list tr:last-child td { border-bottom: 0; }
 .list .sub { display: block; font-size: 13px; color: var(--faint); margin-top: 2px; }
 .list .num { font-variant-numeric: tabular-nums; }
+.list th a.sort { color: inherit; text-decoration: none; }
+.list th a.sort:hover { color: var(--text); }
+.list time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list td .badge { margin-block: 2px; }
 .empty { padding: 56px 24px; text-align: center; }
 .empty h2 { font-size: 17px; }
 .empty p { margin: 8px auto 0; max-width: 60ch; color: var(--text-2); }
@@ -124,8 +130,9 @@ table.list { width: 100%; border-collapse: collapse; }
 
 @media (max-width: 760px) {
   .shell { grid-template-columns: 1fr; }
-  .side { border-inline-end: 0; border-bottom: 1px solid var(--line); padding: 8px; }
-  .side ul { grid-auto-flow: column; justify-content: start; overflow-x: auto; }
+  .side { border-inline-end: 0; border-bottom: 1px solid var(--line); padding: 8px; display: flex; overflow-x: auto; }
+  .side ul { grid-auto-flow: column; justify-content: start; }
+  .side-group + .side-group { margin-top: 0; }
   .side h2 { display: none; }
   .page { padding: 20px 16px 48px; }
   .who { display: none; }

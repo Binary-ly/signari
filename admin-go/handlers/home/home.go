@@ -2,9 +2,18 @@
 // screen, as the PHP console's panel home does.
 package home
 
-import "go.laravel.com/web"
+import (
+	"go.laravel.com/web"
 
-// Show redirects to the Users screen.
+	"signari.dev/console/handlers/lists"
+	"signari.dev/console/internal/kit"
+)
+
+// Show redirects to the first screen of the menu the operator's roles read. With none of
+// those roles, there is nothing here for them.
 func Show(r *web.Request) *web.Response {
-	return web.Redirect("/users")
+	if first := kit.First(r.Context(), lists.Menu); first != "" {
+		return web.Redirect(first)
+	}
+	return web.Abort(403)
 }

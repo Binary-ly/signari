@@ -12,7 +12,9 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/session"
 
+	"signari.dev/console/handlers/lists"
 	"signari.dev/console/internal/headers"
+	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/locale"
 	"signari.dev/console/internal/operator"
 	"signari.dev/console/resources"
@@ -69,6 +71,7 @@ func Options() laravel.Options {
 		ViewFuncs: func(ctx context.Context) template.FuncMap {
 			funcs := locale.Funcs(ctx)
 			maps.Copy(funcs, operator.Funcs(ctx))
+			maps.Copy(funcs, kit.Funcs(ctx, lists.Menu))
 			maps.Copy(funcs, resources.Funcs(ctx))
 			return funcs
 		},

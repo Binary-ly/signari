@@ -21,5 +21,8 @@
     "Service unavailable": "الخدمة غير متاحة",
     "Something went wrong.": "حدث خطأ ما.",
     "Back to the console": "العودة إلى لوحة التحكم",
-    "Console": "لوحة التحكم"
+    "Console": "لوحة التحكم",
+    "Menu": "القائمة",
+    "More columns": "أعمدة أكثر",
+    "Fewer columns": "أعمدة أقل"
 }

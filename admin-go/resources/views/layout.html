@@ -11,7 +11,7 @@
 <body>
 <a class="skip" href="#main">{{T "Skip to content"}}</a>
 <header class="top">
-  <a class="brand" href="/users">
+  <a class="brand" href="/">
     <img class="wm wm-light" src="{{asset "signari-wordmark-for-light-grounds.svg"}}" alt="Signari" width="65" height="22">
     <img class="wm wm-dark" src="{{asset "signari-wordmark-for-dark-grounds.svg"}}" alt="Signari" width="65" height="22">
     <span class="brand-tag">{{T "Console"}}</span>
@@ -22,10 +22,15 @@
   </div>
 </header>
 <div class="shell">
-  <nav class="side" aria-label="{{T "Configuration"}}">
-    <ul>
-      {{if may "users:read"}}<li><a href="/users"{{if eq .Screen "users"}} aria-current="page"{{end}}>{{T "Users"}}</a></li>{{end}}
-    </ul>
+  <nav class="side" aria-label="{{T "Menu"}}">
+    {{range menu .Screen}}
+    <div class="side-group">
+      {{with .Label}}<h2>{{T .}}</h2>{{end}}
+      <ul>
+        {{range .Items}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{T .Label}}</a></li>{{end}}
+      </ul>
+    </div>
+    {{end}}
   </nav>
   <main id="main" class="page">{{block "content" .}}{{end}}</main>
 </div>

@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/operator"
 	"signari.dev/console/models"
 )
@@ -71,7 +72,7 @@ func Index(r *web.Request) *web.Response {
 	f := parse(r.URL.Query())
 	q := model.Query[models.User]()
 	if f.Search != "" {
-		like := "%" + escapeLike(f.Search) + "%"
+		like := "%" + kit.EscapeLike(f.Search) + "%"
 		q = q.WhereGroup(func(b *model.Builder[models.User]) *model.Builder[models.User] {
 			return b.WhereLike("email", like, false).OrWhereLike("username", like, false)
 		})
@@ -85,7 +86,7 @@ func Index(r *web.Request) *web.Response {
 	if f.PasswordlessReady {
 		q = q.WhereGe("passkey_count", 2)
 	}
-	q = delegated(r, q)
+	q = Within(r, q, "id")
 
 	users, err := q.OrderByDesc("created_at").OrderByDesc("id").CursorPaginate(r.Context(), r.Page(PageSize))
 	if err != nil {
@@ -94,32 +95,23 @@ func Index(r *web.Request) *web.Response {
 	users = users.WithQueryString()
 	page := Page{Users: users.Items(), Filters: f, Statuses: Statuses}
 	if users.HasMorePages() {
-		page.Next = relative(users.NextPageURL())
+		page.Next = kit.Relative(users.NextPageURL())
 	}
 	if !users.OnFirstPage() {
-		page.Previous = relative(users.PreviousPageURL())
+		page.Previous = kit.Relative(users.PreviousPageURL())
 	}
 
 	return web.View("users.index", page)
 }
 
-// relative keeps a page link on this console. The paginator writes an absolute URL from
-// the request's Host header, which the console's own links have no need to trust.
-func relative(link string) string {
-	u, err := url.Parse(link)
-	if err != nil {
-		return ""
-	}
-	return u.RequestURI()
-}
-
 var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// delegated narrows the list for a user manager delegated over groups to those groups'
-// members, the groups inside them included, as the Admin API reaches them. So the screen
+// Within narrows q, for a user manager delegated over groups, to the rows whose column
+// (a constant naming a person's id, never what a request sent) holds one of those groups'
+// members, the groups inside them included, as the Admin API reaches them. So a screen
 // lists who the role may act on, and the Admin API holds every write to it whatever a
-// screen shows.
-func delegated(r *web.Request, q *model.Builder[models.User]) *model.Builder[models.User] {
+// screen shows. Anybody the role reaches the whole organisation for is left alone.
+func Within[T any](r *web.Request, q *model.Builder[T], column string) *model.Builder[T] {
 	groups := operator.Delegated(r.Context(), Scope)
 	if len(groups) == 0 {
 		return q
@@ -131,7 +123,7 @@ func delegated(r *web.Request, q *model.Builder[models.User]) *model.Builder[mod
 			return q.WhereRaw("false")
 		}
 	}
-	return q.WhereRaw(`id IN (SELECT m.user_id FROM core_v1.group_members m WHERE m.group_id IN (
+	return q.WhereRaw(column+` IN (SELECT m.user_id FROM core_v1.group_members m WHERE m.group_id IN (
 		WITH RECURSIVE below(id) AS (
 			SELECT unnest(?::uuid[])
 			UNION
@@ -151,9 +143,4 @@ func parse(v url.Values) Filters {
 		}
 	}
 	return f
-}
-
-// escapeLike makes what the operator typed match itself: % and _ are not wildcards.
-func escapeLike(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

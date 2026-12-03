@@ -1,0 +1,71 @@
+{{template "layout" .}}
+
+{{define "title"}}<title>{{T .Title}} · Signari</title>{{end}}
+
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{T .Title}}</h1>
+  </div>
+  {{if .Rows}}{{with .Toggle}}<a href="{{.}}" class="btn btn-quiet head-end">{{if $.Every}}{{T "Fewer columns"}}{{else}}{{T "More columns"}}{{end}}</a>{{end}}{{end}}
+</div>
+
+{{if .Searchable}}
+<form class="toolbar" method="get" action="/{{.Key}}" role="search">
+  <label class="sr" for="q">{{T "Search"}}</label>
+  <input class="field" type="search" id="q" name="q" value="{{.Search}}" placeholder="{{T "Search"}}">
+  {{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+  <div class="actions">
+    {{if .Search}}<a class="btn btn-quiet" href="/{{.Key}}">{{T "Reset filters"}}</a>{{end}}
+    <button class="btn" type="submit">{{T "Search"}}</button>
+  </div>
+</form>
+{{end}}
+
+<div class="frame">
+{{if .Rows}}
+  <table class="list">
+    <thead>
+      <tr>
+      {{range .Columns}}
+        {{if .Sort}}
+        <th scope="col" aria-sort="{{if .Sort.Ascending}}ascending{{else}}descending{{end}}"><a href="{{.Sort.Toggle}}" class="sort">{{T .Label}}<span aria-hidden="true">{{if .Sort.Ascending}} ↑{{else}} ↓{{end}}</span></a></th>
+        {{else}}
+        <th scope="col">{{T .Label}}</th>
+        {{end}}
+      {{end}}
+      </tr>
+    </thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+      {{range .}}
+        <td>
+          {{if eq .Kind "time"}}<time datetime="{{.Time}}" dir="ltr">{{.When}}</time>
+          {{else if eq .Kind "bool"}}{{if .On}}{{T "Yes"}}{{else}}<span class="faint">{{T "No"}}</span>{{end}}
+          {{else if eq .Kind "badges"}}{{range .Badges}}<span class="badge"><bdi>{{.}}</bdi></span> {{else}}<span class="faint">—</span>{{end}}
+          {{else if .Text}}{{if .Title}}<bdi title="{{.Title}}">{{.Text}}</bdi>{{else}}<bdi>{{.Text}}</bdi>{{end}}
+          {{else if .Missing}}<span class="faint">{{T .Missing}}</span>
+          {{else}}<span class="faint">—</span>{{end}}
+          {{with .Sub}}<span class="sub"><bdi>{{.}}</bdi></span>{{end}}
+        </td>
+      {{end}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+{{else}}
+  <div class="empty">
+    <h2>{{T .Empty}}</h2>
+    {{with .Detail}}<p>{{T .}}</p>{{end}}
+  </div>
+{{end}}
+</div>
+
+{{if or .Previous .Next}}
+<nav class="pager" aria-label="{{T "Pagination"}}">
+  <span>{{with .Previous}}<a class="btn btn-quiet" href="{{.}}" rel="prev">{{T "Previous"}}</a>{{end}}</span>
+  <span>{{with .Next}}<a class="btn btn-quiet" href="{{.}}" rel="next">{{T "Next"}}</a>{{end}}</span>
+</nav>
+{{end}}
+{{end}}

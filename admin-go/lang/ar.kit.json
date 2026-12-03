@@ -23,6 +23,11 @@
     "Back to the console": "العودة إلى لوحة التحكم",
     "Console": "لوحة التحكم",
     "Menu": "القائمة",
+    "delivered": "سُلّم",
+    "pending": "قيد الانتظار",
+    "parked": "موقوف",
+    "Dashboard": "لوحة التحكم",
+    "Welcome": "مرحباً",
     "More columns": "أعمدة أكثر",
     "Fewer columns": "أعمدة أقل"
 }

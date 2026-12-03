@@ -128,6 +128,93 @@ func Translate(language, key string) (string, error) {
 	return value, nil
 }
 
+// Choice is key in language for count: the text holds a form for each count, separated by
+// |, as Laravel's trans_choice reads them (Illuminate\Translation\MessageSelector). A form
+// may open with the counts it is for, {n} or [a,b] (either bracket, * for no bound); the
+// first form whose counts hold count is it. When none does, the language's plural rule
+// picks a form by its place, and the first form stands in for a place there is no form
+// for. :count in the form is count.
+func Choice(language, key string, count int64) (string, error) {
+	text, err := Translate(language, key)
+	if err != nil {
+		return "", err
+	}
+	forms := strings.Split(text, "|")
+	n := strconv.FormatInt(count, 10)
+	for _, form := range forms {
+		if counts, rest, ok := explicit(form); ok && counts(count) {
+			return strings.ReplaceAll(strings.TrimSpace(rest), ":count", n), nil
+		}
+	}
+	i := plural(language, count)
+	if i >= len(forms) {
+		i = 0
+	}
+	_, rest, ok := explicit(forms[i])
+	if !ok {
+		rest = forms[i]
+	}
+	return strings.ReplaceAll(strings.TrimSpace(rest), ":count", n), nil
+}
+
+// explicit reads the counts a form opens with, {n} or [a,b] in either bracket, and the
+// rest of the form.
+func explicit(form string) (holds func(int64) bool, rest string, ok bool) {
+	form = strings.TrimSpace(form)
+	if !strings.HasPrefix(form, "{") && !strings.HasPrefix(form, "[") {
+		return nil, form, false
+	}
+	end := strings.IndexAny(form, "}]")
+	if end < 0 || strings.ContainsAny(form[1:end], "{[") {
+		return nil, form, false
+	}
+	bound := func(s string) (int64, bool, error) {
+		if s = strings.TrimSpace(s); s == "*" {
+			return 0, false, nil
+		}
+		v, err := strconv.ParseInt(s, 10, 64)
+		return v, true, err
+	}
+	low, high, isRange := strings.Cut(form[1:end], ",")
+	if !isRange {
+		v, err := strconv.ParseInt(strings.TrimSpace(low), 10, 64)
+		if err != nil {
+			return nil, form, false
+		}
+		return func(c int64) bool { return c == v }, form[end+1:], true
+	}
+	lo, hasLo, err1 := bound(low)
+	hi, hasHi, err2 := bound(high)
+	if err1 != nil || err2 != nil {
+		return nil, form, false
+	}
+	return func(c int64) bool { return (!hasLo || c >= lo) && (!hasHi || c <= hi) }, form[end+1:], true
+}
+
+// plural is which form a count takes in language, by Laravel's rules: Arabic has six,
+// English and the rest it knows two.
+func plural(language string, count int64) int {
+	if language == "ar" {
+		switch m := count % 100; {
+		case count == 0:
+			return 0
+		case count == 1:
+			return 1
+		case count == 2:
+			return 2
+		case m >= 3 && m <= 10:
+			return 3
+		case m >= 11 && m <= 99:
+			return 4
+		}
+		return 5
+	}
+	if count == 1 {
+		return 0
+	}
+	return 1
+}
+
 // Direction is "rtl" for a language written right to left, and "ltr" otherwise.
 func Direction(language string) string {
 	switch language {
@@ -206,6 +293,7 @@ func From(ctx context.Context) string {
 func Funcs(ctx context.Context) template.FuncMap {
 	return template.FuncMap{
 		"T":      func(key string) (string, error) { return Translate(From(ctx), key) },
+		"choice": func(key string, count int64) (string, error) { return Choice(From(ctx), key, count) },
 		"locale": func() string { return From(ctx) },
 		"dir":    func() string { return Direction(From(ctx)) },
 	}

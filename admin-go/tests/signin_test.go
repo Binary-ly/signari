@@ -20,8 +20,10 @@ func TestACompletedSignInMakesThePersonAnOperatorOfTheirOrganisation(t *testing.
 	ada := admit(engine, org, users.Scope)
 	client := console(t, engine, nil)
 
-	page := signIn(t, client, engine, ada.ID).AssertRedirect("/").AssertOK()
-	page.AssertSee(ada.DisplayName).AssertSee(mine).AssertDontSee(theirs).AssertSee(`href="/users" aria-current="page"`)
+	// Signing in lands on the dashboard, as on the PHP console, greeting them by name.
+	signIn(t, client, engine, ada.ID).AssertRedirect("/").AssertOK().
+		AssertSee(ada.DisplayName).AssertSee(`href="/" aria-current="page"`).AssertSee(`href="/users"`)
+	client.Get("/users").AssertOK().AssertSee(mine).AssertDontSee(theirs).AssertSee(`href="/users" aria-current="page"`)
 	if got := engine.Grants(); !slices.Equal(got, []string{"authorization_code"}) {
 		t.Errorf("the engine answered %v, want one authorization_code exchange", got)
 	}
@@ -34,7 +36,8 @@ func TestTheOrganisationIsTheOneTheEngineNames(t *testing.T) {
 	engine := spiketest.NewEngine(t)
 	ada := admit(engine, first, users.Scope)
 	client := console(t, engine, nil)
-	signIn(t, client, engine, ada.ID).AssertOK().AssertSee(inFirst).AssertDontSee(inSecond)
+	signIn(t, client, engine, ada.ID).AssertOK()
+	client.Get("/users").AssertOK().AssertSee(inFirst).AssertDontSee(inSecond)
 
 	// Moved to another organisation in Signari: the console follows on the next request,
 	// with nothing of the first kept in its session to outlive the move.
@@ -81,7 +84,8 @@ func TestAScreenIsOfferedOnlyToTheRolesThatReadIt(t *testing.T) {
 	clients := admit(engine, org, "clients:read")
 	client := console(t, engine, nil)
 
-	signIn(t, client, engine, clients.ID).AssertStatus(403).AssertDontSee(someone)
+	// The dashboard is every operator's; the menu offers nothing else to this role yet.
+	signIn(t, client, engine, clients.ID).AssertOK().AssertDontSee(someone).AssertDontSee(`href="/users"`)
 	client.Get("/users").AssertForbidden().AssertDontSee(`href="/users" aria-current`)
 }
 

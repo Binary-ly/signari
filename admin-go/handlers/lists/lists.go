@@ -1,9 +1,9 @@
 // Package lists declares the console's read-only screens, ported from the PHP console's
-// Filament resources one for one: the same columns, labels, search, order, empty states
-// and role. internal/kit does the rest the same way for each.
+// Filament resources one for one: the same columns, labels, hints, search, filters,
+// order, empty states and role. internal/kit does the rest the same way for each.
 //
 // Sessions' "End session" action is a write through the Admin API; it comes with the
-// Admin API client in phase 3.
+// Admin API client.
 //
 // One difference from the PHP console, on purpose: a user manager delegated over groups
 // sees only those groups' members' sessions, as they see only those members on the Users
@@ -11,9 +11,13 @@
 package lists
 
 import (
+	"context"
+	"time"
+
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"signari.dev/console/handlers/home"
 	"signari.dev/console/handlers/users"
 	"signari.dev/console/internal/kit"
 	"signari.dev/console/models"
@@ -27,12 +31,14 @@ const (
 
 // What an empty cell says, when not a dash: keys of the language catalogues.
 const (
-	never       = "never"
-	everyClient = "every client"
+	never         = "never"
+	everyClient   = "every client"
+	notRegistered = "not registered"
+	notConfigured = "not configured"
 )
 
 // Placeholders lists what empty cells say, for the test that each has a translation.
-var Placeholders = []string{never, everyClient}
+var Placeholders = []string{never, everyClient, notRegistered, notConfigured}
 
 // AuditEvents is the organisation's trail. It has no search: a screen that scanned a
 // trail of millions on a keystroke would be the slowest thing in the console.
@@ -163,6 +169,325 @@ var Scopes = kit.List[models.Scope]{
 	EmptyDetail: "Declare them in a configuration file, or with `signari scope`.",
 }
 
+// The roles of the screens that are not configuration, as the PHP resources name them.
+const (
+	TokensRead    = "tokens:read"
+	RelationsRead = "relations:read"
+)
+
+// lines counts a document's lines under its time, as Filament's description does.
+const lines = "{1}:count line|[2,*]:count lines"
+
+// count is n, or 0 for a document with no lines to count.
+func count(n *int64) int64 {
+	if n == nil {
+		return 0
+	}
+	return *n
+}
+
+// state colours a view's config_state: ok is fine, disabled is quiet, and anything else
+// is what is wrong, in bad.
+func state(s, bad string) string {
+	switch s {
+	case "ok":
+		return kit.ToneOK
+	case "disabled":
+		return kit.ToneQuiet
+	}
+	return bad
+}
+
+// AccessPolicies is the access policy in force: one document, applied with the CLI.
+var AccessPolicies = kit.List[models.AccessPolicy]{
+	Key:     "access-policies",
+	Title:   "Access policy",
+	Scope:   ConfigRead,
+	Columns: []string{"Applied", "Default", "Policy"},
+	Cells: func(p models.AccessPolicy) []kit.Cell {
+		verdict, tone := "allow", kit.ToneWarn
+		if p.DeniesByDefault {
+			verdict, tone = "deny", kit.ToneOK
+		}
+		return []kit.Cell{
+			kit.Time(p.AppliedAt).Lines(lines, count(p.LineCount)), kit.Badges(verdict).Translated().In(tone),
+			kit.Cut(&p.Document, 90),
+		}
+	},
+	Hints: map[int]string{
+		1: "What happens to a request no rule matched. Absent means allow",
+		2: "Applied verbatim with `signari policy apply`, which runs the document’s own tests before installing it",
+	},
+	Order:       []kit.Order{{Column: "org_id"}},
+	Sortable:    -1,
+	Sorts:       map[int]kit.By{0: {Column: "applied_at"}},
+	Words:       []string{"deny", "allow", lines},
+	Empty:       "No access policy is in force",
+	EmptyDetail: "Every client is open to every user. That may be correct — if not, write one and apply it with `signari policy apply`.",
+}
+
+// tokenStates are the states core_v1.admin_tokens works out, as the filter offers them.
+var tokenStates = []kit.Option{
+	{Value: "active", Label: "active"},
+	{Value: "expiring soon", Label: "expiring soon"},
+	{Value: "never used", Label: "never used"},
+	{Value: "expired", Label: "expired"},
+	{Value: "revoked", Label: "revoked"},
+}
+
+// AdminTokens are the Admin API credentials scoped to the organisation. A deployment-wide
+// token has no organisation, so no organisation's screen shows it.
+var AdminTokens = kit.List[models.AdminToken]{
+	Key:     "admin-tokens",
+	Title:   "Admin tokens",
+	Scope:   TokensRead,
+	Columns: []string{"State", "Name", "Scopes", "Last used", "Expires", "Created"},
+	Hidden:  1,
+	Cells: func(t models.AdminToken) []kit.Cell {
+		tone, expires := kit.ToneQuiet, kit.ToneQuiet
+		switch t.State {
+		case "active":
+			tone = kit.ToneOK
+		case "expiring soon":
+			tone, expires = kit.ToneWarn, kit.ToneWarn
+		case "never used":
+			tone = kit.ToneWarn
+		}
+		return []kit.Cell{
+			kit.Badges(t.State).Translated().In(tone), kit.Text(t.Name), kit.Badges(t.Scopes...),
+			kit.OptionalTime(t.LastUsedAt, never), kit.OptionalTime(t.ExpiresAt, never).In(expires), kit.Time(t.CreatedAt),
+		}
+	},
+	Hints:   map[int]string{2: "What this credential may do. A token holding fewer scopes is less to lose if it leaks"},
+	Search:  []string{"name"},
+	Filters: []kit.Filter[models.AdminToken]{{Key: "state", Label: "State", Column: "state", Options: tokenStates}},
+	Order:   []kit.Order{{Column: "created_at", Desc: true}, {Column: "id", Desc: true}},
+	// Created, the column the list starts ordered by, is hidden until asked for, so no
+	// arrow shows the order until the operator picks one.
+	Sortable: -1,
+	Sorts: map[int]kit.By{
+		0: {Column: "state"}, 1: {Column: "name"}, 3: {Column: "last_used_at", Nulls: true},
+		4: {Column: "expires_at", Nulls: true}, 5: {Column: "created_at"},
+	},
+	Empty:       "No admin tokens for this organisation",
+	EmptyDetail: "Mint one with `signari admin-token create -org <uuid>`. Deployment-wide tokens are not listed here.",
+}
+
+// AuthorizationModels is the relationship model the organisation's applications ask about.
+var AuthorizationModels = kit.List[models.AuthorizationModel]{
+	Key:     "authorization-models",
+	Title:   "Authorization model",
+	Scope:   ConfigRead,
+	Columns: []string{"Set", "Model"},
+	Cells: func(m models.AuthorizationModel) []kit.Cell {
+		return []kit.Cell{kit.Time(m.UpdatedAt).Lines(lines, count(m.LineCount)), kit.Cut(&m.Source, 90)}
+	},
+	Hints:       map[int]string{1: "Set verbatim with `signari authz set-model`, which runs its own tests first"},
+	Order:       []kit.Order{{Column: "org_id"}},
+	Sortable:    -1,
+	Sorts:       map[int]kit.By{0: {Column: "updated_at"}},
+	Words:       []string{lines},
+	Empty:       "No authorization model is set",
+	EmptyDetail: "Nothing is permitted: every question an application asks is answered no, and an application with no way to tell that from a refusal cannot say why.",
+}
+
+// IdentityProviders are the other places people sign in from.
+var IdentityProviders = kit.List[models.IdentityProvider]{
+	Key:     "identity-providers",
+	Title:   "Sign-in providers",
+	Scope:   ConfigRead,
+	Columns: []string{"State", "Provider", "Kind", "Sign-up", "Linking", "Trusts email", "Issuer"},
+	Hidden:  1,
+	Cells: func(p models.IdentityProvider) []kit.Cell {
+		return []kit.Cell{
+			kit.Badges(p.ConfigState).In(state(p.ConfigState, kit.ToneBad)), kit.Text(p.DisplayName).With(p.Slug),
+			kit.Badges(p.Kind), kit.Bool(p.AllowSignup), kit.Bool(p.AllowLinking), kit.Bool(p.TrustEmailVerification),
+			kit.Cut(p.Issuer, 40),
+		}
+	},
+	Hints: map[int]string{
+		3: "Whether a person with no account here can create one through this provider",
+		4: "Whether an existing account can attach this provider. Linking is by (provider, subject) only — there is no email-matching path at any setting",
+		5: "Only turn this on for a provider you know verifies addresses. Sign-up refuses without it",
+	},
+	Search:      []string{"display_name", "slug"},
+	Order:       []kit.Order{{Column: "config_state"}, {Column: "id"}},
+	Sortable:    0,
+	Sorts:       map[int]kit.By{1: {Column: "display_name"}, 2: {Column: "kind"}},
+	Empty:       "No external sign-in providers",
+	EmptyDetail: "Add one with `signari idp add`.",
+}
+
+// LogoutDeliveries are the back-channel logout notices owed to relying parties, and how
+// their delivery went. The menu counts the ones that gave up.
+var LogoutDeliveries = kit.List[models.LogoutDelivery]{
+	Key:     "logout-deliveries",
+	Title:   "Logout deliveries",
+	Scope:   ConfigRead,
+	Columns: []string{"Status", "Relying party", "Wrong for", "Tries", "Last error", "Endpoint", "Queued", "Delivered"},
+	Hidden:  3,
+	Cells: func(d models.LogoutDelivery) []kit.Cell {
+		status, wrong := kit.ToneBad, kit.ToneBad
+		switch d.Status {
+		case "delivered":
+			status, wrong = kit.ToneOK, kit.ToneQuiet
+		case "pending":
+			status = kit.ToneWarn
+		}
+		// How long the relying party has been wrong: until the notice arrived, or until now.
+		end := time.Now()
+		if d.DeliveredAt != nil {
+			end = *d.DeliveredAt
+		}
+		tries := kit.ToneQuiet
+		if d.Attempts >= 8 {
+			tries = kit.ToneBad
+		}
+		client := ""
+		if d.ClientID != nil {
+			client = *d.ClientID
+		}
+		return []kit.Cell{
+			kit.Badges(d.Status).Translated().In(status), kit.Optional(d.ClientName, "").With(client),
+			kit.Lasted(end.Sub(d.QueuedAt)).In(wrong), kit.Number(d.Attempts).In(tries), kit.Cut(d.LastError, 60),
+			kit.Cut(d.BackchannelLogoutURI, 40).Or(notRegistered), kit.Time(d.QueuedAt), kit.OptionalTime(d.DeliveredAt, ""),
+		}
+	},
+	Search: []string{"client_id"},
+	Filters: []kit.Filter[models.LogoutDelivery]{
+		{Key: "status", Label: "Status", Column: "status", Options: []kit.Option{
+			{Value: "parked", Label: "Parked (gave up)"}, {Value: "pending", Label: "Pending"}, {Value: "delivered", Label: "Delivered"},
+		}},
+		{Key: "unreachable", Label: "No endpoint registered", When: func(q *model.Builder[models.LogoutDelivery]) *model.Builder[models.LogoutDelivery] {
+			return q.WhereNull("backchannel_logout_uri")
+		}},
+	},
+	Order:    []kit.Order{{Column: "queued_at", Desc: true}, {Column: "id", Desc: true}},
+	Sortable: -1,
+	Sorts: map[int]kit.By{
+		0: {Column: "status"}, 1: {Column: "client_name"}, 6: {Column: "queued_at"}, 7: {Column: "delivered_at", Nulls: true},
+	},
+	Words:       []string{"delivered", "pending", "parked"},
+	Empty:       "No logout notices yet",
+	EmptyDetail: "Every relying party that saw a session gets a back-channel logout notice when that session ends. Their delivery state appears here.",
+}
+
+// Parked counts the logout notices that gave up, for the menu.
+func Parked(ctx context.Context) (int, error) {
+	return model.Query[models.LogoutDelivery]().Where("status", "=", "parked").Count(ctx)
+}
+
+// RadiusClients are the network devices that may ask the RADIUS listener.
+var RadiusClients = kit.List[models.RadiusClient]{
+	Key:     "radius-clients",
+	Title:   "RADIUS clients",
+	Scope:   ConfigRead,
+	Columns: []string{"State", "Device", "Source range", "Created"},
+	Hidden:  1,
+	Cells: func(c models.RadiusClient) []kit.Cell {
+		return []kit.Cell{
+			kit.Badges(c.ConfigState).In(state(c.ConfigState, kit.ToneBad)), kit.Text(c.Name), kit.Badges(c.Network),
+			kit.Time(c.CreatedAt),
+		}
+	},
+	Hints:       map[int]string{2: "Requests from outside this range get no reply at all — answering would confirm a RADIUS server is here"},
+	Search:      []string{"name"},
+	Order:       []kit.Order{{Column: "config_state"}, {Column: "id"}},
+	Sortable:    0,
+	Sorts:       map[int]kit.By{1: {Column: "name"}, 3: {Column: "created_at"}},
+	Empty:       "No RADIUS clients",
+	EmptyDetail: "Register one with `signari radius add-client`. The listener refuses to start without any: a server that trusts everybody is an authentication oracle for the whole network.",
+}
+
+// Relations are the relations held directly, while they last.
+var Relations = kit.List[models.Relation]{
+	Key:     "relations",
+	Title:   "Relations",
+	Scope:   RelationsRead,
+	Columns: []string{"Subject", "Relation", "Object", "Granted", "Expires"},
+	Cells: func(r models.Relation) []kit.Cell {
+		return []kit.Cell{
+			kit.Text(r.SubjectType + ":" + r.SubjectID), kit.Badges(r.Relation), kit.Text(r.ObjectType + ":" + r.ObjectID),
+			kit.Time(r.GrantedAt), kit.OptionalTime(r.ExpiresAt, never),
+		}
+	},
+	Search:      []string{"subject_id", "relation", "object_id"},
+	Order:       []kit.Order{{Column: "id", Desc: true}},
+	Sortable:    -1,
+	Sorts:       map[int]kit.By{3: {Column: "granted_at"}, 4: {Column: "expires_at", Nulls: true}},
+	Empty:       "No relations are held",
+	EmptyDetail: "Nobody holds anything directly. Somebody can still hold a relation through a parent or a team, which has no row of its own here.",
+}
+
+// samlStates are the states core_v1.saml_providers works out, as the filter offers them.
+var samlStates = []kit.Option{
+	{Value: "ok", Label: "ok"},
+	{Value: "signing required, no certificate", Label: "signing required, no certificate"},
+	{Value: "logout configured, no certificate", Label: "logout configured, no certificate"},
+	{Value: "disabled", Label: "disabled"},
+}
+
+// What a SAML provider's NameID means for the people signing in to it.
+const (
+	pairwise    = "Pairwise: this provider cannot correlate its users with any other"
+	notPairwise = "Not pairwise: the identifier is shared, and changing it creates a new account"
+)
+
+// SamlProviders are the service providers people sign in to over SAML.
+var SamlProviders = kit.List[models.SamlProvider]{
+	Key:     "saml-providers",
+	Title:   "SAML providers",
+	Scope:   ConfigRead,
+	Columns: []string{"State", "Service provider", "NameID", "Signed requests", "Encrypted", "Single logout", "Created"},
+	Hidden:  1,
+	Cells: func(p models.SamlProvider) []kit.Cell {
+		nameID := kit.Badges(p.NameIDFormat).In(kit.ToneWarn).Hinted(notPairwise)
+		if p.NameIDFormat == "persistent" {
+			nameID = kit.Badges(p.NameIDFormat).In(kit.ToneOK).Hinted(pairwise)
+		}
+		return []kit.Cell{
+			kit.Badges(p.ConfigState).Translated().In(state(p.ConfigState, kit.ToneBad)), kit.Text(p.DisplayName).With(p.EntityID),
+			nameID, kit.Bool(p.WantAuthnRequestsSigned), kit.Bool(p.AssertionsEncrypted),
+			kit.Cut(p.LogoutURL, 40).Or(notConfigured), kit.Time(p.CreatedAt),
+		}
+	},
+	Hints:       map[int]string{4: "Assertions are encrypted to this provider’s certificate, on top of TLS"},
+	Search:      []string{"display_name", "entity_id"},
+	Filters:     []kit.Filter[models.SamlProvider]{{Key: "state", Label: "State", Column: "config_state", Options: samlStates}},
+	Order:       []kit.Order{{Column: "config_state"}, {Column: "id"}},
+	Sortable:    0,
+	Sorts:       map[int]kit.By{1: {Column: "display_name"}, 6: {Column: "created_at"}},
+	Words:       []string{pairwise, notPairwise},
+	Empty:       "No SAML service providers",
+	EmptyDetail: "Register one with `signari saml add-sp`.",
+}
+
+// ScimTargets are the systems people are provisioned out to.
+var ScimTargets = kit.List[models.ScimTarget]{
+	Key:     "scim-targets",
+	Title:   "Provisioning",
+	Scope:   ConfigRead,
+	Columns: []string{"State", "Target", "Users", "Still active", "On deactivate", "Last sync"},
+	Cells: func(t models.ScimTarget) []kit.Cell {
+		still := kit.ToneQuiet
+		if t.PendingDeactivations > 0 {
+			still = kit.ToneBad
+		}
+		return []kit.Cell{
+			kit.Badges(t.ConfigState).In(state(t.ConfigState, kit.ToneWarn)), kit.Text(t.DisplayName).With(t.BaseURL),
+			kit.Number(t.LinkedUsers), kit.Number(t.PendingDeactivations).In(still), kit.Badges(t.OnDeactivate),
+			kit.OptionalTime(t.LastSyncedAt, never),
+		}
+	},
+	Hints:       map[int]string{3: "Users deactivated here who are still active at the target. `signari scim verify` reads each one back to confirm"},
+	Search:      []string{"display_name", "slug", "base_url"},
+	Order:       []kit.Order{{Column: "config_state"}, {Column: "id"}},
+	Sortable:    0,
+	Sorts:       map[int]kit.By{1: {Column: "display_name"}, 2: {Column: "linked_users"}},
+	Empty:       "No provisioning targets",
+	EmptyDetail: "Add one with `signari scim add`.",
+}
+
 // Screen is what the routes and the tests need of a list, whatever its rows.
 type Screen interface {
 	Index(r *web.Request) *web.Response
@@ -172,22 +497,32 @@ type Screen interface {
 	Check() error
 }
 
-// All are the read-only screens, in the menu's order.
-var All = []Screen{AuditEvents, Sessions, Attributes, ClaimMappers, Directories, ScimSources, Scopes}
+// All are the read-only screens.
+var All = []Screen{
+	AuditEvents, Sessions, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
+	AccessPolicies, AdminTokens, AuthorizationModels, IdentityProviders, LogoutDeliveries, RadiusClients, Relations,
+	SamlProviders, ScimTargets,
+}
 
-// Menu is the console's menu: Users first, then the trail and the sessions, then the
-// configuration, each entry shown only to the roles that read it.
+// item is a list's entry in the menu.
+func item[T any](l kit.List[T]) kit.Item { return kit.Item{Key: l.Key, Label: l.Title, Scope: l.Scope} }
+
+// Menu is the console's menu in the PHP console's order, which is Filament's: entries with
+// no group first, by their navigation sort (the dashboard's is -2, one with none is -1,
+// Users is 1 and Clients 2), then the groups in the order their first entry was found;
+// within a sort, the order the resources were discovered in, their folders' names. So
+// Logout delivery comes before Users, and Configuration before Activity. Each entry is
+// shown only to the roles that read it.
 var Menu = []kit.Group{
-	{Items: []kit.Item{{Key: "users", Label: "Users", Scope: users.Scope}}},
-	{Label: "Activity", Items: []kit.Item{
-		{Key: AuditEvents.Key, Label: AuditEvents.Title, Scope: AuditEvents.Scope},
-		{Key: Sessions.Key, Label: Sessions.Title, Scope: Sessions.Scope},
+	{Items: []kit.Item{
+		{Key: home.Key, Href: "/", Label: "Dashboard"},
+		{Key: LogoutDeliveries.Key, Label: "Logout delivery", Scope: LogoutDeliveries.Scope, Count: Parked},
+		{Key: "users", Label: "Users", Scope: users.Scope},
 	}},
 	{Label: "Configuration", Items: []kit.Item{
-		{Key: Attributes.Key, Label: Attributes.Title, Scope: Attributes.Scope},
-		{Key: ClaimMappers.Key, Label: ClaimMappers.Title, Scope: ClaimMappers.Scope},
-		{Key: Directories.Key, Label: Directories.Title, Scope: Directories.Scope},
-		{Key: ScimSources.Key, Label: ScimSources.Title, Scope: ScimSources.Scope},
-		{Key: Scopes.Key, Label: Scopes.Title, Scope: Scopes.Scope},
+		item(AccessPolicies), item(AdminTokens), item(Attributes), item(AuthorizationModels), item(ClaimMappers),
+		item(Directories), item(IdentityProviders), item(RadiusClients), item(Relations), item(SamlProviders),
+		item(ScimSources), item(ScimTargets), item(Scopes),
 	}},
+	{Label: "Activity", Items: []kit.Item{item(AuditEvents), item(Sessions)}},
 }

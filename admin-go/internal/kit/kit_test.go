@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.laravel.com/model"
 )
 
 func TestASearchMatchesItself(t *testing.T) {
@@ -56,18 +58,46 @@ func TestALinkStaysOnThisConsole(t *testing.T) {
 
 func TestALinkKeepsWhatTheRequestAskedFor(t *testing.T) {
 	l := List[struct{}]{Key: "scopes"}
-	query := url.Values{"q": {"a b"}, "cursor": {"c"}, "columns": {"all"}}
-	if got := l.link(query, "direction", "desc", false); got != "/scopes?columns=all&direction=desc&q=a+b" {
+	query := url.Values{"q": {"a b"}, "cursor": {"c"}, "page": {"3"}, "columns": {"all"}, "state": {"ok"}}
+	if got := l.link(query, false, "direction", "desc"); got != "/scopes?columns=all&direction=desc&q=a+b&state=ok" {
 		t.Errorf("a new order links to %q, want the first page of it", got)
 	}
-	if got := l.link(query, "columns", "", true); got != "/scopes?cursor=c&q=a+b" {
+	if got := l.link(query, false, "sort", "2", "direction", "asc"); got != "/scopes?columns=all&direction=asc&q=a+b&sort=2&state=ok" {
+		t.Errorf("ordering by another column links to %q", got)
+	}
+	if got := l.link(query, true, "columns", ""); got != "/scopes?cursor=c&page=3&q=a+b&state=ok" {
 		t.Errorf("fewer columns links to %q, want the same page", got)
 	}
-	if got := l.link(url.Values{"columns": {"all"}}, "columns", "", true); got != "/scopes" {
+	if got := l.link(url.Values{"columns": {"all"}}, true, "columns", ""); got != "/scopes" {
 		t.Errorf("nothing left links to %q", got)
 	}
 	if query.Get("cursor") != "c" {
 		t.Error("a link changed the request's own query")
+	}
+}
+
+func TestOnlyAColumnTheScreenOffersIsOrderedBy(t *testing.T) {
+	l := List[struct{}]{Sorts: map[int]By{2: {Column: "name"}, 3: {Column: "last_used_at", Nulls: true}}}
+	if i, by := l.sortedBy("3"); i != 3 || by.Column != "last_used_at" || !by.Nulls {
+		t.Errorf("sort=3 is column %d by %+v", i, by)
+	}
+	for _, value := range []string{"", "1", "-1", "2 ", "name", "99"} {
+		if i, _ := l.sortedBy(value); i != -1 {
+			t.Errorf("sort=%q orders by column %d", value, i)
+		}
+	}
+}
+
+func TestALengthOfTimeIsWrittenAsAnInterval(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		5*time.Minute + 12*time.Second + 400*time.Millisecond: "00:05:12",
+		26*time.Hour + 3*time.Minute:                          "1 day 02:03:00",
+		50*time.Hour + 4*time.Second:                          "2 days 02:00:04",
+		-time.Second:                                          "00:00:00",
+	} {
+		if got := Lasted(d).Text; got != want {
+			t.Errorf("%v is written %q, want %q", d, got, want)
+		}
 	}
 }
 
@@ -89,6 +119,27 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 		"sortable hidden":   func(l *List[struct{}]) { l.Hidden = 1; l.Sortable = 1 },
 		"all hidden":        func(l *List[struct{}]) { l.Hidden = 2; l.Sortable = -1 },
 		"no role":           func(l *List[struct{}]) { l.Scope = "" },
+		"sort past end":     func(l *List[struct{}]) { l.Sorts = map[int]By{2: {Column: "x"}} },
+		"sort twice":        func(l *List[struct{}]) { l.Sorts = map[int]By{0: {Column: "x"}} },
+		"sort by nothing":   func(l *List[struct{}]) { l.Sorts = map[int]By{1: {}} },
+		"hint past end":     func(l *List[struct{}]) { l.Hints = map[int]string{2: "x"} },
+		"filter no label": func(l *List[struct{}]) {
+			l.Filters = []Filter[struct{}]{{Key: "k", Column: "c", Options: []Option{{"a", "A"}}}}
+		},
+		"filter on q": func(l *List[struct{}]) {
+			l.Filters = []Filter[struct{}]{{Key: "q", Label: "Q", Column: "c", Options: []Option{{"a", "A"}}}}
+		},
+		"filter no values": func(l *List[struct{}]) { l.Filters = []Filter[struct{}]{{Key: "k", Label: "K", Column: "c"}} },
+		"filter no column": func(l *List[struct{}]) {
+			l.Filters = []Filter[struct{}]{{Key: "k", Label: "K", Options: []Option{{"a", "A"}}}}
+		},
+		"filter both kinds": func(l *List[struct{}]) {
+			l.Filters = []Filter[struct{}]{{Key: "k", Label: "K", Column: "c", Options: []Option{{"a", "A"}}, When: func(b *model.Builder[struct{}]) *model.Builder[struct{}] { return b }}}
+		},
+		"filter twice": func(l *List[struct{}]) {
+			f := Filter[struct{}]{Key: "k", Label: "K", Column: "c", Options: []Option{{"a", "A"}}}
+			l.Filters = []Filter[struct{}]{f, f}
+		},
 	} {
 		l := good
 		broken(&l)

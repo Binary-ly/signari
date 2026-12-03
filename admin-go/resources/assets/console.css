@@ -109,6 +109,16 @@ table.list { width: 100%; border-collapse: collapse; }
 .list th a.sort:hover { color: var(--text); }
 .list time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .list td .badge { margin-block: 2px; }
+.list td.num { text-align: end; font-variant-numeric: tabular-nums; }
+.list td .ok { color: var(--ok); }
+.list td .warn { color: var(--warn); }
+.list td .bad { color: var(--bad); }
+.list td .quiet { color: var(--faint); }
+.toolbar .pick { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); white-space: nowrap; }
+.side a .count { margin-inline-start: 6px; padding: 0 6px; }
+.account { display: flex; align-items: center; gap: 16px; padding: 20px 24px; max-width: 640px; }
+.account h2 { font-size: 17px; }
+.account form { margin-inline-start: auto; }
 .empty { padding: 56px 24px; text-align: center; }
 .empty h2 { font-size: 17px; }
 .empty p { margin: 8px auto 0; max-width: 60ch; color: var(--text-2); }

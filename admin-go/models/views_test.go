@@ -26,14 +26,20 @@ var fits = map[string][]string{
 	"bool":              {"boolean"},
 	"time.Time":         {"timestamp with time zone"},
 	"db.JSON[[]string]": {"jsonb"},
+	"models.Words":      {"ARRAY"},
+}
+
+// every is each read model the console has.
+var every = []viewModel{
+	models.Organization{}, models.User{}, models.AuditEvent{}, models.Session{}, models.DirectorySource{},
+	models.ScimSource{}, models.Attribute{}, models.ClaimMapper{}, models.Scope{}, models.ConfigStatus{},
+	models.AccessPolicy{}, models.AdminToken{}, models.AuthorizationModel{}, models.IdentityProvider{},
+	models.LogoutDelivery{}, models.RadiusClient{}, models.Relation{}, models.SamlProvider{}, models.ScimTarget{},
 }
 
 func TestEachModelIsItsViewsColumns(t *testing.T) {
 	m := spiketest.Maintenance(t)
-	for _, model := range []viewModel{
-		models.Organization{}, models.User{}, models.AuditEvent{}, models.Session{}, models.DirectorySource{},
-		models.ScimSource{}, models.Attribute{}, models.ClaimMapper{}, models.Scope{},
-	} {
+	for _, model := range every {
 		schema, view, _ := strings.Cut(model.TableName(), ".")
 		columns := map[string]string{}
 		rows, err := m.Query(`select column_name, data_type from information_schema.columns
@@ -78,17 +84,31 @@ func TestEachModelIsItsViewsColumns(t *testing.T) {
 // The ORM takes each model: it keys a model by its field named ID, and refuses, with a
 // panic on the first query, one that has none.
 func TestTheORMTakesEachModel(t *testing.T) {
-	for name, query := range map[string]func(){
-		"Organization":    func() { model.Query[models.Organization]() },
-		"User":            func() { model.Query[models.User]() },
-		"AuditEvent":      func() { model.Query[models.AuditEvent]() },
-		"Session":         func() { model.Query[models.Session]() },
-		"DirectorySource": func() { model.Query[models.DirectorySource]() },
-		"ScimSource":      func() { model.Query[models.ScimSource]() },
-		"Attribute":       func() { model.Query[models.Attribute]() },
-		"ClaimMapper":     func() { model.Query[models.ClaimMapper]() },
-		"Scope":           func() { model.Query[models.Scope]() },
-	} {
+	queries := map[string]func(){
+		"Organization":       func() { model.Query[models.Organization]() },
+		"User":               func() { model.Query[models.User]() },
+		"AuditEvent":         func() { model.Query[models.AuditEvent]() },
+		"Session":            func() { model.Query[models.Session]() },
+		"DirectorySource":    func() { model.Query[models.DirectorySource]() },
+		"ScimSource":         func() { model.Query[models.ScimSource]() },
+		"Attribute":          func() { model.Query[models.Attribute]() },
+		"ClaimMapper":        func() { model.Query[models.ClaimMapper]() },
+		"Scope":              func() { model.Query[models.Scope]() },
+		"ConfigStatus":       func() { model.Query[models.ConfigStatus]() },
+		"AccessPolicy":       func() { model.Query[models.AccessPolicy]() },
+		"AdminToken":         func() { model.Query[models.AdminToken]() },
+		"AuthorizationModel": func() { model.Query[models.AuthorizationModel]() },
+		"IdentityProvider":   func() { model.Query[models.IdentityProvider]() },
+		"LogoutDelivery":     func() { model.Query[models.LogoutDelivery]() },
+		"RadiusClient":       func() { model.Query[models.RadiusClient]() },
+		"Relation":           func() { model.Query[models.Relation]() },
+		"SamlProvider":       func() { model.Query[models.SamlProvider]() },
+		"ScimTarget":         func() { model.Query[models.ScimTarget]() },
+	}
+	if len(queries) != len(every) {
+		t.Fatalf("%d models are checked against their views and %d here: name each in both", len(every), len(queries))
+	}
+	for name, query := range queries {
 		func() {
 			defer func() {
 				if refused := recover(); refused != nil {
@@ -108,6 +128,9 @@ func TestNoCredentialIsAColumnOfWhatTheConsoleReads(t *testing.T) {
 	for view, secret := range map[string]string{
 		"directory_sources": "credentials_enc",
 		"scim_sources":      "token_hash",
+		"admin_tokens":      "token_hash",
+		"radius_clients":    "secret_enc",
+		"scim_targets":      "token",
 	} {
 		var n int
 		if err := m.QueryRow(`select count(*) from information_schema.columns

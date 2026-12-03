@@ -1,6 +1,7 @@
 package lists_test
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
@@ -24,38 +25,84 @@ type declared struct {
 	Search   []string
 	Sortable int
 	First    kit.Order
+	// Sortables are the indexes of every column the operator may order by.
+	Sortables []int
+	// Filters are the filters' keys, a choice's column after it.
+	Filters []string
 }
 
 func of[T any](l kit.List[T]) declared {
-	return declared{l.Scope, l.Columns, l.Hidden, l.Search, l.Sortable, l.Order[0]}
+	sortables := slices.Sorted(maps.Keys(l.Sorts))
+	if l.Sortable >= 0 {
+		sortables = slices.Sorted(slices.Values(append(sortables, l.Sortable)))
+	}
+	var filters []string
+	for _, f := range l.Filters {
+		if f.When != nil {
+			filters = append(filters, f.Key)
+		} else {
+			filters = append(filters, f.Key+"="+f.Column)
+		}
+	}
+	return declared{l.Scope, l.Columns, l.Hidden, l.Search, l.Sortable, l.Order[0], sortables, filters}
 }
 
 // Each screen is the PHP console's resource of the same name, as its table() and
-// $readScope declare it in admin/app/Filament/Resources: the role, the columns' labels in
-// order (those toggled off by default last, and hidden), the searchable columns, the
-// sortable one, and the default sort.
+// $readScope or canViewAny() declare it in admin/app/Filament/Resources: the role, the
+// columns' labels in order (those toggled off by default last, and hidden), the
+// searchable columns, the column the default sort is on when it is shown, the default
+// sort, every sortable column, and the filters.
 func TestEachScreenIsThePHPScreen(t *testing.T) {
 	for name, c := range map[string]struct{ got, php declared }{
 		"AuditEventResource": {of(lists.AuditEvents), declared{
-			"audit:read", []string{"When", "What", "About", "Client", "Request"}, 1, nil, -1, kit.Order{Column: "id", Desc: true}}},
+			"audit:read", []string{"When", "What", "About", "Client", "Request"}, 1, nil, -1, kit.Order{Column: "id", Desc: true}, nil, nil}},
 		"SessionResource": {of(lists.Sessions), declared{
-			"users:read", []string{"Person", "Signed in", "How", "Ends", "Live", "Browser"}, 1, nil, 1, kit.Order{Column: "auth_time", Desc: true}}},
+			"users:read", []string{"Person", "Signed in", "How", "Ends", "Live", "Browser"}, 1, nil, 1, kit.Order{Column: "auth_time", Desc: true}, []int{1}, nil}},
 		"DirectoryResource": {of(lists.Directories), declared{
-			"config:read", []string{"Directory", "Kind", "Enabled", "Dry run", "Last sync", "Last error"}, 0, []string{"slug", "display_name"}, -1, kit.Order{Column: "slug"}}},
+			"config:read", []string{"Directory", "Kind", "Enabled", "Dry run", "Last sync", "Last error"}, 0, []string{"slug", "display_name"}, -1, kit.Order{Column: "slug"}, nil, nil}},
 		"ScimSourceResource": {of(lists.ScimSources), declared{
-			"config:read", []string{"Source", "Enabled", "When it deletes somebody", "Last heard from"}, 0, []string{"slug", "display_name"}, -1, kit.Order{Column: "slug"}}},
+			"config:read", []string{"Source", "Enabled", "When it deletes somebody", "Last heard from"}, 0, []string{"slug", "display_name"}, -1, kit.Order{Column: "slug"}, nil, nil}},
 		"AttributeResource": {of(lists.Attributes), declared{
-			"config:read", []string{"Attribute", "Shown as", "Type", "Personal", "They may change it", "Required"}, 0, []string{"name"}, 0, kit.Order{Column: "name"}}},
+			"config:read", []string{"Attribute", "Shown as", "Type", "Personal", "They may change it", "Required"}, 0, []string{"name"}, 0, kit.Order{Column: "name"}, []int{0}, nil}},
 		"ClaimMapperResource": {of(lists.ClaimMappers), declared{
-			"config:read", []string{"Claim", "From", "Attribute", "Goes into", "Needs scope", "Client"}, 0, []string{"claim_name"}, 0, kit.Order{Column: "claim_name"}}},
+			"config:read", []string{"Claim", "From", "Attribute", "Goes into", "Needs scope", "Client"}, 0, []string{"claim_name"}, 0, kit.Order{Column: "claim_name"}, []int{0}, nil}},
 		"ScopeResource": {of(lists.Scopes), declared{
-			"config:read", []string{"Scope", "Shown as", "Description", "Advertised"}, 0, []string{"name"}, 0, kit.Order{Column: "name"}}},
+			"config:read", []string{"Scope", "Shown as", "Description", "Advertised"}, 0, []string{"name"}, 0, kit.Order{Column: "name"}, []int{0}, nil}},
+		// No defaultSort: Filament orders by the key, which is the organisation.
+		"AccessPolicyResource": {of(lists.AccessPolicies), declared{
+			"config:read", []string{"Applied", "Default", "Policy"}, 0, nil, -1, kit.Order{Column: "org_id"}, []int{0}, nil}},
+		"AdminTokenResource": {of(lists.AdminTokens), declared{
+			"tokens:read", []string{"State", "Name", "Scopes", "Last used", "Expires", "Created"}, 1, []string{"name"}, -1,
+			kit.Order{Column: "created_at", Desc: true}, []int{0, 1, 3, 4, 5}, []string{"state=state"}}},
+		"AuthorizationModelResource": {of(lists.AuthorizationModels), declared{
+			"config:read", []string{"Set", "Model"}, 0, nil, -1, kit.Order{Column: "org_id"}, []int{0}, nil}},
+		"IdentityProviderResource": {of(lists.IdentityProviders), declared{
+			"config:read", []string{"State", "Provider", "Kind", "Sign-up", "Linking", "Trusts email", "Issuer"}, 1, []string{"display_name", "slug"}, 0,
+			kit.Order{Column: "config_state"}, []int{0, 1, 2}, nil}},
+		"LogoutDeliveryResource": {of(lists.LogoutDeliveries), declared{
+			"config:read", []string{"Status", "Relying party", "Wrong for", "Tries", "Last error", "Endpoint", "Queued", "Delivered"}, 3, []string{"client_id"}, -1,
+			kit.Order{Column: "queued_at", Desc: true}, []int{0, 1, 6, 7}, []string{"status=status", "unreachable"}}},
+		"RadiusClientResource": {of(lists.RadiusClients), declared{
+			"config:read", []string{"State", "Device", "Source range", "Created"}, 1, []string{"name"}, 0, kit.Order{Column: "config_state"}, []int{0, 1, 3}, nil}},
+		"RelationResource": {of(lists.Relations), declared{
+			"relations:read", []string{"Subject", "Relation", "Object", "Granted", "Expires"}, 0, []string{"subject_id", "relation", "object_id"}, -1,
+			kit.Order{Column: "id", Desc: true}, []int{3, 4}, nil}},
+		"SamlProviderResource": {of(lists.SamlProviders), declared{
+			"config:read", []string{"State", "Service provider", "NameID", "Signed requests", "Encrypted", "Single logout", "Created"}, 1, []string{"display_name", "entity_id"}, 0,
+			kit.Order{Column: "config_state"}, []int{0, 1, 6}, []string{"state=config_state"}}},
+		"ScimTargetResource": {of(lists.ScimTargets), declared{
+			"config:read", []string{"State", "Target", "Users", "Still active", "On deactivate", "Last sync"}, 0, []string{"display_name", "slug", "base_url"}, 0,
+			kit.Order{Column: "config_state"}, []int{0, 1, 2}, nil}},
 	} {
 		got, php := c.got, c.php
 		if got.Scope != php.Scope || !slices.Equal(got.Columns, php.Columns) || got.Hidden != php.Hidden ||
-			!slices.Equal(got.Search, php.Search) || got.Sortable != php.Sortable || got.First != php.First {
+			!slices.Equal(got.Search, php.Search) || got.Sortable != php.Sortable || got.First != php.First ||
+			!slices.Equal(got.Sortables, php.Sortables) || !slices.Equal(got.Filters, php.Filters) {
 			t.Errorf("%s:\n got %+v\nPHP %+v", name, got, php)
 		}
+	}
+	if want := 16; len(lists.All) != want {
+		t.Errorf("%d read-only screens, want %d: each needs its row above", len(lists.All), want)
 	}
 }
 
@@ -65,15 +112,45 @@ func TestTheMenuIsTheScreens(t *testing.T) {
 	for _, screen := range lists.All {
 		routed = append(routed, screen.Path())
 	}
-	routed = append(routed, "/users")
+	routed = append(routed, "/users", "/")
 	for _, g := range lists.Menu {
 		for _, item := range g.Items {
-			offered = append(offered, "/"+item.Key)
+			href := item.Href
+			if href == "" {
+				href = "/" + item.Key
+			}
+			offered = append(offered, href)
 		}
 	}
 	slices.Sort(routed)
 	slices.Sort(offered)
 	if !slices.Equal(routed, offered) {
 		t.Errorf("the routes are %v, the menu offers %v", routed, offered)
+	}
+}
+
+// The menu is in the PHP console's order, as Filament's NavigationManager sorts it (read
+// in admin/vendor/filament/filament/src/Navigation/NavigationManager.php): ungrouped first,
+// each group by its entries' navigation sort, an entry with none counting as -1, then in
+// the order the resources were discovered, which is their folders' names; the groups in
+// the order their first entry comes. The screens not ported yet are left out.
+func TestTheMenuIsInThePHPConsolesOrder(t *testing.T) {
+	want := [][]string{
+		{"", "Dashboard", "Logout delivery", "Users"},
+		{"Configuration", "Access policy", "Admin tokens", "Attributes", "Authorization model", "Claim mappers",
+			"Directories", "Sign-in providers", "RADIUS clients", "Relations", "SAML providers", "Inbound SCIM",
+			"Provisioning", "Scopes"},
+		{"Activity", "Audit trail", "Sessions"},
+	}
+	var got [][]string
+	for _, g := range lists.Menu {
+		labels := []string{g.Label}
+		for _, item := range g.Items {
+			labels = append(labels, item.Label)
+		}
+		got = append(got, labels)
+	}
+	if !slices.EqualFunc(got, want, slices.Equal[[]string]) {
+		t.Errorf("the menu is\n %q\nwant\n %q", got, want)
 	}
 }

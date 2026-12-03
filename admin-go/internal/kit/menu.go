@@ -18,9 +18,16 @@ func Relative(link string) string {
 	return u.RequestURI()
 }
 
-// Item is one entry of the menu: a screen and the role that reads it.
+// Item is one entry of the menu: a screen and the role that reads it. An entry with no
+// role is every signed-in operator's, as the dashboard is.
 type Item struct {
 	Key, Label, Scope string
+	// Href is the screen's address, when it is not /<Key>.
+	Href string
+	// Count, when set, counts what needs the operator's attention on the screen, such as
+	// deliveries that gave up, shown beside its entry when there is any. It reads in the
+	// request's organisation transaction, as the screen does.
+	Count func(context.Context) (int, error)
 }
 
 // Group is a heading of the menu and its entries. A Group with no Label has no heading.
@@ -39,32 +46,37 @@ type Shown struct {
 type ShownItem struct {
 	Href, Label string
 	Current     bool
+	Count       int
 }
 
 // Visible is the menu as the operator on ctx sees it: only the entries their roles read,
-// the current one marked, and no group with nothing left in it.
+// the current one marked, each count read, and no group with nothing left in it.
 func Visible(ctx context.Context, menu []Group, current string) []Shown {
 	var shown []Shown
 	for _, g := range menu {
 		s := Shown{Label: g.Label}
 		for _, item := range g.Items {
-			if operator.May(ctx, item.Scope) {
-				s.Items = append(s.Items, ShownItem{Href: "/" + item.Key, Label: item.Label, Current: item.Key == current})
+			if item.Scope != "" && !operator.May(ctx, item.Scope) {
+				continue
 			}
+			entry := ShownItem{Href: item.Href, Label: item.Label, Current: item.Key == current}
+			if entry.Href == "" {
+				entry.Href = "/" + item.Key
+			}
+			if item.Count != nil {
+				// A count that cannot be read is left off: the menu is no place to fail
+				// the page, and the screen itself says what is wrong.
+				if n, err := item.Count(ctx); err == nil {
+					entry.Count = n
+				}
+			}
+			s.Items = append(s.Items, entry)
 		}
 		if len(s.Items) > 0 {
 			shown = append(shown, s)
 		}
 	}
 	return shown
-}
-
-// First is the address of the first screen the operator on ctx may use, or empty.
-func First(ctx context.Context, menu []Group) string {
-	if shown := Visible(ctx, menu, ""); len(shown) > 0 {
-		return shown[0].Items[0].Href
-	}
-	return ""
 }
 
 // Funcs are the views' functions for the menu: menu takes the current screen's key and

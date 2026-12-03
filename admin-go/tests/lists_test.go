@@ -24,7 +24,7 @@ import (
 )
 
 // everyRole is each role the read-only screens need.
-var everyRole = []string{lists.ConfigRead, lists.AuditRead, users.Scope}
+var everyRole = []string{lists.ConfigRead, lists.AuditRead, users.Scope, lists.TokensRead, lists.RelationsRead}
 
 func TestEachScreenShowsThisOrganisationsRowsAndNoOthers(t *testing.T) {
 	m := spiketest.Maintenance(t)
@@ -93,24 +93,32 @@ func TestEachScreenIsOfferedOnlyToTheRoleThatReadsIt(t *testing.T) {
 	m := spiketest.Maintenance(t)
 	org := spiketest.PlantOrganisation(t, m)
 	engine := spiketest.NewEngine(t)
-	screens := []string{"/users", "/audit-events", "/sessions", "/attributes", "/claim-mappers", "/directories", "/scim-sources", "/scopes"}
+	screens := []string{"/users"}
+	for _, screen := range lists.All {
+		screens = append(screens, screen.Path())
+	}
+	configuration := []string{
+		"/access-policies", "/attributes", "/authorization-models", "/claim-mappers", "/directories", "/identity-providers",
+		"/logout-deliveries", "/radius-clients", "/saml-providers", "/scim-sources", "/scim-targets", "/scopes",
+	}
 
 	for _, role := range []struct {
 		scope  string
 		reads  []string
 		groups []string
 	}{
-		{lists.ConfigRead, []string{"/attributes", "/claim-mappers", "/directories", "/scim-sources", "/scopes"}, []string{"Configuration"}},
+		{lists.ConfigRead, configuration, []string{"Configuration"}},
 		{lists.AuditRead, []string{"/audit-events"}, []string{"Activity"}},
 		{users.Scope, []string{"/users", "/sessions"}, []string{"Activity"}},
+		{lists.TokensRead, []string{"/admin-tokens"}, []string{"Configuration"}},
+		{lists.RelationsRead, []string{"/relations"}, []string{"Configuration"}},
 	} {
 		t.Run(role.scope, func(t *testing.T) {
 			op := admit(engine, org, role.scope)
 			client := console(t, engine, nil)
 
-			// Signing in lands on the first screen the role reads.
-			signIn(t, client, engine, op.ID).AssertRedirect("/").AssertOK().
-				AssertSee(`href="` + role.reads[0] + `" aria-current="page"`)
+			// Signing in lands on the dashboard, which every operator has.
+			signIn(t, client, engine, op.ID).AssertRedirect("/").AssertOK().AssertSee(`href="/" aria-current="page"`)
 			for _, path := range screens {
 				if !slices.Contains(role.reads, path) {
 					client.Get(path).AssertForbidden()
@@ -135,10 +143,15 @@ func TestEachScreenIsOfferedOnlyToTheRoleThatReadsIt(t *testing.T) {
 		})
 	}
 
-	// A role no screen is read with leaves nothing to show.
+	// A role no screen here is read with leaves the dashboard and nothing else.
 	op := admit(engine, org, "clients:read")
 	client := console(t, engine, nil)
-	signIn(t, client, engine, op.ID).AssertForbidden()
+	page := signIn(t, client, engine, op.ID).AssertOK().AssertSee(`href="/" aria-current="page"`)
+	for _, path := range screens {
+		page.AssertDontSee(`href="` + path + `"`)
+		client.Get(path).AssertForbidden()
+	}
+	page.AssertDontSee("<h2>Activity</h2>").AssertDontSee("<h2>Configuration</h2>")
 }
 
 func TestTheSearchMatchesWhatWasTyped(t *testing.T) {
@@ -290,6 +303,8 @@ func TestAnOrganisationThatOwnsNothingSeesNothing(t *testing.T) {
 	m := spiketest.Maintenance(t)
 	other := spiketest.PlantOrganisation(t, m)
 	theirs := spiketest.PlantConfiguration(t, m, other, "")
+	connections := spiketest.PlantConnections(t, m, other, "")
+	authorization := spiketest.PlantAuthorization(t, m, other, "")
 	someone, _ := spiketest.PlantPerson(t, m, other, "active")
 	spiketest.PlantSession(t, m, other, someone, "")
 	engine := spiketest.NewEngine(t)
@@ -300,10 +315,14 @@ func TestAnOrganisationThatOwnsNothingSeesNothing(t *testing.T) {
 	for _, op := range []string{nothing.ID, unplaced.ID} {
 		client := console(t, engine, nil)
 		signIn(t, client, engine, op).AssertOK()
+		// Nothing of the other organisation's, no more columns to see, and no parked
+		// notice of theirs counted in the menu.
 		for _, screen := range lists.All {
 			page := client.Get(screen.Path()).AssertOK().AssertDontSee("<table").
 				AssertDontSee(theirs.Scope).AssertDontSee(theirs.Directory).AssertDontSee(someone).
-				AssertDontSee("More columns") // nothing more to see
+				AssertDontSee(connections.Token).AssertDontSee(connections.Parked).AssertDontSee(connections.Radius).
+				AssertDontSee(authorization.Policy).AssertDontSee(authorization.Subject).
+				AssertDontSee("More columns").AssertDontSee(`class="badge bad count"`)
 			heading, detail := screen.Blank()
 			page.AssertSee("<h2>" + heading + "</h2>")
 			if detail != "" {

@@ -100,6 +100,50 @@ func TestEveryMessageIsTranslated(t *testing.T) {
 	}
 }
 
+// A count's form, as Laravel's trans_choice picks it from the same catalogue text: the
+// form whose counts hold it, else the language's plural rule. Arabic's catalogue names a
+// form for one, two, three to ten and eleven up.
+func TestAPluralTakesTheFormForItsCount(t *testing.T) {
+	const key = "{1}:count line|[2,*]:count lines"
+	for _, c := range []struct {
+		language string
+		count    int64
+		want     string
+	}{
+		{"en", 1, "1 line"}, {"en", 2, "2 lines"}, {"en", 40, "40 lines"}, {"en", 0, "0 lines"},
+		{"ar", 1, "سطر واحد"}, {"ar", 2, "سطران"}, {"ar", 3, "3 أسطر"}, {"ar", 10, "10 أسطر"}, {"ar", 11, "11 سطرًا"},
+		{"ar", 250, "250 سطرًا"},
+	} {
+		got, err := locale.Choice(c.language, key, c.count)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("%s, %d: %q, want %q", c.language, c.count, got, c.want)
+		}
+	}
+	if _, err := locale.Choice("ar", "a key no catalogue has", 1); err == nil {
+		t.Error("a key with no translation gave a form")
+	}
+	// The rest of MessageSelector, on English text, which is its own key: either bracket
+	// holds one count or a range, and a place with no form gets the first.
+	for _, c := range []struct {
+		key   string
+		count int64
+		want  string
+	}{
+		{"[0]none|{1,3}a few|[4,*]many", 0, "none"},
+		{"[0]none|{1,3}a few|[4,*]many", 2, "a few"},
+		{"[0]none|{1,3}a few|[4,*]many", 9, "many"},
+		{"[*,0]none|[1,*]some", -2, "none"},
+		{":count apple", 3, "3 apple"},
+	} {
+		if got, err := locale.Choice("en", c.key, c.count); err != nil || got != c.want {
+			t.Errorf("%q, %d: %q (%v), want %q", c.key, c.count, got, err, c.want)
+		}
+	}
+}
+
 // The check's own test: a string with no translation is an error, and the render fails.
 func TestAStringWithoutATranslationFailsTheRender(t *testing.T) {
 	const missing = "A string no catalogue has"

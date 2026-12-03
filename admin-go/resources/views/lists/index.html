@@ -10,14 +10,28 @@
   {{if .Rows}}{{with .Toggle}}<a href="{{.}}" class="btn btn-quiet head-end">{{if $.Every}}{{T "Fewer columns"}}{{else}}{{T "More columns"}}{{end}}</a>{{end}}{{end}}
 </div>
 
-{{if .Searchable}}
-<form class="toolbar" method="get" action="/{{.Key}}" role="search">
+{{if .Toolbar}}
+<form class="toolbar" method="get" action="/{{.Key}}"{{if .Searchable}} role="search"{{end}}>
+  {{if .Searchable}}
   <label class="sr" for="q">{{T "Search"}}</label>
   <input class="field" type="search" id="q" name="q" value="{{.Search}}" placeholder="{{T "Search"}}">
+  {{end}}
+  {{range .Filters}}
+  {{if .Switch}}
+  <label class="check"><input type="checkbox" name="{{.Key}}" value="1"{{if .On}} checked{{end}}> {{T .Label}}</label>
+  {{else}}
+  <label class="pick"><span>{{T .Label}}</span>
+    <select class="field" name="{{.Key}}">
+      <option value="">{{T "All"}}</option>
+      {{range .Options}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{T .Label}}</option>{{end}}
+    </select>
+  </label>
+  {{end}}
+  {{end}}
   {{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
   <div class="actions">
-    {{if .Search}}<a class="btn btn-quiet" href="/{{.Key}}">{{T "Reset filters"}}</a>{{end}}
-    <button class="btn" type="submit">{{T "Search"}}</button>
+    {{if .Narrowed}}<a class="btn btn-quiet" href="/{{.Key}}">{{T "Reset filters"}}</a>{{end}}
+    <button class="btn" type="submit">{{if .Searchable}}{{T "Search"}}{{else}}{{T "Apply filters"}}{{end}}</button>
   </div>
 </form>
 {{end}}
@@ -29,7 +43,7 @@
       <tr>
       {{range .Columns}}
         {{if .Sort}}
-        <th scope="col" aria-sort="{{if .Sort.Ascending}}ascending{{else}}descending{{end}}"><a href="{{.Sort.Toggle}}" class="sort">{{T .Label}}<span aria-hidden="true">{{if .Sort.Ascending}} ↑{{else}} ↓{{end}}</span></a></th>
+        <th scope="col"{{if .Sort.Active}} aria-sort="{{if .Sort.Ascending}}ascending{{else}}descending{{end}}"{{end}}><a href="{{.Sort.Toggle}}" class="sort">{{T .Label}}{{if .Sort.Active}}<span aria-hidden="true">{{if .Sort.Ascending}} ↑{{else}} ↓{{end}}</span>{{end}}</a></th>
         {{else}}
         <th scope="col">{{T .Label}}</th>
         {{end}}
@@ -39,15 +53,16 @@
     <tbody>
     {{range .Rows}}
       <tr>
-      {{range .}}
-        <td>
-          {{if eq .Kind "time"}}<time datetime="{{.Time}}" dir="ltr">{{.When}}</time>
+      {{range $c := .}}
+        <td{{if eq .Kind "number"}} class="num"{{end}}{{with .Hint}} title="{{T .}}"{{end}}>
+          {{if eq .Kind "time"}}<time datetime="{{.Time}}" dir="ltr"{{with .Tone}} class="{{.}}"{{end}}>{{.When}}</time>
           {{else if eq .Kind "bool"}}{{if .On}}{{T "Yes"}}{{else}}<span class="faint">{{T "No"}}</span>{{end}}
-          {{else if eq .Kind "badges"}}{{range .Badges}}<span class="badge"><bdi>{{.}}</bdi></span> {{else}}<span class="faint">—</span>{{end}}
-          {{else if .Text}}{{if .Title}}<bdi title="{{.Title}}">{{.Text}}</bdi>{{else}}<bdi>{{.Text}}</bdi>{{end}}
+          {{else if eq .Kind "badges"}}{{range .Badges}}<span class="badge{{with $c.Tone}} {{.}}{{end}}"><bdi>{{if $c.Translate}}{{T .}}{{else}}{{.}}{{end}}</bdi></span> {{else}}<span class="faint">—</span>{{end}}
+          {{else if .Text}}<bdi{{with .Tone}} class="{{.}}"{{end}}{{with .Title}} title="{{.}}"{{end}}>{{if .Translate}}{{T .Text}}{{else}}{{.Text}}{{end}}</bdi>
           {{else if .Missing}}<span class="faint">{{T .Missing}}</span>
           {{else}}<span class="faint">—</span>{{end}}
           {{with .Sub}}<span class="sub"><bdi>{{.}}</bdi></span>{{end}}
+          {{with .Plural}}<span class="sub">{{choice . $c.Count}}</span>{{end}}
         </td>
       {{end}}
       </tr>

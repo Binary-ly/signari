@@ -27,7 +27,8 @@ func TestTheUsersScreenShowsWhatThePHPScreenShows(t *testing.T) {
 	ada := admit(engine, org, users.Scope)
 	client := console(t, engine, nil)
 
-	page := signIn(t, client, engine, ada.ID).AssertOK()
+	signIn(t, client, engine, ada.ID).AssertOK()
+	page := client.Get("/users").AssertOK()
 	page.AssertSee(active + "@example.test").AssertSee(locked).AssertSee(waiting)
 	page.AssertSeeInOrder("Email", "Status", "Passkeys", "TOTP", "Hash current")
 	page.AssertSee("Locked").AssertSee("Waiting for approval")
@@ -68,8 +69,8 @@ func TestADelegatedUserManagerSeesOnlyTheirGroupsMembers(t *testing.T) {
 	engine.Admit(manager)
 	client := console(t, engine, nil)
 
-	signIn(t, client, engine, manager.ID).AssertOK().
-		AssertSee(inGroupName).AssertSee(inChildName).AssertDontSee(outside)
+	signIn(t, client, engine, manager.ID).AssertOK()
+	client.Get("/users").AssertOK().AssertSee(inGroupName).AssertSee(inChildName).AssertDontSee(outside)
 
 	// Delegated over a group the console cannot name: nobody, not everybody.
 	manager.Delegated = map[string][]string{users.Scope: {"not-a-group"}}
@@ -88,7 +89,8 @@ func TestTheListPagesByCursor(t *testing.T) {
 	ada := admit(engine, org, users.Scope)
 	client := console(t, engine, nil)
 
-	first := signIn(t, client, engine, ada.ID).AssertOK()
+	signIn(t, client, engine, ada.ID).AssertOK()
+	first := client.Get("/users").AssertOK()
 	next := link(t, first.Body, `rel="next"`)
 	second := client.Get(next).AssertOK()
 	link(t, second.Body, `rel="prev"`)
@@ -118,7 +120,8 @@ func TestTheUsersScreenInArabic(t *testing.T) {
 	ada := admit(engine, org, users.Scope)
 	client := console(t, engine, nil).WithHeader("Accept-Language", "ar")
 
-	page := signIn(t, client, engine, ada.ID).AssertOK().AssertSee(locked)
+	signIn(t, client, engine, ada.ID).AssertOK()
+	page := client.Get("/users").AssertOK().AssertSee(locked)
 	page.AssertSee(`<html lang="ar" dir="rtl">`)
 	for _, key := range []string{"Users", "Locked", "Sign out", "Status"} {
 		ar, err := locale.Translate("ar", key)
@@ -137,7 +140,8 @@ func TestAnOperatorWithNoOrganisationSeesNoOnesRows(t *testing.T) {
 	unplaced := admit(engine, "", users.Scope)
 	client := console(t, engine, nil)
 
-	signIn(t, client, engine, unplaced.ID).AssertOK().AssertDontSee(someone).AssertSee("No users in scope")
+	signIn(t, client, engine, unplaced.ID).AssertOK()
+	client.Get("/users").AssertOK().AssertDontSee(someone).AssertSee("No users in scope")
 }
 
 // The console keeps sessions in admin.console_sessions as signari_admin, with the Signari

@@ -1,11 +1,11 @@
 // Package kit is what the console's screens are built from: a read-only list over a
 // core_v1 view, declared the way a Filament resource declares its table, and the menu.
 //
-// A screen is data: its title, its columns, the role that reads it, what it searches and
-// how it is ordered. List.Index does the rest the same way for every screen: it refuses an
-// operator without the role, searches, orders, pages by cursor, and works each row out
-// into cells. One view, lists/index.html, renders every list. So a list cannot forget
-// the role check, escape a search differently or page another way than the others.
+// A screen is data: its title, its columns, the role that reads it, what it searches,
+// filters and orders by. List.Index does the rest the same way for every screen: it
+// refuses an operator without the role, searches, filters, orders, pages, and works each
+// row out into cells. One view, lists/index.html, renders every list. So a list cannot
+// forget the role check, escape a search differently or page another way than the others.
 //
 // Every list reads inside the request's organisation transaction (tenancy.Scope), so
 // row-level security, not this code, decides whose rows exist.
@@ -13,7 +13,10 @@ package kit
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +35,32 @@ type Order struct {
 	Desc   bool
 }
 
+// By is what ordering by a column means: the view column it orders by, and whether that
+// column can be empty. A list ordered by one that can is paged by offset, as Filament
+// pages every list: a cursor cannot hold an empty value, and Laravel Go refuses to make
+// one.
+type By struct {
+	Column string
+	Nulls  bool
+}
+
+// Filter narrows a list to the rows the operator picks. It is a choice of values, the rows
+// whose Column holds the one chosen (Options), or an on-and-off condition (When).
+type Filter[T any] struct {
+	// Key is the filter's query parameter.
+	Key string
+	// Label is the filter's label, a key of the language catalogues.
+	Label string
+	// Column and Options make a choice: Options are the values offered, in order.
+	Column  string
+	Options []Option
+	// When makes an on-and-off filter: what it narrows the rows to when it is on.
+	When func(*model.Builder[T]) *model.Builder[T]
+}
+
+// Option is one value a filter offers, and its label, a key of the language catalogues.
+type Option struct{ Value, Label string }
+
 // List is a read-only list screen over the rows of one model.
 type List[T any] struct {
 	// Key names the screen: its path, /<Key>, and its place in the menu.
@@ -47,15 +76,27 @@ type List[T any] struct {
 	Hidden int
 	// Cells works one row out into a cell for each column, hidden ones included.
 	Cells func(T) []Cell
+	// Hints say what a column means, shown when the pointer rests on one of its cells, by
+	// the column's index: keys of the language catalogues.
+	Hints map[int]string
 	// Search lists the columns the search box looks in; none means the screen has no
 	// search box.
 	Search []string
-	// Order is how the list is ordered: the screen's column first, then what makes the
-	// order total, which paging by cursor needs. Sortable is the index in Columns of the
-	// column the operator may turn the order around by, or -1 for none; turning it turns
-	// every column of Order, so the order stays one direction.
+	// Filters are the screen's filters, in the order they are shown.
+	Filters []Filter[T]
+	// Order is how the list is ordered before the operator picks another order: a column
+	// first, then what makes the order total, which paging by cursor needs; its last
+	// column must be unique. Sortable is the index in Columns of the column Order orders
+	// by, which the operator may turn around, or -1 for none; turning it turns every
+	// column of Order, so the order stays one direction.
 	Order    []Order
 	Sortable int
+	// Sorts are the other columns the operator may order by, by their index in Columns.
+	// Ordering by one orders by its view column and then by Order's last, unique, column.
+	Sorts map[int]By
+	// Words are the other keys of the language catalogues the cells show, such as states
+	// shown translated, for the test that each has a translation.
+	Words []string
 	// Narrow, when set, narrows the rows further than the organisation does.
 	Narrow func(*web.Request, *model.Builder[T]) *model.Builder[T]
 	// Empty and EmptyDetail are what an empty list says.
@@ -70,7 +111,12 @@ type Page struct {
 	Rows       [][]Cell
 	Searchable bool
 	Search     string
-	// Keep is what a search carries over from the request: the order and the columns.
+	Filters    []ShownFilter
+	// Narrowed is set when a search or a filter narrows the rows, so there is something to
+	// reset.
+	Narrowed bool
+	// Keep is what the filter form carries over from the request: the order and the
+	// columns.
 	Keep []Param
 	// Every is set when the hidden columns are shown; Toggle is the address that shows
 	// or hides them, empty when the screen hides none.
@@ -85,18 +131,36 @@ type Page struct {
 // Screen names the screen for the menu.
 func (p Page) Screen() string { return p.Key }
 
+// Toolbar reports whether the page has a search box or a filter.
+func (p Page) Toolbar() bool { return p.Searchable || len(p.Filters) > 0 }
+
+// ShownFilter is a filter as the page shows it: a choice, with the value chosen, or an
+// on-and-off switch.
+type ShownFilter struct {
+	Key, Label string
+	Options    []ShownOption
+	Switch, On bool
+}
+
+// ShownOption is one value of a choice.
+type ShownOption struct {
+	Value, Label string
+	Chosen       bool
+}
+
 // Param is one query parameter.
 type Param struct{ Name, Value string }
 
-// Column is one heading. Sort is set on the column the operator may sort by.
+// Column is one heading. Sort is set on a column the operator may order by.
 type Column struct {
 	Label string
 	Sort  *Sort
 }
 
-// Sort is the sortable column's state: which way it is ordered now, and the address
-// that turns it around.
+// Sort is a sortable column's state: whether the list is ordered by it now (Active), which
+// way, and the address that orders by it, or turns it around when it is active.
 type Sort struct {
+	Active    bool
 	Ascending bool
 	Toggle    string
 }
@@ -130,13 +194,56 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 			return b
 		})
 	}
+	page := Page{
+		Key:        l.Key,
+		Title:      l.Title,
+		Searchable: len(l.Search) > 0,
+		Search:     search,
+		Narrowed:   search != "",
+		Every:      every,
+		Empty:      l.Empty,
+		Detail:     l.EmptyDetail,
+	}
+	for _, f := range l.Filters {
+		chosen := query.Get(f.Key)
+		shown := ShownFilter{Key: f.Key, Label: f.Label, Switch: f.When != nil}
+		if f.When != nil {
+			// On is "1", as a checkbox sends it; anything else leaves the switch off.
+			if shown.On = chosen == "1"; shown.On {
+				q = f.When(q)
+			}
+		} else {
+			for _, o := range f.Options {
+				shown.Options = append(shown.Options, ShownOption{Value: o.Value, Label: o.Label, Chosen: o.Value == chosen})
+			}
+			// A value the filter does not offer is ignored, as Filament ignores one.
+			if slices.ContainsFunc(f.Options, func(o Option) bool { return o.Value == chosen }) {
+				q = q.Where(f.Column, "=", chosen)
+				shown.On = true
+			}
+		}
+		page.Narrowed = page.Narrowed || shown.On
+		page.Filters = append(page.Filters, shown)
+	}
 	if l.Narrow != nil {
 		q = l.Narrow(r, q)
 	}
-	orders := append([]Order(nil), l.Order...)
-	if direction := query.Get("direction"); l.Sortable >= 0 && (direction == "asc" || direction == "desc") && (direction == "desc") != orders[0].Desc {
-		for i := range orders {
-			orders[i].Desc = !orders[i].Desc
+
+	sorted, by := l.sortedBy(query.Get("sort"))
+	desc := query.Get("direction") == "desc"
+	var orders []Order
+	if sorted >= 0 {
+		unique := l.Order[len(l.Order)-1].Column
+		orders = []Order{{by.Column, desc}}
+		if by.Column != unique {
+			orders = append(orders, Order{unique, desc})
+		}
+	} else {
+		orders = append([]Order(nil), l.Order...)
+		if direction := query.Get("direction"); l.Sortable >= 0 && (direction == "asc" || direction == "desc") && (direction == "desc") != orders[0].Desc {
+			for i := range orders {
+				orders[i].Desc = !orders[i].Desc
+			}
 		}
 	}
 	for _, o := range orders {
@@ -147,21 +254,36 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 		}
 	}
 
-	rows, err := q.CursorPaginate(r.Context(), r.Page(PageSize))
-	if err != nil {
-		return web.Fail(err)
+	var items []T
+	if sorted >= 0 && by.Nulls {
+		rows, err := q.SimplePaginate(r.Context(), r.Page(PageSize))
+		if err != nil {
+			return web.Fail(err)
+		}
+		rows = rows.WithQueryString()
+		items = rows.Items()
+		if rows.HasMorePages() {
+			page.Next = Relative(rows.NextPageURL())
+		}
+		if rows.CurrentPage() > 1 {
+			page.Previous = Relative(rows.PreviousPageURL())
+		}
+	} else {
+		rows, err := q.CursorPaginate(r.Context(), r.Page(PageSize))
+		if err != nil {
+			return web.Fail(err)
+		}
+		rows = rows.WithQueryString()
+		items = rows.Items()
+		if rows.HasMorePages() {
+			page.Next = Relative(rows.NextPageURL())
+		}
+		if !rows.OnFirstPage() {
+			page.Previous = Relative(rows.PreviousPageURL())
+		}
 	}
-	rows = rows.WithQueryString()
-	page := Page{
-		Key:        l.Key,
-		Title:      l.Title,
-		Searchable: len(l.Search) > 0,
-		Search:     search,
-		Every:      every,
-		Empty:      l.Empty,
-		Detail:     l.EmptyDetail,
-	}
-	for _, name := range []string{"direction", "columns"} {
+
+	for _, name := range []string{"sort", "direction", "columns"} {
 		if value := query.Get(name); value != "" {
 			page.Keep = append(page.Keep, Param{name, value})
 		}
@@ -169,51 +291,82 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 	shown := len(l.Columns)
 	if l.Hidden > 0 {
 		if every {
-			page.Toggle = l.link(query, "columns", "", true)
+			page.Toggle = l.link(query, true, "columns", "")
 		} else {
-			page.Toggle = l.link(query, "columns", "all", true)
+			page.Toggle = l.link(query, true, "columns", "all")
 			shown -= l.Hidden
 		}
 	}
 	for i, label := range l.Columns[:shown] {
 		column := Column{Label: label}
-		if i == l.Sortable {
+		switch {
+		case i == l.Sortable && sorted < 0:
 			turn := "desc"
 			if orders[0].Desc {
 				turn = "asc"
 			}
-			column.Sort = &Sort{Ascending: !orders[0].Desc, Toggle: l.link(query, "direction", turn, false)}
+			column.Sort = &Sort{Active: true, Ascending: !orders[0].Desc, Toggle: l.link(query, false, "direction", turn)}
+		case i == l.Sortable:
+			// Back to the order the list starts with.
+			column.Sort = &Sort{Toggle: l.link(query, false, "sort", "", "direction", "")}
+		case i == sorted:
+			turn := "desc"
+			if desc {
+				turn = "asc"
+			}
+			column.Sort = &Sort{Active: true, Ascending: !desc, Toggle: l.link(query, false, "sort", strconv.Itoa(i), "direction", turn)}
+		default:
+			if _, ok := l.Sorts[i]; ok {
+				column.Sort = &Sort{Toggle: l.link(query, false, "sort", strconv.Itoa(i), "direction", "asc")}
+			}
 		}
 		page.Columns = append(page.Columns, column)
 	}
-	for _, row := range rows.Items() {
-		page.Rows = append(page.Rows, l.Cells(row)[:shown])
-	}
-	if rows.HasMorePages() {
-		page.Next = Relative(rows.NextPageURL())
-	}
-	if !rows.OnFirstPage() {
-		page.Previous = Relative(rows.PreviousPageURL())
+	for _, row := range items {
+		cells := l.Cells(row)[:shown]
+		for i := range cells {
+			if cells[i].Hint == "" {
+				cells[i].Hint = l.Hints[i]
+			}
+		}
+		page.Rows = append(page.Rows, cells)
 	}
 
 	return web.View("lists.index", page)
 }
 
-// link is this screen's address with what the request asked for, and key set to value,
-// or taken away for an empty value. A new order starts again from the first page; showing
-// or hiding columns keeps the page.
-func (l List[T]) link(query url.Values, key, value string, keepPage bool) string {
+// sortedBy is the column the operator picked to order by, by its index, and what ordering
+// by it means; -1 when they picked none the screen offers, or the one Order orders by.
+func (l List[T]) sortedBy(value string) (int, By) {
+	i, err := strconv.Atoi(value)
+	if err != nil {
+		return -1, By{}
+	}
+	by, ok := l.Sorts[i]
+	if !ok {
+		return -1, By{}
+	}
+	return i, by
+}
+
+// link is this screen's address with what the request asked for, and each key of pairs set
+// to the value after it, or taken away for an empty value. A new order starts again from
+// the first page; showing or hiding columns keeps the page.
+func (l List[T]) link(query url.Values, keepPage bool, pairs ...string) string {
 	v := url.Values{}
 	for k, values := range query {
 		v[k] = append([]string(nil), values...)
 	}
 	if !keepPage {
 		v.Del("cursor")
+		v.Del("page")
 	}
-	if value == "" {
-		v.Del(key)
-	} else {
-		v.Set(key, value)
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if pairs[i+1] == "" {
+			v.Del(pairs[i])
+		} else {
+			v.Set(pairs[i], pairs[i+1])
+		}
 	}
 	if len(v) == 0 {
 		return l.Path()
@@ -228,14 +381,27 @@ func (l List[T]) Keys() []string {
 	if l.EmptyDetail != "" {
 		keys = append(keys, l.EmptyDetail)
 	}
-	return keys
+	for _, i := range slices.Sorted(maps.Keys(l.Hints)) {
+		keys = append(keys, l.Hints[i])
+	}
+	for _, f := range l.Filters {
+		keys = append(keys, f.Label)
+		for _, o := range f.Options {
+			keys = append(keys, o.Label)
+		}
+	}
+	return append(keys, l.Words...)
 }
 
 // Blank is what the screen says when it has no rows: a heading, and a detail or nothing.
 func (l List[T]) Blank() (heading, detail string) { return l.Empty, l.EmptyDetail }
 
+// reserved are the query parameters a list keeps for itself, which no filter may take.
+var reserved = []string{"q", "sort", "direction", "columns", "cursor", "page"}
+
 // Check reports a declaration that cannot work: a row worked out into more or fewer cells
-// than there are columns, a sortable or hidden column that is not there, or no order.
+// than there are columns, a sortable or hidden column that is not there, no order, or a
+// filter that is neither a choice nor a switch.
 func (l List[T]) Check() error {
 	var zero T
 	switch {
@@ -252,6 +418,28 @@ func (l List[T]) Check() error {
 	case l.Hidden < 0 || l.Hidden >= len(l.Columns):
 		return fmt.Errorf("%q: %d hidden columns of %d", l.Key, l.Hidden, len(l.Columns))
 	}
+	for i, by := range l.Sorts {
+		if i < 0 || i >= len(l.Columns) || i == l.Sortable || by.Column == "" {
+			return fmt.Errorf("%q: column %d cannot be sorted by %q", l.Key, i, by.Column)
+		}
+	}
+	for i := range l.Hints {
+		if i < 0 || i >= len(l.Columns) {
+			return fmt.Errorf("%q: a hint for column %d, which is not there", l.Key, i)
+		}
+	}
+	seen := map[string]bool{}
+	for _, f := range l.Filters {
+		switch {
+		case f.Key == "" || f.Label == "" || slices.Contains(reserved, f.Key) || seen[f.Key]:
+			return fmt.Errorf("%q: a filter needs a label and a key of its own, not %q", l.Key, f.Key)
+		case (f.When == nil) == (len(f.Options) == 0):
+			return fmt.Errorf("%q: filter %q must be a choice or a switch, and only one", l.Key, f.Key)
+		case f.When == nil && f.Column == "":
+			return fmt.Errorf("%q: choice %q filters no column", l.Key, f.Key)
+		}
+		seen[f.Key] = true
+	}
 	return nil
 }
 
@@ -266,6 +454,15 @@ const (
 	KindBadges = "badges"
 	KindBool   = "bool"
 	KindTime   = "time"
+	KindNumber = "number"
+)
+
+// A cell's tones: what its colour says.
+const (
+	ToneOK    = "ok"
+	ToneWarn  = "warn"
+	ToneBad   = "bad"
+	ToneQuiet = "quiet"
 )
 
 // Cell is one table cell.
@@ -273,8 +470,14 @@ type Cell struct {
 	Kind string
 	// Text is shown as it is; Title, when set, is the whole of a Text cut short.
 	Text, Title string
-	// Sub is a second, quieter line under the cell.
+	// Translate shows Text, or each badge, by the language catalogues: a state the view
+	// names in English.
+	Translate bool
+	// Sub is a second, quieter line under the cell. Plural is one instead, a key of the
+	// language catalogues with a form for each count, shown for Count.
 	Sub    string
+	Plural string
+	Count  int64
 	Badges []string
 	On     bool
 	// Time and When are a time cell's moment, as the attribute and as shown.
@@ -282,6 +485,10 @@ type Cell struct {
 	// Missing, a key of the language catalogues, is shown for an empty cell; empty, a
 	// dash is.
 	Missing string
+	// Tone colours the cell's text or badges; none is the plain colour.
+	Tone string
+	// Hint, a key of the language catalogues, is shown when the pointer rests on the cell.
+	Hint string
 }
 
 // Text is a cell showing s, or a dash when s is empty.
@@ -321,6 +528,9 @@ func Badges(values ...string) Cell {
 // Bool is a cell showing yes or no.
 func Bool(on bool) Cell { return Cell{Kind: KindBool, On: on} }
 
+// Number is a cell showing n, set to the end of the cell as figures are.
+func Number(n int64) Cell { return Cell{Kind: KindNumber, Text: strconv.FormatInt(n, 10)} }
+
 // Time is a cell showing a moment in UTC, in digits: a month's name would be English in
 // every language.
 func Time(t time.Time) Cell {
@@ -336,8 +546,58 @@ func OptionalTime(t *time.Time, missing string) Cell {
 	return Time(*t)
 }
 
+// Lasted is a cell showing a length of time as PostgreSQL writes an interval, whole
+// seconds: "2 days 03:04:05", or "00:05:12".
+func Lasted(d time.Duration) Cell {
+	if d < 0 {
+		d = 0
+	}
+	d = d.Truncate(time.Second)
+	days := d / (24 * time.Hour)
+	d -= days * 24 * time.Hour
+	clock := fmt.Sprintf("%02d:%02d:%02d", int(d/time.Hour), int(d%time.Hour/time.Minute), int(d%time.Minute/time.Second))
+	switch days {
+	case 0:
+		return Text(clock)
+	case 1:
+		return Text("1 day " + clock)
+	}
+	return Text(fmt.Sprintf("%d days %s", days, clock))
+}
+
 // With is c with a second, quieter line under it.
 func (c Cell) With(sub string) Cell {
 	c.Sub = sub
+	return c
+}
+
+// Lines is c with a second line counting n, by plural, a key of the language catalogues
+// with a form for each count.
+func (c Cell) Lines(plural string, n int64) Cell {
+	c.Plural, c.Count = plural, n
+	return c
+}
+
+// Or is c showing missing, a key of the language catalogues, when it is empty.
+func (c Cell) Or(missing string) Cell {
+	c.Missing = missing
+	return c
+}
+
+// In is c in tone.
+func (c Cell) In(tone string) Cell {
+	c.Tone = tone
+	return c
+}
+
+// Translated is c shown by the language catalogues.
+func (c Cell) Translated() Cell {
+	c.Translate = true
+	return c
+}
+
+// Hinted is c with hint, a key of the language catalogues, shown on hover.
+func (c Cell) Hinted(hint string) Cell {
+	c.Hint = hint
 	return c
 }

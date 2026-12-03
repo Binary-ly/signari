@@ -7,6 +7,8 @@
 package models
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"go.laravel.com/db"
@@ -146,3 +148,206 @@ type Scope struct {
 }
 
 func (Scope) TableName() string { return "core_v1.scopes" }
+
+// ConfigStatus is core_v1.config_status: the configuration's one version, which every
+// change the engine makes moves on. A page reads it before its rows, and a write it leads
+// to is held to it (kit.Version).
+type ConfigStatus struct {
+	// ID is the version: the ORM keys a model by its field named ID.
+	ID int64 `json:"version" db:"version"`
+}
+
+func (ConfigStatus) TableName() string { return "core_v1.config_status" }
+
+// AccessPolicy is a row of core_v1.access_policies: the policy document in force, one per
+// organisation.
+type AccessPolicy struct {
+	ID              string    `json:"org_id" db:"org_id"`
+	Document        string    `json:"document" db:"document"`
+	AppliedAt       time.Time `json:"applied_at" db:"applied_at"`
+	LineCount       *int64    `json:"line_count" db:"line_count"`
+	DeniesByDefault bool      `json:"denies_by_default" db:"denies_by_default"`
+}
+
+func (AccessPolicy) TableName() string { return "core_v1.access_policies" }
+
+// AdminToken is a row of core_v1.admin_tokens: a credential for the Admin API scoped to the
+// organisation. Its hash is not in the view.
+type AdminToken struct {
+	ID         string     `json:"id" db:"id"`
+	Name       string     `json:"name" db:"name"`
+	Scopes     Words      `json:"scopes" db:"scopes"`
+	CreatedAt  time.Time  `json:"created_at" db:"created_at"`
+	ExpiresAt  *time.Time `json:"expires_at" db:"expires_at"`
+	LastUsedAt *time.Time `json:"last_used_at" db:"last_used_at"`
+	State      string     `json:"state" db:"state"`
+}
+
+func (AdminToken) TableName() string { return "core_v1.admin_tokens" }
+
+// AuthorizationModel is a row of core_v1.authorization_models: the organisation's
+// relationship model, as it was set.
+type AuthorizationModel struct {
+	ID        string    `json:"org_id" db:"org_id"`
+	Source    string    `json:"source" db:"source"`
+	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
+	LineCount *int64    `json:"line_count" db:"line_count"`
+}
+
+func (AuthorizationModel) TableName() string { return "core_v1.authorization_models" }
+
+// IdentityProvider is a row of core_v1.identity_providers: somewhere else people sign in.
+type IdentityProvider struct {
+	ID                     string  `json:"id" db:"id"`
+	Slug                   string  `json:"slug" db:"slug"`
+	DisplayName            string  `json:"display_name" db:"display_name"`
+	Kind                   string  `json:"kind" db:"kind"`
+	AllowSignup            bool    `json:"allow_signup" db:"allow_signup"`
+	AllowLinking           bool    `json:"allow_linking" db:"allow_linking"`
+	TrustEmailVerification bool    `json:"trust_email_verification" db:"trust_email_verification"`
+	Issuer                 *string `json:"issuer" db:"issuer"`
+	ConfigState            string  `json:"config_state" db:"config_state"`
+}
+
+func (IdentityProvider) TableName() string { return "core_v1.identity_providers" }
+
+// LogoutDelivery is a row of core_v1.logout_deliveries: a back-channel logout notice owed
+// to a relying party, and how its delivery went.
+type LogoutDelivery struct {
+	ID                   int64      `json:"id" db:"id"`
+	ClientID             *string    `json:"client_id" db:"client_id"`
+	ClientName           *string    `json:"client_name" db:"client_name"`
+	BackchannelLogoutURI *string    `json:"backchannel_logout_uri" db:"backchannel_logout_uri"`
+	QueuedAt             time.Time  `json:"queued_at" db:"queued_at"`
+	DeliveredAt          *time.Time `json:"delivered_at" db:"delivered_at"`
+	Attempts             int64      `json:"attempts" db:"attempts"`
+	LastError            *string    `json:"last_error" db:"last_error"`
+	Status               string     `json:"status" db:"status"`
+}
+
+func (LogoutDelivery) TableName() string { return "core_v1.logout_deliveries" }
+
+// RadiusClient is a row of core_v1.radius_clients: a network device that may ask. Its
+// shared secret is not in the view.
+type RadiusClient struct {
+	ID          string    `json:"id" db:"id"`
+	Name        string    `json:"name" db:"name"`
+	Network     string    `json:"network" db:"network"`
+	CreatedAt   time.Time `json:"created_at" db:"created_at"`
+	ConfigState string    `json:"config_state" db:"config_state"`
+}
+
+func (RadiusClient) TableName() string { return "core_v1.radius_clients" }
+
+// Relation is a row of core_v1.relations: a relation somebody holds on something, while
+// it lasts.
+type Relation struct {
+	ID          int64      `json:"id" db:"id"`
+	SubjectType string     `json:"subject_type" db:"subject_type"`
+	SubjectID   string     `json:"subject_id" db:"subject_id"`
+	Relation    string     `json:"relation" db:"relation"`
+	ObjectType  string     `json:"object_type" db:"object_type"`
+	ObjectID    string     `json:"object_id" db:"object_id"`
+	GrantedAt   time.Time  `json:"granted_at" db:"granted_at"`
+	ExpiresAt   *time.Time `json:"expires_at" db:"expires_at"`
+}
+
+func (Relation) TableName() string { return "core_v1.relations" }
+
+// SamlProvider is a row of core_v1.saml_providers: a service provider people sign in to
+// over SAML. Its certificates are not in the view, only whether it has them.
+type SamlProvider struct {
+	ID                      string    `json:"id" db:"id"`
+	EntityID                string    `json:"entity_id" db:"entity_id"`
+	DisplayName             string    `json:"display_name" db:"display_name"`
+	NameIDFormat            string    `json:"name_id_format" db:"name_id_format"`
+	WantAuthnRequestsSigned bool      `json:"want_authn_requests_signed" db:"want_authn_requests_signed"`
+	AssertionsEncrypted     bool      `json:"assertions_encrypted" db:"assertions_encrypted"`
+	LogoutURL               *string   `json:"logout_url" db:"logout_url"`
+	ConfigState             string    `json:"config_state" db:"config_state"`
+	CreatedAt               time.Time `json:"created_at" db:"created_at"`
+}
+
+func (SamlProvider) TableName() string { return "core_v1.saml_providers" }
+
+// ScimTarget is a row of core_v1.scim_targets: a system people are provisioned out to. Its
+// token is not in the view.
+type ScimTarget struct {
+	ID                   string     `json:"id" db:"id"`
+	Slug                 string     `json:"slug" db:"slug"`
+	DisplayName          string     `json:"display_name" db:"display_name"`
+	BaseURL              string     `json:"base_url" db:"base_url"`
+	OnDeactivate         string     `json:"on_deactivate" db:"on_deactivate"`
+	LinkedUsers          int64      `json:"linked_users" db:"linked_users"`
+	PendingDeactivations int64      `json:"pending_deactivations" db:"pending_deactivations"`
+	LastSyncedAt         *time.Time `json:"last_synced_at" db:"last_synced_at"`
+	ConfigState          string     `json:"config_state" db:"config_state"`
+}
+
+func (ScimTarget) TableName() string { return "core_v1.scim_targets" }
+
+// Words is a PostgreSQL text[] column, such as an admin token's scopes. The driver hands
+// an array over as its text, {a,b,"c d"}, which Scan reads back into words.
+type Words []string
+
+// Scan reads an array's text, or a list the driver already made.
+func (w *Words) Scan(src any) error {
+	switch v := src.(type) {
+	case nil:
+		*w = nil
+		return nil
+	case []string:
+		*w = append(Words(nil), v...)
+		return nil
+	case []byte:
+		return w.parse(string(v))
+	case string:
+		return w.parse(v)
+	}
+	return fmt.Errorf("models: a text[] column came as %T", src)
+}
+
+// parse reads PostgreSQL's array text: braces around elements separated by commas, an
+// element in double quotes when it holds a comma, a brace, a quote, a backslash or a
+// space, with \ escaping the next character inside the quotes. NULL is left out.
+func (w *Words) parse(s string) error {
+	if len(s) < 2 || s[0] != '{' || s[len(s)-1] != '}' {
+		return fmt.Errorf("models: %q is not an array", s)
+	}
+	body := s[1 : len(s)-1]
+	words := Words{}
+	for i := 0; i < len(body); {
+		var word strings.Builder
+		quoted := body[i] == '"'
+		if quoted {
+			i++
+			for i < len(body) && body[i] != '"' {
+				if body[i] == '\\' && i+1 < len(body) {
+					i++
+				}
+				word.WriteByte(body[i])
+				i++
+			}
+			if i >= len(body) {
+				return fmt.Errorf("models: %q has an unclosed quote", s)
+			}
+			i++ // the closing quote
+		} else {
+			for i < len(body) && body[i] != ',' {
+				word.WriteByte(body[i])
+				i++
+			}
+		}
+		if quoted || word.String() != "NULL" {
+			words = append(words, word.String())
+		}
+		if i < len(body) {
+			if body[i] != ',' {
+				return fmt.Errorf("models: %q has something after a quoted element", s)
+			}
+			i++
+		}
+	}
+	*w = words
+	return nil
+}

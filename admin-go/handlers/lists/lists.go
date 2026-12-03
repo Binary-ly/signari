@@ -1,13 +1,14 @@
-// Package lists declares the console's read-only screens, ported from the PHP console's
+// Package lists declares the console's list screens, ported from the PHP console's
 // Filament resources one for one: the same columns, labels, hints, search, filters,
-// order, empty states and role. internal/kit does the rest the same way for each.
+// order, empty states, role and record actions. internal/kit does the rest the same way
+// for each.
 //
-// Sessions' "End session" action is a write through the Admin API; it comes with the
-// Admin API client.
+// Sessions' "End session" is the one action here, a write through the Admin API.
 //
 // One difference from the PHP console, on purpose: a user manager delegated over groups
 // sees only those groups' members' sessions, as they see only those members on the Users
-// screen. The PHP screen showed them the whole organisation's.
+// screen, and so can end only theirs. The PHP screen showed them the whole organisation's,
+// and the engine refused the rest.
 package lists
 
 import (
@@ -15,18 +16,22 @@ import (
 	"time"
 
 	"go.laravel.com/model"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"signari.dev/console/handlers/home"
 	"signari.dev/console/handlers/users"
+	"signari.dev/console/internal/engine"
 	"signari.dev/console/internal/kit"
 	"signari.dev/console/models"
 )
 
-// The roles that read these screens, as the PHP console's ReadOnlyResource names them.
+// The roles that read these screens, as the PHP console's ReadOnlyResource names them,
+// and the one that ends a session, as SessionResource's action asks SignariSignIn::may.
 const (
 	ConfigRead = "config:read"
 	AuditRead  = "audit:read"
+	UsersWrite = "users:write"
 )
 
 // What an empty cell says, when not a dash: keys of the language catalogues.
@@ -78,6 +83,17 @@ var Sessions = kit.List[models.Session]{
 		return users.Within(r, q, "user_id")
 	},
 	Empty: "Nobody is signed in",
+	ID:    func(s models.Session) string { return s.ID },
+	Actions: []kit.Action[models.Session]{{
+		// The engine ends the session and every token it issued; the person is out on
+		// their next request (ADR-007). Offered on a live session only, as in PHP.
+		Key: "end", Label: "End session", Done: "Session ended", Scope: UsersWrite,
+		When: func(s models.Session) bool { return s.IsLive },
+		Do: func(ctx context.Context, api *engine.Client, s models.Session) error {
+			_, err := api.EndSession(ctx, s.ID)
+			return err
+		},
+	}},
 }
 
 // Directories are the Google and Entra directories people are synced from.
@@ -491,13 +507,14 @@ var ScimTargets = kit.List[models.ScimTarget]{
 // Screen is what the routes and the tests need of a list, whatever its rows.
 type Screen interface {
 	Index(r *web.Request) *web.Response
+	Routes(route *routing.Router)
 	Path() string
 	Keys() []string
 	Blank() (heading, detail string)
 	Check() error
 }
 
-// All are the read-only screens.
+// All are the list screens.
 var All = []Screen{
 	AuditEvents, Sessions, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
 	AccessPolicies, AdminTokens, AuthorizationModels, IdentityProviders, LogoutDeliveries, RadiusClients, Relations,

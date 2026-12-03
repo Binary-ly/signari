@@ -29,5 +29,20 @@
     "Dashboard": "لوحة التحكم",
     "Welcome": "مرحباً",
     "More columns": "أعمدة أكثر",
-    "Fewer columns": "أعمدة أقل"
+    "Fewer columns": "أعمدة أقل",
+    "Actions": "إجراءات",
+    "Are you sure you would like to do this?": "هل أنت متأكد من القيام بهذه العملية؟",
+    "Cancel": "إلغاء",
+    "Confirm": "تأكيد",
+    "The engine did not confirm that": "لم يؤكّد المحرّك ذلك",
+    "The engine Admin API is unreachable. The console is read-only until it returns.": "تعذّر الوصول إلى واجهة الإدارة في المحرّك. تبقى لوحة التحكم للقراءة فقط حتى تعود.",
+    "Your Signari sign-in has ended. Sign in again; nothing was written.": "انتهى تسجيل دخولك عبر Signari. سجّل الدخول مرة أخرى؛ لم يُكتب شيء.",
+    "Your roles in Signari do not permit that.": "أدوارك في Signari لا تسمح بذلك.",
+    "The engine does not know that record.": "لا يعرف المحرّك هذا السجل.",
+    "That record already exists.": "هذا السجل موجود بالفعل.",
+    "Somebody else changed the configuration while you were working (it moved from version :expected to :current). Nothing was written. Reload and try again.": "غيّر شخص آخر الإعدادات أثناء عملك (انتقلت من الإصدار :expected إلى الإصدار :current). لم يُكتب شيء. أعد تحميل الصفحة وحاول مرة أخرى.",
+    "This page did not carry the configuration version it was shown at, so the change cannot be held to what you saw. Nothing was written. Reload and try again.": "لم تحمل هذه الصفحة إصدار الإعدادات الذي عُرضت به، فلا يمكن ربط التغيير بما رأيته. لم يُكتب شيء. أعد تحميل الصفحة وحاول مرة أخرى.",
+    "The engine rejected that.": "رفض المحرّك ذلك.",
+    "The engine Admin API answered :status (:error).": "أجابت واجهة الإدارة في المحرّك بالرمز :status (:error).",
+    "This record changed after the page was shown, and that no longer applies to it. Nothing was written.": "تغيّر هذا السجل بعد عرض الصفحة، ولم يعد ذلك ينطبق عليه. لم يُكتب شيء."
 }

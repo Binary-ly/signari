@@ -130,6 +130,27 @@ table.list { width: 100%; border-collapse: collapse; }
 
 .pager { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
 
+/* a row's actions, each confirmed in a popover before it writes */
+.list td.acts { text-align: end; white-space: nowrap; width: 1%; }
+.act { border: 0; padding: 0; background: none; color: var(--bad); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.act:hover { text-decoration: underline; text-underline-offset: 3px; }
+.btn-bad { background: var(--bad); border-color: var(--bad); color: var(--btn-text); }
+.btn-bad:hover { background: var(--bad); border-color: var(--bad); filter: brightness(1.1); }
+.confirm { width: min(420px, calc(100% - 32px)); margin: auto; padding: 24px; border: 1px solid var(--line-2);
+  background: var(--panel); color: var(--text); text-align: start; white-space: normal; }
+.confirm::backdrop { background: rgb(10 10 9 / .45); }
+.confirm h2 { font-size: 17px; }
+.confirm p { margin: 8px 0 20px; color: var(--text-2); }
+.confirm form { display: flex; justify-content: end; gap: 8px; }
+
+/* what a write came to, at the top of the page it returns to */
+.notice { margin-bottom: 20px; padding: 12px 14px; border: 1px solid transparent; border-inline-start-width: 3px; }
+.notice p { margin-top: 4px; color: var(--text-2); }
+.notice.ok { background: var(--ok-bg); border-inline-start-color: var(--ok); }
+.notice.ok strong { color: var(--ok); }
+.notice.bad { background: var(--bad-bg); border-inline-start-color: var(--bad); }
+.notice.bad strong { color: var(--bad); }
+
 /* the sign-in and error pages: one card in the middle */
 .lone { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg-2); }
 .card { width: min(400px, 100%); border: 1px solid var(--line); background: var(--panel); padding: 32px; display: grid; gap: 20px; }

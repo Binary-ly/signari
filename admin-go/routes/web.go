@@ -32,7 +32,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/", home.Show)
 		route.Get("/users", users.Index)
 		for _, screen := range lists.All {
-			route.Get(screen.Path(), screen.Index)
+			screen.Routes(route)
 		}
 	})
 }

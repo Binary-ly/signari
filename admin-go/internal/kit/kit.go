@@ -1,5 +1,6 @@
-// Package kit is what the console's screens are built from: a read-only list over a
-// core_v1 view, declared the way a Filament resource declares its table, and the menu.
+// Package kit is what the console's screens are built from: a list over a core_v1 view,
+// declared the way a Filament resource declares its table, its rows' actions, and the
+// menu.
 //
 // A screen is data: its title, its columns, the role that reads it, what it searches,
 // filters and orders by. List.Index does the rest the same way for every screen: it
@@ -23,6 +24,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"signari.dev/console/internal/engine"
 	"signari.dev/console/internal/operator"
 )
 
@@ -61,7 +63,8 @@ type Filter[T any] struct {
 // Option is one value a filter offers, and its label, a key of the language catalogues.
 type Option struct{ Value, Label string }
 
-// List is a read-only list screen over the rows of one model.
+// List is a list screen over the rows of one model, which reads them itself and changes
+// them only through the Admin API, by its Actions.
 type List[T any] struct {
 	// Key names the screen: its path, /<Key>, and its place in the menu.
 	Key string
@@ -101,14 +104,25 @@ type List[T any] struct {
 	Narrow func(*web.Request, *model.Builder[T]) *model.Builder[T]
 	// Empty and EmptyDetail are what an empty list says.
 	Empty, EmptyDetail string
+	// Actions are what an operator may do to a row, and ID is a row's key, which their
+	// addresses name; a list with no actions needs no ID.
+	Actions []Action[T]
+	ID      func(T) string
 }
 
 // Page is what lists/index.html renders.
 type Page struct {
-	Key        string
-	Title      string
-	Columns    []Column
-	Rows       [][]Cell
+	Key     string
+	Title   string
+	Columns []Column
+	Rows    []Row
+	// Acts is set when the operator is offered an action on the screen, so the rows have
+	// a column for them. Version is then the configuration version the page was rendered
+	// from, sealed, which each action carries to its write, and Here is the address the
+	// operator comes back to afterwards.
+	Acts       bool
+	Version    string
+	Here       string
 	Searchable bool
 	Search     string
 	Filters    []ShownFilter
@@ -173,6 +187,19 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 	if !operator.May(r.Context(), l.Scope) {
 		return web.Abort(403)
 	}
+	offered := l.offered(r.Context())
+	var sealed string
+	if len(offered) > 0 {
+		// Read before the rows, so the version the actions carry is never newer than what
+		// the operator is looking at (engine.Version).
+		version, err := engine.Version(r.Context())
+		if err != nil {
+			return web.Fail(err)
+		}
+		if sealed, err = engine.Seal(r.Context(), version); err != nil {
+			return web.Fail(err)
+		}
+	}
 	query := r.URL.Query()
 	search := ""
 	if len(l.Search) > 0 {
@@ -203,6 +230,12 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 		Every:      every,
 		Empty:      l.Empty,
 		Detail:     l.EmptyDetail,
+		Acts:       len(offered) > 0,
+		Version:    sealed,
+		Here:       l.Path(),
+	}
+	if r.URL.RawQuery != "" {
+		page.Here += "?" + r.URL.RawQuery
 	}
 	for _, f := range l.Filters {
 		chosen := query.Get(f.Key)
@@ -322,14 +355,14 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 		}
 		page.Columns = append(page.Columns, column)
 	}
-	for _, row := range items {
+	for n, row := range items {
 		cells := l.Cells(row)[:shown]
 		for i := range cells {
 			if cells[i].Hint == "" {
 				cells[i].Hint = l.Hints[i]
 			}
 		}
-		page.Rows = append(page.Rows, cells)
+		page.Rows = append(page.Rows, Row{Cells: cells, Actions: l.shown(offered, n, row)})
 	}
 
 	return web.View("lists.index", page)
@@ -390,6 +423,9 @@ func (l List[T]) Keys() []string {
 			keys = append(keys, o.Label)
 		}
 	}
+	for _, a := range l.Actions {
+		keys = append(keys, a.Label, a.Done)
+	}
 	return append(keys, l.Words...)
 }
 
@@ -439,6 +475,19 @@ func (l List[T]) Check() error {
 			return fmt.Errorf("%q: choice %q filters no column", l.Key, f.Key)
 		}
 		seen[f.Key] = true
+	}
+	if len(l.Actions) > 0 && l.ID == nil {
+		return fmt.Errorf("%q: actions, but no key for their addresses to name a row by", l.Key)
+	}
+	acts := map[string]bool{}
+	for _, a := range l.Actions {
+		switch {
+		case a.Key == "" || strings.ContainsAny(a.Key, "/{}?#") || acts[a.Key]:
+			return fmt.Errorf("%q: an action needs a key of its own that an address can hold, not %q", l.Key, a.Key)
+		case a.Label == "" || a.Done == "" || a.Scope == "" || a.Do == nil:
+			return fmt.Errorf("%q: action %q needs a label, what it says when done, a role and something to do", l.Key, a.Key)
+		}
+		acts[a.Key] = true
 	}
 	return nil
 }

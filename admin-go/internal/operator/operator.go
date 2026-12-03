@@ -28,6 +28,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/web"
 
+	"signari.dev/console/internal/engine"
 	"signari.dev/console/internal/locale"
 	"signari.dev/console/internal/signin"
 	"signari.dev/console/services"
@@ -103,6 +104,21 @@ func Funcs(ctx context.Context) template.FuncMap {
 		},
 		"may": func(scope string) bool { return May(ctx, scope) },
 	}
+}
+
+// Engine is the Admin API acting as the person signed in. It sends their own access
+// token, so the engine holds each write to the roles and the reach it gives them on this
+// request, as it does every other caller's. It also names them in Signari-Operator for the
+// audit trail. The PHP console sends its own user's number there; this console keeps no
+// users of its own, so it names the person by their Signari ID, never by an address.
+func Engine(r *web.Request) (*engine.Client, error) {
+	token, err := accessToken(r)
+	if err != nil {
+		return nil, &engine.Refusal{Key: engine.MsgSignedOut, Err: err}
+	}
+	me, _ := From(r.Context())
+	client := services.From(r.Context()).SignIn
+	return engine.New(client.AdminURL, client.Admin(), token, "signari-user:"+me.User.ID), nil
 }
 
 var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

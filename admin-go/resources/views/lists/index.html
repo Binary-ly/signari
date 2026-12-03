@@ -48,12 +48,13 @@
         <th scope="col">{{T .Label}}</th>
         {{end}}
       {{end}}
+      {{if .Acts}}<th scope="col"><span class="sr">{{T "Actions"}}</span></th>{{end}}
       </tr>
     </thead>
     <tbody>
     {{range .Rows}}
       <tr>
-      {{range $c := .}}
+      {{range $c := .Cells}}
         <td{{if eq .Kind "number"}} class="num"{{end}}{{with .Hint}} title="{{T .}}"{{end}}>
           {{if eq .Kind "time"}}<time datetime="{{.Time}}" dir="ltr"{{with .Tone}} class="{{.}}"{{end}}>{{.When}}</time>
           {{else if eq .Kind "bool"}}{{if .On}}{{T "Yes"}}{{else}}<span class="faint">{{T "No"}}</span>{{end}}
@@ -63,6 +64,25 @@
           {{else}}<span class="faint">—</span>{{end}}
           {{with .Sub}}<span class="sub"><bdi>{{.}}</bdi></span>{{end}}
           {{with .Plural}}<span class="sub">{{choice . $c.Count}}</span>{{end}}
+        </td>
+      {{end}}
+      {{if $.Acts}}
+        <td class="acts">
+        {{range .Actions}}
+          {{/* Filament's confirmation, as a popover: no script, and Escape or a click
+               outside cancels it. The form carries the version the page was shown at. */}}
+          <button type="button" class="act" popovertarget="{{.ID}}">{{T .Label}}</button>
+          <div class="confirm" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
+            <h2 id="{{.ID}}-h">{{T .Label}}</h2>
+            <p>{{T "Are you sure you would like to do this?"}}</p>
+            <form method="post" action="{{.Href}}">{{csrfField}}
+              <input type="hidden" name="version" value="{{$.Version}}">
+              <input type="hidden" name="back" value="{{$.Here}}">
+              <button type="button" class="btn btn-quiet" popovertarget="{{.ID}}" popovertargetaction="hide">{{T "Cancel"}}</button>
+              <button type="submit" class="btn btn-bad">{{T "Confirm"}}</button>
+            </form>
+          </div>
+        {{end}}
         </td>
       {{end}}
       </tr>

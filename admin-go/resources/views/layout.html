@@ -32,7 +32,16 @@
     </div>
     {{end}}
   </nav>
-  <main id="main" class="page">{{block "content" .}}{{end}}</main>
+  <main id="main" class="page">
+    {{/* What a write came to, flashed by kit's actions: a heading, its detail, its tone. */}}
+    {{with session "console_notice"}}{{$tone := session "console_notice_tone"}}
+    <div class="notice {{$tone}}" role="{{if eq $tone "ok"}}status{{else}}alert{{end}}">
+      <strong>{{T .}}</strong>
+      {{with session "console_notice_detail"}}<p>{{.}}</p>{{end}}
+    </div>
+    {{end}}
+    {{block "content" .}}{{end}}
+  </main>
 </div>
 </body>
 </html>

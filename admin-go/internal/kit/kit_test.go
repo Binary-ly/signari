@@ -1,12 +1,15 @@
 package kit
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"go.laravel.com/model"
+
+	"signari.dev/console/internal/engine"
 )
 
 func TestASearchMatchesItself(t *testing.T) {
@@ -140,11 +143,44 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 			f := Filter[struct{}]{Key: "k", Label: "K", Column: "c", Options: []Option{{"a", "A"}}}
 			l.Filters = []Filter[struct{}]{f, f}
 		},
+		"action, no row key":   func(l *List[struct{}]) { l.Actions = []Action[struct{}]{act("end")}; l.ID = nil },
+		"action key with /":    func(l *List[struct{}]) { l.Actions = []Action[struct{}]{act("end/now")} },
+		"action without a key": func(l *List[struct{}]) { l.Actions = []Action[struct{}]{act("")} },
+		"action twice":         func(l *List[struct{}]) { l.Actions = []Action[struct{}]{act("end"), act("end")} },
+		"action without a role": func(l *List[struct{}]) {
+			a := act("end")
+			a.Scope = ""
+			l.Actions = []Action[struct{}]{a}
+		},
+		"action that does nothing": func(l *List[struct{}]) {
+			a := act("end")
+			a.Do = nil
+			l.Actions = []Action[struct{}]{a}
+		},
+		"action that says nothing when done": func(l *List[struct{}]) {
+			a := act("end")
+			a.Done = ""
+			l.Actions = []Action[struct{}]{a}
+		},
 	} {
 		l := good
+		l.ID = func(struct{}) string { return "x" }
 		broken(&l)
 		if l.Check() == nil {
 			t.Errorf("%s passes", name)
 		}
+	}
+	withAction := good
+	withAction.ID = func(struct{}) string { return "x" }
+	withAction.Actions = []Action[struct{}]{act("end")}
+	if err := withAction.Check(); err != nil {
+		t.Errorf("a list with an action: %v", err)
+	}
+}
+
+func act(key string) Action[struct{}] {
+	return Action[struct{}]{
+		Key: key, Label: "End", Done: "Ended", Scope: "users:write",
+		Do: func(context.Context, *engine.Client, struct{}) error { return nil },
 	}
 }

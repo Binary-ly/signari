@@ -1,0 +1,265 @@
+// Package engine is the console's client of the engine's Admin API, the only way the
+// console changes anything (ADR-004). It is the Go twin of the PHP console's
+// EngineAdminApi, over the Go SDK, and keeps its two rules.
+//
+// Every write is held, as If-Match, to the configuration version the page was rendered
+// from, read before the rows the page shows. A form opened before somebody else's change
+// therefore cannot overwrite that change unseen, however long it was open. The version is
+// one counter for the whole instance, so any configuration change since the page was
+// rendered refuses the write, the operator's own included; refusing too much is the side
+// to err on. A write with no version to hold it to is not made.
+//
+// Every refusal comes back as a sentence the operator can act on, and says that nothing
+// was written: an operator who does not know a refused write left everything untouched
+// will reasonably assume a partial change and go looking for it. A failure that does not
+// settle it, a timeout or a 5xx, says only that the engine did not confirm the write, since
+// the write may have arrived; the list the operator returns to shows what is true.
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.laravel.com/crypt"
+	"go.laravel.com/model"
+
+	"signari.dev/console/internal/locale"
+	"signari.dev/console/models"
+	"signari.dev/sdk/go/signariadmin"
+)
+
+// OperatorHeader names the person the console acts for. The engine writes it onto every
+// audit record the request makes, beside the token that made it.
+const OperatorHeader = "Signari-Operator"
+
+// What the console says when the engine does not make a write, English keys of the
+// language catalogues. The engine's own detail, when it gives one, is shown as it is.
+const (
+	MsgUnreachable = "The engine Admin API is unreachable. The console is read-only until it returns."
+	MsgSignedOut   = "Your Signari sign-in has ended. Sign in again; nothing was written."
+	MsgForbidden   = "Your roles in Signari do not permit that."
+	MsgUnknown     = "The engine does not know that record."
+	MsgExists      = "That record already exists."
+	MsgMoved       = "Somebody else changed the configuration while you were working (it moved from version :expected to :current). Nothing was written. Reload and try again."
+	MsgNoVersion   = "This page did not carry the configuration version it was shown at, so the change cannot be held to what you saw. Nothing was written. Reload and try again."
+	MsgRejected    = "The engine rejected that."
+	MsgFailed      = "The engine Admin API answered :status (:error)."
+
+	// The headings over them: a refusal, and a failure that may have written.
+	MsgNothingChanged = "Nothing was changed"
+	MsgUnconfirmed    = "The engine did not confirm that"
+)
+
+// Messages lists every message above, for the test that each has a translation.
+var Messages = []string{
+	MsgUnreachable, MsgSignedOut, MsgForbidden, MsgUnknown, MsgExists, MsgMoved, MsgNoVersion, MsgRejected, MsgFailed,
+	MsgNothingChanged, MsgUnconfirmed,
+}
+
+// budget bounds one call, the SDK's waits on a busy engine included: the operator is
+// waiting on the page, and a write is not sent again once it may have arrived.
+const budget = 10 * time.Second
+
+// Refusal is a write the engine did not make, as the operator reads it.
+type Refusal struct {
+	// Key is a message above, with Replace's values put into it.
+	Key     string
+	Replace map[string]string
+	// Detail is the engine's own reason, which the operator reads instead of Key.
+	Detail string
+	// Unsure is set when the write may have been made all the same: the request may have
+	// reached the engine before the failure.
+	Unsure bool
+	// Err is what went wrong underneath, for the log.
+	Err error
+}
+
+// Title is the refusal's heading, a key of the language catalogues: nothing was changed,
+// or, when that is not known, that the engine did not confirm the change.
+func (r *Refusal) Title() string {
+	if r.Unsure {
+		return MsgUnconfirmed
+	}
+	return MsgNothingChanged
+}
+
+func (r *Refusal) Error() string {
+	text := r.Key
+	if r.Detail != "" {
+		text = r.Detail
+	}
+	for name, value := range r.Replace {
+		text = strings.ReplaceAll(text, ":"+name, value)
+	}
+	if r.Err != nil {
+		return "engine: " + text + ": " + r.Err.Error()
+	}
+	return "engine: " + text
+}
+
+func (r *Refusal) Unwrap() error { return r.Err }
+
+// Message is the refusal in the request's language.
+func (r *Refusal) Message(ctx context.Context) string {
+	if r.Detail != "" {
+		return r.Detail
+	}
+	return locale.Message(ctx, r.Key, r.Replace)
+}
+
+// Client is the Admin API acting for one operator.
+type Client struct {
+	api *signariadmin.Client
+	// at is the version the page making the writes was rendered from; 0 for none, since
+	// the engine's version starts at 1.
+	at int64
+}
+
+// New is a client that calls the Admin API at endpoint with token, through hc (which
+// carries the console's client certificate when the engine asks for one), and names
+// operator in Signari-Operator on every call. operator is an opaque reference, never an
+// address: the audit trail it is written into is append-only.
+func New(endpoint string, hc *http.Client, token, operator string) *Client {
+	var with http.Client
+	if hc != nil {
+		with = *hc
+	} else {
+		with.Timeout = 5 * time.Second
+	}
+	with.Transport = naming{next: with.Transport, operator: operator}
+	return &Client{api: &signariadmin.Client{Endpoint: endpoint, Token: token, HTTP: &with}}
+}
+
+// naming adds Signari-Operator to each request.
+type naming struct {
+	next     http.RoundTripper
+	operator string
+}
+
+func (n naming) RoundTrip(r *http.Request) (*http.Response, error) {
+	next := n.next
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	if n.operator == "" {
+		return next.RoundTrip(r)
+	}
+	r = r.Clone(r.Context())
+	r.Header.Set(OperatorHeader, n.operator)
+	return next.RoundTrip(r)
+}
+
+// AsOf is the client with its writes held to version, the one the page was rendered
+// from. Zero, or less, holds them to nothing, and they are refused.
+func (c *Client) AsOf(version int64) *Client {
+	held := *c
+	held.at = version
+	return &held
+}
+
+// EndSession ends one session: the person is out on their next request (ADR-007).
+func (c *Client) EndSession(ctx context.Context, sid string) (int64, error) {
+	if c.at <= 0 {
+		return 0, &Refusal{Key: MsgNoVersion}
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	out, _, err := c.api.DeleteSessionsSID(ctx, sid, signariadmin.IfMatch(c.at))
+	if err != nil {
+		return 0, refusal(err)
+	}
+	return out.ConfigVersion, nil
+}
+
+// refusal is what the operator is told of an error from the SDK.
+func refusal(err error) *Refusal {
+	var e *signariadmin.Error
+	if !errors.As(err, &e) {
+		// A refused connection wrote nothing, but a timeout may have come after the
+		// engine committed; the two are not told apart, so neither is called a refusal.
+		return &Refusal{Key: MsgUnreachable, Unsure: true, Err: err}
+	}
+	r := &Refusal{Err: err}
+	switch e.Status {
+	case http.StatusUnauthorized:
+		r.Key = MsgSignedOut
+	case http.StatusForbidden:
+		// The engine names the missing role or the organisation boundary on purpose:
+		// passing it on is the difference between a one-line fix and an afternoon of
+		// guessing.
+		r.Key, r.Detail = MsgForbidden, e.Detail
+	case http.StatusNotFound:
+		r.Key = MsgUnknown
+	case http.StatusConflict:
+		r.Key, r.Detail = MsgExists, e.Detail
+	case http.StatusPreconditionFailed:
+		// The precondition did its job. The engine names both versions, which makes
+		// "somebody else saved" a fact rather than a guess.
+		r.Key, r.Replace = MsgMoved, map[string]string{"expected": version(e.ExpectedVersion), "current": version(e.CurrentVersion)}
+	case http.StatusBadRequest:
+		r.Key, r.Detail = MsgRejected, e.Detail
+		if r.Detail == "" && e.Code != http.StatusText(e.Status) {
+			r.Detail = e.Code
+		}
+	default:
+		// A 5xx may come from a proxy after the engine committed. Anything else the engine
+		// answered before writing: a 429 is not retried past the SDK's waits.
+		r.Key, r.Replace = MsgFailed, map[string]string{"status": strconv.Itoa(e.Status), "error": e.Code}
+		r.Unsure = e.Status >= http.StatusInternalServerError
+	}
+	return r
+}
+
+func version(v int64) string {
+	if v <= 0 {
+		return "?"
+	}
+	return strconv.FormatInt(v, 10)
+}
+
+// Version is the configuration's version now. A page that writes reads it before the
+// rows it shows, in the same request, so it is never newer than what the operator is
+// looking at: a change that commits between the two reads moves the version past the
+// one the page carries, and the write is refused rather than made over it.
+func Version(ctx context.Context) (int64, error) {
+	status, err := model.Query[models.ConfigStatus]().First(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("engine: reading the configuration version: %w", err)
+	}
+	return status.ID, nil
+}
+
+// sealed marks a sealed version, so no other value the console encrypts reads as one.
+const sealed = "config-version:"
+
+// Seal is version as a page carries it to its writes: encrypted under APP_KEY, so the
+// browser holds it between requests but cannot move the precondition its own write is
+// held to, as Livewire's #[Locked] keeps it on the PHP console.
+func Seal(ctx context.Context, version int64) (string, error) {
+	return crypt.EncryptString(ctx, sealed+strconv.FormatInt(version, 10))
+}
+
+// Unseal is the version a page carried, or 0 when it carried none that Seal made.
+func Unseal(ctx context.Context, carried string) int64 {
+	if carried == "" {
+		return 0
+	}
+	plain, err := crypt.DecryptString(ctx, carried)
+	if err != nil {
+		return 0
+	}
+	digits, ok := strings.CutPrefix(plain, sealed)
+	if !ok {
+		return 0
+	}
+	v, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || v <= 0 {
+		return 0
+	}
+	return v
+}

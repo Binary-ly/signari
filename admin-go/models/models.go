@@ -151,7 +151,7 @@ func (Scope) TableName() string { return "core_v1.scopes" }
 
 // ConfigStatus is core_v1.config_status: the configuration's one version, which every
 // change the engine makes moves on. A page reads it before its rows, and a write it leads
-// to is held to it (kit.Version).
+// to is held to it (engine.Version).
 type ConfigStatus struct {
 	// ID is the version: the ORM keys a model by its field named ID.
 	ID int64 `json:"version" db:"version"`

@@ -3,12 +3,18 @@ package spiketest
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -47,7 +53,31 @@ type Engine struct {
 	revoked []string
 	grants  []string // the grant type of each token request it answered
 	issued  []string // every token it issued
+	writes  []Write
+	db      *sql.DB
 }
+
+// Write is one write the console asked of the Admin API, as the engine received it, and
+// the status it answered.
+type Write struct {
+	Method, Path, IfMatch, Operator string
+	// Person is whose token made the request, "" for a token the engine did not issue.
+	Person string
+	Status int
+}
+
+// Writes lists the writes the console asked for, in order.
+func (e *Engine) Writes() []Write {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]Write(nil), e.writes...)
+}
+
+// Writable lets the engine make the Admin API's writes in m, the suite database, as the
+// real engine makes them in its own (engine/internal/adminapi): the configuration
+// version's row locked first, the write held to If-Match, the row checked against the
+// token's organisation, and the version moved on. Without it, every write answers 503.
+func (e *Engine) Writable(m *sql.DB) { e.db = m }
 
 // Issued lists every access and refresh token the engine issued.
 func (e *Engine) Issued() []string {
@@ -79,6 +109,7 @@ func NewEngine(t testing.TB) *Engine {
 	mux.HandleFunc("POST /token", e.token)
 	mux.HandleFunc("POST /revoke", e.revoke)
 	mux.HandleFunc("GET /admin/me", e.me)
+	mux.HandleFunc("DELETE /admin/sessions/{sid}", e.recorded(e.endSession))
 	e.Server = httptest.NewServer(mux)
 	t.Cleanup(e.Close)
 
@@ -256,6 +287,123 @@ func (e *Engine) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"kind": p.Kind, "name": p.DisplayName, "org_id": org, "scopes": scopes, "delegated": p.Delegated,
 		"user": map[string]string{"id": p.ID, "email": p.Email, "display_name": p.DisplayName},
+	})
+}
+
+// answered keeps the status a handler answered.
+type answered struct {
+	http.ResponseWriter
+	code int
+}
+
+func (s *answered) WriteHeader(code int) {
+	s.code = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+// recorded keeps each write the console asks for, and what the engine answered.
+func (e *Engine) recorded(h func(http.ResponseWriter, *http.Request, Person, bool)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		e.mu.Lock()
+		person, known := e.access[token]
+		p, admitted := e.people[person]
+		ok := known && admitted && !e.ended[person]
+		e.mu.Unlock()
+
+		s := &answered{ResponseWriter: w, code: http.StatusOK}
+		h(s, r, p, ok)
+		e.mu.Lock()
+		e.writes = append(e.writes, Write{
+			Method: r.Method, Path: r.URL.EscapedPath(), IfMatch: r.Header.Get("If-Match"),
+			Operator: r.Header.Get("Signari-Operator"), Person: p.ID, Status: s.code,
+		})
+		e.mu.Unlock()
+	}
+}
+
+var ifMatch = regexp.MustCompile(`^"([0-9]+)"$`)
+
+// endSession is DELETE /admin/sessions/{sid}: the scope, then the precondition under the
+// version's lock, then the session (404 for none, 403 outside the token's organisation),
+// as the real engine's revokeSession checks them, in that order.
+func (e *Engine) endSession(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	switch {
+	case !ok:
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	case !slices.Contains(p.Scopes, "users:write"):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient_scope", "detail": "this token does not hold users:write"})
+		return
+	case e.db == nil:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no_database"})
+		return
+	}
+	var expected int64
+	present := r.Header.Get("If-Match") != ""
+	if present {
+		m := ifMatch.FindStringSubmatch(r.Header.Get("If-Match"))
+		if m == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_if_match"})
+			return
+		}
+		expected, _ = strconv.ParseInt(m[1], 10, 64)
+	}
+
+	ctx := r.Context()
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	var current int64
+	if err := tx.QueryRowContext(ctx, `select version from core.config_version where id = true for update`).Scan(&current); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	if present && expected != current {
+		w.Header().Set("ETag", `"`+strconv.FormatInt(current, 10)+`"`)
+		writeJSON(w, http.StatusPreconditionFailed, map[string]any{
+			"error":            "precondition_failed",
+			"detail":           fmt.Sprintf("the configuration was at version %d, not the expected %d", current, expected),
+			"expected_version": expected, "current_version": current,
+		})
+		return
+	}
+	sid := r.PathValue("sid")
+	var org, user string
+	err = tx.QueryRowContext(ctx, `select org_id::text, user_id::text from core.sessions where sid = $1`, sid).Scan(&org, &user)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "session_not_found"})
+		return
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	case org != p.OrgID:
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "outside_token_organisation", "detail": "the record is outside this token's organisation"})
+		return
+	}
+	res, err := tx.ExecContext(ctx, `update core.sessions set revoked_at = now(), revocation_reason = 'admin_revoke'
+		where sid = $1 and revoked_at is null`, sid)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	ended, _ := res.RowsAffected()
+	var version int64
+	if err := tx.QueryRowContext(ctx, `update core.config_version set version = version + 1, bumped_at = now() where id = true returning version`).Scan(&version); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	w.Header().Set("ETag", `"`+strconv.FormatInt(version, 10)+`"`)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"sid": sid, "user_id": user, "sessions_ended": ended, "notices_queued": 0, "config_version": version,
 	})
 }
 

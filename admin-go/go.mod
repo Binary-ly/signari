@@ -6,7 +6,12 @@ go 1.27
 require (
 	github.com/jackc/pgx/v5 v5.12.0
 	go.laravel.com v0.1.0
+	signari.dev/sdk/go v0.0.0
 )
+
+// The Admin API's Go SDK, from this repository: the console writes through the same
+// client every other Go caller uses, at the same commit as the engine it calls.
+replace signari.dev/sdk/go => ../sdk/go
 
 require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect

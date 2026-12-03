@@ -47,10 +47,13 @@ func mustLoad(files fs.FS) map[string]Catalogue {
 // two files of one language both translate is an error, so neither silently wins.
 //
 // ar.kit.json takes Filament's own Arabic where Filament had the string (logout, login,
-// search, filters, pagination, yes and no, the dashboard's "Console", in
+// search, filters, pagination, yes and no, the dashboard's "Console", the actions column,
+// and the confirmation's question, Cancel and Confirm, in
 // admin/vendor/filament/*/resources/lang/ar). The rest of it was written for this console
 // and wants a native speaker's review: "Sign-in through Signari is not set up for this
-// console.", "Skip to content", and the five error-page titles.
+// console.", "Skip to content", the five error-page titles, the column toggles, and what
+// the console says when the engine does not make a write (internal/engine's messages,
+// which the PHP console shows in English only, and kit.MsgGone).
 func Load(files fs.FS) (map[string]Catalogue, error) {
 	names, err := fs.Glob(files, "*.json")
 	if err != nil {

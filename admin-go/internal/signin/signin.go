@@ -162,11 +162,7 @@ func (c *Client) Me(ctx context.Context, accessToken string) (Me, bool, error) {
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "application/json")
-	admin := c.AdminHTTP
-	if admin == nil {
-		admin = c.client()
-	}
-	res, err := admin.Do(req)
+	res, err := c.Admin().Do(req)
 	if err != nil {
 		return Me{}, false, fmt.Errorf("signin: the engine Admin API is unreachable: %w", err)
 	}
@@ -183,6 +179,15 @@ func (c *Client) Me(ctx context.Context, accessToken string) (Me, bool, error) {
 	}
 
 	return me, true, nil
+}
+
+// Admin is what reaches the Admin API: AdminHTTP, which carries the console's client
+// certificate when the engine asks for one, or HTTP when there is none.
+func (c *Client) Admin() *http.Client {
+	if c.AdminHTTP != nil {
+		return c.AdminHTTP
+	}
+	return c.client()
 }
 
 // Refresh trades a refresh token for new tokens. A refusal is a *Refused: the grant has

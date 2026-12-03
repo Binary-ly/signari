@@ -7,6 +7,7 @@ import (
 
 	"signari.dev/console/handlers/lists"
 	"signari.dev/console/internal/kit"
+	"signari.dev/console/models"
 )
 
 func TestEveryScreenIsDeclaredSoThatItWorks(t *testing.T) {
@@ -152,5 +153,23 @@ func TestTheMenuIsInThePHPConsolesOrder(t *testing.T) {
 	}
 	if !slices.EqualFunc(got, want, slices.Equal[[]string]) {
 		t.Errorf("the menu is\n %q\nwant\n %q", got, want)
+	}
+}
+
+// Sessions' one action is SessionResource's endAction(): "End session", on a live session
+// only, for an operator SignariSignIn::may('users:write'), saying "Session ended".
+func TestEndSessionIsThePHPAction(t *testing.T) {
+	if len(lists.Sessions.Actions) != 1 {
+		t.Fatalf("Sessions has %d actions, want End session alone", len(lists.Sessions.Actions))
+	}
+	a := lists.Sessions.Actions[0]
+	if a.Key != "end" || a.Label != "End session" || a.Done != "Session ended" || a.Scope != "users:write" {
+		t.Errorf("End session is %q %q %q %q", a.Key, a.Label, a.Done, a.Scope)
+	}
+	if a.When == nil || !a.When(models.Session{IsLive: true}) || a.When(models.Session{IsLive: false}) {
+		t.Error("End session is not offered on a live session alone")
+	}
+	if id := lists.Sessions.ID(models.Session{ID: "s-1"}); id != "s-1" {
+		t.Errorf("a session is addressed by %q, want its sid", id)
 	}
 }

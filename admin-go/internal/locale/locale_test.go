@@ -21,6 +21,7 @@ import (
 
 	"signari.dev/console/handlers/lists"
 	"signari.dev/console/handlers/users"
+	"signari.dev/console/internal/engine"
 	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/locale"
 	"signari.dev/console/internal/operator"
@@ -81,7 +82,7 @@ func TestEveryStringAViewUsesIsTranslated(t *testing.T) {
 // What a handler says, and the labels a view translates from data rather than from a
 // literal, are not in any view for the test above to find.
 func TestEveryMessageIsTranslated(t *testing.T) {
-	keys := slices.Clone(operator.Messages)
+	keys := slices.Concat(operator.Messages, engine.Messages, kit.Messages)
 	for _, s := range users.Statuses {
 		keys = append(keys, s.Label)
 	}

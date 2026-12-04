@@ -164,16 +164,48 @@ func (c *Client) AsOf(version int64) *Client {
 
 // EndSession ends one session: the person is out on their next request (ADR-007).
 func (c *Client) EndSession(ctx context.Context, sid string) (int64, error) {
+	return c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		out, _, err := c.api.DeleteSessionsSID(ctx, sid, at)
+		if err != nil {
+			return 0, err
+		}
+		return out.ConfigVersion, nil
+	})
+}
+
+// SetGroupMember makes the person a member of the group, or takes them out of it. The
+// engine answers one already so as done, and so does the console, as the PHP one did.
+func (c *Client) SetGroupMember(ctx context.Context, groupID, userID string, member bool) (int64, error) {
+	return c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		if member {
+			out, _, err := c.api.PutGroupsGroupIDMembersUserID(ctx, groupID, userID, at)
+			if err != nil {
+				return 0, err
+			}
+			return out.ConfigVersion, nil
+		}
+		out, _, err := c.api.DeleteGroupsGroupIDMembersUserID(ctx, groupID, userID, at)
+		if err != nil {
+			return 0, err
+		}
+		return out.ConfigVersion, nil
+	})
+}
+
+// held makes one write, held to the version the page was shown at (at, its If-Match) and
+// bounded by budget, and says what the operator is told of an error. It sends nothing
+// without a version.
+func (c *Client) held(ctx context.Context, write func(ctx context.Context, at signariadmin.Option) (int64, error)) (int64, error) {
 	if c.at <= 0 {
 		return 0, &Refusal{Key: MsgNoVersion}
 	}
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	out, _, err := c.api.DeleteSessionsSID(ctx, sid, signariadmin.IfMatch(c.at))
+	version, err := write(ctx, signariadmin.IfMatch(c.at))
 	if err != nil {
 		return 0, refusal(err)
 	}
-	return out.ConfigVersion, nil
+	return version, nil
 }
 
 // refusal is what the operator is told of an error from the SDK.

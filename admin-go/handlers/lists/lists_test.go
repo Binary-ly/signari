@@ -67,6 +67,9 @@ func TestEachScreenIsThePHPScreen(t *testing.T) {
 			"config:read", []string{"Attribute", "Shown as", "Type", "Personal", "They may change it", "Required"}, 0, []string{"name"}, 0, kit.Order{Column: "name"}, []int{0}, nil}},
 		"ClaimMapperResource": {of(lists.ClaimMappers), declared{
 			"config:read", []string{"Claim", "From", "Attribute", "Goes into", "Needs scope", "Client"}, 0, []string{"claim_name"}, 0, kit.Order{Column: "claim_name"}, []int{0}, nil}},
+		"GroupResource": {of(lists.Groups), declared{
+			"groups:read", []string{"Group", "Members", "OIDC clients", "SAML providers", "Description", "Created"}, 1, []string{"name", "display_name"}, 1,
+			kit.Order{Column: "member_count", Desc: true}, []int{0, 1, 5}, nil}},
 		"ScopeResource": {of(lists.Scopes), declared{
 			"config:read", []string{"Scope", "Shown as", "Description", "Advertised"}, 0, []string{"name"}, 0, kit.Order{Column: "name"}, []int{0}, nil}},
 		// No defaultSort: Filament orders by the key, which is the organisation.
@@ -102,8 +105,8 @@ func TestEachScreenIsThePHPScreen(t *testing.T) {
 			t.Errorf("%s:\n got %+v\nPHP %+v", name, got, php)
 		}
 	}
-	if want := 16; len(lists.All) != want {
-		t.Errorf("%d read-only screens, want %d: each needs its row above", len(lists.All), want)
+	if want := 17; len(lists.All) != want {
+		t.Errorf("%d list screens, want %d: each needs its row above", len(lists.All), want)
 	}
 }
 
@@ -139,7 +142,7 @@ func TestTheMenuIsInThePHPConsolesOrder(t *testing.T) {
 	want := [][]string{
 		{"", "Dashboard", "Logout delivery", "Users"},
 		{"Configuration", "Access policy", "Admin tokens", "Attributes", "Authorization model", "Claim mappers",
-			"Directories", "Sign-in providers", "RADIUS clients", "Relations", "SAML providers", "Inbound SCIM",
+			"Directories", "Groups", "Sign-in providers", "RADIUS clients", "Relations", "SAML providers", "Inbound SCIM",
 			"Provisioning", "Scopes"},
 		{"Activity", "Audit trail", "Sessions"},
 	}
@@ -166,10 +169,45 @@ func TestEndSessionIsThePHPAction(t *testing.T) {
 	if a.Key != "end" || a.Label != "End session" || a.Done != "Session ended" || a.Scope != "users:write" {
 		t.Errorf("End session is %q %q %q %q", a.Key, a.Label, a.Done, a.Scope)
 	}
+	// ->color('danger')->requiresConfirmation(): red, and a question, no fields.
+	if !a.Danger || len(a.Fields) != 0 {
+		t.Errorf("End session is danger %v with fields %v, want red and a question", a.Danger, a.Fields)
+	}
 	if a.When == nil || !a.When(models.Session{IsLive: true}) || a.When(models.Session{IsLive: false}) {
 		t.Error("End session is not offered on a live session alone")
 	}
 	if id := lists.Sessions.ID(models.Session{ID: "s-1"}); id != "s-1" {
 		t.Errorf("a session is addressed by %q, want its sid", id)
+	}
+}
+
+// Groups' two actions are GroupsTable's memberAction('addMember', true) and
+// memberAction('removeMember', false): for an operator SignariSignIn::may('groups:write'),
+// on every group, in the primary colour, each asking for a required email address and
+// saying "Member added" or "Member removed".
+func TestGroupsMemberActionsAreThePHPOnes(t *testing.T) {
+	want := []struct{ key, label, done string }{
+		{"add-member", "Add a member", "Member added"},
+		{"remove-member", "Remove a member", "Member removed"},
+	}
+	if len(lists.Groups.Actions) != len(want) {
+		t.Fatalf("Groups has %d actions, want %d", len(lists.Groups.Actions), len(want))
+	}
+	for i, a := range lists.Groups.Actions {
+		w := want[i]
+		if a.Key != w.key || a.Label != w.label || a.Done != w.done || a.Scope != "groups:write" || a.Danger || a.When != nil {
+			t.Errorf("action %d is %q %q %q %q, danger %v, conditional %v; want %+v for groups:write on every group",
+				i, a.Key, a.Label, a.Done, a.Scope, a.Danger, a.When != nil, w)
+		}
+		if !slices.Equal(a.Fields, []kit.Field{{Name: "email", Label: "Email", Type: kit.FieldEmail}}) {
+			t.Errorf("%s asks for %+v, want an email address", a.Key, a.Fields)
+		}
+	}
+	if id := lists.Groups.ID(models.Group{ID: "g-1"}); id != "g-1" {
+		t.Errorf("a group is addressed by %q, want its id", id)
+	}
+	// The modal's field is translated with the rest of the screen.
+	if !slices.Contains(lists.Groups.Keys(), "Email") {
+		t.Error("the field's label is not among the screen's keys, so no test holds its translation")
 	}
 }

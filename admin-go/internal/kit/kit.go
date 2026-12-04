@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"go.laravel.com/model"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"signari.dev/console/internal/engine"
@@ -105,9 +106,12 @@ type List[T any] struct {
 	// Empty and EmptyDetail are what an empty list says.
 	Empty, EmptyDetail string
 	// Actions are what an operator may do to a row, and ID is a row's key, which their
-	// addresses name; a list with no actions needs no ID.
+	// addresses name; a list with no actions needs no ID. RowKey, when set, is what that key
+	// must look like, such as routing.UUID for a uuid column: an address naming anything
+	// else is not found before the action runs, rather than reaching the database.
 	Actions []Action[T]
 	ID      func(T) string
+	RowKey  routing.Constraint
 }
 
 // Page is what lists/index.html renders.
@@ -425,6 +429,9 @@ func (l List[T]) Keys() []string {
 	}
 	for _, a := range l.Actions {
 		keys = append(keys, a.Label, a.Done)
+		for _, f := range a.Fields {
+			keys = append(keys, f.Label)
+		}
 	}
 	return append(keys, l.Words...)
 }
@@ -486,6 +493,16 @@ func (l List[T]) Check() error {
 			return fmt.Errorf("%q: an action needs a key of its own that an address can hold, not %q", l.Key, a.Key)
 		case a.Label == "" || a.Done == "" || a.Scope == "" || a.Do == nil:
 			return fmt.Errorf("%q: action %q needs a label, what it says when done, a role and something to do", l.Key, a.Key)
+		}
+		names := map[string]bool{}
+		for _, f := range a.Fields {
+			switch {
+			case f.Name == "" || f.Label == "" || slices.Contains([]string{formVersion, formBack, formToken}, f.Name) || names[f.Name]:
+				return fmt.Errorf("%q: a field of action %q needs a label and a name of its own, not %q", l.Key, a.Key, f.Name)
+			case f.Type != FieldText && f.Type != FieldEmail:
+				return fmt.Errorf("%q: field %q of action %q is a %q, not text or email", l.Key, f.Name, a.Key, f.Type)
+			}
+			names[f.Name] = true
 		}
 		acts[a.Key] = true
 	}

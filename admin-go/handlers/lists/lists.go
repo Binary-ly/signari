@@ -3,18 +3,23 @@
 // order, empty states, role and record actions. internal/kit does the rest the same way
 // for each.
 //
-// Sessions' "End session" is the one action here, a write through the Admin API.
+// The actions here write through the Admin API: Sessions' "End session", and Groups' "Add
+// a member" and "Remove a member".
 //
-// One difference from the PHP console, on purpose: a user manager delegated over groups
+// Two differences from the PHP console, on purpose. A user manager delegated over groups
 // sees only those groups' members' sessions, as they see only those members on the Users
-// screen, and so can end only theirs. The PHP screen showed them the whole organisation's,
-// and the engine refused the rest.
+// screen, and so can end only theirs; the PHP screen showed them the whole organisation's,
+// and the engine refused the rest. And a member is found by their address whatever its
+// case, as the engine keeps addresses unique; the PHP console matched the case exactly,
+// and said nobody had an address typed in other capitals.
 package lists
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -26,13 +31,21 @@ import (
 	"signari.dev/console/models"
 )
 
-// The roles that read these screens, as the PHP console's ReadOnlyResource names them,
-// and the one that ends a session, as SessionResource's action asks SignariSignIn::may.
+// The roles that read these screens, as the PHP console's ReadOnlyResource and
+// GroupResource name them, and those that write, as their actions ask SignariSignIn::may.
 const (
-	ConfigRead = "config:read"
-	AuditRead  = "audit:read"
-	UsersWrite = "users:write"
+	ConfigRead  = "config:read"
+	AuditRead   = "audit:read"
+	GroupsRead  = "groups:read"
+	UsersWrite  = "users:write"
+	GroupsWrite = "groups:write"
 )
+
+// nobody is what Groups says of an address none of the organisation's people has.
+const nobody = "Nobody here has that address"
+
+// Messages are what these screens say from Go, for the test that each has a translation.
+var Messages = []string{nobody}
 
 // What an empty cell says, when not a dash: keys of the language catalogues.
 const (
@@ -88,12 +101,68 @@ var Sessions = kit.List[models.Session]{
 		// The engine ends the session and every token it issued; the person is out on
 		// their next request (ADR-007). Offered on a live session only, as in PHP.
 		Key: "end", Label: "End session", Done: "Session ended", Scope: UsersWrite,
-		When: func(s models.Session) bool { return s.IsLive },
-		Do: func(ctx context.Context, api *engine.Client, s models.Session) error {
+		When:   func(s models.Session) bool { return s.IsLive },
+		Danger: true,
+		Do: func(ctx context.Context, api *engine.Client, s models.Session, _ kit.Input) error {
 			_, err := api.EndSession(ctx, s.ID)
 			return err
 		},
 	}},
+}
+
+// Groups are the organisation's groups, who is in them, and which applications see them.
+var Groups = kit.List[models.Group]{
+	Key:     "groups",
+	Title:   "Groups",
+	Scope:   GroupsRead,
+	Columns: []string{"Group", "Members", "OIDC clients", "SAML providers", "Description", "Created"},
+	Hidden:  1,
+	Cells: func(g models.Group) []kit.Cell {
+		return []kit.Cell{
+			kit.Text(g.DisplayName).With(g.Name), kit.Number(g.MemberCount), kit.Number(g.ReleasedToClients),
+			kit.Number(g.ReleasedToSaml), kit.Cut(g.Description, 50), kit.Time(g.CreatedAt),
+		}
+	},
+	// Releases name groups by name, so these are the numbers to check before renaming one:
+	// a rename drops the group from every release that named it, and nothing says so.
+	Hints: map[int]string{
+		2: "Applications allowed to see this membership. Releases match on the group NAME, so renaming the group removes it from these lists",
+		3: "Same, for SAML service providers",
+	},
+	Search:      []string{"name", "display_name"},
+	Order:       []kit.Order{{Column: "member_count", Desc: true}, {Column: "id", Desc: true}},
+	Sortable:    1,
+	Sorts:       map[int]kit.By{0: {Column: "display_name"}, 5: {Column: "created_at"}},
+	Empty:       "No groups",
+	EmptyDetail: "Create one with `signari group create`.",
+	ID:          func(g models.Group) string { return g.ID },
+	RowKey:      routing.UUID,
+	Actions: []kit.Action[models.Group]{
+		member("add-member", "Add a member", "Member added", true),
+		member("remove-member", "Remove a member", "Member removed", false),
+	},
+}
+
+// member adds a person to a group, or takes them out of it. They are found by their address
+// among the organisation's own people: the view holds nobody else's, so nobody else can be
+// named.
+func member(key, label, done string, add bool) kit.Action[models.Group] {
+	return kit.Action[models.Group]{
+		Key: key, Label: label, Done: done, Scope: GroupsWrite,
+		Fields: []kit.Field{{Name: "email", Label: "Email", Type: kit.FieldEmail}},
+		Do: func(ctx context.Context, api *engine.Client, g models.Group, in kit.Input) error {
+			person, err := model.Query[models.User]().WhereRaw("lower(email) = lower(?)", in["email"]).First(ctx)
+			var none *db.NotFoundError
+			switch {
+			case errors.As(err, &none):
+				return &kit.Refused{Notice: nobody}
+			case err != nil:
+				return err
+			}
+			_, err = api.SetGroupMember(ctx, g.ID, person.ID, add)
+			return err
+		},
+	}
 }
 
 // Directories are the Google and Entra directories people are synced from.
@@ -516,7 +585,7 @@ type Screen interface {
 
 // All are the list screens.
 var All = []Screen{
-	AuditEvents, Sessions, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
+	AuditEvents, Sessions, Groups, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
 	AccessPolicies, AdminTokens, AuthorizationModels, IdentityProviders, LogoutDeliveries, RadiusClients, Relations,
 	SamlProviders, ScimTargets,
 }
@@ -538,7 +607,7 @@ var Menu = []kit.Group{
 	}},
 	{Label: "Configuration", Items: []kit.Item{
 		item(AccessPolicies), item(AdminTokens), item(Attributes), item(AuthorizationModels), item(ClaimMappers),
-		item(Directories), item(IdentityProviders), item(RadiusClients), item(Relations), item(SamlProviders),
+		item(Directories), item(Groups), item(IdentityProviders), item(RadiusClients), item(Relations), item(SamlProviders),
 		item(ScimSources), item(ScimTargets), item(Scopes),
 	}},
 	{Label: "Activity", Items: []kit.Item{item(AuditEvents), item(Sessions)}},

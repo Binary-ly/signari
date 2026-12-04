@@ -24,7 +24,7 @@ import (
 )
 
 // everyRole is each role the read-only screens need.
-var everyRole = []string{lists.ConfigRead, lists.AuditRead, users.Scope, lists.TokensRead, lists.RelationsRead}
+var everyRole = []string{lists.ConfigRead, lists.AuditRead, users.Scope, lists.TokensRead, lists.RelationsRead, lists.GroupsRead}
 
 func TestEachScreenShowsThisOrganisationsRowsAndNoOthers(t *testing.T) {
 	m := spiketest.Maintenance(t)
@@ -35,12 +35,15 @@ func TestEachScreenShowsThisOrganisationsRowsAndNoOthers(t *testing.T) {
 	them, _ := spiketest.PlantPerson(t, m, other, "active")
 	spiketest.PlantSession(t, m, org, me, "")
 	spiketest.PlantSession(t, m, other, them, "")
+	myGroup := groupName(t, m, spiketest.PlantGroup(t, m, org, me))
+	theirGroup := groupName(t, m, spiketest.PlantGroup(t, m, other, them))
 	engine := spiketest.NewEngine(t)
 	ada := admit(engine, org, everyRole...)
 	client := console(t, engine, nil)
 	signIn(t, client, engine, ada.ID).AssertOK()
 
 	for path, rows := range map[string][2]string{
+		"/groups":        {myGroup, theirGroup},
 		"/scopes":        {mine.Scope, theirs.Scope},
 		"/claim-mappers": {mine.Claim, theirs.Claim},
 		"/attributes":    {mine.Attribute, theirs.Attribute},
@@ -112,6 +115,7 @@ func TestEachScreenIsOfferedOnlyToTheRoleThatReadsIt(t *testing.T) {
 		{users.Scope, []string{"/users", "/sessions"}, []string{"Activity"}},
 		{lists.TokensRead, []string{"/admin-tokens"}, []string{"Configuration"}},
 		{lists.RelationsRead, []string{"/relations"}, []string{"Configuration"}},
+		{lists.GroupsRead, []string{"/groups"}, []string{"Configuration"}},
 	} {
 		t.Run(role.scope, func(t *testing.T) {
 			op := admit(engine, org, role.scope)
@@ -307,6 +311,7 @@ func TestAnOrganisationThatOwnsNothingSeesNothing(t *testing.T) {
 	authorization := spiketest.PlantAuthorization(t, m, other, "")
 	someone, _ := spiketest.PlantPerson(t, m, other, "active")
 	spiketest.PlantSession(t, m, other, someone, "")
+	theirGroup := groupName(t, m, spiketest.PlantGroup(t, m, other, someone))
 	engine := spiketest.NewEngine(t)
 	// A well-formed organisation that owns nothing, as the PHP test has it.
 	nothing := admit(engine, spiketest.NewID(), everyRole...)
@@ -321,7 +326,7 @@ func TestAnOrganisationThatOwnsNothingSeesNothing(t *testing.T) {
 			page := client.Get(screen.Path()).AssertOK().AssertDontSee("<table").
 				AssertDontSee(theirs.Scope).AssertDontSee(theirs.Directory).AssertDontSee(someone).
 				AssertDontSee(connections.Token).AssertDontSee(connections.Parked).AssertDontSee(connections.Radius).
-				AssertDontSee(authorization.Policy).AssertDontSee(authorization.Subject).
+				AssertDontSee(authorization.Policy).AssertDontSee(authorization.Subject).AssertDontSee(theirGroup).
 				AssertDontSee("More columns").AssertDontSee(`class="badge bad count"`)
 			heading, detail := screen.Blank()
 			page.AssertSee("<h2>" + heading + "</h2>")

@@ -32,7 +32,7 @@ var fits = map[string][]string{
 // every is each read model the console has.
 var every = []viewModel{
 	models.Organization{}, models.User{}, models.AuditEvent{}, models.Session{}, models.DirectorySource{},
-	models.ScimSource{}, models.Attribute{}, models.ClaimMapper{}, models.Scope{}, models.ConfigStatus{},
+	models.ScimSource{}, models.Attribute{}, models.ClaimMapper{}, models.Scope{}, models.Group{}, models.ConfigStatus{},
 	models.AccessPolicy{}, models.AdminToken{}, models.AuthorizationModel{}, models.IdentityProvider{},
 	models.LogoutDelivery{}, models.RadiusClient{}, models.Relation{}, models.SamlProvider{}, models.ScimTarget{},
 }
@@ -94,6 +94,7 @@ func TestTheORMTakesEachModel(t *testing.T) {
 		"Attribute":          func() { model.Query[models.Attribute]() },
 		"ClaimMapper":        func() { model.Query[models.ClaimMapper]() },
 		"Scope":              func() { model.Query[models.Scope]() },
+		"Group":              func() { model.Query[models.Group]() },
 		"ConfigStatus":       func() { model.Query[models.ConfigStatus]() },
 		"AccessPolicy":       func() { model.Query[models.AccessPolicy]() },
 		"AdminToken":         func() { model.Query[models.AdminToken]() },

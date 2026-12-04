@@ -110,6 +110,8 @@ func NewEngine(t testing.TB) *Engine {
 	mux.HandleFunc("POST /revoke", e.revoke)
 	mux.HandleFunc("GET /admin/me", e.me)
 	mux.HandleFunc("DELETE /admin/sessions/{sid}", e.recorded(e.endSession))
+	mux.HandleFunc("PUT /admin/groups/{groupID}/members/{userID}", e.recorded(e.addMember))
+	mux.HandleFunc("DELETE /admin/groups/{groupID}/members/{userID}", e.recorded(e.removeMember))
 	e.Server = httptest.NewServer(mux)
 	t.Cleanup(e.Close)
 
@@ -324,20 +326,20 @@ func (e *Engine) recorded(h func(http.ResponseWriter, *http.Request, Person, boo
 
 var ifMatch = regexp.MustCompile(`^"([0-9]+)"$`)
 
-// endSession is DELETE /admin/sessions/{sid}: the scope, then the precondition under the
-// version's lock, then the session (404 for none, 403 outside the token's organisation),
-// as the real engine's revokeSession checks them, in that order.
-func (e *Engine) endSession(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+// begin starts a write as the real engine's auth and mutateIf start one: the bearer, then
+// the scope, then the If-Match, then the precondition under the version's lock. It
+// answers the request itself and returns no transaction when one of them refuses.
+func (e *Engine) begin(w http.ResponseWriter, r *http.Request, p Person, ok bool, scope string) *sql.Tx {
 	switch {
 	case !ok:
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
-	case !slices.Contains(p.Scopes, "users:write"):
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient_scope", "detail": "this token does not hold users:write"})
-		return
+		return nil
+	case !slices.Contains(p.Scopes, scope):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient_scope", "detail": "this token does not hold " + scope})
+		return nil
 	case e.db == nil:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no_database"})
-		return
+		return nil
 	}
 	var expected int64
 	present := r.Header.Get("If-Match") != ""
@@ -345,35 +347,69 @@ func (e *Engine) endSession(w http.ResponseWriter, r *http.Request, p Person, ok
 		m := ifMatch.FindStringSubmatch(r.Header.Get("If-Match"))
 		if m == nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_if_match"})
-			return
+			return nil
 		}
 		expected, _ = strconv.ParseInt(m[1], 10, 64)
 	}
-
 	ctx := r.Context()
 	tx, err := e.db.BeginTx(ctx, nil)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
-		return
+		return nil
 	}
-	defer func() { _ = tx.Rollback() }()
 	var current int64
 	if err := tx.QueryRowContext(ctx, `select version from core.config_version where id = true for update`).Scan(&current); err != nil {
+		_ = tx.Rollback()
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
-		return
+		return nil
 	}
 	if present && expected != current {
+		_ = tx.Rollback()
 		w.Header().Set("ETag", `"`+strconv.FormatInt(current, 10)+`"`)
 		writeJSON(w, http.StatusPreconditionFailed, map[string]any{
 			"error":            "precondition_failed",
 			"detail":           fmt.Sprintf("the configuration was at version %d, not the expected %d", current, expected),
 			"expected_version": expected, "current_version": current,
 		})
+		return nil
+	}
+	return tx
+}
+
+// commit moves the version on and commits, as mutateIf does, and sets the ETag; it answers
+// the request itself when it cannot.
+func commit(w http.ResponseWriter, r *http.Request, tx *sql.Tx) (int64, bool) {
+	var version int64
+	if err := tx.QueryRowContext(r.Context(), `update core.config_version set version = version + 1, bumped_at = now() where id = true returning version`).Scan(&version); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return 0, false
+	}
+	if err := tx.Commit(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return 0, false
+	}
+	w.Header().Set("ETag", `"`+strconv.FormatInt(version, 10)+`"`)
+	return version, true
+}
+
+// outside is the engine's answer to a record in another organisation than the token's.
+func outside(w http.ResponseWriter) {
+	writeJSON(w, http.StatusForbidden, map[string]string{"error": "outside_token_organisation", "detail": "the record is outside this token's organisation"})
+}
+
+// endSession is DELETE /admin/sessions/{sid}: the scope, then the precondition under the
+// version's lock, then the session (404 for none, 403 outside the token's organisation),
+// as the real engine's revokeSession checks them, in that order.
+func (e *Engine) endSession(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	tx := e.begin(w, r, p, ok, "users:write")
+	if tx == nil {
 		return
 	}
+	defer func() { _ = tx.Rollback() }()
+	ctx := r.Context()
 	sid := r.PathValue("sid")
 	var org, user string
-	err = tx.QueryRowContext(ctx, `select org_id::text, user_id::text from core.sessions where sid = $1`, sid).Scan(&org, &user)
+	err := tx.QueryRowContext(ctx, `select org_id::text, user_id::text from core.sessions where sid = $1`, sid).Scan(&org, &user)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "session_not_found"})
@@ -382,7 +418,7 @@ func (e *Engine) endSession(w http.ResponseWriter, r *http.Request, p Person, ok
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 		return
 	case org != p.OrgID:
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "outside_token_organisation", "detail": "the record is outside this token's organisation"})
+		outside(w)
 		return
 	}
 	res, err := tx.ExecContext(ctx, `update core.sessions set revoked_at = now(), revocation_reason = 'admin_revoke'
@@ -392,18 +428,81 @@ func (e *Engine) endSession(w http.ResponseWriter, r *http.Request, p Person, ok
 		return
 	}
 	ended, _ := res.RowsAffected()
-	var version int64
-	if err := tx.QueryRowContext(ctx, `update core.config_version set version = version + 1, bumped_at = now() where id = true returning version`).Scan(&version); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+	version, committed := commit(w, r, tx)
+	if !committed {
 		return
 	}
-	if err := tx.Commit(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
-		return
-	}
-	w.Header().Set("ETag", `"`+strconv.FormatInt(version, 10)+`"`)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sid": sid, "user_id": user, "sessions_ended": ended, "notices_queued": 0, "config_version": version,
+	})
+}
+
+// addMember and removeMember are PUT and DELETE /admin/groups/{groupID}/members/{userID}:
+// the scope, then the precondition under the version's lock, then the group (404 for none,
+// 403 outside the token's organisation), then the person (404 for none, 400 in another
+// organisation than the group), as the real engine's changeMembership checks them, in that
+// order. One already so is answered as done, with changed false.
+func (e *Engine) addMember(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	e.changeMembership(w, r, p, ok, true)
+}
+
+func (e *Engine) removeMember(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	e.changeMembership(w, r, p, ok, false)
+}
+
+func (e *Engine) changeMembership(w http.ResponseWriter, r *http.Request, p Person, ok, add bool) {
+	tx := e.begin(w, r, p, ok, "groups:write")
+	if tx == nil {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	ctx := r.Context()
+	group, user := r.PathValue("groupID"), r.PathValue("userID")
+	notFound := map[string]string{"error": "group_or_user_not_found"}
+	var groupOrg, userOrg string
+	err := tx.QueryRowContext(ctx, `select org_id::text from core.groups where id::text = $1`, group).Scan(&groupOrg)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		writeJSON(w, http.StatusNotFound, notFound)
+		return
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	case groupOrg != p.OrgID:
+		outside(w)
+		return
+	}
+	err = tx.QueryRowContext(ctx, `select org_id::text from core.users where id::text = $1`, user).Scan(&userOrg)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		writeJSON(w, http.StatusNotFound, notFound)
+		return
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	case userOrg != groupOrg:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "cross_organisation_membership",
+			"detail": "the user and the group belong to different organisations; a group decides application access, so this would cross a tenant boundary"})
+		return
+	}
+	var res sql.Result
+	if add {
+		res, err = tx.ExecContext(ctx, `insert into core.group_members (group_id, user_id, org_id)
+			values ($1::uuid, $2::uuid, $3::uuid) on conflict (group_id, user_id) do nothing`, group, user, groupOrg)
+	} else {
+		res, err = tx.ExecContext(ctx, `delete from core.group_members where group_id = $1::uuid and user_id = $2::uuid`, group, user)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	changed, _ := res.RowsAffected()
+	version, committed := commit(w, r, tx)
+	if !committed {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"group_id": group, "user_id": user, "member": add, "changed": changed > 0, "config_version": version,
 	})
 }
 

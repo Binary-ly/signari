@@ -44,5 +44,8 @@
     "This page did not carry the configuration version it was shown at, so the change cannot be held to what you saw. Nothing was written. Reload and try again.": "لم تحمل هذه الصفحة إصدار الإعدادات الذي عُرضت به، فلا يمكن ربط التغيير بما رأيته. لم يُكتب شيء. أعد تحميل الصفحة وحاول مرة أخرى.",
     "The engine rejected that.": "رفض المحرّك ذلك.",
     "The engine Admin API answered :status (:error).": "أجابت واجهة الإدارة في المحرّك بالرمز :status (:error).",
-    "This record changed after the page was shown, and that no longer applies to it. Nothing was written.": "تغيّر هذا السجل بعد عرض الصفحة، ولم يعد ذلك ينطبق عليه. لم يُكتب شيء."
+    "This record changed after the page was shown, and that no longer applies to it. Nothing was written.": "تغيّر هذا السجل بعد عرض الصفحة، ولم يعد ذلك ينطبق عليه. لم يُكتب شيء.",
+    "Submit": "إرسال",
+    "The :attribute field is required.": "حقل :attribute مطلوب.",
+    "The :attribute field must be a valid email address.": "يجب أن يكون حقل :attribute عنوان بريد إلكتروني صحيحًا."
 }

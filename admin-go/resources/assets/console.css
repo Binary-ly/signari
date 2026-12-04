@@ -130,9 +130,12 @@ table.list { width: 100%; border-collapse: collapse; }
 
 .pager { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
 
-/* a row's actions, each confirmed in a popover before it writes */
+/* a row's actions, each confirmed in a popover before it writes; red only for one that
+   takes something away, as Filament's danger colour is */
 .list td.acts { text-align: end; white-space: nowrap; width: 1%; }
-.act { border: 0; padding: 0; background: none; color: var(--bad); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.list td.acts .act ~ .act { margin-inline-start: 14px; }
+.act { border: 0; padding: 0; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.act.bad { color: var(--bad); }
 .act:hover { text-decoration: underline; text-underline-offset: 3px; }
 .btn-bad { background: var(--bad); border-color: var(--bad); color: var(--btn-text); }
 .btn-bad:hover { background: var(--bad); border-color: var(--bad); filter: brightness(1.1); }
@@ -141,7 +144,10 @@ table.list { width: 100%; border-collapse: collapse; }
 .confirm::backdrop { background: rgb(10 10 9 / .45); }
 .confirm h2 { font-size: 17px; }
 .confirm p { margin: 8px 0 20px; color: var(--text-2); }
-.confirm form { display: flex; justify-content: end; gap: 8px; }
+.confirm form { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.confirm label { flex: 1 0 100%; display: grid; gap: 6px; margin: 16px 0 12px; font-size: 14px; font-weight: 500; }
+.confirm label .req { color: var(--bad); }
+.confirm .field { width: 100%; }
 
 /* what a write came to, at the top of the page it returns to */
 .notice { margin-bottom: 20px; padding: 12px 14px; border: 1px solid transparent; border-inline-start-width: 3px; }

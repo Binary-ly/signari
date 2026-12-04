@@ -162,6 +162,15 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 			a.Done = ""
 			l.Actions = []Action[struct{}]{a}
 		},
+		"field without a name":  func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(Field{"", "Email", FieldEmail})} },
+		"field without a label": func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(Field{"email", "", FieldEmail})} },
+		"field of no type":      func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(Field{"email", "Email", "password"})} },
+		"field named version":   func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(Field{"version", "V", FieldText})} },
+		"field named back":      func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(Field{"back", "B", FieldText})} },
+		"field named _token":    func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(Field{"_token", "T", FieldText})} },
+		"field twice": func(l *List[struct{}]) {
+			l.Actions = []Action[struct{}]{asking(Field{"email", "Email", FieldEmail}, Field{"email", "Email", FieldEmail})}
+		},
 	} {
 		l := good
 		l.ID = func(struct{}) string { return "x" }
@@ -172,15 +181,49 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 	}
 	withAction := good
 	withAction.ID = func(struct{}) string { return "x" }
-	withAction.Actions = []Action[struct{}]{act("end")}
+	withAction.Actions = []Action[struct{}]{act("end"), asking(Field{"email", "Email", FieldEmail}, Field{"note", "Note", FieldText})}
 	if err := withAction.Check(); err != nil {
-		t.Errorf("a list with an action: %v", err)
+		t.Errorf("a list with actions: %v", err)
 	}
 }
 
 func act(key string) Action[struct{}] {
 	return Action[struct{}]{
 		Key: key, Label: "End", Done: "Ended", Scope: "users:write",
-		Do: func(context.Context, *engine.Client, struct{}) error { return nil },
+		Do: func(context.Context, *engine.Client, struct{}, Input) error { return nil },
+	}
+}
+
+// asking is an action that asks for fields.
+func asking(fields ...Field) Action[struct{}] {
+	a := act("add")
+	a.Fields = fields
+	return a
+}
+
+// What the operator types is checked as Laravel's required and email rules check it, and
+// told in their language, the field named by its label as Filament names it.
+func TestAnActionChecksWhatWasTyped(t *testing.T) {
+	a := asking(Field{"email", "Email", FieldEmail}, Field{"note", "Note", FieldText})
+	ctx := context.Background()
+	for _, c := range []struct {
+		form   map[string]string
+		detail string
+	}{
+		{map[string]string{"email": " ", "note": "x"}, "The email field is required."},
+		{map[string]string{"note": "x"}, "The email field is required."},
+		{map[string]string{"email": "nobody", "note": "x"}, "The email field must be a valid email address."},
+		{map[string]string{"email": "Ann <ann@example.com>", "note": "x"}, "The email field must be a valid email address."},
+		{map[string]string{"email": "ann@example.com", "note": ""}, "The note field is required."},
+	} {
+		_, err := a.input(ctx, c.form)
+		refused, ok := err.(*Refused)
+		if !ok || refused.Notice != engine.MsgNothingChanged || refused.Detail != c.detail {
+			t.Errorf("%v: refused %+v, want %q", c.form, err, c.detail)
+		}
+	}
+	in, err := a.input(ctx, map[string]string{"email": " ann@example.com ", "note": "a note", "version": "v"})
+	if err != nil || len(in) != 2 || in["email"] != "ann@example.com" || in["note"] != "a note" {
+		t.Errorf("a good form gives %v, %v; want its two fields, trimmed, and nothing else", in, err)
 	}
 }

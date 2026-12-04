@@ -69,17 +69,26 @@
       {{if $.Acts}}
         <td class="acts">
         {{range .Actions}}
-          {{/* Filament's confirmation, as a popover: no script, and Escape or a click
-               outside cancels it. The form carries the version the page was shown at. */}}
-          <button type="button" class="act" popovertarget="{{.ID}}">{{T .Label}}</button>
+          {{/* Filament's modal, as a popover: no script, and Escape or a click outside
+               cancels it. An action with fields asks for them, one without asks whether to
+               go on, as requiresConfirmation() does. The form carries the version the page
+               was shown at. */}}
+          {{$a := .}}
+          <button type="button" class="act{{if .Danger}} bad{{end}}" popovertarget="{{.ID}}">{{T .Label}}</button>
           <div class="confirm" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
             <h2 id="{{.ID}}-h">{{T .Label}}</h2>
-            <p>{{T "Are you sure you would like to do this?"}}</p>
+            {{if not .Fields}}<p>{{T "Are you sure you would like to do this?"}}</p>{{end}}
             <form method="post" action="{{.Href}}">{{csrfField}}
               <input type="hidden" name="version" value="{{$.Version}}">
               <input type="hidden" name="back" value="{{$.Here}}">
+              {{range .Fields}}
+              <label>
+                <span>{{T .Label}}<span class="req" aria-hidden="true">*</span></span>
+                <input class="field" type="{{.Type}}" name="{{.Name}}" id="{{$a.ID}}-{{.Name}}" required autocomplete="off"{{if eq .Type "email"}} dir="ltr"{{end}}>
+              </label>
+              {{end}}
               <button type="button" class="btn btn-quiet" popovertarget="{{.ID}}" popovertargetaction="hide">{{T "Cancel"}}</button>
-              <button type="submit" class="btn btn-bad">{{T "Confirm"}}</button>
+              <button type="submit" class="btn{{if .Danger}} btn-bad{{end}}">{{if .Fields}}{{T "Submit"}}{{else}}{{T "Confirm"}}{{end}}</button>
             </form>
           </div>
         {{end}}

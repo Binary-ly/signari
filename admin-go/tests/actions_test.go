@@ -98,9 +98,11 @@ func TestAnOperatorEndsASession(t *testing.T) {
 	s := newSessionsScene(t, users.Scope, lists.UsersWrite)
 	at := version(t, s.m)
 
+	// Red, as color('danger') is, and a question, not a field.
 	page := s.client.Get("/sessions?direction=asc").AssertOK().
-		AssertSee(`popovertarget="act-0-end">End session</button>`).
-		AssertSee("Are you sure you would like to do this?").AssertSee("Confirm").AssertSee("Cancel")
+		AssertSee(`<button type="button" class="act bad" popovertarget="act-0-end">End session</button>`).
+		AssertSee("Are you sure you would like to do this?").AssertSee(`<button type="submit" class="btn btn-bad">Confirm</button>`).
+		AssertSee("Cancel").AssertDontSee(`required autocomplete="off"`)
 	form := confirmation(t, page, ending(s.sid))
 	if form.Get("back") != "/sessions?direction=asc" {
 		t.Errorf("the confirmation comes back to %q, want the list as it was shown", form.Get("back"))

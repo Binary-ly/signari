@@ -91,6 +91,7 @@ func TestEveryMessageIsTranslated(t *testing.T) {
 		keys = append(keys, screen.Keys()...)
 	}
 	keys = append(keys, lists.Placeholders...)
+	keys = append(keys, lists.Messages...)
 	keys = append(keys, kit.MenuKeys(lists.Menu)...)
 	for _, key := range keys {
 		for _, language := range locale.Languages() {

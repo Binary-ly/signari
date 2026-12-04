@@ -149,6 +149,22 @@ type Scope struct {
 
 func (Scope) TableName() string { return "core_v1.scopes" }
 
+// Group is a row of core_v1.groups: a group, how many people are in it, and how many
+// applications are told of it. Releases name a group by Name, so renaming one takes it out
+// of every release that named it, and nothing says so.
+type Group struct {
+	ID                string    `json:"id" db:"id"`
+	Name              string    `json:"name" db:"name"`
+	DisplayName       string    `json:"display_name" db:"display_name"`
+	Description       *string   `json:"description" db:"description"`
+	MemberCount       int64     `json:"member_count" db:"member_count"`
+	ReleasedToClients int64     `json:"released_to_clients" db:"released_to_clients"`
+	ReleasedToSaml    int64     `json:"released_to_saml" db:"released_to_saml"`
+	CreatedAt         time.Time `json:"created_at" db:"created_at"`
+}
+
+func (Group) TableName() string { return "core_v1.groups" }
+
 // ConfigStatus is core_v1.config_status: the configuration's one version, which every
 // change the engine makes moves on. A page reads it before its rows, and a write it leads
 // to is held to it (engine.Version).

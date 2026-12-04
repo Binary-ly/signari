@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -52,6 +53,45 @@ func TestARefusedPreconditionIsAConflict(t *testing.T) {
 	var e *Error
 	if !IsConflict(err) || !errors.As(err, &e) || e.ExpectedVersion != 3 || e.CurrentVersion != 5 {
 		t.Errorf("answered %v", err)
+	}
+}
+
+// Body hands over the answer as the server wrote it, undecoded: an empty
+// section stays {}, the order stays the server's, and a number past what a
+// float holds stays exact. A refusal is still an error, and leaves dst alone.
+func TestBodyKeepsTheAnswerAsTheServerWroteIt(t *testing.T) {
+	const document = `{"subject_id":"s","tables":{"consents":{}},"format":"signari-subject-export/1","n":9007199254740993}`
+	var refuse atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if refuse.Load() {
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"error":"insufficient_scope","detail":"this token does not hold subjects:export"}`)
+			return
+		}
+		w.Header().Set("ETag", `"7"`)
+		fmt.Fprint(w, document)
+	}))
+	t.Cleanup(srv.Close)
+	c := &Client{Endpoint: srv.URL, Token: "t"}
+
+	var raw []byte
+	out, v, err := c.GetSubjectsSubjectIDExport(context.Background(), "s", Body(&raw))
+	if err != nil || v != 7 {
+		t.Fatalf("answered %v %d", err, v)
+	}
+	if string(raw) != document {
+		t.Errorf("kept %s, want %s", raw, document)
+	}
+	if out.SubjectID != "" || out.Format != "" {
+		t.Errorf("decoded the body as well: %+v", out)
+	}
+
+	refuse.Store(true)
+	raw = nil
+	_, _, err = c.GetSubjectsSubjectIDExport(context.Background(), "s", Body(&raw))
+	var e *Error
+	if !errors.As(err, &e) || e.Status != http.StatusForbidden || raw != nil {
+		t.Errorf("a refusal answered %v and kept %q", err, raw)
 	}
 }
 

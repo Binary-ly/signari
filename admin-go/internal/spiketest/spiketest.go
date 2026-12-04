@@ -146,6 +146,18 @@ func PlantGroup(t testing.TB, m *sql.DB, org string, members ...string) string {
 	return id
 }
 
+// PlantMessage plants the organisation's own words for one catalogue message in one
+// language, as core_v1.org_messages shows them, and returns its ID there: locale/key. The
+// organisation's removal takes it with it.
+func PlantMessage(t testing.TB, m *sql.DB, org, locale, key, body string) string {
+	t.Helper()
+	if _, err := m.Exec(`insert into core.org_messages (org_id, locale, key, body) values ($1::uuid, $2, $3, $4)`,
+		org, locale, key, body); err != nil {
+		t.Fatalf("planting a message: %v", err)
+	}
+	return locale + "/" + key
+}
+
 // NestGroup puts the group child inside parent.
 func NestGroup(t testing.TB, m *sql.DB, org, child, parent string) {
 	t.Helper()

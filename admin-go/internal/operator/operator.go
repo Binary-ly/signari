@@ -125,8 +125,12 @@ var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-
 
 // Organisation is the organisation the engine named for this request's person, for
 // tenancy.Scope. Nothing else chooses it: not the URL, not a form, not the session.
-func Organisation(r *web.Request) (string, bool) {
-	me, ok := From(r.Context())
+func Organisation(r *web.Request) (string, bool) { return OrganisationOf(r.Context()) }
+
+// OrganisationOf is the organisation the engine named for the person signed in on ctx, as
+// Organisation is, for a write that names it in its path.
+func OrganisationOf(ctx context.Context) (string, bool) {
+	me, ok := From(ctx)
 	if !ok || me.OrgID == nil || !uuid.MatchString(*me.OrgID) {
 		return "", false
 	}

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 )
 
 // Person is someone the fake engine signs in: their answer to GET /admin/me.
@@ -112,6 +113,8 @@ func NewEngine(t testing.TB) *Engine {
 	mux.HandleFunc("DELETE /admin/sessions/{sid}", e.recorded(e.endSession))
 	mux.HandleFunc("PUT /admin/groups/{groupID}/members/{userID}", e.recorded(e.addMember))
 	mux.HandleFunc("DELETE /admin/groups/{groupID}/members/{userID}", e.recorded(e.removeMember))
+	mux.HandleFunc("PUT /admin/organizations/{orgID}/messages/{locale}/{key}", e.recorded(e.putMessage))
+	mux.HandleFunc("DELETE /admin/organizations/{orgID}/messages/{locale}/{key}", e.recorded(e.removeMessage))
 	e.Server = httptest.NewServer(mux)
 	t.Cleanup(e.Close)
 
@@ -326,19 +329,28 @@ func (e *Engine) recorded(h func(http.ResponseWriter, *http.Request, Person, boo
 
 var ifMatch = regexp.MustCompile(`^"([0-9]+)"$`)
 
+// allowed is the real engine's auth, before any handler runs: the bearer, then the scope.
+// It answers the request itself when one of them refuses.
+func (e *Engine) allowed(w http.ResponseWriter, p Person, ok bool, scope string) bool {
+	switch {
+	case !ok:
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return false
+	case !slices.Contains(p.Scopes, scope):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient_scope", "detail": "this token does not hold " + scope})
+		return false
+	case e.db == nil:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no_database"})
+		return false
+	}
+	return true
+}
+
 // begin starts a write as the real engine's auth and mutateIf start one: the bearer, then
 // the scope, then the If-Match, then the precondition under the version's lock. It
 // answers the request itself and returns no transaction when one of them refuses.
 func (e *Engine) begin(w http.ResponseWriter, r *http.Request, p Person, ok bool, scope string) *sql.Tx {
-	switch {
-	case !ok:
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return nil
-	case !slices.Contains(p.Scopes, scope):
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient_scope", "detail": "this token does not hold " + scope})
-		return nil
-	case e.db == nil:
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no_database"})
+	if !e.allowed(w, p, ok, scope) {
 		return nil
 	}
 	var expected int64
@@ -504,6 +516,151 @@ func (e *Engine) changeMembership(w http.ResponseWriter, r *http.Request, p Pers
 	writeJSON(w, http.StatusOK, map[string]any{
 		"group_id": group, "user_id": user, "member": add, "changed": changed > 0, "config_version": version,
 	})
+}
+
+// word is a message of the stand-in's catalogue: the placeholders it is given, and whether
+// it counts something, with a form per number.
+type word struct {
+	given  []string
+	counts bool
+}
+
+// catalogue is three of the engine's own English messages (engine/internal/i18n/locales):
+// one plain, one given {Name}, one with a form per number. Enough for every refusal of
+// i18n.Bundle.CheckWords to reach the console in the engine's words.
+var catalogue = map[string]word{
+	"common.continue":    {},
+	"login.continuewith": {given: []string{"Name"}},
+	"signup.passwordmin": {given: []string{"n"}, counts: true},
+}
+
+var placeholder = regexp.MustCompile(`\{([^{}]*)\}`)
+
+// checkWords is i18n.Bundle.CheckWords over the stand-in's catalogue, in its words: a
+// language nothing is rendered in, a key nothing renders, a message that counts, a length
+// outside 1 to 2,000 characters, and a placeholder the message is never given.
+func checkWords(lang, key, text string) error {
+	if lang != "ar" && lang != "en" {
+		return fmt.Errorf("no catalogue for %q: there are ar, en", lang)
+	}
+	w, ok := catalogue[key]
+	switch {
+	case !ok:
+		return fmt.Errorf("%q is not a message this server renders; `signari i18n keys` prints every key", key)
+	case w.counts:
+		return fmt.Errorf("%s counts something and has a form for each number, so it cannot be one line of text", key)
+	case text == "" || utf8.RuneCountInString(text) > 2000:
+		return fmt.Errorf("a message is 1 to %d characters", 2000)
+	}
+	for _, m := range placeholder.FindAllStringSubmatch(text, -1) {
+		if !slices.Contains(w.given, m[1]) {
+			return fmt.Errorf("%s is never given {%s}", key, m[1])
+		}
+	}
+	return nil
+}
+
+var canonicalUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// namedOrg is the engine's requireNamedOrg: the organisation a path names must be a uuid in
+// its canonical form, one the token reaches (a token of no organisation reaches every one),
+// and one that exists, checked in that order and answered in its words. It answers the
+// request itself when it refuses.
+func namedOrg(w http.ResponseWriter, r *http.Request, tx *sql.Tx, p Person, org string) bool {
+	switch {
+	case !canonicalUUID.MatchString(org):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request",
+			"detail": "org_id must be a uuid in its canonical form, lower case 8-4-4-4-12"})
+		return false
+	case p.OrgID != "" && org != p.OrgID:
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "outside_token_organisation",
+			"detail": "outside this token's organisation: this token may only act on organisation " + p.OrgID})
+		return false
+	}
+	var exists bool
+	err := tx.QueryRowContext(r.Context(), `select true from core.organizations where id = $1::uuid`, org).Scan(&exists)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "organization_not_found", "detail": "no organisation has that id"})
+		return false
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return false
+	}
+	return true
+}
+
+// putMessage is PUT /admin/organizations/{orgID}/messages/{locale}/{key}: the scope, then
+// the body, then the words checked before the version is taken, then the precondition
+// under the version's lock, then the organisation, as the real engine's putOrgMessage
+// takes them, in that order. Rewording a message again replaces its words.
+func (e *Engine) putMessage(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	if !e.allowed(w, p, ok, "organizations:write") {
+		return
+	}
+	var req struct {
+		Text string `json:"text"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json", "detail": err.Error()})
+		return
+	}
+	org, lang, key := r.PathValue("orgID"), r.PathValue("locale"), r.PathValue("key")
+	if err := checkWords(lang, key, req.Text); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_message", "detail": err.Error()})
+		return
+	}
+	tx := e.begin(w, r, p, ok, "organizations:write")
+	if tx == nil {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	if !namedOrg(w, r, tx, p, org) {
+		return
+	}
+	if _, err := tx.ExecContext(r.Context(), `insert into core.org_messages (org_id, locale, key, body)
+		values ($1::uuid, $2, $3, $4)
+		on conflict (org_id, locale, key) do update set body = excluded.body, updated_at = now()`, org, lang, key, req.Text); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	version, committed := commit(w, r, tx)
+	if !committed {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"locale": lang, "key": key, "text": req.Text, "config_version": version})
+}
+
+// removeMessage is DELETE /admin/organizations/{orgID}/messages/{locale}/{key}: the scope,
+// then the precondition under the version's lock, then the organisation, then the message
+// (404 when the organisation has no words of its own for it, and the version stays), as
+// the real engine's deleteOrgMessage checks them, in that order.
+func (e *Engine) removeMessage(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	tx := e.begin(w, r, p, ok, "organizations:write")
+	if tx == nil {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	org, lang, key := r.PathValue("orgID"), r.PathValue("locale"), r.PathValue("key")
+	if !namedOrg(w, r, tx, p, org) {
+		return
+	}
+	res, err := tx.ExecContext(r.Context(), `delete from core.org_messages where org_id = $1::uuid and locale = $2 and key = $3`, org, lang, key)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	if removed, _ := res.RowsAffected(); removed == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "message_not_found"})
+		return
+	}
+	version, committed := commit(w, r, tx)
+	if !committed {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"removed": true, "config_version": version})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

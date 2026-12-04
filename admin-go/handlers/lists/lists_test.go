@@ -70,6 +70,8 @@ func TestEachScreenIsThePHPScreen(t *testing.T) {
 		"GroupResource": {of(lists.Groups), declared{
 			"groups:read", []string{"Group", "Members", "OIDC clients", "SAML providers", "Description", "Created"}, 1, []string{"name", "display_name"}, 1,
 			kit.Order{Column: "member_count", Desc: true}, []int{0, 1, 5}, nil}},
+		"OrgMessageResource": {of(lists.OrgMessages), declared{
+			"config:read", []string{"Language", "Message", "Says"}, 0, []string{"key", "body"}, 1, kit.Order{Column: "key"}, []int{0, 1}, nil}},
 		"ScopeResource": {of(lists.Scopes), declared{
 			"config:read", []string{"Scope", "Shown as", "Description", "Advertised"}, 0, []string{"name"}, 0, kit.Order{Column: "name"}, []int{0}, nil}},
 		// No defaultSort: Filament orders by the key, which is the organisation.
@@ -105,7 +107,7 @@ func TestEachScreenIsThePHPScreen(t *testing.T) {
 			t.Errorf("%s:\n got %+v\nPHP %+v", name, got, php)
 		}
 	}
-	if want := 17; len(lists.All) != want {
+	if want := 18; len(lists.All) != want {
 		t.Errorf("%d list screens, want %d: each needs its row above", len(lists.All), want)
 	}
 }
@@ -142,7 +144,7 @@ func TestTheMenuIsInThePHPConsolesOrder(t *testing.T) {
 	want := [][]string{
 		{"", "Dashboard", "Logout delivery", "Users"},
 		{"Configuration", "Access policy", "Admin tokens", "Attributes", "Authorization model", "Claim mappers",
-			"Directories", "Groups", "Sign-in providers", "RADIUS clients", "Relations", "SAML providers", "Inbound SCIM",
+			"Directories", "Groups", "Sign-in providers", "Messages", "RADIUS clients", "Relations", "SAML providers", "Inbound SCIM",
 			"Provisioning", "Scopes"},
 		{"Activity", "Audit trail", "Sessions"},
 	}
@@ -170,8 +172,8 @@ func TestEndSessionIsThePHPAction(t *testing.T) {
 		t.Errorf("End session is %q %q %q %q", a.Key, a.Label, a.Done, a.Scope)
 	}
 	// ->color('danger')->requiresConfirmation(): red, and a question, no fields.
-	if !a.Danger || len(a.Fields) != 0 {
-		t.Errorf("End session is danger %v with fields %v, want red and a question", a.Danger, a.Fields)
+	if a.Color != kit.ColorDanger || len(a.Fields) != 0 {
+		t.Errorf("End session is %q with fields %v, want red and a question", a.Color, a.Fields)
 	}
 	if a.When == nil || !a.When(models.Session{IsLive: true}) || a.When(models.Session{IsLive: false}) {
 		t.Error("End session is not offered on a live session alone")
@@ -195,9 +197,9 @@ func TestGroupsMemberActionsAreThePHPOnes(t *testing.T) {
 	}
 	for i, a := range lists.Groups.Actions {
 		w := want[i]
-		if a.Key != w.key || a.Label != w.label || a.Done != w.done || a.Scope != "groups:write" || a.Danger || a.When != nil {
-			t.Errorf("action %d is %q %q %q %q, danger %v, conditional %v; want %+v for groups:write on every group",
-				i, a.Key, a.Label, a.Done, a.Scope, a.Danger, a.When != nil, w)
+		if a.Key != w.key || a.Label != w.label || a.Done != w.done || a.Scope != "groups:write" || a.Color != "" || a.When != nil {
+			t.Errorf("action %d is %q %q %q %q, colour %q, conditional %v; want %+v for groups:write on every group",
+				i, a.Key, a.Label, a.Done, a.Scope, a.Color, a.When != nil, w)
 		}
 		if !slices.Equal(a.Fields, []kit.Field{{Name: "email", Label: "Email", Type: kit.FieldEmail}}) {
 			t.Errorf("%s asks for %+v, want an email address", a.Key, a.Fields)
@@ -209,5 +211,47 @@ func TestGroupsMemberActionsAreThePHPOnes(t *testing.T) {
 	// The modal's field is translated with the rest of the screen.
 	if !slices.Contains(lists.Groups.Keys(), "Email") {
 		t.Error("the field's label is not among the screen's keys, so no test holds its translation")
+	}
+}
+
+// Messages' two actions are OrgMessagesTable's: rewordAction(), a header action asking for
+// the language (en until changed), the message's key and what it says (at most 2,000
+// characters), each with its helper text; and removeAction(), "Use the catalogue's", gray,
+// confirmed, on every row. Both for an operator SignariSignIn::may('organizations:write').
+func TestMessagesActionsAreThePHPOnes(t *testing.T) {
+	if len(lists.OrgMessages.Header) != 1 {
+		t.Fatalf("Messages has %d header actions, want Reword a message alone", len(lists.OrgMessages.Header))
+	}
+	h := lists.OrgMessages.Header[0]
+	if h.Key != "reword" || h.Label != "Reword a message" || h.Done != "Message reworded" || h.Scope != "organizations:write" {
+		t.Errorf("Reword a message is %q %q %q %q", h.Key, h.Label, h.Done, h.Scope)
+	}
+	want := []kit.Field{
+		{Name: "locale", Label: "Language", Type: kit.FieldText, Default: "en", Help: "A language this deployment renders, such as en or ar."},
+		{Name: "key", Label: "Message", Type: kit.FieldText, Help: "Its key: `signari i18n keys` prints every one."},
+		{Name: "text", Label: "Says", Type: kit.FieldTextarea, Max: 2000, Help: "Plain text. Markup is shown as text."},
+	}
+	if !slices.Equal(h.Fields, want) {
+		t.Errorf("Reword a message asks for\n %+v\nwant\n %+v", h.Fields, want)
+	}
+
+	if len(lists.OrgMessages.Actions) != 1 {
+		t.Fatalf("Messages has %d row actions, want Use the catalogue's alone", len(lists.OrgMessages.Actions))
+	}
+	a := lists.OrgMessages.Actions[0]
+	if a.Key != "remove" || a.Label != "Use the catalogue's" || a.Done != "Message restored" || a.Scope != "organizations:write" ||
+		a.Color != kit.ColorGray || len(a.Fields) != 0 || a.When != nil {
+		t.Errorf("Use the catalogue's is %q %q %q %q, colour %q, fields %v, conditional %v", a.Key, a.Label, a.Done, a.Scope,
+			a.Color, a.Fields, a.When != nil)
+	}
+	if id := lists.OrgMessages.ID(models.OrgMessage{ID: "ar/common.continue"}); id != "ar/common.continue" {
+		t.Errorf("a message is addressed by %q, want its language and key", id)
+	}
+	keys := lists.OrgMessages.Keys()
+	for _, k := range []string{"Reword a message", "Message reworded", "Use the catalogue's", "Message restored", "Language", "Says",
+		"Plain text. Markup is shown as text.", "Its key: `signari i18n keys` prints every one."} {
+		if !slices.Contains(keys, k) {
+			t.Errorf("%q is not among the screen's keys, so no test holds its translation", k)
+		}
 	}
 }

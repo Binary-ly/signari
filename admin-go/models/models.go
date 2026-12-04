@@ -165,6 +165,20 @@ type Group struct {
 
 func (Group) TableName() string { return "core_v1.groups" }
 
+// OrgMessage is a row of core_v1.org_messages: one catalogue message the organisation has
+// reworded, in one language. Its ID is the language and the key, as locale/key. Body is
+// plain text, escaped on the way to a page.
+type OrgMessage struct {
+	ID        string    `json:"id" db:"id"`
+	OrgID     string    `json:"org_id" db:"org_id"`
+	Locale    string    `json:"locale" db:"locale"`
+	Key       string    `json:"key" db:"key"`
+	Body      string    `json:"body" db:"body"`
+	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
+}
+
+func (OrgMessage) TableName() string { return "core_v1.org_messages" }
+
 // ConfigStatus is core_v1.config_status: the configuration's one version, which every
 // change the engine makes moves on. A page reads it before its rows, and a write it leads
 // to is held to it (engine.Version).

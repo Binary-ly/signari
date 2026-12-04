@@ -3,8 +3,9 @@
 // order, empty states, role and record actions. internal/kit does the rest the same way
 // for each.
 //
-// The actions here write through the Admin API: Sessions' "End session", and Groups' "Add
-// a member" and "Remove a member".
+// The actions here write through the Admin API: Sessions' "End session", Groups' "Add a
+// member" and "Remove a member", and Messages' "Reword a message" and "Use the
+// catalogue's".
 //
 // Two differences from the PHP console, on purpose. A user manager delegated over groups
 // sees only those groups' members' sessions, as they see only those members on the Users
@@ -28,24 +29,31 @@ import (
 	"signari.dev/console/handlers/users"
 	"signari.dev/console/internal/engine"
 	"signari.dev/console/internal/kit"
+	"signari.dev/console/internal/operator"
 	"signari.dev/console/models"
 )
 
 // The roles that read these screens, as the PHP console's ReadOnlyResource and
 // GroupResource name them, and those that write, as their actions ask SignariSignIn::may.
 const (
-	ConfigRead  = "config:read"
-	AuditRead   = "audit:read"
-	GroupsRead  = "groups:read"
-	UsersWrite  = "users:write"
-	GroupsWrite = "groups:write"
+	ConfigRead         = "config:read"
+	AuditRead          = "audit:read"
+	GroupsRead         = "groups:read"
+	UsersWrite         = "users:write"
+	GroupsWrite        = "groups:write"
+	OrganizationsWrite = "organizations:write"
 )
 
-// nobody is what Groups says of an address none of the organisation's people has.
-const nobody = "Nobody here has that address"
+// nobody is what Groups says of an address none of the organisation's people has, and
+// unassigned what Messages says to an operator the engine names no organisation for, as
+// the PHP console says both.
+const (
+	nobody     = "Nobody here has that address"
+	unassigned = "You are not assigned to an organisation"
+)
 
 // Messages are what these screens say from Go, for the test that each has a translation.
-var Messages = []string{nobody}
+var Messages = []string{nobody, unassigned}
 
 // What an empty cell says, when not a dash: keys of the language catalogues.
 const (
@@ -101,8 +109,8 @@ var Sessions = kit.List[models.Session]{
 		// The engine ends the session and every token it issued; the person is out on
 		// their next request (ADR-007). Offered on a live session only, as in PHP.
 		Key: "end", Label: "End session", Done: "Session ended", Scope: UsersWrite,
-		When:   func(s models.Session) bool { return s.IsLive },
-		Danger: true,
+		When:  func(s models.Session) bool { return s.IsLive },
+		Color: kit.ColorDanger,
 		Do: func(ctx context.Context, api *engine.Client, s models.Session, _ kit.Input) error {
 			_, err := api.EndSession(ctx, s.ID)
 			return err
@@ -163,6 +171,65 @@ func member(key, label, done string, add bool) kit.Action[models.Group] {
 			return err
 		},
 	}
+}
+
+// OrgMessages is what the organisation's pages and mail say where it has reworded them,
+// read from the view and written through the engine, which refuses a key nothing renders
+// and escapes the text on the way to a page.
+var OrgMessages = kit.List[models.OrgMessage]{
+	Key:     "org-messages",
+	Title:   "Messages",
+	Scope:   ConfigRead,
+	Columns: []string{"Language", "Message", "Says"},
+	Cells: func(m models.OrgMessage) []kit.Cell {
+		return []kit.Cell{kit.Badges(m.Locale), kit.Text(m.Key), kit.Cut(&m.Body, 80)}
+	},
+	Search:      []string{"key", "body"},
+	Order:       []kit.Order{{Column: "key"}, {Column: "id"}},
+	Sortable:    1,
+	Sorts:       map[int]kit.By{0: {Column: "locale"}},
+	Empty:       "Nothing has been reworded",
+	EmptyDetail: "Your pages and mail say what the catalogue says.",
+	ID:          func(m models.OrgMessage) string { return m.ID },
+	Header: []kit.HeaderAction{{
+		Key: "reword", Label: "Reword a message", Done: "Message reworded", Scope: OrganizationsWrite,
+		Fields: []kit.Field{
+			{Name: "locale", Label: "Language", Type: kit.FieldText, Default: "en", Help: "A language this deployment renders, such as en or ar."},
+			{Name: "key", Label: "Message", Type: kit.FieldText, Help: "Its key: `signari i18n keys` prints every one."},
+			{Name: "text", Label: "Says", Type: kit.FieldTextarea, Max: 2000, Help: "Plain text. Markup is shown as text."},
+		},
+		Do: func(ctx context.Context, api *engine.Client, in kit.Input) error {
+			org, err := organisation(ctx)
+			if err != nil {
+				return err
+			}
+			_, err = api.SetMessage(ctx, org, in["locale"], in["key"], in["text"])
+			return err
+		},
+	}},
+	Actions: []kit.Action[models.OrgMessage]{{
+		Key: "remove", Label: "Use the catalogue's", Done: "Message restored", Scope: OrganizationsWrite,
+		Color: kit.ColorGray,
+		Do: func(ctx context.Context, api *engine.Client, m models.OrgMessage, _ kit.Input) error {
+			org, err := organisation(ctx)
+			if err != nil {
+				return err
+			}
+			_, err = api.RemoveMessage(ctx, org, m.Locale, m.Key)
+			return err
+		},
+	}},
+}
+
+// organisation is the operator's organisation, which a write to its messages names in its
+// path, as the PHP console takes it from the operator's own record; an operator the
+// engine names none for is told so, and the engine is not asked.
+func organisation(ctx context.Context) (string, error) {
+	org, ok := operator.OrganisationOf(ctx)
+	if !ok {
+		return "", &kit.Refused{Notice: unassigned}
+	}
+	return org, nil
 }
 
 // Directories are the Google and Entra directories people are synced from.
@@ -585,7 +652,7 @@ type Screen interface {
 
 // All are the list screens.
 var All = []Screen{
-	AuditEvents, Sessions, Groups, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
+	AuditEvents, Sessions, Groups, OrgMessages, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
 	AccessPolicies, AdminTokens, AuthorizationModels, IdentityProviders, LogoutDeliveries, RadiusClients, Relations,
 	SamlProviders, ScimTargets,
 }
@@ -607,7 +674,7 @@ var Menu = []kit.Group{
 	}},
 	{Label: "Configuration", Items: []kit.Item{
 		item(AccessPolicies), item(AdminTokens), item(Attributes), item(AuthorizationModels), item(ClaimMappers),
-		item(Directories), item(Groups), item(IdentityProviders), item(RadiusClients), item(Relations), item(SamlProviders),
+		item(Directories), item(Groups), item(IdentityProviders), item(OrgMessages), item(RadiusClients), item(Relations), item(SamlProviders),
 		item(ScimSources), item(ScimTargets), item(Scopes),
 	}},
 	{Label: "Activity", Items: []kit.Item{item(AuditEvents), item(Sessions)}},

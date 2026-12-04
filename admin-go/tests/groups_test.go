@@ -230,8 +230,9 @@ func TestOnlyAnOperatorWhoMayWriteGroupsIsOffered(t *testing.T) {
 		} else {
 			s.client.Get("/groups").AssertForbidden()
 		}
-		s.client.Post(adding(s.group), url.Values{"back": {"/groups"}, "email": {s.email}}).AssertForbidden()
-		s.client.Post(removing(s.group), url.Values{"back": {"/groups"}, "email": {s.email}}).AssertForbidden()
+		// The action itself refuses, rather than sending them back to a list that does.
+		s.client.WithoutRedirects().Post(adding(s.group), url.Values{"back": {"/groups"}, "email": {s.email}}).AssertForbidden()
+		s.client.WithoutRedirects().Post(removing(s.group), url.Values{"back": {"/groups"}, "email": {s.email}}).AssertForbidden()
 		if w := s.engine.Writes(); len(w) != 0 {
 			t.Fatalf("%v: the engine was asked %+v, want nothing", scopes, w)
 		}

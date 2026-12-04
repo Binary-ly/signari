@@ -37,6 +37,9 @@ func TestEachScreenShowsThisOrganisationsRowsAndNoOthers(t *testing.T) {
 	spiketest.PlantSession(t, m, other, them, "")
 	myGroup := groupName(t, m, spiketest.PlantGroup(t, m, org, me))
 	theirGroup := groupName(t, m, spiketest.PlantGroup(t, m, other, them))
+	myWords, theirWords := "Our words "+spiketest.NewID(), "Their words "+spiketest.NewID()
+	spiketest.PlantMessage(t, m, org, "en", "common.continue", myWords)
+	spiketest.PlantMessage(t, m, other, "en", "common.continue", theirWords)
 	engine := spiketest.NewEngine(t)
 	ada := admit(engine, org, everyRole...)
 	client := console(t, engine, nil)
@@ -44,6 +47,7 @@ func TestEachScreenShowsThisOrganisationsRowsAndNoOthers(t *testing.T) {
 
 	for path, rows := range map[string][2]string{
 		"/groups":        {myGroup, theirGroup},
+		"/org-messages":  {myWords, theirWords},
 		"/scopes":        {mine.Scope, theirs.Scope},
 		"/claim-mappers": {mine.Claim, theirs.Claim},
 		"/attributes":    {mine.Attribute, theirs.Attribute},
@@ -102,7 +106,7 @@ func TestEachScreenIsOfferedOnlyToTheRoleThatReadsIt(t *testing.T) {
 	}
 	configuration := []string{
 		"/access-policies", "/attributes", "/authorization-models", "/claim-mappers", "/directories", "/identity-providers",
-		"/logout-deliveries", "/radius-clients", "/saml-providers", "/scim-sources", "/scim-targets", "/scopes",
+		"/logout-deliveries", "/org-messages", "/radius-clients", "/saml-providers", "/scim-sources", "/scim-targets", "/scopes",
 	}
 
 	for _, role := range []struct {
@@ -312,6 +316,8 @@ func TestAnOrganisationThatOwnsNothingSeesNothing(t *testing.T) {
 	someone, _ := spiketest.PlantPerson(t, m, other, "active")
 	spiketest.PlantSession(t, m, other, someone, "")
 	theirGroup := groupName(t, m, spiketest.PlantGroup(t, m, other, someone))
+	theirWords := "Their words " + spiketest.NewID()
+	spiketest.PlantMessage(t, m, other, "en", "common.continue", theirWords)
 	engine := spiketest.NewEngine(t)
 	// A well-formed organisation that owns nothing, as the PHP test has it.
 	nothing := admit(engine, spiketest.NewID(), everyRole...)
@@ -326,7 +332,7 @@ func TestAnOrganisationThatOwnsNothingSeesNothing(t *testing.T) {
 			page := client.Get(screen.Path()).AssertOK().AssertDontSee("<table").
 				AssertDontSee(theirs.Scope).AssertDontSee(theirs.Directory).AssertDontSee(someone).
 				AssertDontSee(connections.Token).AssertDontSee(connections.Parked).AssertDontSee(connections.Radius).
-				AssertDontSee(authorization.Policy).AssertDontSee(authorization.Subject).AssertDontSee(theirGroup).
+				AssertDontSee(authorization.Policy).AssertDontSee(authorization.Subject).AssertDontSee(theirGroup).AssertDontSee(theirWords).
 				AssertDontSee("More columns").AssertDontSee(`class="badge bad count"`)
 			heading, detail := screen.Blank()
 			page.AssertSee("<h2>" + heading + "</h2>")

@@ -93,6 +93,9 @@ img { display: block; }
 :lang(ar) .page-head h1 { letter-spacing: 0; }
 .page-head p { margin-top: 6px; color: var(--text-2); max-width: 70ch; }
 .page-head .head-end { margin-inline-start: auto; }
+/* the screen's own actions, after the column toggle when there is one */
+.page-head .head-acts { display: flex; gap: 8px; margin-inline-start: auto; }
+.page-head .head-end + .head-acts { margin-inline-start: 0; }
 
 /* a list: filters above a framed table */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px; border: 1px solid var(--line); border-bottom: 0; background: var(--bg-2); }
@@ -131,11 +134,12 @@ table.list { width: 100%; border-collapse: collapse; }
 .pager { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
 
 /* a row's actions, each confirmed in a popover before it writes; red only for one that
-   takes something away, as Filament's danger colour is */
+   takes something away, as Filament's danger colour is, and gray for a quiet one */
 .list td.acts { text-align: end; white-space: nowrap; width: 1%; }
 .list td.acts .act ~ .act { margin-inline-start: 14px; }
 .act { border: 0; padding: 0; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .act.bad { color: var(--bad); }
+.act.gray { color: var(--text-2); }
 .act:hover { text-decoration: underline; text-underline-offset: 3px; }
 .btn-bad { background: var(--bad); border-color: var(--bad); color: var(--btn-text); }
 .btn-bad:hover { background: var(--bad); border-color: var(--bad); filter: brightness(1.1); }
@@ -145,9 +149,12 @@ table.list { width: 100%; border-collapse: collapse; }
 .confirm h2 { font-size: 17px; }
 .confirm p { margin: 8px 0 20px; color: var(--text-2); }
 .confirm form { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
-.confirm label { flex: 1 0 100%; display: grid; gap: 6px; margin: 16px 0 12px; font-size: 14px; font-weight: 500; }
-.confirm label .req { color: var(--bad); }
+.confirm .ask { flex: 1 0 100%; display: grid; gap: 6px; margin: 10px 0 6px; }
+.confirm .ask label { font-size: 14px; font-weight: 500; }
+.confirm .ask .req { color: var(--bad); }
+.confirm .ask .help { font-size: 13px; color: var(--text-2); }
 .confirm .field { width: 100%; }
+.confirm textarea.field { height: auto; min-height: 96px; padding: 8px 10px; resize: vertical; font: inherit; }
 
 /* what a write came to, at the top of the page it returns to */
 .notice { margin-bottom: 20px; padding: 12px 14px; border: 1px solid transparent; border-inline-start-width: 3px; }

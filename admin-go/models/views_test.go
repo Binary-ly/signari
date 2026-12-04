@@ -35,6 +35,7 @@ var every = []viewModel{
 	models.ScimSource{}, models.Attribute{}, models.ClaimMapper{}, models.Scope{}, models.Group{}, models.ConfigStatus{},
 	models.AccessPolicy{}, models.AdminToken{}, models.AuthorizationModel{}, models.IdentityProvider{},
 	models.LogoutDelivery{}, models.RadiusClient{}, models.Relation{}, models.SamlProvider{}, models.ScimTarget{},
+	models.OrgMessage{},
 }
 
 func TestEachModelIsItsViewsColumns(t *testing.T) {
@@ -95,6 +96,7 @@ func TestTheORMTakesEachModel(t *testing.T) {
 		"ClaimMapper":        func() { model.Query[models.ClaimMapper]() },
 		"Scope":              func() { model.Query[models.Scope]() },
 		"Group":              func() { model.Query[models.Group]() },
+		"OrgMessage":         func() { model.Query[models.OrgMessage]() },
 		"ConfigStatus":       func() { model.Query[models.ConfigStatus]() },
 		"AccessPolicy":       func() { model.Query[models.AccessPolicy]() },
 		"AdminToken":         func() { model.Query[models.AdminToken]() },

@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
@@ -112,6 +113,8 @@ type List[T any] struct {
 	Actions []Action[T]
 	ID      func(T) string
 	RowKey  routing.Constraint
+	// Header are what an operator may do on the screen to no one row, shown above the list.
+	Header []HeaderAction
 }
 
 // Page is what lists/index.html renders.
@@ -120,13 +123,10 @@ type Page struct {
 	Title   string
 	Columns []Column
 	Rows    []Row
-	// Acts is set when the operator is offered an action on the screen, so the rows have
-	// a column for them. Version is then the configuration version the page was rendered
-	// from, sealed, which each action carries to its write, and Here is the address the
-	// operator comes back to afterwards.
+	// Acts is set when the operator is offered an action on the rows, so they have a column
+	// for them. Header are the header actions the operator is offered.
 	Acts       bool
-	Version    string
-	Here       string
+	Header     []ShownAction
 	Searchable bool
 	Search     string
 	Filters    []ShownFilter
@@ -192,8 +192,12 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 		return web.Abort(403)
 	}
 	offered := l.offered(r.Context())
+	here := l.Path()
+	if r.URL.RawQuery != "" {
+		here += "?" + r.URL.RawQuery
+	}
 	var sealed string
-	if len(offered) > 0 {
+	if len(offered) > 0 || len(l.heads(r.Context(), "", "")) > 0 {
 		// Read before the rows, so the version the actions carry is never newer than what
 		// the operator is looking at (engine.Version).
 		version, err := engine.Version(r.Context())
@@ -235,11 +239,7 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 		Empty:      l.Empty,
 		Detail:     l.EmptyDetail,
 		Acts:       len(offered) > 0,
-		Version:    sealed,
-		Here:       l.Path(),
-	}
-	if r.URL.RawQuery != "" {
-		page.Here += "?" + r.URL.RawQuery
+		Header:     l.heads(r.Context(), sealed, here),
 	}
 	for _, f := range l.Filters {
 		chosen := query.Get(f.Key)
@@ -366,7 +366,7 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 				cells[i].Hint = l.Hints[i]
 			}
 		}
-		page.Rows = append(page.Rows, Row{Cells: cells, Actions: l.shown(offered, n, row)})
+		page.Rows = append(page.Rows, Row{Cells: cells, Actions: l.shown(offered, n, row, sealed, here)})
 	}
 
 	return web.View("lists.index", page)
@@ -428,12 +428,24 @@ func (l List[T]) Keys() []string {
 		}
 	}
 	for _, a := range l.Actions {
-		keys = append(keys, a.Label, a.Done)
-		for _, f := range a.Fields {
-			keys = append(keys, f.Label)
-		}
+		keys = append(append(keys, a.Label, a.Done), fieldKeys(a.Fields)...)
+	}
+	for _, h := range l.Header {
+		keys = append(append(keys, h.Label, h.Done), fieldKeys(h.Fields)...)
 	}
 	return append(keys, l.Words...)
+}
+
+// fieldKeys are the keys of the language catalogues fields show: their labels and help.
+func fieldKeys(fields []Field) []string {
+	var keys []string
+	for _, f := range fields {
+		keys = append(keys, f.Label)
+		if f.Help != "" {
+			keys = append(keys, f.Help)
+		}
+	}
+	return keys
 }
 
 // Blank is what the screen says when it has no rows: a heading, and a detail or nothing.
@@ -489,22 +501,50 @@ func (l List[T]) Check() error {
 	acts := map[string]bool{}
 	for _, a := range l.Actions {
 		switch {
-		case a.Key == "" || strings.ContainsAny(a.Key, "/{}?#") || acts[a.Key]:
-			return fmt.Errorf("%q: an action needs a key of its own that an address can hold, not %q", l.Key, a.Key)
-		case a.Label == "" || a.Done == "" || a.Scope == "" || a.Do == nil:
-			return fmt.Errorf("%q: action %q needs a label, what it says when done, a role and something to do", l.Key, a.Key)
+		case a.Color != "" && a.Color != ColorDanger && a.Color != ColorGray:
+			return fmt.Errorf("%q: action %q is %q, not a colour Filament has", l.Key, a.Key, a.Color)
+		case acts[a.Key]:
+			return fmt.Errorf("%q: action %q twice", l.Key, a.Key)
 		}
-		names := map[string]bool{}
-		for _, f := range a.Fields {
-			switch {
-			case f.Name == "" || f.Label == "" || slices.Contains([]string{formVersion, formBack, formToken}, f.Name) || names[f.Name]:
-				return fmt.Errorf("%q: a field of action %q needs a label and a name of its own, not %q", l.Key, a.Key, f.Name)
-			case f.Type != FieldText && f.Type != FieldEmail:
-				return fmt.Errorf("%q: field %q of action %q is a %q, not text or email", l.Key, f.Name, a.Key, f.Type)
-			}
-			names[f.Name] = true
+		if err := l.checkAction(a.Key, a.Label, a.Done, a.Scope, a.Do == nil, a.Fields); err != nil {
+			return err
 		}
 		acts[a.Key] = true
+	}
+	heads := map[string]bool{}
+	for _, h := range l.Header {
+		if heads[h.Key] {
+			return fmt.Errorf("%q: header action %q twice", l.Key, h.Key)
+		}
+		if err := l.checkAction(h.Key, h.Label, h.Done, h.Scope, h.Do == nil, h.Fields); err != nil {
+			return err
+		}
+		heads[h.Key] = true
+	}
+	return nil
+}
+
+// checkAction reports an action, of a row or the screen, that cannot work: no key an
+// address can hold, no label, nothing said when done, no role, nothing to do, or a field
+// that cannot work.
+func (l List[T]) checkAction(key, label, done, scope string, idle bool, fields []Field) error {
+	switch {
+	case key == "" || strings.ContainsAny(key, "/{}?#"):
+		return fmt.Errorf("%q: an action needs a key that an address can hold, not %q", l.Key, key)
+	case label == "" || done == "" || scope == "" || idle:
+		return fmt.Errorf("%q: action %q needs a label, what it says when done, a role and something to do", l.Key, key)
+	}
+	names := map[string]bool{}
+	for _, f := range fields {
+		switch {
+		case f.Name == "" || f.Label == "" || slices.Contains([]string{formVersion, formBack, formToken}, f.Name) || names[f.Name]:
+			return fmt.Errorf("%q: a field of action %q needs a label and a name of its own, not %q", l.Key, key, f.Name)
+		case f.Type != FieldText && f.Type != FieldEmail && f.Type != FieldTextarea:
+			return fmt.Errorf("%q: field %q of action %q is a %q, not text, email or a textarea", l.Key, f.Name, key, f.Type)
+		case f.Max < 0 || f.Max > 0 && utf8.RuneCountInString(f.Default) > f.Max:
+			return fmt.Errorf("%q: field %q of action %q takes at most %d characters", l.Key, f.Name, key, f.Max)
+		}
+		names[f.Name] = true
 	}
 	return nil
 }

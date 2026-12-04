@@ -53,8 +53,9 @@ func mustLoad(files fs.FS) map[string]Catalogue {
 // and wants a native speaker's review: "Sign-in through Signari is not set up for this
 // console.", "Skip to content", the five error-page titles, the column toggles, what the
 // console says when the engine does not make a write (internal/engine's messages, which
-// the PHP console shows in English only, and kit.MsgGone), and the required and email
-// messages (kit.MsgRequired, kit.MsgEmail), which the PHP console has no Arabic for.
+// the PHP console shows in English only, and kit.MsgGone), and the required, email and
+// length messages (kit.MsgRequired, kit.MsgEmail, kit.MsgMax), which the PHP console has no
+// Arabic for.
 func Load(files fs.FS) (map[string]Catalogue, error) {
 	names, err := fs.Glob(files, "*.json")
 	if err != nil {

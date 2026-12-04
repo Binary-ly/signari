@@ -8,6 +8,14 @@
     <h1>{{T .Title}}</h1>
   </div>
   {{if .Rows}}{{with .Toggle}}<a href="{{.}}" class="btn btn-quiet head-end">{{if $.Every}}{{T "Fewer columns"}}{{else}}{{T "More columns"}}{{end}}</a>{{end}}{{end}}
+  {{with .Header}}
+  <div class="head-acts">
+    {{range .}}
+    <button type="button" class="btn" popovertarget="{{.ID}}">{{T .Label}}</button>
+    {{template "modal" .}}
+    {{end}}
+  </div>
+  {{end}}
 </div>
 
 {{if .Toolbar}}
@@ -69,28 +77,8 @@
       {{if $.Acts}}
         <td class="acts">
         {{range .Actions}}
-          {{/* Filament's modal, as a popover: no script, and Escape or a click outside
-               cancels it. An action with fields asks for them, one without asks whether to
-               go on, as requiresConfirmation() does. The form carries the version the page
-               was shown at. */}}
-          {{$a := .}}
-          <button type="button" class="act{{if .Danger}} bad{{end}}" popovertarget="{{.ID}}">{{T .Label}}</button>
-          <div class="confirm" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
-            <h2 id="{{.ID}}-h">{{T .Label}}</h2>
-            {{if not .Fields}}<p>{{T "Are you sure you would like to do this?"}}</p>{{end}}
-            <form method="post" action="{{.Href}}">{{csrfField}}
-              <input type="hidden" name="version" value="{{$.Version}}">
-              <input type="hidden" name="back" value="{{$.Here}}">
-              {{range .Fields}}
-              <label>
-                <span>{{T .Label}}<span class="req" aria-hidden="true">*</span></span>
-                <input class="field" type="{{.Type}}" name="{{.Name}}" id="{{$a.ID}}-{{.Name}}" required autocomplete="off"{{if eq .Type "email"}} dir="ltr"{{end}}>
-              </label>
-              {{end}}
-              <button type="button" class="btn btn-quiet" popovertarget="{{.ID}}" popovertargetaction="hide">{{T "Cancel"}}</button>
-              <button type="submit" class="btn{{if .Danger}} btn-bad{{end}}">{{if .Fields}}{{T "Submit"}}{{else}}{{T "Confirm"}}{{end}}</button>
-            </form>
-          </div>
+          <button type="button" class="act{{if eq .Color "danger"}} bad{{else if eq .Color "gray"}} gray{{end}}" popovertarget="{{.ID}}">{{T .Label}}</button>
+          {{template "modal" .}}
         {{end}}
         </td>
       {{end}}
@@ -112,4 +100,34 @@
   <span>{{with .Next}}<a class="btn btn-quiet" href="{{.}}" rel="next">{{T "Next"}}</a>{{end}}</span>
 </nav>
 {{end}}
+{{end}}
+
+{{define "modal"}}
+{{/* Filament's modal, as a popover: no script, and Escape or a click outside cancels it.
+     An action with fields asks for them, with their help under each; one without asks
+     whether to go on, as requiresConfirmation() does. Its submit button is red for a
+     danger action and the panel's own colour otherwise, a gray one's included, as
+     Filament's is. The form carries the version the page was shown at. */}}
+{{$a := .}}
+<div class="confirm" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
+  <h2 id="{{.ID}}-h">{{T .Label}}</h2>
+  {{if not .Fields}}<p>{{T "Are you sure you would like to do this?"}}</p>{{end}}
+  <form method="post" action="{{.Href}}">{{csrfField}}
+    <input type="hidden" name="version" value="{{.Version}}">
+    <input type="hidden" name="back" value="{{.Back}}">
+    {{range .Fields}}{{$id := printf "%s-%s" $a.ID .Name}}
+    <div class="ask">
+      <label for="{{$id}}">{{T .Label}}<span class="req" aria-hidden="true">*</span></label>
+      {{if eq .Type "textarea"}}
+      <textarea class="field" name="{{.Name}}" id="{{$id}}" rows="4" required{{if .Max}} maxlength="{{.Max}}"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>{{.Default}}</textarea>
+      {{else}}
+      <input class="field" type="{{.Type}}" name="{{.Name}}" id="{{$id}}"{{with .Default}} value="{{.}}"{{end}} required autocomplete="off"{{if .Max}} maxlength="{{.Max}}"{{end}}{{if eq .Type "email"}} dir="ltr"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>
+      {{end}}
+      {{with .Help}}<span class="help" id="{{$id}}-help">{{T .}}</span>{{end}}
+    </div>
+    {{end}}
+    <button type="button" class="btn btn-quiet" popovertarget="{{.ID}}" popovertargetaction="hide">{{T "Cancel"}}</button>
+    <button type="submit" class="btn{{if eq .Color "danger"}} btn-bad{{end}}">{{if .Fields}}{{T "Submit"}}{{else}}{{T "Confirm"}}{{end}}</button>
+  </form>
+</div>
 {{end}}

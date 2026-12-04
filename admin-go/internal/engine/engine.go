@@ -192,6 +192,31 @@ func (c *Client) SetGroupMember(ctx context.Context, groupID, userID string, mem
 	})
 }
 
+// SetMessage rewords one of the organisation's messages in one language. The engine
+// refuses a language it renders nothing in, a key nothing renders, and a placeholder the
+// message is never given, and says which.
+func (c *Client) SetMessage(ctx context.Context, orgID, locale, key, text string) (int64, error) {
+	return c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		body := signariadmin.PutOrganizationsOrgIDMessagesLocaleKeyRequest{Text: &text}
+		out, _, err := c.api.PutOrganizationsOrgIDMessagesLocaleKey(ctx, orgID, locale, key, body, at)
+		if err != nil {
+			return 0, err
+		}
+		return out.ConfigVersion, nil
+	})
+}
+
+// RemoveMessage returns one of the organisation's messages to the catalogue's wording.
+func (c *Client) RemoveMessage(ctx context.Context, orgID, locale, key string) (int64, error) {
+	return c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		out, _, err := c.api.DeleteOrganizationsOrgIDMessagesLocaleKey(ctx, orgID, locale, key, at)
+		if err != nil {
+			return 0, err
+		}
+		return out.ConfigVersion, nil
+	})
+}
+
 // held makes one write, held to the version the page was shown at (at, its If-Match) and
 // bounded by budget, and says what the operator is told of an error. It sends nothing
 // without a version.

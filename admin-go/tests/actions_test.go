@@ -174,7 +174,7 @@ func TestAWriteWithoutItsPagesVersionIsNotSent(t *testing.T) {
 func TestOnlyAnOperatorWhoMayEndSessionsIsOffered(t *testing.T) {
 	s := newSessionsScene(t, users.Scope)
 	s.client.Get("/sessions").AssertOK().AssertSee(s.person).AssertDontSee("End session").AssertDontSee("Actions")
-	s.client.Post(ending(s.sid), url.Values{"back": {"/sessions"}}).AssertForbidden()
+	s.client.WithoutRedirects().Post(ending(s.sid), url.Values{"back": {"/sessions"}}).AssertForbidden()
 	if w := s.engine.Writes(); len(w) != 0 {
 		t.Fatalf("the engine was asked %+v, want nothing", w)
 	}

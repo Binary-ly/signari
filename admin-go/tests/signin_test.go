@@ -3,14 +3,44 @@ package tests
 // Signing in through Signari, the Go twin of admin/tests/Feature/SignariSignInTest.php.
 
 import (
+	"net/url"
 	"slices"
 	"testing"
 	"time"
+
+	"go.laravel.com/laraveltest"
 
 	"signari.dev/console/handlers/users"
 	"signari.dev/console/internal/operator"
 	"signari.dev/console/internal/spiketest"
 )
+
+// The twin of admin/tests/Feature/FrontDoorTest.php: the console's address answers
+// before anybody has signed in, so a load balancer's check and a person who types it both
+// get a page. Here it is the way in, the sign-in page, with or without Signari sign-in;
+// once signed in, the same address is the dashboard. The framework's health check answers
+// too. Every other screen still sends a guest to sign in.
+func TestTheFrontDoorAnswers(t *testing.T) {
+	engine := spiketest.NewEngine(t)
+	for name, client := range map[string]*laraveltest.Client{
+		"with Signari sign-in":    console(t, engine, nil),
+		"without Signari sign-in": spiketest.App(t, nil, nil),
+	} {
+		front := client.WithoutRedirects().Get("/")
+		if front.Status != 200 {
+			t.Fatalf("%s: the front door answered a guest %d, want 200", name, front.Status)
+		}
+		front.AssertSee("<h1>Sign in</h1>").AssertSee(`action="/sign-in"`)
+		client.WithoutRedirects().Get("/up").AssertOK()
+		client.WithoutRedirects().Get("/users").AssertRedirect("/sign-in")
+	}
+
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+	signIn(t, client, engine, ada.ID).AssertOK()
+	client.WithoutRedirects().Get("/").AssertOK().AssertSee(ada.DisplayName).AssertSee(`href="/" aria-current="page"`)
+}
 
 func TestACompletedSignInMakesThePersonAnOperatorOfTheirOrganisation(t *testing.T) {
 	m := spiketest.Maintenance(t)
@@ -119,6 +149,22 @@ func TestACallbackThisConsoleDidNotStartIsRefused(t *testing.T) {
 	client.Get("/signari/callback?code=planted&state=planted").AssertRedirect("/sign-in").AssertSee(operator.MsgNotStarted)
 	client.Get("/signari/callback?error=access_denied").AssertRedirect("/sign-in").AssertSee(operator.MsgNotSignedIn)
 
+	// A sign-in begun in this browser, and a callback with another state, as PHP's test
+	// sends: refused before its code is exchanged, and the browser is still nobody.
+	begun := client.WithoutRedirects().Get("/signari/redirect")
+	forged, err := url.Parse(engine.Authorize(t, begun.Header.Get("Location"), ada.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := forged.Query()
+	q.Set("state", "forged")
+	forged.RawQuery = q.Encode()
+	client.Get(forged.String()).AssertRedirect("/sign-in").AssertSee(operator.MsgNotStarted)
+	if got := engine.Grants(); len(got) != 0 {
+		t.Fatalf("a callback with a forged state had its code exchanged: %v", got)
+	}
+	client.WithoutRedirects().Get("/users").AssertRedirect("/sign-in")
+
 	// A callback used once is not used again, by this browser or another.
 	start := client.WithoutRedirects().Get("/signari/redirect")
 	back := engine.Authorize(t, start.Header.Get("Location"), ada.ID)
@@ -151,10 +197,19 @@ func TestATokenAboutToExpireIsRefreshed(t *testing.T) {
 	client.Travel(20 * time.Second) // 40 seconds left: more than the 30 the console allows
 	client.Get("/users").AssertOK()
 	client.Travel(15 * time.Second) // 25 left: refreshed before it is used
+	before := len(engine.Bearers())
 	client.Get("/users").AssertOK()
 	client.Get("/users").AssertOK()
 	if got := engine.Grants(); !slices.Equal(got, []string{"authorization_code", "refresh_token"}) {
 		t.Fatalf("the engine answered %v, want the sign-in and then one refresh", got)
+	}
+	// The access token the refresh gave is the one used from then on, not the old one,
+	// which the engine would still take until it expired.
+	issued := engine.Issued() // the sign-in's access and refresh tokens, then the refresh's
+	for _, bearer := range engine.Bearers()[before:] {
+		if bearer != issued[2] {
+			t.Fatalf("after the refresh the console asked with %q, want the new access token %q", bearer, issued[2])
+		}
 	}
 
 	// A refresh the engine refuses ends the console session.
@@ -171,8 +226,10 @@ func TestSigningOutGivesUpTheRefreshToken(t *testing.T) {
 	signIn(t, client, engine, ada.ID).AssertOK().AssertSee(`action="/sign-out"`)
 
 	client.Post("/sign-out", nil).AssertRedirect("/sign-in")
-	if len(engine.Revoked()) != 1 {
-		t.Fatalf("the console gave up %d refresh tokens, want the one it held", len(engine.Revoked()))
+	// The refresh token it held, said to be one: the sign-in's second token.
+	revoked, hints, issued := engine.Revoked(), engine.Hints(), engine.Issued()
+	if len(revoked) != 1 || revoked[0] != issued[1] || hints[0] != "refresh_token" {
+		t.Fatalf("the console revoked %v with hints %v, want the refresh token it held, %q, as a refresh_token", revoked, hints, issued[1])
 	}
 	client.Get("/users").AssertRedirect("/sign-in")
 }

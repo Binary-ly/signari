@@ -40,7 +40,9 @@ func (Secure) Handle(r *web.Request, next web.Next) *web.Response {
 		WithHeader("Referrer-Policy", "same-origin").
 		WithHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()").
 		WithHeader("Cross-Origin-Opener-Policy", "same-origin")
-	if r.TLS != nil {
+	// Over HTTPS: the connection's own, or a trusted proxy's in front that ended it
+	// (TRUSTED_PROXIES). A forwarded https from anyone else is not believed.
+	if r.IsSecure() {
 		res = res.WithHeader("Strict-Transport-Security", "max-age=31536000")
 	}
 

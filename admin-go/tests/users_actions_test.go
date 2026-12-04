@@ -343,6 +343,7 @@ func TestAnOperatorSetsAPassword(t *testing.T) {
 	s := newUsersScene(t, users.Scope, lists.UsersWrite)
 	sid := spiketest.PlantSession(t, s.m, s.org, s.person, "", "pwd")
 	href := acting(s.person, "set-password")
+	at := version(t, s.m)
 
 	page := s.client.Get("/users").AssertOK()
 	contains(t, modal(t, page, href), `<h2 id="act-0-set-password-h">Set password</h2>`,
@@ -385,8 +386,11 @@ func TestAnOperatorSetsAPassword(t *testing.T) {
 		t.Errorf("the session ended for %q, want password_change", why)
 	}
 	w := s.engine.Writes()
-	if last := w[len(w)-1]; last.Method != "PATCH" || last.Path != "/admin/users/"+s.person || last.Status != 200 {
-		t.Fatalf("the engine was last asked %+v", last)
+	// Held, as every write, to the version the page was shown at: the refusals before it
+	// moved nothing.
+	if last := w[len(w)-1]; last.Method != "PATCH" || last.Path != "/admin/users/"+s.person || last.Status != 200 ||
+		last.IfMatch != heldTo(at) {
+		t.Fatalf("the engine was last asked %+v, want a PATCH held to %s", last, heldTo(at))
 	}
 	if body := sent(t, s.engine, len(w)-1); len(body) != 1 || body["password"] != chosen {
 		t.Errorf("the engine was sent %v, want the password alone", body)
@@ -470,9 +474,13 @@ func TestAnOperatorRemovesASignInMethodSomebodyLost(t *testing.T) {
 	// The authenticator app, then the recovery codes, each from a page opened afresh.
 	for _, c := range []struct{ pick, table string }{{"totp", "totp_credentials"}, {"recovery", "recovery_codes"}} {
 		form = confirmation(t, s.client.Get(href).AssertOK(), href)
+		before := version(t, s.m)
 		form.Set("factor", c.pick)
 		s.client.Post(href, form).AssertRedirect("/users").AssertOK().
 			AssertSee("<strong>Sign-in method removed</strong>").AssertSee("<p>No sessions were open.</p>")
+		if w := s.engine.Writes(); w[len(w)-1].IfMatch != heldTo(before) {
+			t.Errorf("%s: the removal was held to %s, want the page's %s", c.pick, w[len(w)-1].IfMatch, heldTo(before))
+		}
 		if n := count(t, s.m, `select count(*) from core.`+c.table+` where user_id = $1::uuid`, s.person); n != 0 {
 			t.Errorf("%s: %d left", c.pick, n)
 		}
@@ -575,6 +583,60 @@ func TestAnOperatorExportsAPersonsData(t *testing.T) {
 	}
 	if w := s.engine.Writes(); len(w) != 0 {
 		t.Fatalf("the engine was asked to write %+v", w)
+	}
+}
+
+// The twins of admin/tests/Feature/UserAdministrationTest.php's
+// test_a_refused_removal_is_reported, test_a_refused_passkey_link_is_reported and
+// test_a_refused_export_is_reported_and_downloads_nothing: each refusal is said under the
+// action's own heading with the engine's reason, never a success over a failure, and a
+// refused export hands the browser no file.
+func TestARefusedUsersActionIsSaidUnderItsOwnHeading(t *testing.T) {
+	s := newUsersScene(t, users.Scope, lists.UsersWrite, lists.SubjectsExport)
+	spiketest.PlantAuthenticator(t, s.m, s.org, s.person, false)
+
+	remove := acting(s.person, "remove-factor")
+	s.engine.Refuse("DELETE", "/admin/users/"+s.person+"/factors/totp", 404, map[string]string{"error": "factor_not_found"})
+	form := confirmation(t, s.client.Get(remove).AssertOK(), remove)
+	form.Set("factor", "totp")
+	s.client.Post(remove, form).AssertRedirect("/users").AssertOK().
+		AssertSee(`<div class="notice bad" role="alert">`).AssertSee("<strong>Nothing was removed</strong>").
+		AssertSee(esc(engine.MsgUnknown)).AssertDontSee("Sign-in method removed")
+
+	// An answer that does not say whether the removal was made is not said as one that
+	// was not: the engine may have removed it before it failed.
+	s.engine.Refuse("DELETE", "/admin/users/"+s.person+"/factors/totp", 500, map[string]string{"error": "server_error"})
+	form = confirmation(t, s.client.Get(remove).AssertOK(), remove)
+	form.Set("factor", "totp")
+	s.client.Post(remove, form).AssertRedirect("/users").AssertOK().
+		AssertSee("<strong>" + esc(engine.MsgUnconfirmed) + "</strong>").
+		AssertDontSee("Nothing was removed").AssertDontSee("Sign-in method removed")
+
+	link := acting(s.person, "passkey-link")
+	s.engine.Refuse("POST", "/admin/users/"+s.person+"/passkey-link", 409,
+		map[string]string{"error": "cannot_send_link", "detail": "the account has no email address to send the link to"})
+	s.client.Post(link, confirmation(t, s.client.Get("/users").AssertOK(), link)).AssertRedirect("/users").AssertOK().
+		AssertSee("<strong>No link was sent</strong>").AssertSee("the account has no email address to send the link to").
+		AssertDontSee("Passkey link on its way")
+
+	export := acting(s.person, "export")
+	s.engine.Refuse("GET", "/admin/subjects/"+s.person+"/export", 403,
+		map[string]string{"error": "forbidden", "detail": "this token lacks subjects:export"})
+	res := s.client.WithoutRedirects().Post(export, confirmation(t, s.client.Get("/users").AssertOK(), export)).AssertRedirect("/users")
+	if got := res.Header.Get("Content-Disposition"); got != "" || strings.Contains(res.Body, `"format"`) {
+		t.Fatalf("a refused export handed over a file: %q", got)
+	}
+	s.client.Get("/users").AssertOK().AssertSee("<strong>Nothing was exported</strong>").AssertSee("this token lacks subjects:export")
+
+	writes, reads := s.engine.Writes(), s.engine.Reads()
+	if len(writes) != 3 || writes[0].Status != 404 || writes[1].Status != 500 || writes[2].Status != 409 {
+		t.Fatalf("the engine was asked %+v, want the removal twice and the link, each refused", writes)
+	}
+	if last := reads[len(reads)-1]; last.Path != "/admin/subjects/"+s.person+"/export" || last.Status != 403 {
+		t.Fatalf("the engine was last read %+v, want the export it refused", last)
+	}
+	if on := count(t, s.m, `select count(*) from core.totp_credentials where user_id = $1::uuid`, s.person); on != 1 {
+		t.Fatalf("a refused removal took the authenticator app away: %d left", on)
 	}
 }
 

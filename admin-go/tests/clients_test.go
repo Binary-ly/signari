@@ -224,6 +224,36 @@ func TestClientsShowsWhatThePHPScreenShows(t *testing.T) {
 		AssertSee(esc("Rows are scoped to your organisation by row-level security. An empty table means no organisation context, not an empty registry."))
 }
 
+// Each on/off filter lists only the clients it names, among four that tell them apart, as
+// TableFiltersTest.php holds the PHP screen's.
+func TestEachClientFilterListsOnlyTheClientsItNames(t *testing.T) {
+	s := newClientsScene(t, nil, lists.ClientsRead)
+	endpoint := "https://rp.example.test/logout"
+	well := spiketest.PlantClient(t, s.m, s.org, spiketest.Client{Name: "Well", LogoutURI: endpoint})
+	disabled := spiketest.PlantClient(t, s.m, s.org, spiketest.Client{Name: "Disabled", Disabled: true, LogoutURI: endpoint})
+	public := spiketest.PlantClient(t, s.m, s.org, spiketest.Client{Name: "Public", Public: true, LogoutURI: endpoint})
+	unreachable := spiketest.PlantClient(t, s.m, s.org, spiketest.Client{Name: "Unreachable"})
+	all := []string{well, disabled, public, unreachable}
+
+	page := s.client.Get("/clients").AssertOK()
+	for _, id := range all {
+		page.AssertSee(id)
+	}
+	for filter, shown := range map[string][]string{"disabled": {disabled}, "no_pkce": {}, "no_logout": {unreachable}} {
+		page := s.client.Get("/clients?" + filter + "=1").AssertOK()
+		for _, id := range all {
+			if slices.Contains(shown, id) {
+				page.AssertSee(id)
+			} else {
+				page.AssertDontSee(id)
+			}
+		}
+		if len(shown) == 0 {
+			page.AssertSee("<h2>No clients in scope</h2>")
+		}
+	}
+}
+
 // The journey: an operator registers an application, is shown its secret on the page that
 // answers, once, kept by nothing (the session is in the database here, as in production),
 // and a second send of the same form is refused rather than registering it twice. The
@@ -492,6 +522,80 @@ func TestAStaleClientFormIsRefused(t *testing.T) {
 		AssertSee("<strong>Nothing was changed</strong>").AssertSee(kit.MsgGone)
 	if w := s.engine.Writes(); len(w) != 2 {
 		t.Fatalf("the engine was asked %+v, want nothing more", w)
+	}
+}
+
+// The journey of admin/tests/Feature/ConditionalWriteTest.php's operators, through two
+// consoles: the second disables one client while the first has the list open; the first's
+// Disable of another client from that list is refused, saying both versions and that
+// nothing was written; from the list the refusal comes back to, the same Disable goes
+// through. Each write names the operator who made it.
+func TestTwoOperatorsWriteInTurnAndAStaleFormGoesThroughOnceReloaded(t *testing.T) {
+	s := newClientsScene(t, nil, lists.ClientsRead, lists.ClientsWrite)
+	web := spiketest.PlantClient(t, s.m, s.org, spiketest.Client{Name: "Web app"})
+	mobile := spiketest.PlantClient(t, s.m, s.org, spiketest.Client{Name: "Mobile app"})
+	colleague := admit(s.engine, s.org, lists.ClientsRead, lists.ClientsWrite)
+	theirs := console(t, s.engine, nil)
+	signIn(t, theirs, s.engine, colleague.ID).AssertOK()
+	at := version(t, s.m)
+
+	stale := confirmation(t, s.client.Get("/clients").AssertOK(), switching(web, "disable"))
+	theirPage := theirs.Get("/clients").AssertOK()
+	theirs.Post(switching(mobile, "disable"), confirmation(t, theirPage, switching(mobile, "disable"))).
+		AssertRedirect("/clients").AssertOK().AssertSee("<strong>Client disabled</strong>")
+
+	refused := s.client.Post(switching(web, "disable"), stale).AssertRedirect("/clients").AssertOK().
+		AssertSee("<strong>Nothing was changed</strong>").
+		AssertSee("it moved from version " + strconv.FormatInt(at, 10) + " to " + strconv.FormatInt(at+1, 10) + "). Nothing was written.")
+	if c, _ := stored(t, s.m, web); !c.enabled {
+		t.Fatal("the stale Disable disabled the client")
+	}
+	s.client.Post(switching(web, "disable"), confirmation(t, refused, switching(web, "disable"))).
+		AssertRedirect("/clients").AssertOK().AssertSee("<strong>Client disabled</strong>")
+	if c, _ := stored(t, s.m, web); c.enabled {
+		t.Fatal("the Disable from the reloaded list did not disable the client")
+	}
+
+	mine, colleagues := "signari-user:"+s.operator.ID, "signari-user:"+colleague.ID
+	want := []spiketest.Write{
+		{Method: "PATCH", Path: "/admin/clients/" + mobile, IfMatch: heldTo(at), Operator: colleagues, Person: colleague.ID, Status: 200},
+		{Method: "PATCH", Path: "/admin/clients/" + web, IfMatch: heldTo(at), Operator: mine, Person: s.operator.ID, Status: 412},
+		{Method: "PATCH", Path: "/admin/clients/" + web, IfMatch: heldTo(at + 1), Operator: mine, Person: s.operator.ID, Status: 200},
+	}
+	if w := s.engine.Writes(); !slices.Equal(w, want) {
+		t.Fatalf("the engine was asked %+v, want %+v", w, want)
+	}
+}
+
+// A Disable or an Enable the engine does not confirm, an error of its own or no answer at
+// all, is said to be unconfirmed rather than refused, since it may have arrived; the list
+// the operator comes back to shows the client as it is, here unchanged.
+func TestASwitchTheEngineDoesNotConfirmLeavesTheClientAsItWas(t *testing.T) {
+	s := newClientsScene(t, nil, lists.ClientsRead, lists.ClientsWrite)
+	id := spiketest.PlantClient(t, s.m, s.org, spiketest.Client{Name: "Web app"})
+	off := spiketest.PlantClient(t, s.m, s.org, spiketest.Client{Name: "Old app", Disabled: true})
+	for _, c := range []struct {
+		name, says string
+		status     int
+	}{
+		{"an error", "The engine Admin API answered 500 (server_error).", 500},
+		{"no answer", engine.MsgUnreachable, 0},
+	} {
+		s.engine.Refuse("PATCH", "/admin/clients/"+id, c.status, map[string]string{"error": "server_error"})
+		s.engine.Refuse("PATCH", "/admin/clients/"+off, c.status, map[string]string{"error": "server_error"})
+		for _, sw := range []struct{ id, key string }{{id, "disable"}, {off, "enable"}} {
+			page := s.client.Get("/clients").AssertOK()
+			s.client.Post(switching(sw.id, sw.key), confirmation(t, page, switching(sw.id, sw.key))).
+				AssertRedirect("/clients").AssertOK().
+				AssertSee(`<div class="notice bad" role="alert">`).AssertSee("<strong>" + esc(engine.MsgUnconfirmed) + "</strong>").
+				AssertSee(esc(c.says)).AssertDontSee("Client disabled").AssertDontSee("Client enabled")
+		}
+		if on, _ := stored(t, s.m, id); !on.enabled {
+			t.Fatalf("%s: the client was disabled", c.name)
+		}
+		if was, _ := stored(t, s.m, off); was.enabled {
+			t.Fatalf("%s: the disabled client was enabled", c.name)
+		}
 	}
 }
 

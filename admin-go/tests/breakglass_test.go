@@ -255,6 +255,65 @@ func TestWithoutSignariSignInEveryAccountSignsInWithAPasswordAndACode(t *testing
 		AssertSee("<strong>Nothing was changed</strong>").AssertSee(engine.MsgNoToken)
 }
 
+// The twin of admin/tests/Feature/ConsoleHardeningTest.php's
+// test_an_operator_without_a_second_factor_reaches_no_screen, on the dashboard, Clients and
+// Users, with Signari sign-in and without it: a password alone is a set-up under way and
+// signs nobody in, and an account whose app is taken away after signing in is signed out
+// on the next screen it asks for.
+func TestAnAccountWithoutItsAppReachesNoScreen(t *testing.T) {
+	m := spiketest.Maintenance(t)
+	org := spiketest.PlantOrganisation(t, m)
+	engine := spiketest.NewEngine(t)
+	screens := []string{"/", "/clients", "/users"}
+	for name, setting := range map[string]struct {
+		client *laraveltest.Client
+		kind   kind
+	}{
+		"with Signari sign-in":    {console(t, engine, nil).Freeze(), kind{breakGlass: true, org: org}},
+		"without Signari sign-in": {spiketest.App(t, nil, nil).Freeze(), kind{org: org}},
+	} {
+		client := setting.client
+		unenrolled := plantAccount(t, client, m, setting.kind)
+		client.Post("/sign-in", credentials(unenrolled)).AssertRedirect("/sign-in/enrol")
+		for _, screen := range screens {
+			res := client.WithoutRedirects().Get(screen)
+			if screen == "/" {
+				// The front door's guest page, the way in, and nothing of the account's.
+				res.AssertOK().AssertSee("<h1>Sign in</h1>").AssertDontSee(unenrolled.Name).AssertDontSee(`action="/sign-out"`)
+				continue
+			}
+			res.AssertRedirect("/sign-in")
+		}
+		if signedIn(client) {
+			t.Fatalf("%s: a password alone signed an account without an app in", name)
+		}
+
+		k := setting.kind
+		k.enrolled = true
+		enrolled := plantAccount(t, client, m, k)
+		for _, screen := range screens {
+			client.Travel(mfa.DefaultPeriod)
+			client.Post("/sign-in", credentials(enrolled)).AssertRedirect("/sign-in/code")
+			client.Post("/sign-in/code", code(codeAt(t, enrolled.Secret, client.Now()))).AssertRedirect("/").AssertOK()
+			if _, err := m.Exec(`update admin.users set app_authentication_secret = null where id = $1`, enrolled.ID); err != nil {
+				t.Fatal(err)
+			}
+			client.WithoutRedirects().Get(screen).AssertRedirect("/sign-in")
+			if signedIn(client) {
+				t.Fatalf("%s: %s left an account whose app was taken away signed in", name, screen)
+			}
+			// Given back, for the next screen's sign-in.
+			secret, err := crypt.EncryptString(client.Context(), enrolled.Secret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := m.Exec(`update admin.users set app_authentication_secret = $1 where id = $2`, secret, enrolled.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 // Once Signari is configured, a password admits only the break-glass account, and refuses
 // everything else in one sentence, so the form does not say which accounts exist or may
 // sign in here: the PHP console admits the rest to its login and then refuses them the
@@ -301,6 +360,13 @@ func TestAnAccountSetsUpItsAuthenticatorAppBeforeItIsSignedIn(t *testing.T) {
 	engine := spiketest.NewEngine(t)
 	client := console(t, engine, nil).Freeze()
 	glass := plantAccount(t, client, m, kind{breakGlass: true, org: org})
+	// A remember token minted before the second factor, as PHP's twin plants: whoever held
+	// the password then must not keep a way in that the set-up was meant to close.
+	// Sixty characters, as a real one is, so only replacing it passes.
+	const minted = "minted-before-the-second-factor-minted-before-the-second-fac"
+	if _, err := m.Exec(`update admin.users set remember_token = $1 where id = $2`, minted, glass.ID); err != nil {
+		t.Fatal(err)
+	}
 	php := "console-go-test-" + spiketest.NewID()
 	if _, err := m.Exec(`insert into admin.sessions (id, user_id, payload, last_activity) values ($1, $2, '', 0)`, php, glass.ID); err != nil {
 		t.Fatal(err)
@@ -371,8 +437,8 @@ func TestAnAccountSetsUpItsAuthenticatorAppBeforeItIsSignedIn(t *testing.T) {
 	if want := mfa.Counter(client.Now(), mfa.DefaultPeriod); s.lastStep.Int64 != want {
 		t.Errorf("the step recorded is %v, want %d, the code's", s.lastStep, want)
 	}
-	if len(s.remember.String) != 60 {
-		t.Errorf("the remember token is %q, want a new one of 60 characters", s.remember.String)
+	if len(s.remember.String) != 60 || s.remember.String == minted {
+		t.Errorf("the remember token is %q, want a new one of 60 characters in place of the one from before", s.remember.String)
 	}
 	var left int
 	if err := m.QueryRow(`select count(*) from admin.sessions where user_id = $1`, glass.ID).Scan(&left); err != nil || left != 0 {

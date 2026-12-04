@@ -1,9 +1,7 @@
 {
     "Sign out": "تسجيل الخروج",
     "Sign in": "تسجيل الدخول",
-    "Sign in to your account": "الدخول إلى حسابك",
     "Search": "بحث",
-    "Filters": "التصفيات",
     "Apply filters": "تطبيق التصفيات",
     "Reset filters": "إعادة ضبط التصفيات",
     "Pagination": "التنقل بين الصفحات",
@@ -37,6 +35,8 @@
     "The engine Admin API is unreachable. The console is read-only until it returns.": "تعذّر الوصول إلى واجهة الإدارة في المحرّك. تبقى لوحة التحكم للقراءة فقط حتى تعود.",
     "Your Signari sign-in has ended. Sign in again; nothing was written.": "انتهى تسجيل دخولك عبر Signari. سجّل الدخول مرة أخرى؛ لم يُكتب شيء.",
     "Your roles in Signari do not permit that.": "أدوارك في Signari لا تسمح بذلك.",
+    "The engine rejected the admin token. It may have been revoked or expired -- run `signari admin-token list` to check.": "رفض المحرّك الرمز الإداري. ربما أُلغي أو انتهت صلاحيته -- شغّل `signari admin-token list` للتحقق.",
+    "This admin token is not permitted to do that.": "هذا الرمز الإداري غير مسموح له بذلك.",
     "The engine does not know that record.": "لا يعرف المحرّك هذا السجل.",
     "That record already exists.": "هذا السجل موجود بالفعل.",
     "Somebody else changed the configuration while you were working (it moved from version :expected to :current). Nothing was written. Reload and try again.": "غيّر شخص آخر الإعدادات أثناء عملك (انتقلت من الإصدار :expected إلى الإصدار :current). لم يُكتب شيء. أعد تحميل الصفحة وحاول مرة أخرى.",

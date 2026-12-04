@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use RuntimeException;
 
@@ -29,12 +30,63 @@ class AdminToken extends Model
     public $timestamps = false;
 
     protected $casts = [
-        'scopes' => 'array',
         'created_at' => 'datetime',
         'expires_at' => 'datetime',
         'revoked_at' => 'datetime',
         'last_used_at' => 'datetime',
     ];
+
+    /**
+     * The scopes, from the view's text[]. PDO hands a PostgreSQL array over as its text
+     * form, {clients:read,users:read}, which the array cast would read as JSON and find
+     * nothing in.
+     *
+     * @return Attribute<list<string>, never>
+     */
+    protected function scopes(): Attribute
+    {
+        return Attribute::get(fn (?string $value): array => self::textArray($value));
+    }
+
+    /**
+     * The elements of a PostgreSQL text[] in its text form: unquoted, or in double quotes
+     * with a backslash before a quote or a backslash. An unquoted NULL is a null element,
+     * which is no scope, and left out; the word NULL is always written in quotes.
+     *
+     * @return list<string>
+     */
+    public static function textArray(?string $literal): array
+    {
+        if ($literal === null) {
+            return [];
+        }
+        $inner = substr($literal, 1, -1);
+        $length = strlen($inner);
+        $items = [];
+        for ($i = 0; $i < $length; $i++) {
+            if ($inner[$i] === '"') {
+                $item = '';
+                for ($i++; $i < $length && $inner[$i] !== '"'; $i++) {
+                    if ($inner[$i] === '\\') {
+                        $i++;
+                    }
+                    $item .= $inner[$i] ?? '';
+                }
+                $i++;
+            } else {
+                $end = strpos($inner, ',', $i);
+                $end = $end === false ? $length : $end;
+                $item = substr($inner, $i, $end - $i);
+                $i = $end;
+                if ($item === 'NULL') {
+                    continue;
+                }
+            }
+            $items[] = $item;
+        }
+
+        return $items;
+    }
 
     public function save(array $options = []): bool
     {

@@ -141,7 +141,7 @@ func Engine(r *web.Request) (*engine.Client, error) {
 		if token == "" {
 			return nil, &engine.Refusal{Key: engine.MsgNoToken}
 		}
-		return engine.New(client.AdminURL, client.Admin(), token, "console-user:"+strconv.FormatInt(op.ID, 10)), nil
+		return engine.New(client.AdminURL, client.Admin(), token, "console-user:"+strconv.FormatInt(op.ID, 10)).WithDeploymentToken(), nil
 	}
 	token, err := accessToken(r)
 	if err != nil {
@@ -273,6 +273,13 @@ func (Require) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	return next(r.WithContext(context.WithValue(r.Context(), meKey{}, me)))
+}
+
+// Started reports whether the browser has signed in, or begun to: an account of the
+// console's own, or Signari's tokens kept. Require decides whether it still may; a
+// browser with neither is a guest.
+func Started(r *web.Request) bool {
+	return auth.ID(r.Context()) != "" || r.Session().Has(keyTokens)
 }
 
 // end signs the person out of the console and sends them to sign in, saying why.

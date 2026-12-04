@@ -13,6 +13,17 @@ import (
 	"signari.dev/console/internal/engine"
 )
 
+// The twin of admin/tests/Feature/ConditionalWriteTest.php's
+// test_the_precondition_scope_is_recorded: the scope of the guarantee is stated, not
+// implied. It catches a change made while a form was open, and cannot say which change.
+func TestThePreconditionScopeIsRecorded(t *testing.T) {
+	for _, said := range []string{"while a form was open", "does NOT say which change", "one counter for the whole instance"} {
+		if !strings.Contains(engine.PreconditionScope, said) {
+			t.Errorf("PreconditionScope does not say %q", said)
+		}
+	}
+}
+
 // A write goes to the Admin API as the operator: their token, their reference in
 // Signari-Operator, and the version the page was rendered from as a quoted If-Match.
 func TestAWriteIsHeldToThePagesVersionAndNamesTheOperator(t *testing.T) {
@@ -108,6 +119,49 @@ func TestEachRefusalSaysWhatTheOperatorCanDo(t *testing.T) {
 		}
 		if refused.Title() != c.title {
 			t.Errorf("%d %s is headed %q, want %q", c.status, c.body, refused.Title(), c.title)
+		}
+	}
+}
+
+// The twin of admin/tests/Feature/AdminTokenRefusalTest.php: a write made with the
+// deployment's admin token, as the break-glass account's are, is refused in the PHP
+// console's words for a token. A rejected one points at the token list, since a revoked
+// token reads exactly like a wrong one; a 403 says the engine's reason, the missing scope
+// or the organisation boundary, or that the token may not do it. A person's own sign-in is
+// not what failed, so it is not said to have ended.
+func TestARefusedAdminTokenIsSaidInWords(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		body   string
+		key    string
+		text   string
+	}{
+		{401, `{"error":"unauthorized"}`, engine.MsgTokenRejected, "admin-token list"},
+		{403, `{"error":"forbidden","detail":"this token lacks users:write"}`, engine.MsgTokenForbidden, "this token lacks users:write"},
+		{403, `{"error":"outside_token_organisation","detail":"this token can only act on organisation 1f0c"}`,
+			engine.MsgTokenForbidden, "only act on organisation"},
+		{403, `{}`, engine.MsgTokenForbidden, "This admin token is not permitted to do that."},
+	} {
+		api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(c.status)
+			_, _ = w.Write([]byte(c.body))
+		}))
+		_, err := engine.New(api.URL, nil, "t", "console-user:1").WithDeploymentToken().AsOf(42).EndSession(context.Background(), "s-1")
+		api.Close()
+		var refused *engine.Refusal
+		if !errors.As(err, &refused) {
+			t.Errorf("%d %s answered %v, want a refusal", c.status, c.body, err)
+			continue
+		}
+		text := refused.Message(context.Background())
+		if refused.Key != c.key || !strings.Contains(text, c.text) {
+			t.Errorf("%d %s is %q and reads %q, want %q saying %q", c.status, c.body, refused.Key, text, c.key, c.text)
+		}
+		if strings.Contains(text, "403") || strings.Contains(text, "sign-in") {
+			t.Errorf("%d %s reads %q, a status code or a sign-in, not what the operator can do", c.status, c.body, text)
+		}
+		if refused.Title() != engine.MsgNothingChanged {
+			t.Errorf("%d %s is headed %q", c.status, c.body, refused.Title())
 		}
 	}
 }

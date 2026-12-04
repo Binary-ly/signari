@@ -245,24 +245,41 @@ func TestAnOrderOnAColumnWithGapsPagesByNumber(t *testing.T) {
 }
 
 // The menu counts the logout notices that gave up, in red, as PHP's navigation badge
-// does, on every page, for the roles that read them.
+// does, on every page, for the roles that read them; and, in amber, the admin tokens that
+// are not active and the sign-in providers and SAML providers that are half-configured,
+// leaving a screen whose rows are all well, such as RADIUS clients and Provisioning here,
+// without a count.
 func TestTheMenuCountsTheNoticesThatGaveUp(t *testing.T) {
 	m := spiketest.Maintenance(t)
 	org := spiketest.PlantOrganisation(t, m)
 	engine := spiketest.NewEngine(t)
-	ada := admit(engine, org, lists.ConfigRead)
+	ada := admit(engine, org, lists.ConfigRead, lists.TokensRead)
 	client := console(t, engine, nil)
 	const badge = `href="/logout-deliveries">Logout delivery <span class="badge bad count">1</span>`
 
 	signIn(t, client, engine, ada.ID).AssertOK().AssertSee(`href="/logout-deliveries">Logout delivery</a>`).
 		AssertDontSee(`class="badge bad count"`)
+	client.Get("/").AssertOK().AssertDontSee(`class="badge warn count"`)
 	spiketest.PlantConnections(t, m, org, "")
 	client.Get("/").AssertOK().AssertSee(badge)
-	client.Get("/scopes").AssertOK().AssertSee(badge)
+	page := client.Get("/scopes").AssertOK().AssertSee(badge)
+	// PlantConnections plants one token with three days left, a provider that allows
+	// sign-up without trusting its email, and a SAML provider that wants signed requests
+	// with no certificate: one of each that needs attention.
+	for _, l := range []struct{ key, title string }{
+		{lists.AdminTokens.Key, lists.AdminTokens.Title},
+		{lists.IdentityProviders.Key, lists.IdentityProviders.Title},
+		{lists.SamlProviders.Key, lists.SamlProviders.Title},
+	} {
+		page.AssertSee(`href="/` + l.key + `">` + l.title + ` <span class="badge warn count">1</span>`)
+	}
+	page.AssertSee(`href="/` + lists.RadiusClients.Key + `">` + lists.RadiusClients.Title + `</a>`).
+		AssertSee(`href="/` + lists.ScimTargets.Key + `">` + lists.ScimTargets.Title + `</a>`)
 
 	reader := admit(engine, org, users.Scope)
 	other := console(t, engine, nil)
-	signIn(t, other, engine, reader.ID).AssertOK().AssertDontSee("/logout-deliveries").AssertDontSee(`class="badge bad count"`)
+	signIn(t, other, engine, reader.ID).AssertOK().AssertDontSee("/logout-deliveries").AssertDontSee(`class="badge bad count"`).
+		AssertDontSee(`class="badge warn count"`)
 }
 
 func TestTheDashboardGreetsTheOperator(t *testing.T) {

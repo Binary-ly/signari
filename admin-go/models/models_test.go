@@ -104,3 +104,52 @@ func TestEveryWriteThroughTheORMIsRefusedByTheDatabase(t *testing.T) {
 		})
 	}
 }
+
+// The twin of admin/tests/Feature/LogoutDeliveryTest.php's
+// test_the_console_cannot_write_delivery_state, and of the save() that PHP's other read
+// models (AccessPolicy, AdminToken, Group, Relation, ScimTarget and the rest) refuse: the
+// console's role may insert, update, delete or truncate nothing in core_v1 or core, so no
+// model the console reads can write, whatever its code says. It does read every view a
+// model names, so the check is not passing for want of seeing them. A logout delivery
+// written through the ORM is refused by the database.
+func TestTheConsoleRoleWritesNothingItReads(t *testing.T) {
+	client := spiketest.App(t, nil, nil)
+	ctx := client.Context()
+
+	type relation struct {
+		Name string `db:"name"`
+	}
+	writable, err := db.Select[relation](ctx, `select n.nspname || '.' || c.relname as name
+		from pg_class c join pg_namespace n on n.oid = c.relnamespace
+		where n.nspname in ('core', 'core_v1') and c.relkind in ('r', 'v', 'm', 'p', 'f')
+		  and (has_table_privilege(c.oid, 'INSERT') or has_table_privilege(c.oid, 'UPDATE')
+		    or has_table_privilege(c.oid, 'DELETE') or has_table_privilege(c.oid, 'TRUNCATE'))
+		order by 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range writable {
+		t.Errorf("the console's role may write %s", r.Name)
+	}
+	for _, m := range every {
+		readable, err := db.SelectOne[struct {
+			OK bool `db:"ok"`
+		}](ctx, "select has_table_privilege($1, 'SELECT') as ok", m.TableName())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !readable.OK {
+			t.Errorf("the console's role cannot read %s", m.TableName())
+		}
+	}
+
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	err = tenancy.Within(ctx, org, func(ctx context.Context) error {
+		delivered := "delivered"
+		return model.Create(ctx, &models.LogoutDelivery{ClientID: &delivered, Status: "delivered", Attempts: 1})
+	})
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) {
+		t.Fatalf("a logout delivery written through the ORM was not refused by the database: %v", err)
+	}
+}

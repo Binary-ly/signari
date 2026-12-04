@@ -129,6 +129,25 @@ func TestAnOperatorEndsASession(t *testing.T) {
 	s.client.Get("/sessions").AssertOK().AssertSee(s.person).AssertDontSee(ending(s.sid)).AssertDontSee("Session ended")
 }
 
+// The last part of admin/tests/Feature/SignariSignInTest.php's
+// test_an_operator_writes_with_their_own_token_and_break_glass_with_the_environments: an
+// operator whose Signari sign-in has gone writes nothing, rather than with the
+// deployment's token, which this console holds for its break-glass account. The form they
+// had open is sent to sign in, and the engine is asked for nothing.
+func TestAnOperatorWhoseSignInIsGoneWritesNothing(t *testing.T) {
+	s := newSessionsScene(t, users.Scope, lists.UsersWrite)
+	form := confirmation(t, s.client.Get("/sessions").AssertOK(), ending(s.sid))
+
+	s.engine.End(s.operator.ID)
+	s.client.WithoutRedirects().Post(ending(s.sid), form).AssertRedirect("/sign-in")
+	if writes := s.engine.Writes(); len(writes) != 0 {
+		t.Fatalf("the engine was asked %+v by an operator whose sign-in had ended", writes)
+	}
+	if !live(t, s.m, s.sid) {
+		t.Fatal("the session was ended by an operator whose sign-in had ended")
+	}
+}
+
 // A form opened before somebody else's change cannot overwrite it: the engine refuses the
 // stale version, the operator reads both versions and that nothing was written, and the
 // session is still live.
@@ -160,7 +179,9 @@ func TestAWriteWithoutItsPagesVersionIsNotSent(t *testing.T) {
 	for _, carried := range []string{"", at, "not-a-sealed-version"} {
 		s.client.Post(ending(s.sid), url.Values{"version": {carried}, "back": {"/sessions"}}).AssertRedirect("/sessions").AssertOK().
 			AssertSee("<strong>Nothing was changed</strong>").
-			AssertSee("This page did not carry the configuration version it was shown at")
+			// The whole sentence: that nothing was written is what keeps the operator from
+			// going looking for half a change.
+			AssertSee(esc(engine.MsgNoVersion))
 	}
 	if w := s.engine.Writes(); len(w) != 0 {
 		t.Fatalf("the engine was asked %+v, want nothing", w)

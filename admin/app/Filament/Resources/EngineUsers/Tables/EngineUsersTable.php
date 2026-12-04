@@ -89,12 +89,14 @@ class EngineUsersTable
 
                 Filter::make('needs_rehash')
                     ->label(__('Imported hash not yet upgraded'))
-                    ->query(fn (Builder $q): Builder => $q->where('has_password', true)
+                    // $query, by name: Filament hands a filter the table's query only
+                    // under that name, and anything else a new, unattached builder.
+                    ->query(fn (Builder $query): Builder => $query->where('has_password', true)
                         ->where('password_is_current', false)),
 
                 Filter::make('passwordless_ready')
                     ->label(__('Ready for passwordless (2+ passkeys)'))
-                    ->query(fn (Builder $q): Builder => $q->where('passkey_count', '>=', 2)),
+                    ->query(fn (Builder $query): Builder => $query->where('passkey_count', '>=', 2)),
             ])
             // No row actions and no bulk actions: every one of them would be a
             // write, and the admin has none. See EngineUserResource.

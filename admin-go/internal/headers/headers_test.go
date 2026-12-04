@@ -40,6 +40,76 @@ func TestEveryResponseCarriesThePolicy(t *testing.T) {
 	}
 }
 
+// The twin of admin/tests/Feature/ConsoleHardeningTest.php's
+// test_every_response_carries_the_security_headers and the script-src half of
+// test_an_inline_script_runs_only_with_the_responses_nonce, on the policy as served:
+// each directive PHP's has, or a stricter one (README), and no script or style allowed
+// inline or by eval, since no page here carries either. HSTS is pinned over HTTPS only.
+func TestThePolicyServedHoldsEachDirective(t *testing.T) {
+	client := spiketest.App(t, nil, nil)
+	res := client.Get("/sign-in").AssertOK()
+	directives := map[string]string{}
+	for _, d := range strings.Split(res.Header.Get("Content-Security-Policy"), ";") {
+		name, value, _ := strings.Cut(strings.TrimSpace(d), " ")
+		directives[name] = value
+	}
+	for name, want := range map[string]string{
+		"default-src":     "'none'", // PHP's 'self', and object-src 'none' with it
+		"script-src":      "'self'",
+		"style-src":       "'self'",
+		"img-src":         "'self' data:",
+		"connect-src":     "'self'",
+		"font-src":        "'self'",
+		"frame-ancestors": "'none'",
+		"base-uri":        "'none'", // PHP's 'self'
+		"form-action":     "'self'",
+	} {
+		if got, ok := directives[name]; !ok || got != want {
+			t.Errorf("%s is %q, want %q", name, got, want)
+		}
+	}
+	if object, ok := directives["object-src"]; ok && object != "'none'" {
+		t.Errorf("object-src is %q: default-src 'none' is meant to cover it", object)
+	}
+	for _, name := range []string{"script-src", "style-src", "default-src"} {
+		for _, unsafe := range []string{"'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", "*", "data:"} {
+			if strings.Contains(" "+directives[name]+" ", " "+unsafe+" ") {
+				t.Errorf("%s allows %s", name, unsafe)
+			}
+		}
+	}
+	if hsts := res.Header.Get("Strict-Transport-Security"); hsts != "" {
+		t.Errorf("over plain HTTP, Strict-Transport-Security is %q: there is nothing to pin", hsts)
+	}
+	if got := client.Get("https://localhost/sign-in").Header.Get("Strict-Transport-Security"); got != "max-age=31536000" {
+		t.Errorf("over HTTPS, Strict-Transport-Security is %q, want max-age=31536000", got)
+	}
+}
+
+// The twin of ConsoleHardeningTest.php's
+// test_hsts_is_sent_behind_a_trusted_proxy_and_only_a_trusted_one: behind a proxy that
+// ends TLS, the request reaches the console over HTTP, and only the proxy's
+// X-Forwarded-Proto says it was HTTPS. That is believed from the proxies TRUSTED_PROXIES
+// names, as on the PHP console, and from nobody else.
+func TestHSTSIsSentBehindATrustedProxyAndOnlyATrustedOne(t *testing.T) {
+	const hsts = "Strict-Transport-Security"
+	untrusting := spiketest.App(t, nil, nil)
+	if got := untrusting.WithIP("10.1.2.3").WithHeader("X-Forwarded-Proto", "https").Get("/sign-in").Header.Get(hsts); got != "" {
+		t.Errorf("a forwarded https was believed with no proxy trusted: %s %q", hsts, got)
+	}
+
+	trusting := spiketest.App(t, nil, map[string]string{"TRUSTED_PROXIES": "127.0.0.1, 10.0.0.0/8"})
+	if got := trusting.WithIP("10.1.2.3").WithHeader("X-Forwarded-Proto", "https").Get("/sign-in").Header.Get(hsts); got != "max-age=31536000" {
+		t.Errorf("a trusted proxy's forwarded https gave %s %q, want max-age=31536000", hsts, got)
+	}
+	if got := trusting.WithIP("203.0.113.9").WithHeader("X-Forwarded-Proto", "https").Get("/sign-in").Header.Get(hsts); got != "" {
+		t.Errorf("a forwarded https from an untrusted address was believed: %s %q", hsts, got)
+	}
+	if got := trusting.WithIP("10.1.2.3").WithHeader("X-Forwarded-Proto", "http").Get("/sign-in").Header.Get(hsts); got != "" {
+		t.Errorf("a trusted proxy's forwarded http gave %s %q", hsts, got)
+	}
+}
+
 // In production the framework refuses a Host header that is not APP_URL's before any route
 // runs. That refusal is a response too.
 func TestARefusedHostCarriesThePolicy(t *testing.T) {

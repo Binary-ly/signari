@@ -38,7 +38,7 @@ func (e *Engine) reading(h func(http.ResponseWriter, *http.Request, Person, bool
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := e.bearer(r)
 		s := &answered{ResponseWriter: w, code: http.StatusOK}
-		h(s, r, p, ok)
+		e.serve(h, s, r, p, ok)
 		e.mu.Lock()
 		e.reads = append(e.reads, Write{
 			Method: r.Method, Path: r.URL.EscapedPath(), IfMatch: r.Header.Get("If-Match"),

@@ -537,6 +537,19 @@ func Parked(ctx context.Context) (int, error) {
 	return model.Query[models.LogoutDelivery]().Where("status", "=", "parked").Count(ctx)
 }
 
+// Unhealthy counts the rows of a configuration screen whose state is not ok, as the PHP
+// console's menu counts them for Sign-in providers, RADIUS clients, SAML providers and
+// Provisioning: the half-configurations, not the total.
+func Unhealthy[T any](ctx context.Context) (int, error) {
+	return model.Query[T]().WhereNe("config_state", "ok").Count(ctx)
+}
+
+// Lapsing counts the admin tokens that are not active (revoked, expired, expiring within
+// fourteen days, or never used in thirty), as the PHP console's menu does.
+func Lapsing(ctx context.Context) (int, error) {
+	return model.Query[models.AdminToken]().WhereNe("state", "active").Count(ctx)
+}
+
 // RadiusClients are the network devices that may ask the RADIUS listener.
 var RadiusClients = kit.List[models.RadiusClient]{
 	Key:     "radius-clients",
@@ -668,6 +681,14 @@ var All = []Screen{
 // item is a list's entry in the menu.
 func item[T any](l kit.List[T]) kit.Item { return kit.Item{Key: l.Key, Label: l.Title, Scope: l.Scope} }
 
+// counted is a list's entry with a count of what needs attention, in the warning colour
+// the PHP console gives every count but Logout delivery's.
+func counted[T any](l kit.List[T], count func(context.Context) (int, error)) kit.Item {
+	i := item(l)
+	i.Count, i.Tone = count, kit.ToneWarn
+	return i
+}
+
 // Menu is the console's menu in the PHP console's order, which is Filament's: entries with
 // no group first, by their navigation sort (the dashboard's is -2, one with none is -1,
 // Users is 1 and Clients 2), then the groups in the order their first entry was found;
@@ -685,9 +706,10 @@ var Menu = []kit.Group{
 		// Filament lists a group's pages before its resources: the two pages come first.
 		{Key: pages.BrandKey, Label: "Brand", Scope: pages.ScopeRead},
 		{Key: pages.JourneysKey, Label: "Sign-in journeys", Scope: pages.ScopeRead},
-		item(AccessPolicies), item(AdminTokens), item(Attributes), item(AuthorizationModels), item(ClaimMappers),
-		item(Directories), item(Groups), item(IdentityProviders), item(OrgMessages), item(RadiusClients), item(Relations), item(SamlProviders),
-		item(ScimSources), item(ScimTargets), item(Scopes),
+		item(AccessPolicies), counted(AdminTokens, Lapsing), item(Attributes), item(AuthorizationModels), item(ClaimMappers),
+		item(Directories), item(Groups), counted(IdentityProviders, Unhealthy[models.IdentityProvider]), item(OrgMessages),
+		counted(RadiusClients, Unhealthy[models.RadiusClient]), item(Relations), counted(SamlProviders, Unhealthy[models.SamlProvider]),
+		item(ScimSources), counted(ScimTargets, Unhealthy[models.ScimTarget]), item(Scopes),
 	}},
 	{Label: "Activity", Items: []kit.Item{item(AuditEvents), item(Sessions)}},
 }

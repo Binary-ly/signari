@@ -27,7 +27,7 @@
     <div class="side-group">
       {{with .Label}}<h2>{{T .}}</h2>{{end}}
       <ul>
-        {{range .Items}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{T .Label}}{{with .Count}} <span class="badge bad count">{{.}}</span>{{end}}</a></li>{{end}}
+        {{range .Items}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{T .Label}}{{if .Count}} <span class="badge {{.Tone}} count">{{.Count}}</span>{{end}}</a></li>{{end}}
       </ul>
     </div>
     {{end}}

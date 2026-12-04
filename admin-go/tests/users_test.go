@@ -56,7 +56,33 @@ func TestTheFiltersNarrowTheList(t *testing.T) {
 	client.Get("/users?q=%25").AssertOK().AssertDontSee(active).AssertSee("No users in scope")
 	// A status the screen does not offer filters nothing out, rather than everything.
 	client.Get("/users?status=everyone").AssertOK().AssertSee(active).AssertSee(deactivated)
-	client.Get("/users?passwordless_ready=1").AssertOK().AssertDontSee(active)
+
+	// The two on/off filters each list only the people they name, as TableFiltersTest.php
+	// holds the PHP screen's: an imported hash not yet upgraded, and two passkeys or more.
+	current, currentName := spiketest.PlantPerson(t, m, org, "active")
+	imported, importedName := spiketest.PlantPerson(t, m, org, "active")
+	for person, upgraded := range map[string]bool{current: true, imported: false} {
+		if _, err := m.Exec(`insert into core.password_credentials (user_id, org_id, hash, algorithm, is_current)
+			values ($1::uuid, $2::uuid, 'fixture-not-a-real-hash', 'bcrypt', $3)`, person, org, upgraded); err != nil {
+			t.Fatalf("planting a password: %v", err)
+		}
+	}
+	oneKey, oneKeyName := spiketest.PlantPerson(t, m, org, "active")
+	twoKeys, twoKeysName := spiketest.PlantPerson(t, m, org, "active")
+	spiketest.PlantPasskey(t, m, org, oneKey, "")
+	spiketest.PlantPasskey(t, m, org, twoKeys, "")
+	spiketest.PlantPasskey(t, m, org, twoKeys, "")
+	everyone := []string{active, deactivated, currentName, importedName, oneKeyName, twoKeysName}
+	for filter, shown := range map[string]string{"needs_rehash": importedName, "passwordless_ready": twoKeysName} {
+		page := client.Get("/users?" + filter + "=1").AssertOK()
+		for _, name := range everyone {
+			if name == shown {
+				page.AssertSee(name)
+			} else {
+				page.AssertDontSee(name)
+			}
+		}
+	}
 }
 
 func TestADelegatedUserManagerSeesOnlyTheirGroupsMembers(t *testing.T) {
@@ -64,10 +90,13 @@ func TestADelegatedUserManagerSeesOnlyTheirGroupsMembers(t *testing.T) {
 	org := spiketest.PlantOrganisation(t, m)
 	inGroup, inGroupName := spiketest.PlantPerson(t, m, org, "active")
 	inChild, inChildName := spiketest.PlantPerson(t, m, org, "active")
-	_, outside := spiketest.PlantPerson(t, m, org, "active")
+	outsider, outside := spiketest.PlantPerson(t, m, org, "active")
 	group := spiketest.PlantGroup(t, m, org, inGroup)
 	child := spiketest.PlantGroup(t, m, org, inChild)
 	spiketest.NestGroup(t, m, org, child, group)
+	// The outsider is in a group too, one not inside the manager's: being in a group is
+	// not enough, as ConfigurationScreensTest.php's elsewhere group holds.
+	spiketest.PlantGroup(t, m, org, outsider)
 	engine := spiketest.NewEngine(t)
 	manager := admit(engine, org, users.Scope)
 	manager.Delegated = map[string][]string{users.Scope: {group}}
@@ -81,6 +110,12 @@ func TestADelegatedUserManagerSeesOnlyTheirGroupsMembers(t *testing.T) {
 	manager.Delegated = map[string][]string{users.Scope: {"not-a-group"}}
 	engine.Admit(manager)
 	client.Get("/users").AssertOK().AssertDontSee(inGroupName).AssertDontSee(outside)
+
+	// The same operator with the scope no longer narrowed sees everybody, as the engine's
+	// next answer to GET /admin/me says on the next request.
+	manager.Delegated = map[string][]string{}
+	engine.Admit(manager)
+	client.Get("/users").AssertOK().AssertSee(inGroupName).AssertSee(inChildName).AssertSee(outside)
 }
 
 func TestTheListPagesByCursor(t *testing.T) {

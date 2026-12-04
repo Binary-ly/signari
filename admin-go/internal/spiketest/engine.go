@@ -67,12 +67,16 @@ type Engine struct {
 	refresh map[string]string // refresh token -> person
 	ended   map[string]bool   // people whose Signari session has ended
 	revoked []string
-	grants  []string // the grant type of each token request it answered
-	issued  []string // every token it issued
-	writes  []Write
-	reads   []Write
-	sent    []string
-	db      *sql.DB
+	hints   []string // the token_type_hint of each revocation
+	// refusals are the answers Refuse set, by method and path.
+	refusals map[string]refusal
+	bearers  []string // the access token of each GET /admin/me
+	grants   []string // the grant type of each token request it answered
+	issued   []string // every token it issued
+	writes   []Write
+	reads    []Write
+	sent     []string
+	db       *sql.DB
 }
 
 // Write is one write the console asked of the Admin API, as the engine received it, and
@@ -219,6 +223,11 @@ func (e *Engine) Authorize(t testing.TB, location, person string) string {
 	if err != nil {
 		t.Fatalf("the console sent the browser to %q: %v", location, err)
 	}
+	// The engine's own authorization endpoint, as its discovery names it: the right query
+	// sent anywhere else signs nobody in.
+	if at := u.Scheme + "://" + u.Host + u.Path; at != e.URL+"/authorize" {
+		t.Fatalf("the console sent the browser to %s, want the engine's %s/authorize", at, e.URL)
+	}
 	q := u.Query()
 	for name, want := range map[string]string{
 		"response_type":         "code",
@@ -314,12 +323,28 @@ func (e *Engine) revoke(w http.ResponseWriter, r *http.Request) {
 	token := r.PostForm.Get("token")
 	delete(e.refresh, token)
 	e.revoked = append(e.revoked, token)
+	e.hints = append(e.hints, r.PostForm.Get("token_type_hint"))
 	w.WriteHeader(http.StatusOK)
+}
+
+// Hints are the token_type_hint of each revocation, in the order of Revoked.
+func (e *Engine) Hints() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.hints...)
+}
+
+// Bearers are the access tokens GET /admin/me was asked with, in order.
+func (e *Engine) Bearers() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.bearers...)
 }
 
 func (e *Engine) me(w http.ResponseWriter, r *http.Request) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	e.mu.Lock()
+	e.bearers = append(e.bearers, token)
 	person, known := e.access[token]
 	p, admitted := e.people[person]
 	ended := e.ended[person]
@@ -340,6 +365,40 @@ func (e *Engine) me(w http.ResponseWriter, r *http.Request) {
 		"kind": p.Kind, "name": p.DisplayName, "org_id": org, "scopes": scopes, "delegated": p.Delegated,
 		"user": map[string]string{"id": p.ID, "email": p.Email, "display_name": p.DisplayName},
 	})
+}
+
+// Refuse makes the engine answer method on path, as the console sends it, with status and
+// body in place of what it would do, from now until the test ends: a refusal or a failure
+// the test could not otherwise bring about. The request is recorded as any other, with the
+// status answered. A status of 0 answers nothing: the connection is dropped once the
+// request has arrived, as an engine that fell over would, and nothing is recorded.
+func (e *Engine) Refuse(method, path string, status int, body map[string]string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.refusals == nil {
+		e.refusals = map[string]refusal{}
+	}
+	e.refusals[method+" "+path] = refusal{status: status, body: body}
+}
+
+type refusal struct {
+	status int
+	body   map[string]string
+}
+
+// serve answers the request with h, or with the refusal Refuse set for it.
+func (e *Engine) serve(h func(http.ResponseWriter, *http.Request, Person, bool), w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	e.mu.Lock()
+	f, refused := e.refusals[r.Method+" "+r.URL.EscapedPath()]
+	e.mu.Unlock()
+	switch {
+	case refused && f.status == 0:
+		panic(http.ErrAbortHandler)
+	case refused:
+		writeJSON(w, f.status, f.body)
+	default:
+		h(w, r, p, ok)
+	}
 }
 
 // answered keeps the status a handler answered.
@@ -365,7 +424,7 @@ func (e *Engine) recorded(h func(http.ResponseWriter, *http.Request, Person, boo
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		s := &answered{ResponseWriter: w, code: http.StatusOK}
-		h(s, r, p, ok)
+		e.serve(h, s, r, p, ok)
 		e.mu.Lock()
 		e.writes = append(e.writes, Write{
 			Method: r.Method, Path: r.URL.EscapedPath(), IfMatch: r.Header.Get("If-Match"),

@@ -4,6 +4,7 @@ package routes
 import (
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
+	"go.laravel.com/web"
 
 	"signari.dev/console/handlers/auth"
 	"signari.dev/console/handlers/home"
@@ -33,8 +34,17 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/signari/callback", auth.Callback)
 	route.Post("/sign-out", auth.SignOut)
 
-	route.Middleware(operator.Require{}, tenancy.Scope{Organisation: operator.Organisation}).Group(func(route *routing.Router) {
+	// The front door answers anybody with a page, as the PHP console's does, so a load
+	// balancer's check and a person who types the address both get one: a guest the way
+	// in, the sign-in page, and anybody signed in, or begun to, the dashboard, behind the
+	// same two middleware as every screen. The guest's turn is a middleware ahead of them,
+	// not a call to them from the handler: the views' functions (operator, menu) read the
+	// request the framework's chain passes on, and a chain run by hand passes it nowhere.
+	route.Middleware(web.MiddlewareFunc(frontDoor), operator.Require{}, tenancy.Scope{Organisation: operator.Organisation}).Group(func(route *routing.Router) {
 		route.Get("/", home.Show)
+	})
+
+	route.Middleware(operator.Require{}, tenancy.Scope{Organisation: operator.Organisation}).Group(func(route *routing.Router) {
 		for _, screen := range lists.All {
 			screen.Routes(route)
 		}
@@ -43,4 +53,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/"+pages.BrandKey+"/remove", pages.RemoveBrand)
 		route.Get("/"+pages.JourneysKey, pages.ShowJourneys)
 	})
+}
+
+// frontDoor shows a guest the sign-in page, and passes anybody who has signed in, or begun
+// to, on to the dashboard's middleware.
+func frontDoor(r *web.Request, next web.Next) *web.Response {
+	if !operator.Started(r) {
+		return auth.Show(r)
+	}
+	return next(r)
 }

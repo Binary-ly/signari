@@ -72,6 +72,33 @@ Where this console differs from the PHP one, on purpose:
 - A new account sets its app up before it is signed in, and a new secret is 160 bits where Filament's are
   80. A secret Filament made is still taken.
 - There is no Remember me, and the recovery codes are shown once without copy or download buttons.
+- An operator who signs in through Signari is not kept as an account in `admin.users`. Their session holds
+  who they are, and each write names them to the engine as `signari-user:<their Signari id>`. The
+  break-glass account, which is kept there, is `console-user:<its id>`.
+- A client's Disable and Enable are two actions, each sent for the state the page showed: a Disable confirmed
+  after somebody else disabled the client is not sent. The PHP screen has one action that flips whatever the
+  client is when it is confirmed, which the configuration version then refuses.
+- A list shows 25 rows a page, where Filament shows 10. Authorization models and Access policies page too,
+  where the PHP screens show every row on one page.
+- An admin token's Last used and a SCIM target's Last sync are UTC times like every other, where the PHP
+  screens write how long ago, such as `3 days ago`.
+- A person's status is shown by the label its filter gives it (Active, Locked, Deactivated), in every
+  language. The PHP screen shows the stored value (`active`), and its Arabic has no word for `locked` or
+  `deactivated`.
+- A yes-or-no column reads Yes or No, to a screen reader too. The PHP screens' icons are read out as the
+  column's tooltip when it has one, and the SAML providers' Encrypted tooltip says the assertions are
+  encrypted whether they are or not.
+- A logout notice's Wrong for is to the second (`00:00:03`), where the PHP screen prints PostgreSQL's
+  interval with its microseconds. A description cut short ends in an ellipsis (…), where Filament's ends in
+  three dots.
+- When the engine refuses an operator's own Signari sign-in, the console says that sign-in has ended and to
+  sign in again. The PHP console points every refusal at `signari admin-token list`, which is the answer
+  only for the deployment's admin token, and the console still says that for it.
+- There is no inline script, so no page needs a nonce, and the content security policy is stricter than the
+  PHP console's (below).
+- There is no avatar beside the operator's name.
+- The screens are at the root, `/users` rather than `/admin/engine-users`. `/` is the sign-in page for
+  anyone not signed in and the dashboard for an operator; the health check is `/up`.
 
 ## Running the console
 
@@ -85,6 +112,7 @@ export SIGNARI_CONSOLE_CLIENT_SECRET=...
 export SIGNARI_CONSOLE_REDIRECT_URI=https://console.example.com/signari/callback
 export SIGNARI_ADMIN_URL=http://127.0.0.1:8090      # the Admin API; the default
 export SIGNARI_ADMIN_CLIENT_CERT=... SIGNARI_ADMIN_CLIENT_KEY=...   # when it asks for a client certificate
+export TRUSTED_PROXIES=10.0.0.0/8          # proxies in front, comma-separated, whose X-Forwarded-* headers are believed
 
 go -C admin-go run . migrate
 go -C admin-go run . serve
@@ -92,7 +120,10 @@ go -C admin-go run . serve
 
 These are the PHP console's variable names, so one environment serves either console. Outside `APP_ENV=local`
 the session cookie is marked `Secure`, so the console must be reached over HTTPS; `SESSION_SECURE_COOKIE`
-overrides that.
+overrides that. Behind a proxy that ends TLS, name it in `TRUSTED_PROXIES` so the console knows the request
+came over HTTPS and sends `Strict-Transport-Security`; a forwarded scheme from anyone else is not believed.
+`SIGNARI_ADMIN_CLIENT_CERT` and `SIGNARI_ADMIN_CLIENT_KEY` go together: the console refuses to start with one
+set and not the other, or with a pair it cannot read.
 
 Sessions are kept in the database, in `admin.console_sessions`, never in a cookie: signing out deletes the
 session and gives the refresh token back to Signari. `migrate` creates that table and records it in
@@ -127,5 +158,5 @@ proves nothing.
   this console uses are in `lang/ar.kit.json`: most are Filament's own Arabic, and the few written for this
   console wait for a native speaker's review before release.
 
-The policy is stricter than the PHP console's: `default-src 'none'`, with no `'unsafe-eval'` and no inline
-styles, since no page here has a client framework or an inline style.
+The content security policy is stricter than the PHP console's: `default-src 'none'`, with no `'unsafe-eval'`
+and no inline styles, since no page here has a client framework or an inline style.

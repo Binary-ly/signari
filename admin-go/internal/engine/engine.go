@@ -37,18 +37,34 @@ import (
 // audit record the request makes, beside the token that made it.
 const OperatorHeader = "Signari-Operator"
 
+// PreconditionScope is what the console's preconditions catch and what they do not, in the
+// PHP console's EngineAdminApi::PRECONDITION_SCOPE words: a constant, so it is in the code
+// an operator's engineer reads and not only in a document they may not have. A
+// precondition believed stronger than it is would be worse than none.
+const PreconditionScope = "Each console write sends, as If-Match, the configuration version its page " +
+	"was rendered from, read before the rows it shows. A change anywhere in the " +
+	"configuration after that, including one made while a form was open, refuses " +
+	"the write and nothing is written. It does NOT say which change moved the " +
+	"version: the version is one counter for the whole instance."
+
 // What the console says when the engine does not make a write, English keys of the
 // language catalogues. The engine's own detail, when it gives one, is shown as it is.
 const (
 	MsgUnreachable = "The engine Admin API is unreachable. The console is read-only until it returns."
 	MsgSignedOut   = "Your Signari sign-in has ended. Sign in again; nothing was written."
 	MsgForbidden   = "Your roles in Signari do not permit that."
-	MsgUnknown     = "The engine does not know that record."
-	MsgExists      = "That record already exists."
-	MsgMoved       = "Somebody else changed the configuration while you were working (it moved from version :expected to :current). Nothing was written. Reload and try again."
-	MsgNoVersion   = "This page did not carry the configuration version it was shown at, so the change cannot be held to what you saw. Nothing was written. Reload and try again."
-	MsgRejected    = "The engine rejected that."
-	MsgFailed      = "The engine Admin API answered :status (:error)."
+	// MsgTokenRejected and MsgTokenForbidden are the same two refusals of a write made
+	// with the deployment's admin token, as the break-glass account's are, in the PHP
+	// console's words: a revoked token reads exactly like a wrong one, so the operator is
+	// pointed at where the answer is.
+	MsgTokenRejected  = "The engine rejected the admin token. It may have been revoked or expired -- run `signari admin-token list` to check."
+	MsgTokenForbidden = "This admin token is not permitted to do that."
+	MsgUnknown        = "The engine does not know that record."
+	MsgExists         = "That record already exists."
+	MsgMoved          = "Somebody else changed the configuration while you were working (it moved from version :expected to :current). Nothing was written. Reload and try again."
+	MsgNoVersion      = "This page did not carry the configuration version it was shown at, so the change cannot be held to what you saw. Nothing was written. Reload and try again."
+	MsgRejected       = "The engine rejected that."
+	MsgFailed         = "The engine Admin API answered :status (:error)."
 	// MsgNoToken is a break-glass operator's write on a console whose environment names no
 	// token, as the PHP console says it.
 	MsgNoToken = "SIGNARI_ADMIN_TOKEN is not set. The admin console cannot write without it, and it has no database fallback by design (ADR-004)."
@@ -60,8 +76,8 @@ const (
 
 // Messages lists every message above, for the test that each has a translation.
 var Messages = []string{
-	MsgUnreachable, MsgSignedOut, MsgForbidden, MsgUnknown, MsgExists, MsgMoved, MsgNoVersion, MsgRejected, MsgFailed,
-	MsgNoToken, MsgNothingChanged, MsgUnconfirmed,
+	MsgUnreachable, MsgSignedOut, MsgForbidden, MsgTokenRejected, MsgTokenForbidden, MsgUnknown, MsgExists, MsgMoved,
+	MsgNoVersion, MsgRejected, MsgFailed, MsgNoToken, MsgNothingChanged, MsgUnconfirmed,
 }
 
 // budget bounds one call, the SDK's waits on a busy engine included: the operator is
@@ -121,6 +137,18 @@ type Client struct {
 	// at is the version the page making the writes was rendered from; 0 for none, since
 	// the engine's version starts at 1.
 	at int64
+	// deployment is set when the token is the deployment's admin token, not a person's
+	// Signari sign-in, so a refusal of it is about that token.
+	deployment bool
+}
+
+// WithDeploymentToken is c for a token that is the deployment's admin token
+// (SIGNARI_ADMIN_TOKEN), as the break-glass account writes with: a 401 or a bare 403 is
+// then said of that token, as the PHP console says it, and not of a sign-in.
+func (c *Client) WithDeploymentToken() *Client {
+	d := *c
+	d.deployment = true
+	return &d
 }
 
 // New is a client that calls the Admin API at endpoint with token, through hc (which
@@ -511,7 +539,7 @@ func (c *Client) read(ctx context.Context, do func(ctx context.Context) error) e
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	if err := do(ctx); err != nil {
-		r := refusal(err)
+		r := c.refusal(err)
 		r.Unsure = false
 		return r
 	}
@@ -529,9 +557,24 @@ func (c *Client) held(ctx context.Context, write func(ctx context.Context, at si
 	defer cancel()
 	version, err := write(ctx, signariadmin.IfMatch(c.at))
 	if err != nil {
-		return 0, refusal(err)
+		return 0, c.refusal(err)
 	}
 	return version, nil
+}
+
+// refusal is what the operator is told of an error from the SDK, said of the deployment's
+// token when c writes with it.
+func (c *Client) refusal(err error) *Refusal {
+	r := refusal(err)
+	if c.deployment {
+		switch r.Key {
+		case MsgSignedOut:
+			r.Key = MsgTokenRejected
+		case MsgForbidden:
+			r.Key = MsgTokenForbidden
+		}
+	}
+	return r
 }
 
 // refusal is what the operator is told of an error from the SDK.

@@ -245,7 +245,11 @@ jobs:
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: Build and vet
         working-directory: admin-go
-        run: go vet ./...
+        # The parity tag builds tests/parity_screens_test.go, which needs the PHP console
+        # to run (scripts/parity-screens.sh) but must keep compiling without it.
+        run: |
+          go vet ./...
+          go vet -tags parity ./tests
       - name: Test
         working-directory: admin-go
         run: go test -race -count=1 ./...

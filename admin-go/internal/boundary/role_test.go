@@ -25,6 +25,39 @@ func TestTheSuiteRunsAsTheConsolesRole(t *testing.T) {
 	}
 }
 
+// The twin of admin/tests/Feature/DatabaseRoleTest.php's
+// test_the_console_owns_its_own_tables: migrations run as a superuser leave admin.* owned
+// by it, and the console then cannot write its own accounts or sessions, which looks like
+// a console bug rather than a deployment one. Migrated as the suite's role, every table in
+// schema admin is that role's, both consoles' alike.
+func TestTheConsoleOwnsItsOwnTables(t *testing.T) {
+	client := spiketest.App(t, nil, nil)
+	client.Command("migrate").AssertSuccessful()
+	type table struct {
+		Name  string `db:"tablename"`
+		Owner string `db:"tableowner"`
+		Mine  bool   `db:"mine"`
+	}
+	tables, err := db.Select[table](client.Context(),
+		`select tablename::text, tableowner::text, tableowner = current_user as mine from pg_tables where schemaname = 'admin'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned := 0
+	for _, tb := range tables {
+		if !tb.Mine {
+			t.Errorf("admin.%s is owned by %s: run the console's migrations as signari_admin", tb.Name, tb.Owner)
+			continue
+		}
+		owned++
+	}
+	// The sessions, the cache and the console's accounts at least: a schema the query does
+	// not see would pass with nothing to say.
+	if owned < 3 {
+		t.Fatalf("schema admin has %d tables of the console's: this looked at nothing", owned)
+	}
+}
+
 func TestASuperuserIsRefused(t *testing.T) {
 	conn, err := db.Open(db.Config{URL: spiketest.MaintenanceURL(t)}, postgres.Driver)
 	if err != nil {

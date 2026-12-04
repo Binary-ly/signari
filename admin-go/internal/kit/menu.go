@@ -28,6 +28,9 @@ type Item struct {
 	// deliveries that gave up, shown beside its entry when there is any. It reads in the
 	// request's organisation transaction, as the screen does.
 	Count func(context.Context) (int, error)
+	// Tone colours the count: ToneBad for something that has failed, ToneWarn for a
+	// configuration that will. None is ToneBad.
+	Tone string
 }
 
 // Group is a heading of the menu and its entries. A Group with no Label has no heading.
@@ -44,9 +47,9 @@ type Shown struct {
 
 // ShownItem is a menu entry as shown.
 type ShownItem struct {
-	Href, Label string
-	Current     bool
-	Count       int
+	Href, Label, Tone string
+	Current           bool
+	Count             int
 }
 
 // Visible is the menu as the operator on ctx sees it: only the entries their roles read,
@@ -59,9 +62,12 @@ func Visible(ctx context.Context, menu []Group, current string) []Shown {
 			if item.Scope != "" && !operator.May(ctx, item.Scope) {
 				continue
 			}
-			entry := ShownItem{Href: item.Href, Label: item.Label, Current: item.Key == current}
+			entry := ShownItem{Href: item.Href, Label: item.Label, Tone: item.Tone, Current: item.Key == current}
 			if entry.Href == "" {
 				entry.Href = "/" + item.Key
+			}
+			if entry.Tone == "" {
+				entry.Tone = ToneBad
 			}
 			if item.Count != nil {
 				// A count that cannot be read is left off: the menu is no place to fail

@@ -126,25 +126,30 @@ func TestTheORMTakesEachModel(t *testing.T) {
 }
 
 // The twin of admin/tests/Feature/ConsoleScreensTest.php's
-// test_no_credential_is_a_column_of_what_the_console_reads: the secrets the engine keeps
-// beside these rows are not in the views the console role can read.
+// test_no_credential_is_a_column_of_what_the_console_reads, and of
+// ConfigurationScreensTest.php's test_the_radius_secret_is_not_exposed and
+// test_the_token_secret_is_not_exposed: the secrets the engine keeps beside these rows,
+// under any of the names PHP's tests look for, are not in the views the console role can
+// read.
 func TestNoCredentialIsAColumnOfWhatTheConsoleReads(t *testing.T) {
 	m := spiketest.Maintenance(t)
-	for view, secret := range map[string]string{
-		"directory_sources": "credentials_enc",
-		"scim_sources":      "token_hash",
-		"admin_tokens":      "token_hash",
-		"radius_clients":    "secret_enc",
-		"scim_targets":      "token",
-		"clients":           "client_secret_hash",
+	for view, secrets := range map[string][]string{
+		"directory_sources": {"credentials_enc"},
+		"scim_sources":      {"token_hash"},
+		"admin_tokens":      {"token", "token_hash", "secret"},
+		"radius_clients":    {"secret", "secret_enc", "shared_secret"},
+		"scim_targets":      {"token"},
+		"clients":           {"client_secret_hash"},
 	} {
-		var n int
-		if err := m.QueryRow(`select count(*) from information_schema.columns
-			where table_schema = 'core_v1' and table_name = $1 and column_name = $2`, view, secret).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		if n != 0 {
-			t.Errorf("core_v1.%s has %s", view, secret)
+		for _, secret := range secrets {
+			var n int
+			if err := m.QueryRow(`select count(*) from information_schema.columns
+				where table_schema = 'core_v1' and table_name = $1 and column_name = $2`, view, secret).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n != 0 {
+				t.Errorf("core_v1.%s has %s", view, secret)
+			}
 		}
 	}
 }

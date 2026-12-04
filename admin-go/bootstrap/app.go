@@ -5,6 +5,7 @@ import (
 	"context"
 	"html/template"
 	"maps"
+	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -31,6 +32,9 @@ const SessionTable = "console_sessions"
 
 // Options are the console's application options, for main and for the tests alike.
 func Options() laravel.Options {
+	// The proxies TRUSTED_PROXIES names, as the PHP console reads it: read with the rest of
+	// the environment, and given to the middleware, which is built after.
+	var proxies []string
 	return laravel.Options{
 		Routes: laravel.Routes{
 			Web:    routes.Web,
@@ -65,8 +69,19 @@ func Options() laravel.Options {
 			if env.String("DB_CACHE_LOCK_TABLE", "") == "" {
 				cfg.Cache.LockTable = "console_cache_locks"
 			}
+			// Addresses and CIDR prefixes, comma-separated, of the proxies in front of the
+			// console. Their X-Forwarded-* headers, and only theirs, say whether a request came
+			// over HTTPS, so HSTS is sent behind a proxy that ends TLS. An entry that does not
+			// parse stops the console from starting.
+			proxies = nil
+			for _, proxy := range strings.Split(env.String("TRUSTED_PROXIES", ""), ",") {
+				if proxy = strings.TrimSpace(proxy); proxy != "" {
+					proxies = append(proxies, proxy)
+				}
+			}
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Proxies = proxies
 			// First of all, so every response carries the headers: a 404, the health check,
 			// and the framework's own refusals before routing, an untrusted Host among them.
 			m.Global.Prepend(headers.Secure{})

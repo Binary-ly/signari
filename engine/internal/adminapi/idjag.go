@@ -39,6 +39,16 @@ func (s *Server) listIDJAGAudiences(w http.ResponseWriter, r *http.Request) {
 		writeCrossOrg(w, err)
 		return
 	}
+	// The client must be in the token's organisation, as for setting and removing one:
+	// another organisation's audiences are not read for a token scoped to this one.
+	tx, err := s.db.Begin(ctx)
+	if err == nil {
+		_, err = clientOrg(ctx, tx, clientID)
+		_ = tx.Rollback(ctx)
+	}
+	if s.writeIDJAGFailure(w, err, clientID) {
+		return
+	}
 	got, err := store.IDJAGAudiences(ctx, s.db, clientID)
 	if err != nil {
 		s.log.Error("listing id-jag audiences", "client_id", clientID, "err", err)

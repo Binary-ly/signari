@@ -6,6 +6,22 @@ and its entry says how.
 
 ## Unreleased
 
+- **An Admin API token scoped to one organisation stays inside it on five more routes.**
+  - `POST /admin/subjects/{id}/erase` erased a person in another organisation, and did
+    not wait for a second person even where that organisation requires one.
+  - `GET /admin/clients/{id}/id-jag-audiences`, `GET .../kerberos-realms` and
+    `GET .../identity-providers/{slug}/saml-keys` read another organisation's
+    settings.
+  - `PATCH /admin/users/{id}` with a `password` checked the password against another
+    organisation's person before refusing. Its answer said whether the password
+    contained their address, or matched one they had used before.
+
+  Each now answers 403 `outside_token_organisation`. Unscoped tokens are not affected.
+  `GET /admin/clients/{id}/id-jag-audiences` for a client that does not exist now
+  answers 404 `client_not_found`, as setting or removing one does, instead of an empty
+  list.
+  If you hand out organisation-scoped tokens, check the audit log for
+  `admin.subject_erased` events whose organisation differs from the token's.
 - **Signed and encrypted objects are read only in the compact serialization.** Every
   JWT, key proof, client assertion, request object, Security Event Token, Entity
   Statement, Trust Mark and encrypted response Signari receives is now read in the

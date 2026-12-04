@@ -22,6 +22,10 @@ and its entry says how.
   list.
   If you hand out organisation-scoped tokens, check the audit log for
   `admin.subject_erased` events whose organisation differs from the token's.
+- **The Go Admin API client can hand on an answer unchanged.** With
+  `signariadmin.Body(&dst)`, a call keeps a successful answer's bytes in `dst` exactly
+  as the server wrote them, instead of decoding them. Use it for a subject's export,
+  where decoding and encoding again would reorder its fields and round large numbers.
 - **Signed and encrypted objects are read only in the compact serialization.** Every
   JWT, key proof, client assertion, request object, Security Event Token, Entity
   Statement, Trust Mark and encrypted response Signari receives is now read in the

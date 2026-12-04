@@ -105,6 +105,21 @@ func Message(ctx context.Context, key string, replace map[string]string) string 
 	return text
 }
 
+// Naming is key in language as HTML, with each :name in it standing for value, escaped and
+// set apart in <bdi>, so a name in another script keeps its own order inside the sentence:
+// "Disable :client" names a client whose id is Latin in an Arabic heading.
+func Naming(language, key, name, value string) (template.HTML, error) {
+	text, err := Translate(language, key)
+	if err != nil {
+		return "", err
+	}
+	text = template.HTMLEscapeString(text)
+	if name != "" {
+		text = strings.ReplaceAll(text, ":"+name, "<bdi>"+template.HTMLEscapeString(value)+"</bdi>")
+	}
+	return template.HTML(text), nil
+}
+
 // Languages are the languages offered, English first.
 func Languages() []string {
 	out := []string{English}
@@ -293,11 +308,13 @@ func From(ctx context.Context) string {
 	return English
 }
 
-// Funcs are the views' functions: T translates a string into the request's language,
-// locale names the language and dir its direction, for <html lang dir>.
+// Funcs are the views' functions: T translates a string into the request's language, Tr
+// one in which :name stands for value, locale names the language and dir its direction,
+// for <html lang dir>.
 func Funcs(ctx context.Context) template.FuncMap {
 	return template.FuncMap{
 		"T":      func(key string) (string, error) { return Translate(From(ctx), key) },
+		"Tr":     func(key, name, value string) (template.HTML, error) { return Naming(From(ctx), key, name, value) },
 		"choice": func(key string, count int64) (string, error) { return Choice(From(ctx), key, count) },
 		"locale": func() string { return From(ctx) },
 		"dir":    func() string { return Direction(From(ctx)) },

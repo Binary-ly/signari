@@ -146,6 +146,41 @@ func TestAPluralTakesTheFormForItsCount(t *testing.T) {
 	}
 }
 
+// A heading that names a row sets the name apart, so a Latin client id reads whole in a
+// right-to-left sentence, and escapes it, and the sentence around it, as any text is
+// escaped: what an operator typed into an id is shown, never run. Only the placeholder
+// named is filled, once; a name that itself reads like a placeholder stays as it is.
+func TestAHeadingSetsTheNameItGivesApart(t *testing.T) {
+	for _, c := range []struct {
+		language, key, name, value string
+		want                       template.HTML
+	}{
+		{"en", "Disable :client", "client", "web-app", "Disable <bdi>web-app</bdi>"},
+		{"en", "Disable :client", "client", `<script>"x" & 'y'</script>`,
+			"Disable <bdi>&lt;script&gt;&#34;x&#34; &amp; &#39;y&#39;&lt;/script&gt;</bdi>"},
+		{"en", "Disable :client", "client", ":client", "Disable <bdi>:client</bdi>"},
+		{"en", `Disable :client's <b> & "x"`, "client", "web-app", "Disable <bdi>web-app</bdi>&#39;s &lt;b&gt; &amp; &#34;x&#34;"},
+		{"en", "Rotate the secret for :client", "", "web-app", "Rotate the secret for :client"},
+		{"en", "Fewer columns", "client", "web-app", "Fewer columns"},
+	} {
+		got, err := locale.Naming(c.language, c.key, c.name, c.value)
+		if err != nil || got != c.want {
+			t.Errorf("%q naming %q: %q (%v), want %q", c.key, c.value, got, err, c.want)
+		}
+	}
+	arabic, err := locale.Translate("ar", "Disable :client")
+	if err != nil || !strings.Contains(arabic, ":client") {
+		t.Fatalf("the Arabic of Disable :client is %q (%v), with no :client to fill", arabic, err)
+	}
+	got, err := locale.Naming("ar", "Disable :client", "client", "web-app")
+	if want := strings.ReplaceAll(template.HTMLEscapeString(arabic), ":client", "<bdi>web-app</bdi>"); err != nil || string(got) != want {
+		t.Errorf("in Arabic: %q (%v), want %q", got, err, want)
+	}
+	if _, err := locale.Naming("ar", "A heading no catalogue has :client", "client", "web-app"); err == nil {
+		t.Error("a heading with no translation was given one")
+	}
+}
+
 // The check's own test: a string with no translation is an error, and the render fails.
 func TestAStringWithoutATranslationFailsTheRender(t *testing.T) {
 	const missing = "A string no catalogue has"

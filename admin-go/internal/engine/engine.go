@@ -217,6 +217,65 @@ func (c *Client) RemoveMessage(ctx context.Context, orgID, locale, key string) (
 	})
 }
 
+// NewClient is an application the engine registers. orgID is the operator's organisation,
+// never what a form said. A blank secret is left out, and the engine makes one; a public
+// client is given none, since it proves itself with PKCE. Secret is the one the engine
+// made or took, which it keeps only as a hash: this answer is the only time it is shown.
+type NewClient struct {
+	OrgID, ClientID, DisplayName string
+	RedirectURIs                 []string
+	Public                       bool
+	Secret                       string
+}
+
+// CreateClient registers c, and says the configuration's version after it and the
+// client's secret, empty for a public client.
+func (c *Client) CreateClient(ctx context.Context, n NewClient) (version int64, secret string, err error) {
+	version, err = c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		body := signariadmin.PostClientsRequest{
+			ClientID: &n.ClientID, DisplayName: &n.DisplayName, OrgID: &n.OrgID,
+			RedirectURIs: &n.RedirectURIs, Public: &n.Public,
+		}
+		if n.Secret != "" {
+			body.Secret = &n.Secret
+		}
+		out, _, err := c.api.PostClients(ctx, body, at)
+		if err != nil {
+			return 0, err
+		}
+		secret = out.ClientSecret
+		return out.ConfigVersion, nil
+	})
+	return version, secret, err
+}
+
+// SetClientEnabled lets the client sign people in again, or stops it: the engine reads
+// enabled on every request, so a disabled client is refused from its next one. Sessions it
+// already made are not ended.
+func (c *Client) SetClientEnabled(ctx context.Context, clientID string, enabled bool) (int64, error) {
+	return c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		out, _, err := c.api.PatchClientsClientID(ctx, clientID, signariadmin.PatchClientsClientIDRequest{Enabled: &enabled}, at)
+		if err != nil {
+			return 0, err
+		}
+		return out.ConfigVersion, nil
+	})
+}
+
+// RotateClientSecret gives a confidential client a new secret, and says it. The old one
+// stops working at once: rotating is what an operator does when a secret has leaked.
+func (c *Client) RotateClientSecret(ctx context.Context, clientID string) (version int64, secret string, err error) {
+	version, err = c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		out, _, err := c.api.PostClientsClientIDRotateSecret(ctx, clientID, at)
+		if err != nil {
+			return 0, err
+		}
+		secret = out.ClientSecret
+		return out.ConfigVersion, nil
+	})
+	return version, secret, err
+}
+
 // held makes one write, held to the version the page was shown at (at, its If-Match) and
 // bounded by budget, and says what the operator is told of an error. It sends nothing
 // without a version.

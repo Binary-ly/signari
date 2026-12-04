@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/mail"
 	"net/url"
 	"strconv"
@@ -30,20 +31,31 @@ type Action[T any] struct {
 	// Label is the button's text and the modal's heading, and Done what the console says
 	// once it is done: keys of the language catalogues.
 	Label, Done string
+	// NotDone, a key of the language catalogues, is the heading over the engine's refusal
+	// instead of "Nothing was changed", as the PHP action's own title is, such as "Nothing
+	// was rotated". A failure that may have written keeps its own heading.
+	NotDone string
+	// Heading, when set, is the modal's heading instead of Label, as modalHeading() sets it:
+	// a key of the language catalogues in which :<Subject> stands for the row's ID.
+	// Description, a key of the language catalogues, is what the modal says instead of
+	// asking whether to go on, as modalDescription() sets it.
+	Heading, Subject, Description string
 	// Scope is the role an operator needs to be offered the action, besides the list's.
 	Scope string
 	// Color is the action's colour, as Filament's color() sets it: none for the panel's
-	// own, ColorDanger for one that takes something away, ColorGray for a quiet one.
+	// own, ColorDanger for one that takes something away, ColorSuccess for one that gives
+	// it back, ColorWarning for one to think twice about, ColorGray for a quiet one.
 	Color string
-	// Fields are what the action asks for, in order; each is required.
+	// Fields are what the action asks for, in order.
 	Fields []Field
 	// When reports whether the action applies to a row, nil for every row. It is asked
 	// again when the operator confirms, of the row as it is by then.
 	When func(T) bool
 	// Do asks the engine to do it to row, with api held to the configuration version the
-	// page was shown at, and in what the operator typed into Fields. An error it returns is
-	// an *engine.Refusal, or a *Refused for one the console makes itself.
-	Do func(ctx context.Context, api *engine.Client, row T, in Input) error
+	// page was shown at, and in what the operator typed into Fields, and says what came of
+	// it. An error it returns is an *engine.Refusal, or a *Refused for one the console makes
+	// itself.
+	Do func(ctx context.Context, api *engine.Client, row T, in Input) (Outcome, error)
 }
 
 // HeaderAction is something an operator may do on a list's screen to no one row, as a
@@ -52,36 +64,53 @@ type Action[T any] struct {
 // fields are as an Action's.
 type HeaderAction struct {
 	// Key names the action in its address: POST /<list>/<Key>.
-	Key         string
-	Label, Done string
-	Scope       string
-	Fields      []Field
+	Key                  string
+	Label, Done, NotDone string
+	Scope                string
+	Fields               []Field
 	// Do asks the engine to do it, as an Action's Do does, of no row.
-	Do func(ctx context.Context, api *engine.Client, in Input) error
+	Do func(ctx context.Context, api *engine.Client, in Input) (Outcome, error)
+}
+
+// Outcome is what came of an action the engine made, besides its Done heading: Detail,
+// already in the operator's language, said under it, and Secret, a credential the engine
+// shows once and keeps only as a hash. A secret is shown on the page the action answers
+// with and nowhere else: it is not flashed, since the session is stored (in the database,
+// in production), nor kept by the browser or a proxy.
+type Outcome struct {
+	Detail, Secret string
 }
 
 // The colours an Action may be, besides the panel's own, as Filament names them.
 const (
-	ColorDanger = "danger"
-	ColorGray   = "gray"
+	ColorDanger  = "danger"
+	ColorSuccess = "success"
+	ColorWarning = "warning"
+	ColorGray    = "gray"
 )
 
 // Field is one input an action asks for, as a Filament action's schema() holds: Name is
 // its name in the form, Label its label (a key of the language catalogues), Type the
 // input's type. Default is what it holds when the modal opens; Help, a key of the language
 // catalogues, is the line under it, as helperText() is; Max, when set, is the most
-// characters it takes, as maxLength() sets it.
+// characters it takes, as maxLength() sets it. A field is required unless Optional, as
+// Filament's are only when required() says so; a toggle is never required. Rows is a text
+// area's height in lines, as rows() sets it; none is 4.
 type Field struct {
 	Name, Label, Type string
 	Default, Help     string
-	Max               int
+	Max, Rows         int
+	Optional          bool
 }
 
-// The types a Field may be.
+// The types a Field may be. A toggle is on as "1", as a checkbox sends it; anything else
+// is off. A password is typed unseen, and the browser offers no saved one for it.
 const (
 	FieldText     = "text"
 	FieldEmail    = "email"
 	FieldTextarea = "textarea"
+	FieldToggle   = "checkbox"
+	FieldPassword = "password"
 )
 
 // Input is what the operator typed into an action's fields, by name, trimmed.
@@ -104,14 +133,23 @@ type Row struct {
 }
 
 // ShownAction is an action as the page shows it: the label on its button, the address its
-// modal posts to, the ID that ties the button to its modal, what the modal asks for, its
-// colour, and what its form carries besides: the configuration version the page was shown
-// at, sealed, and the address of the list as the operator was looking at it.
+// modal posts to, the ID that ties the button to its modal, the modal's heading, with Of,
+// the row's ID, standing for :<Subject> in it, and its description, what the modal asks
+// for, its colour, and what its form carries besides: the configuration version the page
+// was shown at, sealed, and the address of the list as the operator was looking at it.
 type ShownAction struct {
-	ID, Label, Href string
-	Fields          []Field
-	Color           string
-	Version, Back   string
+	ID, Label, Href      string
+	Heading, Subject, Of string
+	Description          string
+	Fields               []Field
+	Color                string
+	Version, Back        string
+}
+
+// Revealed is what came of an action that made a secret, shown above the list the page
+// answers with: the action's Done heading and the Secret.
+type Revealed struct {
+	Notice, Secret string
 }
 
 // The notice a write leaves, flashed for the page the operator goes back to, which the
@@ -128,6 +166,16 @@ const (
 // the action no longer applies to it, such as a session somebody else has ended.
 const MsgGone = "This record changed after the page was shown, and that no longer applies to it. Nothing was written."
 
+// MsgSecret is what the console says over a secret it shows, as the PHP console says it.
+const MsgSecret = "Copy this now — it is stored only as a hash and cannot be shown again:"
+
+// MsgMore and MsgLess open and close the badges past a list's limit, with a form for each
+// count, as Filament's expand_list and collapse_list say it.
+const (
+	MsgMore = "Show :count more"
+	MsgLess = "Show :count less"
+)
+
 // What the console says of a field left empty, not an address, or too long, as Laravel's
 // validator says it, :attribute the field's label. The browser asks first; these are for a
 // form it did not check.
@@ -138,7 +186,7 @@ const (
 )
 
 // Messages are what the actions say from Go, for the test that each has a translation.
-var Messages = []string{MsgGone, MsgRequired, MsgEmail, MsgMax}
+var Messages = []string{MsgGone, MsgSecret, MsgMore, MsgLess, MsgRequired, MsgEmail, MsgMax}
 
 // offered are the actions the operator may use on this screen's rows.
 func (l List[T]) offered(ctx context.Context) []Action[T] {
@@ -170,14 +218,19 @@ func (l List[T]) shown(offered []Action[T], i int, row T, version, back string) 
 	var shown []ShownAction
 	for _, a := range offered {
 		if a.When == nil || a.When(row) {
+			id := l.ID(row)
 			shown = append(shown, ShownAction{
-				ID:      fmt.Sprintf("act-%d-%s", i, a.Key),
-				Label:   a.Label,
-				Href:    l.Path() + "/" + url.PathEscape(l.ID(row)) + "/" + a.Key,
-				Fields:  a.Fields,
-				Color:   a.Color,
-				Version: version,
-				Back:    back,
+				ID:          fmt.Sprintf("act-%d-%s", i, a.Key),
+				Label:       a.Label,
+				Href:        l.Path() + "/" + url.PathEscape(id) + "/" + a.Key,
+				Heading:     a.Heading,
+				Subject:     a.Subject,
+				Of:          id,
+				Description: a.Description,
+				Fields:      a.Fields,
+				Color:       a.Color,
+				Version:     version,
+				Back:        back,
 			})
 		}
 	}
@@ -193,14 +246,22 @@ const (
 	formToken   = "_token"
 )
 
-// input is what the operator typed into fields, or what the console says of one left
-// empty, not an address, or too long. The field is named by its label with a small first
-// letter, as Filament names it (Str::lcfirst); its length is counted in characters, as
-// Laravel's max rule counts a string's.
+// input is what the operator typed into fields, or what the console says of a required one
+// left empty, or one not an address, or too long. The field is named by its label with a
+// small first letter, as Filament names it (Str::lcfirst); its length is counted in
+// characters, as Laravel's max rule counts a string's. A toggle is "1" when on and empty
+// when off.
 func input(ctx context.Context, fields []Field, form map[string]string) (Input, error) {
 	in := Input{}
 	for _, f := range fields {
 		value := strings.TrimSpace(form[f.Name])
+		if f.Type == FieldToggle {
+			if value != "1" {
+				value = ""
+			}
+			in[f.Name] = value
+			continue
+		}
 		label := []rune(locale.Message(ctx, f.Label, nil))
 		if len(label) > 0 {
 			label[0] = unicode.ToLower(label[0])
@@ -208,6 +269,7 @@ func input(ctx context.Context, fields []Field, form map[string]string) (Input, 
 		attribute := map[string]string{"attribute": string(label)}
 		var says string
 		switch {
+		case value == "" && f.Optional:
 		case value == "":
 			says = locale.Message(ctx, MsgRequired, attribute)
 		case f.Type == FieldEmail && !isEmail(value):
@@ -295,10 +357,10 @@ func (l List[T]) act(r *web.Request, a Action[T]) *web.Response {
 		return web.Redirect(back).With(KeyNotice, engine.MsgNothingChanged).
 			With(KeyDetail, locale.Message(ctx, MsgGone, nil)).With(KeyTone, "bad")
 	}
-	err = write(r, a.Fields, form, func(ctx context.Context, api *engine.Client, in Input) error {
+	out, err := write(r, a.Fields, form, func(ctx context.Context, api *engine.Client, in Input) (Outcome, error) {
 		return a.Do(ctx, api, row, in)
 	})
-	return l.after(ctx, back, a.Key, a.Done, err)
+	return l.after(r, back, a.Key, a.Done, a.NotDone, out, err)
 }
 
 // perform does h, for an operator offered it, and sends them back to the list with what
@@ -312,27 +374,30 @@ func (l List[T]) perform(r *web.Request, h HeaderAction) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return l.after(ctx, l.back(form[formBack]), h.Key, h.Done, write(r, h.Fields, form, h.Do))
+	out, err := write(r, h.Fields, form, h.Do)
+	return l.after(r, l.back(form[formBack]), h.Key, h.Done, h.NotDone, out, err)
 }
 
 // write checks what was typed into fields, then has do write it as the operator, held to
 // the configuration version the form carried.
-func write(r *web.Request, fields []Field, form map[string]string, do func(ctx context.Context, api *engine.Client, in Input) error) error {
+func write(r *web.Request, fields []Field, form map[string]string, do func(ctx context.Context, api *engine.Client, in Input) (Outcome, error)) (Outcome, error) {
 	ctx := r.Context()
 	in, err := input(ctx, fields, form)
 	if err != nil {
-		return err
+		return Outcome{}, err
 	}
 	api, err := operator.Engine(r)
 	if err != nil {
-		return err
+		return Outcome{}, err
 	}
 	return do(ctx, api.AsOf(engine.Unseal(ctx, form[formVersion])), in)
 }
 
-// after sends the operator back with what came of the action named key: done, or why
-// not.
-func (l List[T]) after(ctx context.Context, back, key, done string, err error) *web.Response {
+// after answers with what came of the action named key: done, under Done, or why not,
+// under NotDone when the engine refused it. The operator is sent back to the list, or
+// shown it here when the engine made a secret.
+func (l List[T]) after(r *web.Request, back, key, done, notDone string, out Outcome, err error) *web.Response {
+	ctx := r.Context()
 	var refused *Refused
 	var refusal *engine.Refusal
 	switch {
@@ -344,12 +409,38 @@ func (l List[T]) after(ctx context.Context, back, key, done string, err error) *
 		return redirect
 	case errors.As(err, &refusal):
 		slog.WarnContext(ctx, "the engine did not make a console write", "action", l.Key+"/"+key, "error", err)
-		return web.Redirect(back).With(KeyNotice, refusal.Title()).
+		title := refusal.Title()
+		if notDone != "" && !refusal.Unsure {
+			title = notDone
+		}
+		return web.Redirect(back).With(KeyNotice, title).
 			With(KeyDetail, refusal.Message(ctx)).With(KeyTone, "bad")
 	case err != nil:
 		return web.Fail(err)
+	case out.Secret != "":
+		return l.reveal(r, back, Revealed{Notice: done, Secret: out.Secret})
 	}
-	return web.Redirect(back).With(KeyNotice, done).With(KeyTone, "ok")
+	redirect := web.Redirect(back).With(KeyNotice, done).With(KeyTone, "ok")
+	if out.Detail != "" {
+		redirect = redirect.With(KeyDetail, out.Detail)
+	}
+	return redirect
+}
+
+// reveal answers with the list as the operator was looking at it, at back, and what came
+// of the action above it, the secret the engine made in it. Not a redirect, since the page
+// it led to would have to carry the secret through the session; nor kept, by the browser
+// or anything between. Sending the form again is refused, as the version it carries has
+// moved on.
+func (l List[T]) reveal(r *web.Request, back string, revealed Revealed) *web.Response {
+	at, err := url.Parse(back)
+	if err != nil {
+		return web.Fail(err)
+	}
+	get := r.Request.Clone(r.Context())
+	get.Method = http.MethodGet
+	get.URL.Path, get.URL.RawPath, get.URL.RawQuery = at.Path, at.RawPath, at.RawQuery
+	return l.index(r.WithHTTP(get), &revealed).WithHeader("Cache-Control", "no-store")
 }
 
 // back is where an action sends the operator afterwards: the list as they were looking at

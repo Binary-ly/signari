@@ -179,6 +179,36 @@ type OrgMessage struct {
 
 func (OrgMessage) TableName() string { return "core_v1.org_messages" }
 
+// Client is a row of core_v1.clients: an application that signs people in through
+// Signari. Its secret's hash is not in the view, so it never reaches the console.
+type Client struct {
+	// ID is the client_id the application sends: the ORM keys a model by its field named
+	// ID, whatever the column is called.
+	ID               string  `json:"client_id" db:"client_id"`
+	OrgID            string  `json:"org_id" db:"org_id"`
+	DisplayName      string  `json:"display_name" db:"display_name"`
+	ClientType       string  `json:"client_type" db:"client_type"`
+	Enabled          bool    `json:"enabled" db:"enabled"`
+	RequirePKCE      bool    `json:"require_pkce" db:"require_pkce"`
+	IDTokenSignedAlg string  `json:"id_token_signed_alg" db:"id_token_signed_alg"`
+	AccessTokenTTL   int64   `json:"access_token_ttl_s" db:"access_token_ttl_s"`
+	LogoutURI        *string `json:"backchannel_logout_uri" db:"backchannel_logout_uri"`
+	// RedirectURIs are matched byte for byte, so they are shown whole: the view gives them
+	// in order, as JSON.
+	RedirectURIs db.JSON[[]string] `json:"redirect_uris" db:"redirect_uris"`
+	CreatedAt    time.Time         `json:"created_at" db:"created_at"`
+}
+
+func (Client) TableName() string { return "core_v1.clients" }
+
+// IsUnauthenticated is a public client with PKCE off: it has no client authentication at
+// all, so anyone holding its client_id can redeem a code.
+func (c Client) IsUnauthenticated() bool { return c.ClientType == "public" && !c.RequirePKCE }
+
+// CanReceiveLogout is a client with a back-channel logout endpoint, the one way to tell it
+// its user signed out now that browsers block third-party cookies.
+func (c Client) CanReceiveLogout() bool { return c.LogoutURI != nil && *c.LogoutURI != "" }
+
 // ConfigStatus is core_v1.config_status: the configuration's one version, which every
 // change the engine makes moves on. A page reads it before its rows, and a write it leads
 // to is held to it (engine.Version).

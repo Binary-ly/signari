@@ -35,7 +35,7 @@ var every = []viewModel{
 	models.ScimSource{}, models.Attribute{}, models.ClaimMapper{}, models.Scope{}, models.Group{}, models.ConfigStatus{},
 	models.AccessPolicy{}, models.AdminToken{}, models.AuthorizationModel{}, models.IdentityProvider{},
 	models.LogoutDelivery{}, models.RadiusClient{}, models.Relation{}, models.SamlProvider{}, models.ScimTarget{},
-	models.OrgMessage{},
+	models.OrgMessage{}, models.Client{},
 }
 
 func TestEachModelIsItsViewsColumns(t *testing.T) {
@@ -97,6 +97,7 @@ func TestTheORMTakesEachModel(t *testing.T) {
 		"Scope":              func() { model.Query[models.Scope]() },
 		"Group":              func() { model.Query[models.Group]() },
 		"OrgMessage":         func() { model.Query[models.OrgMessage]() },
+		"Client":             func() { model.Query[models.Client]() },
 		"ConfigStatus":       func() { model.Query[models.ConfigStatus]() },
 		"AccessPolicy":       func() { model.Query[models.AccessPolicy]() },
 		"AdminToken":         func() { model.Query[models.AdminToken]() },
@@ -134,6 +135,7 @@ func TestNoCredentialIsAColumnOfWhatTheConsoleReads(t *testing.T) {
 		"admin_tokens":      "token_hash",
 		"radius_clients":    "secret_enc",
 		"scim_targets":      "token",
+		"clients":           "client_secret_hash",
 	} {
 		var n int
 		if err := m.QueryRow(`select count(*) from information_schema.columns

@@ -48,5 +48,9 @@
     "Submit": "إرسال",
     "The :attribute field is required.": "حقل :attribute مطلوب.",
     "The :attribute field must be a valid email address.": "يجب أن يكون حقل :attribute عنوان بريد إلكتروني صحيحًا.",
-    "The :attribute field must not be greater than :max characters.": "يجب ألا يزيد عدد أحرف حقل :attribute على :max."
+    "The :attribute field must not be greater than :max characters.": "يجب ألا يزيد عدد أحرف حقل :attribute على :max.",
+    "Show :count more": "{1} عرض عنصر إضافي واحد|{2} عرض عنصرين إضافيين|[3,10] عرض :count عناصر إضافية|[11,*] عرض :count عنصراً إضافياً",
+    "Show :count less": "{1} عرض أقل بعنصر واحد|{2} عرض أقل بعنصرين|[3,10] عرض أقل بـ :count عناصر|[11,*] عرض أقل بـ :count عنصراً",
+    "confidential": "سرّي",
+    "public": "عام"
 }

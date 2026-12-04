@@ -144,6 +144,8 @@ type Page struct {
 	Previous string
 	Empty    string
 	Detail   string
+	// Revealed is what an action that made a secret came to, shown above the list.
+	Revealed *Revealed
 }
 
 // Screen names the screen for the menu.
@@ -187,7 +189,10 @@ type Sort struct {
 func (l List[T]) Path() string { return "/" + l.Key }
 
 // Index lists the rows the operator's organisation holds.
-func (l List[T]) Index(r *web.Request) *web.Response {
+func (l List[T]) Index(r *web.Request) *web.Response { return l.index(r, nil) }
+
+// index lists the rows, with what an action revealed above them, if it did.
+func (l List[T]) index(r *web.Request, revealed *Revealed) *web.Response {
 	if !operator.May(r.Context(), l.Scope) {
 		return web.Abort(403)
 	}
@@ -240,6 +245,7 @@ func (l List[T]) Index(r *web.Request) *web.Response {
 		Detail:     l.EmptyDetail,
 		Acts:       len(offered) > 0,
 		Header:     l.heads(r.Context(), sealed, here),
+		Revealed:   revealed,
 	}
 	for _, f := range l.Filters {
 		chosen := query.Get(f.Key)
@@ -429,11 +435,18 @@ func (l List[T]) Keys() []string {
 	}
 	for _, a := range l.Actions {
 		keys = append(append(keys, a.Label, a.Done), fieldKeys(a.Fields)...)
+		keys = append(keys, given(a.NotDone, a.Heading, a.Description)...)
 	}
 	for _, h := range l.Header {
 		keys = append(append(keys, h.Label, h.Done), fieldKeys(h.Fields)...)
+		keys = append(keys, given(h.NotDone)...)
 	}
 	return append(keys, l.Words...)
+}
+
+// given are those of keys that are set.
+func given(keys ...string) []string {
+	return slices.DeleteFunc(keys, func(k string) bool { return k == "" })
 }
 
 // fieldKeys are the keys of the language catalogues fields show: their labels and help.
@@ -501,10 +514,12 @@ func (l List[T]) Check() error {
 	acts := map[string]bool{}
 	for _, a := range l.Actions {
 		switch {
-		case a.Color != "" && a.Color != ColorDanger && a.Color != ColorGray:
+		case a.Color != "" && !slices.Contains([]string{ColorDanger, ColorSuccess, ColorWarning, ColorGray}, a.Color):
 			return fmt.Errorf("%q: action %q is %q, not a colour Filament has", l.Key, a.Key, a.Color)
 		case acts[a.Key]:
 			return fmt.Errorf("%q: action %q twice", l.Key, a.Key)
+		case a.Subject != "" && !strings.Contains(a.Heading, ":"+a.Subject):
+			return fmt.Errorf("%q: action %q names the row as :%s, which its heading %q does not have", l.Key, a.Key, a.Subject, a.Heading)
 		}
 		if err := l.checkAction(a.Key, a.Label, a.Done, a.Scope, a.Do == nil, a.Fields); err != nil {
 			return err
@@ -539,10 +554,12 @@ func (l List[T]) checkAction(key, label, done, scope string, idle bool, fields [
 		switch {
 		case f.Name == "" || f.Label == "" || slices.Contains([]string{formVersion, formBack, formToken}, f.Name) || names[f.Name]:
 			return fmt.Errorf("%q: a field of action %q needs a label and a name of its own, not %q", l.Key, key, f.Name)
-		case f.Type != FieldText && f.Type != FieldEmail && f.Type != FieldTextarea:
-			return fmt.Errorf("%q: field %q of action %q is a %q, not text, email or a textarea", l.Key, f.Name, key, f.Type)
+		case !slices.Contains([]string{FieldText, FieldEmail, FieldTextarea, FieldToggle, FieldPassword}, f.Type):
+			return fmt.Errorf("%q: field %q of action %q is a %q, not text, email, a textarea, a toggle or a password", l.Key, f.Name, key, f.Type)
 		case f.Max < 0 || f.Max > 0 && utf8.RuneCountInString(f.Default) > f.Max:
 			return fmt.Errorf("%q: field %q of action %q takes at most %d characters", l.Key, f.Name, key, f.Max)
+		case f.Rows < 0 || f.Rows > 0 && f.Type != FieldTextarea:
+			return fmt.Errorf("%q: field %q of action %q is %d rows high, which only a text area is", l.Key, f.Name, key, f.Rows)
 		}
 		names[f.Name] = true
 	}
@@ -569,6 +586,7 @@ const (
 	ToneWarn  = "warn"
 	ToneBad   = "bad"
 	ToneQuiet = "quiet"
+	ToneInfo  = "info"
 )
 
 // Cell is one table cell.
@@ -585,7 +603,9 @@ type Cell struct {
 	Plural string
 	Count  int64
 	Badges []string
-	On     bool
+	// Limit, when set, is how many badges are shown before the operator asks for the rest.
+	Limit int
+	On    bool
 	// Time and When are a time cell's moment, as the attribute and as shown.
 	Time, When string
 	// Missing, a key of the language catalogues, is shown for an empty cell; empty, a
@@ -695,6 +715,25 @@ func (c Cell) In(tone string) Cell {
 	c.Tone = tone
 	return c
 }
+
+// Limited is c showing its first n badges, and the rest when the operator asks, as
+// Filament's limitList() with expandableLimitedList() does.
+func (c Cell) Limited(n int) Cell {
+	c.Limit = n
+	return c
+}
+
+// Head is the badges shown before the operator asks for the rest, Tail, which More counts.
+func (c Cell) Head() []string { return c.Badges[:len(c.Badges)-len(c.Tail())] }
+
+func (c Cell) Tail() []string {
+	if c.Limit > 0 && len(c.Badges) > c.Limit {
+		return c.Badges[c.Limit:]
+	}
+	return nil
+}
+
+func (c Cell) More() int64 { return int64(len(c.Tail())) }
 
 // Translated is c shown by the language catalogues.
 func (c Cell) Translated() Cell {

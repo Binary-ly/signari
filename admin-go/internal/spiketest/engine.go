@@ -1,6 +1,7 @@
 package spiketest
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -9,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -55,6 +57,7 @@ type Engine struct {
 	grants  []string // the grant type of each token request it answered
 	issued  []string // every token it issued
 	writes  []Write
+	sent    []string
 	db      *sql.DB
 }
 
@@ -65,6 +68,14 @@ type Write struct {
 	// Person is whose token made the request, "" for a token the engine did not issue.
 	Person string
 	Status int
+}
+
+// Sent lists what each write the console asked for sent, as it was sent, in the order
+// Writes lists them.
+func (e *Engine) Sent() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.sent...)
 }
 
 // Writes lists the writes the console asked for, in order.
@@ -115,6 +126,9 @@ func NewEngine(t testing.TB) *Engine {
 	mux.HandleFunc("DELETE /admin/groups/{groupID}/members/{userID}", e.recorded(e.removeMember))
 	mux.HandleFunc("PUT /admin/organizations/{orgID}/messages/{locale}/{key}", e.recorded(e.putMessage))
 	mux.HandleFunc("DELETE /admin/organizations/{orgID}/messages/{locale}/{key}", e.recorded(e.removeMessage))
+	mux.HandleFunc("POST /admin/clients", e.recorded(e.createClient))
+	mux.HandleFunc("PATCH /admin/clients/{clientID}", e.recorded(e.patchClient))
+	mux.HandleFunc("POST /admin/clients/{clientID}/rotate-secret", e.recorded(e.rotateSecret))
 	e.Server = httptest.NewServer(mux)
 	t.Cleanup(e.Close)
 
@@ -316,6 +330,12 @@ func (e *Engine) recorded(h func(http.ResponseWriter, *http.Request, Person, boo
 		ok := known && admitted && !e.ended[person]
 		e.mu.Unlock()
 
+		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json"})
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		s := &answered{ResponseWriter: w, code: http.StatusOK}
 		h(s, r, p, ok)
 		e.mu.Lock()
@@ -323,6 +343,7 @@ func (e *Engine) recorded(h func(http.ResponseWriter, *http.Request, Person, boo
 			Method: r.Method, Path: r.URL.EscapedPath(), IfMatch: r.Header.Get("If-Match"),
 			Operator: r.Header.Get("Signari-Operator"), Person: p.ID, Status: s.code,
 		})
+		e.sent = append(e.sent, string(body))
 		e.mu.Unlock()
 	}
 }
@@ -661,6 +682,293 @@ func (e *Engine) removeMessage(w http.ResponseWriter, r *http.Request, p Person,
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"removed": true, "config_version": version})
+}
+
+// uuidShaped is the engine's clients.ValidateClientID: a client_id the client_credentials
+// grant would put in sub, where it would read as a person's.
+var uuidShaped = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// redirectURI is the first of the engine's clients.ValidateRedirectURI checks, in its
+// words: no wildcard, absolute, and http only on a loopback address.
+func redirectURI(raw string) error {
+	if strings.Contains(raw, "*") {
+		return fmt.Errorf("%q contains a wildcard; redirect URIs are compared by exact string match (OAuth 2.1, "+
+			"RFC 9700 section 4.1.3), so register each URI in full", raw)
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("that redirect URI does not parse: %w", err)
+	}
+	if !u.IsAbs() {
+		return fmt.Errorf("%q must be an absolute URI", raw)
+	}
+	if host := u.Hostname(); u.Scheme == "http" && host != "localhost" && host != "127.0.0.1" && host != "::1" {
+		return fmt.Errorf("%q uses http on a non-loopback host; the authorization code would cross the network in "+
+			"the clear. Use https, or http on a loopback address for local development", raw)
+	}
+	return nil
+}
+
+// newSecret is a client secret as the engine makes one, and what it keeps of it.
+func newSecret(plain string) (secret, hash string) {
+	if plain == "" {
+		b := make([]byte, 32)
+		if _, err := rand.Read(b); err != nil {
+			panic(err)
+		}
+		plain = base64.RawURLEncoding.EncodeToString(b)
+	}
+	sum := sha256.Sum256([]byte(plain))
+	return plain, hex.EncodeToString(sum[:])
+}
+
+// SecretHash is what the stand-in keeps of a client secret, for a test that the one the
+// console was shown is the one the engine holds.
+func SecretHash(secret string) string {
+	_, hash := newSecret(secret)
+	return hash
+}
+
+// createClient is POST /admin/clients: the scope, then the body, a client_id and an
+// organisation, a client_id not shaped like a UUID, the token's organisation, a redirect
+// URI and each one valid, then the precondition under the version's lock, then the
+// organisation, then the client_id free, as the real engine's createClient takes them, in
+// that order. A confidential client gets the secret it brought, or one made for it; the
+// answer is the only place the engine says it.
+func (e *Engine) createClient(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	if !e.allowed(w, p, ok, "clients:write") {
+		return
+	}
+	var req struct {
+		ClientID     string   `json:"client_id"`
+		DisplayName  string   `json:"display_name"`
+		OrgID        string   `json:"org_id"`
+		Public       bool     `json:"public"`
+		RedirectURIs []string `json:"redirect_uris"`
+		Secret       string   `json:"secret"`
+		RequirePKCE  *bool    `json:"require_pkce"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json"})
+		return
+	}
+	req.ClientID = strings.TrimSpace(req.ClientID)
+	refuse := func(status int, code, detail string) {
+		writeJSON(w, status, map[string]string{"error": code, "detail": detail})
+	}
+	switch {
+	case req.ClientID == "" || req.OrgID == "":
+		refuse(http.StatusBadRequest, "invalid_request", "client_id and org_id are required")
+		return
+	case uuidShaped.MatchString(req.ClientID):
+		refuse(http.StatusBadRequest, "invalid_request", fmt.Sprintf("%q is shaped like a UUID, and a user's subject identifier "+
+			"is a UUID. The client_credentials grant puts the client_id in `sub`, so this client's tokens would be "+
+			"indistinguishable from that user's at any resource server that reads `sub` (RFC 9700 section 2.6). Choose a name "+
+			"rather than an identifier", req.ClientID))
+		return
+	case p.OrgID != "" && !strings.EqualFold(p.OrgID, req.OrgID):
+		refuse(http.StatusForbidden, "outside_token_organisation",
+			"outside this token's organisation: this token may only act on organisation "+p.OrgID)
+		return
+	}
+	if req.DisplayName == "" {
+		req.DisplayName = req.ClientID
+	}
+	if len(req.RedirectURIs) == 0 {
+		refuse(http.StatusBadRequest, "redirect_uri_required", "a client with no registered redirect_uri can never complete a "+
+			"flow, so registering one now beats discovering it during an integration")
+		return
+	}
+	for _, u := range req.RedirectURIs {
+		if err := redirectURI(u); err != nil {
+			refuse(http.StatusBadRequest, "invalid_redirect_uri", err.Error())
+			return
+		}
+	}
+	kind, secret, hash := "public", "", ""
+	if !req.Public {
+		kind = "confidential"
+		secret, hash = newSecret(req.Secret)
+	}
+	requirePKCE := req.RequirePKCE == nil || *req.RequirePKCE
+	if req.Public && !requirePKCE {
+		refuse(http.StatusBadRequest, "pkce_required", "a public client must require PKCE: it holds no secret, so the "+
+			"challenge is the only proof the code reached the application that asked for it")
+		return
+	}
+	tx := e.begin(w, r, p, ok, "clients:write")
+	if tx == nil {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	if !namedOrg(w, r, tx, p, req.OrgID) {
+		return
+	}
+	ctx := r.Context()
+	var taken bool
+	err := tx.QueryRowContext(ctx, `select true from core.clients where client_id = $1`, req.ClientID).Scan(&taken)
+	switch {
+	case err == nil:
+		refuse(http.StatusConflict, "already_exists", "a client with that id already exists")
+		return
+	case !errors.Is(err, sql.ErrNoRows):
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	if _, err := tx.ExecContext(ctx, `insert into core.clients (client_id, org_id, display_name, client_type,
+			client_secret_hash, enabled, grant_types, scopes, require_pkce, token_endpoint_auth_method)
+		values ($1, $2::uuid, $3, $4, nullif($5, ''), true, array['authorization_code','refresh_token'],
+			array['openid','profile','email'], $6, case when $4 = 'public' then 'none' else 'client_secret_post' end)`,
+		req.ClientID, req.OrgID, req.DisplayName, kind, hash, requirePKCE); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	for _, u := range req.RedirectURIs {
+		if _, err := tx.ExecContext(ctx, `insert into core.client_redirect_uris (client_id, redirect_uri) values ($1, $2)`,
+			req.ClientID, u); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+			return
+		}
+	}
+	version, committed := commit(w, r, tx)
+	if !committed {
+		return
+	}
+	answer := map[string]any{"client_id": req.ClientID, "type": kind, "require_pkce": requirePKCE, "config_version": version}
+	if secret != "" {
+		answer["client_secret"] = secret
+		answer["notice"] = "This secret is shown once and is not recoverable. Copy it now."
+	}
+	writeJSON(w, http.StatusCreated, answer)
+}
+
+// privileged is the engine's requirePrivileged for a client, before its handler: a client
+// designated for the Admin API is where administrators sign in, so changing it needs
+// privileged-users:write besides the route's scope. A client not found, not designated,
+// or in another organisation than the token's is left to the handler to answer. It
+// answers the request itself when it refuses.
+func (e *Engine) privileged(w http.ResponseWriter, r *http.Request, p Person) bool {
+	if slices.Contains(p.Scopes, "privileged-users:write") {
+		return true
+	}
+	var org string
+	var adminAPI bool
+	err := e.db.QueryRowContext(r.Context(), `select org_id::text, admin_api from core.clients where client_id = $1`,
+		r.PathValue("clientID")).Scan(&org, &adminAPI)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return true
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return false
+	case !adminAPI || (p.OrgID != "" && !strings.EqualFold(p.OrgID, org)):
+		return true
+	}
+	writeJSON(w, http.StatusForbidden, map[string]string{"error": "privileged_target",
+		"detail": "this application is where administrators sign in to the Admin API; changing it needs privileged-users:write"})
+	return false
+}
+
+// client is the client the path names, found under the version's lock as the engine finds
+// it before a change: its organisation, which must be the token's (403), and its type; 404
+// for none. It answers the request itself when it refuses.
+func client(w http.ResponseWriter, r *http.Request, tx *sql.Tx, p Person) (kind string, ok bool) {
+	var org string
+	err := tx.QueryRowContext(r.Context(), `select org_id::text, client_type from core.clients where client_id = $1`,
+		r.PathValue("clientID")).Scan(&org, &kind)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "client_not_found"})
+		return "", false
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return "", false
+	case p.OrgID != "" && !strings.EqualFold(p.OrgID, org):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "outside_token_organisation",
+			"detail": "outside this token's organisation: this token may only act on organisation " + p.OrgID})
+		return "", false
+	}
+	return kind, true
+}
+
+// patchClient is PATCH /admin/clients/{clientID}, for enabled: the scope, then the
+// privileged check, then the body (a field it cannot set is refused by name, none at all
+// is nothing to change), then the precondition under the version's lock, then the client,
+// as the real engine's patchClient takes them, in that order.
+func (e *Engine) patchClient(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	if !e.allowed(w, p, ok, "clients:write") || !e.privileged(w, r, p) {
+		return
+	}
+	var req struct {
+		Enabled *bool `json:"enabled"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json", "detail": err.Error()})
+		return
+	}
+	if req.Enabled == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "nothing_to_change", "detail": "no supported field present"})
+		return
+	}
+	tx := e.begin(w, r, p, ok, "clients:write")
+	if tx == nil {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, found := client(w, r, tx, p); !found {
+		return
+	}
+	var enabled, requirePKCE bool
+	if err := tx.QueryRowContext(r.Context(), `update core.clients set enabled = $2, updated_at = now() where client_id = $1
+		returning enabled, require_pkce`, r.PathValue("clientID"), *req.Enabled).Scan(&enabled, &requirePKCE); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	version, committed := commit(w, r, tx)
+	if !committed {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"client_id": r.PathValue("clientID"), "enabled": enabled,
+		"require_pkce": requirePKCE, "config_version": version})
+}
+
+// rotateSecret is POST /admin/clients/{clientID}/rotate-secret: the scope, then the
+// privileged check, then the precondition under the version's lock, then the client, which
+// must be confidential (a public one has no secret to rotate), as the real engine's
+// rotateClientSecret takes them, in that order. The old secret stops working at once.
+func (e *Engine) rotateSecret(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
+	if !e.allowed(w, p, ok, "clients:write") || !e.privileged(w, r, p) {
+		return
+	}
+	secret, hash := newSecret("")
+	tx := e.begin(w, r, p, ok, "clients:write")
+	if tx == nil {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	id := r.PathValue("clientID")
+	kind, found := client(w, r, tx, p)
+	switch {
+	case !found:
+		return
+	case kind != "confidential":
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "public_client",
+			"detail": fmt.Sprintf("client %s is public and has no secret", id)})
+		return
+	}
+	if _, err := tx.ExecContext(r.Context(), `update core.clients set client_secret_hash = $2, updated_at = now()
+		where client_id = $1`, id, hash); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+		return
+	}
+	version, committed := commit(w, r, tx)
+	if !committed {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"client_id": id, "client_secret": secret, "config_version": version,
+		"notice": "The previous secret stopped working immediately. This one is shown once."})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

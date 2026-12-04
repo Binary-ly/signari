@@ -24,7 +24,7 @@ import (
 )
 
 // everyRole is each role the read-only screens need.
-var everyRole = []string{lists.ConfigRead, lists.AuditRead, users.Scope, lists.TokensRead, lists.RelationsRead, lists.GroupsRead}
+var everyRole = []string{lists.ConfigRead, lists.AuditRead, users.Scope, lists.TokensRead, lists.RelationsRead, lists.GroupsRead, lists.ClientsRead}
 
 func TestEachScreenShowsThisOrganisationsRowsAndNoOthers(t *testing.T) {
 	m := spiketest.Maintenance(t)
@@ -120,6 +120,8 @@ func TestEachScreenIsOfferedOnlyToTheRoleThatReadsIt(t *testing.T) {
 		{lists.TokensRead, []string{"/admin-tokens"}, []string{"Configuration"}},
 		{lists.RelationsRead, []string{"/relations"}, []string{"Configuration"}},
 		{lists.GroupsRead, []string{"/groups"}, []string{"Configuration"}},
+		// Clients sits in the first group, which has no heading, under Users.
+		{lists.ClientsRead, []string{"/clients"}, nil},
 	} {
 		t.Run(role.scope, func(t *testing.T) {
 			op := admit(engine, org, role.scope)
@@ -151,8 +153,9 @@ func TestEachScreenIsOfferedOnlyToTheRoleThatReadsIt(t *testing.T) {
 		})
 	}
 
-	// A role no screen here is read with leaves the dashboard and nothing else.
-	op := admit(engine, org, "clients:read")
+	// A role no screen here is read with leaves the dashboard and nothing else: one that
+	// writes, without the role that reads what it writes.
+	op := admit(engine, org, lists.ClientsWrite)
 	client := console(t, engine, nil)
 	page := signIn(t, client, engine, op.ID).AssertOK().AssertSee(`href="/" aria-current="page"`)
 	for _, path := range screens {

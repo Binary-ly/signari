@@ -99,6 +99,11 @@ func TestEachScreenIsThePHPScreen(t *testing.T) {
 		"ScimTargetResource": {of(lists.ScimTargets), declared{
 			"config:read", []string{"State", "Target", "Users", "Still active", "On deactivate", "Last sync"}, 0, []string{"display_name", "slug", "base_url"}, 0,
 			kit.Order{Column: "config_state"}, []int{0, 1, 2}, nil}},
+		// defaultSort('created_at', 'desc'), a column the table does not show.
+		"EngineClientResource": {of(lists.Clients), declared{
+			"clients:read", []string{"Client id", "Client type", "Enabled", "PKCE", "Redirect URIs", "Logout", "Alg", "AT TTL"}, 2,
+			[]string{"client_id"}, -1, kit.Order{Column: "created_at", Desc: true}, []int{0},
+			[]string{"client_type=client_type", "disabled", "no_pkce", "no_logout"}}},
 	} {
 		got, php := c.got, c.php
 		if got.Scope != php.Scope || !slices.Equal(got.Columns, php.Columns) || got.Hidden != php.Hidden ||
@@ -107,7 +112,7 @@ func TestEachScreenIsThePHPScreen(t *testing.T) {
 			t.Errorf("%s:\n got %+v\nPHP %+v", name, got, php)
 		}
 	}
-	if want := 18; len(lists.All) != want {
+	if want := 19; len(lists.All) != want {
 		t.Errorf("%d list screens, want %d: each needs its row above", len(lists.All), want)
 	}
 }
@@ -142,7 +147,7 @@ func TestTheMenuIsTheScreens(t *testing.T) {
 // the order their first entry comes. The screens not ported yet are left out.
 func TestTheMenuIsInThePHPConsolesOrder(t *testing.T) {
 	want := [][]string{
-		{"", "Dashboard", "Logout delivery", "Users"},
+		{"", "Dashboard", "Logout delivery", "Users", "Clients"},
 		{"Configuration", "Access policy", "Admin tokens", "Attributes", "Authorization model", "Claim mappers",
 			"Directories", "Groups", "Sign-in providers", "Messages", "RADIUS clients", "Relations", "SAML providers", "Inbound SCIM",
 			"Provisioning", "Scopes"},
@@ -253,5 +258,126 @@ func TestMessagesActionsAreThePHPOnes(t *testing.T) {
 		if !slices.Contains(keys, k) {
 			t.Errorf("%q is not among the screen's keys, so no test holds its translation", k)
 		}
+	}
+}
+
+// Clients' actions are EngineClientsTable's, for an operator who may write clients:
+// createClientAction(), "New client", a header action asking for the client id (required),
+// a name, whether it is public (a toggle), the redirect URIs one per line (required, three
+// rows) and an existing secret (a password, not required), each with its helper text, and
+// refused as "Client not created"; toggleEnabledAction() as two, Disable on an enabled
+// client in red and Enable on a disabled one in green, each confirmed under a heading that
+// names the client and its own description; and rotateSecretAction(), orange, on a
+// confidential client only, refused as "Nothing was rotated".
+func TestClientsActionsAreThePHPOnes(t *testing.T) {
+	if len(lists.Clients.Header) != 1 {
+		t.Fatalf("Clients has %d header actions, want New client alone", len(lists.Clients.Header))
+	}
+	h := lists.Clients.Header[0]
+	if h.Key != "create" || h.Label != "New client" || h.Done != "Client created" || h.NotDone != "Client not created" || h.Scope != "clients:write" {
+		t.Errorf("New client is %q %q %q %q %q", h.Key, h.Label, h.Done, h.NotDone, h.Scope)
+	}
+	want := []kit.Field{
+		{Name: "client_id", Label: "Client id", Type: kit.FieldText,
+			Help: "What the application sends as client_id. Settable verbatim, so an imported app keeps its own."},
+		{Name: "display_name", Label: "Display name", Type: kit.FieldText, Optional: true},
+		{Name: "public", Label: "Public client (mobile or SPA)", Type: kit.FieldToggle,
+			Help: "Public clients authenticate with PKCE and get no secret: a secret in a distributable binary is not a secret."},
+		{Name: "redirect_uris", Label: "Redirect URIs (one per line)", Type: kit.FieldTextarea, Rows: 3,
+			Help: "Matched EXACTLY. No wildcards, no trailing-slash tolerance."},
+		{Name: "secret", Label: "Existing secret (optional)", Type: kit.FieldPassword, Optional: true,
+			Help: "Only when migrating an app that already has one. Leave blank to generate."},
+	}
+	if !slices.Equal(h.Fields, want) {
+		t.Errorf("New client asks for\n %+v\nwant\n %+v", h.Fields, want)
+	}
+
+	type shown struct{ key, label, done, notDone, color, heading, description string }
+	rows := []shown{
+		{"disable", "Disable", "Client disabled", "", kit.ColorDanger, "Disable :client",
+			"Every authorization and token request from this client starts failing on the next request. Sessions already issued are not revoked."},
+		{"enable", "Enable", "Client enabled", "", kit.ColorSuccess, "Enable :client",
+			"This client can request authorization and tokens again from the next request."},
+		{"rotate-secret", "Rotate secret", "Secret rotated", "Nothing was rotated", kit.ColorWarning, "Rotate the secret for :client",
+			"The current secret stops working IMMEDIATELY. Any deployment still using it will fail to get tokens until it is updated."},
+	}
+	if len(lists.Clients.Actions) != len(rows) {
+		t.Fatalf("Clients has %d row actions, want %d", len(lists.Clients.Actions), len(rows))
+	}
+	for i, a := range lists.Clients.Actions {
+		got := shown{a.Key, a.Label, a.Done, a.NotDone, a.Color, a.Heading, a.Description}
+		if got != rows[i] || a.Subject != "client" || a.Scope != "clients:write" || len(a.Fields) != 0 || a.When == nil {
+			t.Errorf("action %d is %+v, naming %q, for %q, fields %v; want %+v, naming client, for clients:write, confirmed",
+				i, got, a.Subject, a.Scope, a.Fields, rows[i])
+		}
+	}
+	on, off := models.Client{Enabled: true, ClientType: "confidential"}, models.Client{Enabled: false, ClientType: "public"}
+	for _, c := range []struct {
+		action  int
+		row     models.Client
+		applies bool
+	}{
+		{0, on, true}, {0, off, false}, {1, on, false}, {1, off, true}, {2, on, true}, {2, off, false},
+	} {
+		if got := lists.Clients.Actions[c.action].When(c.row); got != c.applies {
+			t.Errorf("%s applies to %+v: %v, want %v", lists.Clients.Actions[c.action].Key, c.row, got, c.applies)
+		}
+	}
+	if id := lists.Clients.ID(models.Client{ID: "web-app"}); id != "web-app" {
+		t.Errorf("a client is addressed by %q, want its client_id", id)
+	}
+	keys := lists.Clients.Keys()
+	for _, k := range []string{"Client not created", "Nothing was rotated", "Disable :client", "Rotate the secret for :client",
+		"This client can request authorization and tokens again from the next request.", "Existing secret (optional)",
+		"Engine config version is now :version.", "confidential", "public"} {
+		if !slices.Contains(keys, k) {
+			t.Errorf("%q is not among the screen's keys, so no test holds its translation", k)
+		}
+	}
+}
+
+// A public client with PKCE off has no client authentication at all, so the PHP screen
+// colours its PKCE cell red and says why; the database has refused such a client since
+// 0137_public_client_pkce, so no list test can plant one, and the cells are read here.
+func TestAClientAnyoneCanRedeemACodeForIsShownSo(t *testing.T) {
+	logout := "https://rp.test/logout"
+	for _, c := range []struct {
+		client               models.Client
+		pkceTone, pkceHint   string
+		enabledHint, outHint string
+		kindTone, kind, ttl  string
+	}{
+		{models.Client{ID: "spa", ClientType: "public", Enabled: true, RequirePKCE: false, AccessTokenTTL: 300},
+			kit.ToneBad, "Public client with PKCE off: anyone holding the client_id can redeem a code", "Enabled",
+			"No back-channel logout endpoint: this client cannot be told its user signed out", kit.ToneInfo, "public", "300s"},
+		{models.Client{ID: "web", ClientType: "confidential", Enabled: false, RequirePKCE: false, LogoutURI: &logout, AccessTokenTTL: 60},
+			"", "", "Disabled -- rejected on the next request, not the next cache refresh", "", kit.ToneOK, "confidential", "60s"},
+		// A public client with PKCE on proves the code reached the application that asked.
+		{models.Client{ID: "app", ClientType: "public", Enabled: true, RequirePKCE: true, AccessTokenTTL: 300},
+			"", "", "Enabled", "No back-channel logout endpoint: this client cannot be told its user signed out", kit.ToneInfo, "public", "300s"},
+	} {
+		cells := lists.Clients.Cells(c.client)
+		if len(cells) != len(lists.Clients.Columns) {
+			t.Fatalf("%d cells for %d columns", len(cells), len(lists.Clients.Columns))
+		}
+		if cells[3].Tone != c.pkceTone || cells[3].Hint != c.pkceHint {
+			t.Errorf("%s: PKCE is %q %q, want %q %q", c.client.ID, cells[3].Tone, cells[3].Hint, c.pkceTone, c.pkceHint)
+		}
+		if cells[2].Hint != c.enabledHint || cells[2].On != c.client.Enabled {
+			t.Errorf("%s: Enabled is %v %q", c.client.ID, cells[2].On, cells[2].Hint)
+		}
+		if cells[5].Hint != c.outHint || cells[5].On != (c.outHint == "") {
+			t.Errorf("%s: Logout is %v %q", c.client.ID, cells[5].On, cells[5].Hint)
+		}
+		if cells[1].Tone != c.kindTone || !slices.Equal(cells[1].Badges, []string{c.kind}) || !cells[1].Translate {
+			t.Errorf("%s: the type is %+v", c.client.ID, cells[1])
+		}
+		if cells[7].Text != c.ttl {
+			t.Errorf("%s: AT TTL is %q, want %q", c.client.ID, cells[7].Text, c.ttl)
+		}
+	}
+	empty := ""
+	if (models.Client{LogoutURI: &empty}).CanReceiveLogout() {
+		t.Error("an empty logout endpoint can be told of a sign-out")
 	}
 }

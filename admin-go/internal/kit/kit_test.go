@@ -3,6 +3,7 @@ package kit
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,7 +165,7 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 		},
 		"field without a name":  func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(field("", "Email", FieldEmail))} },
 		"field without a label": func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(field("email", "", FieldEmail))} },
-		"field of no type":      func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(field("email", "Email", "password"))} },
+		"field of no type":      func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(field("email", "Email", ""))} },
 		"field named version":   func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(field("version", "V", FieldText))} },
 		"field named back":      func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(field("back", "B", FieldText))} },
 		"field named _token":    func(l *List[struct{}]) { l.Actions = []Action[struct{}]{asking(field("_token", "T", FieldText))} },
@@ -209,6 +210,24 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 			h.Fields = []Field{field("back", "B", FieldText)}
 			l.Header = []HeaderAction{h}
 		},
+		"field of no type the modal has": func(l *List[struct{}]) {
+			l.Actions = []Action[struct{}]{asking(field("when", "When", "date"))}
+		},
+		"text field rows high": func(l *List[struct{}]) {
+			f := field("note", "Note", FieldText)
+			f.Rows = 3
+			l.Actions = []Action[struct{}]{asking(f)}
+		},
+		"text area fewer than no rows high": func(l *List[struct{}]) {
+			f := field("note", "Note", FieldTextarea)
+			f.Rows = -1
+			l.Actions = []Action[struct{}]{asking(f)}
+		},
+		"heading that does not name the row it says it names": func(l *List[struct{}]) {
+			a := act("end")
+			a.Heading, a.Subject = "End the session", "session"
+			l.Actions = []Action[struct{}]{a}
+		},
 	} {
 		l := good
 		l.ID = func(struct{}) string { return "x" }
@@ -223,7 +242,17 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 	note.Max, note.Default = 3, "abc"
 	quiet := act("restore")
 	quiet.Color = ColorGray
-	withAction.Actions = []Action[struct{}]{act("end"), asking(field("email", "Email", FieldEmail), note), quiet}
+	named := act("disable")
+	named.Color, named.Heading, named.Subject, named.Description = ColorDanger, "Disable :client", "client", "It stops."
+	back, rotate := act("enable"), act("rotate")
+	back.Color, rotate.Color = ColorSuccess, ColorWarning
+	uris := field("uris", "URIs", FieldTextarea)
+	uris.Rows = 3
+	secret := field("secret", "Secret", FieldPassword)
+	secret.Optional = true
+	register := asking(field("public", "Public", FieldToggle), uris, secret)
+	register.Key = "register"
+	withAction.Actions = []Action[struct{}]{act("end"), asking(field("email", "Email", FieldEmail), note), quiet, named, back, rotate, register}
 	// A header action may share a row action's key: their addresses differ.
 	withAction.Header = []HeaderAction{head("end"), head("reword")}
 	if err := withAction.Check(); err != nil {
@@ -236,7 +265,7 @@ func field(name, label, kind string) Field { return Field{Name: name, Label: lab
 func act(key string) Action[struct{}] {
 	return Action[struct{}]{
 		Key: key, Label: "End", Done: "Ended", Scope: "users:write",
-		Do: func(context.Context, *engine.Client, struct{}, Input) error { return nil },
+		Do: func(context.Context, *engine.Client, struct{}, Input) (Outcome, error) { return Outcome{}, nil },
 	}
 }
 
@@ -252,7 +281,7 @@ func head(key string) HeaderAction {
 	return HeaderAction{
 		Key: key, Label: "Reword", Done: "Reworded", Scope: "organizations:write",
 		Fields: []Field{field("text", "Says", FieldTextarea)},
-		Do:     func(context.Context, *engine.Client, Input) error { return nil },
+		Do:     func(context.Context, *engine.Client, Input) (Outcome, error) { return Outcome{}, nil },
 	}
 }
 
@@ -288,6 +317,36 @@ func TestAnActionChecksWhatWasTyped(t *testing.T) {
 	}
 }
 
+// A field that is not required may be left empty, and is still checked when it is not; a
+// toggle is never required, and is on only as a checkbox sends it, "1": anything else is
+// off.
+func TestAnOptionalFieldAndAToggle(t *testing.T) {
+	name := field("name", "Display name", FieldText)
+	name.Optional, name.Max = true, 3
+	fields := []Field{name, field("public", "Public", FieldToggle)}
+	ctx := context.Background()
+	for _, c := range []struct {
+		form         map[string]string
+		name, public string
+	}{
+		{map[string]string{}, "", ""},
+		{map[string]string{"name": "  ", "public": "1"}, "", "1"},
+		{map[string]string{"name": "Ann", "public": " 1 "}, "Ann", "1"},
+		{map[string]string{"public": "on"}, "", ""},
+		{map[string]string{"public": "true"}, "", ""},
+		{map[string]string{"public": "0"}, "", ""},
+	} {
+		in, err := input(ctx, fields, c.form)
+		if err != nil || len(in) != 2 || in["name"] != c.name || in["public"] != c.public {
+			t.Errorf("%v gives %v, %v; want name %q and public %q", c.form, in, err, c.name, c.public)
+		}
+	}
+	_, err := input(ctx, fields, map[string]string{"name": "Anna"})
+	if refused, ok := err.(*Refused); !ok || refused.Detail != "The display name field must not be greater than 3 characters." {
+		t.Errorf("an optional field too long is %v", err)
+	}
+}
+
 // Keys holds every word a screen's actions show: the labels, what each says when done, and
 // each field's label and help.
 func TestAListsKeysHoldItsActionsWords(t *testing.T) {
@@ -300,6 +359,45 @@ func TestAListsKeysHoldItsActionsWords(t *testing.T) {
 	for _, want := range []string{"End", "Ended", "Email", "Reword", "Reworded", "Says", "Plain text."} {
 		if !strings.Contains("|"+keys+"|", "|"+want+"|") {
 			t.Errorf("keys %q lack %q", keys, want)
+		}
+	}
+
+	// And what a confirmation says above its button, and under what a refusal is told; an
+	// action that says none of it adds no empty key.
+	named := act("disable")
+	named.Heading, named.Subject, named.Description, named.NotDone = "Disable :client", "client", "It stops.", "Not disabled"
+	h.NotDone = "Not reworded"
+	l = List[struct{}]{Title: "T", Empty: "E", Actions: []Action[struct{}]{named, act("end")}, Header: []HeaderAction{h}}
+	all := l.Keys()
+	for _, want := range []string{"Disable :client", "It stops.", "Not disabled", "Not reworded"} {
+		if !slices.Contains(all, want) {
+			t.Errorf("keys %q lack %q", all, want)
+		}
+	}
+	if slices.Contains(all, "") {
+		t.Errorf("keys %q hold an empty one", all)
+	}
+}
+
+// A cell of many badges shows its first Limit and the rest on request, counted; one within
+// its limit, or with none, shows them all and offers nothing more.
+func TestACellShowsItsFirstBadgesAndTheRestOnRequest(t *testing.T) {
+	for _, c := range []struct {
+		badges     []string
+		limit      int
+		head, tail []string
+	}{
+		{[]string{"a", "b", "c"}, 1, []string{"a"}, []string{"b", "c"}},
+		{[]string{"a", "b"}, 1, []string{"a"}, []string{"b"}},
+		{[]string{"a"}, 1, []string{"a"}, nil},
+		{[]string{"a", "b", "c"}, 3, []string{"a", "b", "c"}, nil},
+		{[]string{"a", "b", "c"}, 0, []string{"a", "b", "c"}, nil},
+		{nil, 1, []string{}, nil},
+	} {
+		cell := Badges(c.badges...).Limited(c.limit)
+		if !slices.Equal(cell.Head(), c.head) || !slices.Equal(cell.Tail(), c.tail) || cell.More() != int64(len(c.tail)) {
+			t.Errorf("%v limited to %d: %v, then %v (%d more); want %v, then %v",
+				c.badges, c.limit, cell.Head(), cell.Tail(), cell.More(), c.head, c.tail)
 		}
 	}
 }

@@ -16,6 +16,7 @@
   --panel: #FFFFFF;
   --accent: #C8102E;
   --ok: #1E7A46; --ok-bg: #E7F3EC; --warn: #8A5A00; --warn-bg: #FBF1DC; --bad: #B0102A; --bad-bg: #FBE9EC;
+  --info: #1F5FAD; --info-bg: #E8F0FA;
   --btn-bg: #21201C; --btn-text: #FDFDFC; --btn-hover: #3A3934;
   --sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --arabic: "Noto Sans Arabic", "Geeza Pro", "SF Arabic", Tahoma, system-ui, sans-serif;
@@ -30,6 +31,7 @@
     --line: #222221; --line-2: #3B3A37;
     --panel: #111110;
     --ok: #6FD09A; --ok-bg: #12261A; --warn: #E8B455; --warn-bg: #2A2110; --bad: #F07A8C; --bad-bg: #2B1216;
+    --info: #7EB0F0; --info-bg: #111C2B;
     --btn-bg: #EEEEEC; --btn-text: #0A0A09; --btn-hover: #D6D5D1;
     color-scheme: dark;
   }
@@ -130,6 +132,18 @@ table.list { width: 100%; border-collapse: collapse; }
 .badge.ok { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
 .badge.warn { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
 .badge.bad { color: var(--bad); background: var(--bad-bg); border-color: transparent; }
+.badge.info { color: var(--info); background: var(--info-bg); border-color: transparent; }
+
+/* the badges past a list's limit, opened by the operator as Filament's expandable list is */
+.more summary { width: fit-content; margin-block: 2px; font-size: 13px; color: var(--text-2); cursor: pointer; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.more .to-close, .more[open] .to-open { display: none; }
+.more[open] .to-close { display: inline; }
+
+/* a secret shown once: one click takes the whole of it */
+.notice code.secret { display: inline-block; padding: 2px 6px; font: 13px/1.5 var(--mono); background: var(--panel);
+  border: 1px solid var(--line-2); user-select: all; word-break: break-all; }
 
 .pager { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
 
@@ -139,10 +153,16 @@ table.list { width: 100%; border-collapse: collapse; }
 .list td.acts .act ~ .act { margin-inline-start: 14px; }
 .act { border: 0; padding: 0; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .act.bad { color: var(--bad); }
+.act.ok { color: var(--ok); }
+.act.warn { color: var(--warn); }
 .act.gray { color: var(--text-2); }
 .act:hover { text-decoration: underline; text-underline-offset: 3px; }
 .btn-bad { background: var(--bad); border-color: var(--bad); color: var(--btn-text); }
 .btn-bad:hover { background: var(--bad); border-color: var(--bad); filter: brightness(1.1); }
+.btn-ok { background: var(--ok); border-color: var(--ok); color: var(--btn-text); }
+.btn-ok:hover { background: var(--ok); border-color: var(--ok); filter: brightness(1.1); }
+.btn-warn { background: var(--warn); border-color: var(--warn); color: var(--btn-text); }
+.btn-warn:hover { background: var(--warn); border-color: var(--warn); filter: brightness(1.1); }
 .confirm { width: min(420px, calc(100% - 32px)); margin: auto; padding: 24px; border: 1px solid var(--line-2);
   background: var(--panel); color: var(--text); text-align: start; white-space: normal; }
 .confirm::backdrop { background: rgb(10 10 9 / .45); }

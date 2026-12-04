@@ -87,6 +87,7 @@ func PlantOrganisation(t testing.TB, m *sql.DB) string {
 	}
 	t.Cleanup(func() {
 		for _, q := range []string{
+			`delete from core.clients where org_id = $1::uuid`,
 			`delete from core.groups where org_id = $1::uuid`,
 			`delete from core.users where org_id = $1::uuid`,
 			`delete from core.organizations where id = $1::uuid`,
@@ -156,6 +157,51 @@ func PlantMessage(t testing.TB, m *sql.DB, org, locale, key, body string) string
 		t.Fatalf("planting a message: %v", err)
 	}
 	return locale + "/" + key
+}
+
+// Client is an application to plant: confidential unless Public, enabled unless Disabled,
+// requiring PKCE unless NoPKCE, with the redirect URIs and the back-channel logout endpoint
+// given, and designated for the Admin API when AdminAPI.
+type Client struct {
+	Name                     string
+	Public, Disabled, NoPKCE bool
+	AdminAPI                 bool
+	RedirectURIs             []string
+	LogoutURI                string
+	IDTokenAlg               string
+	AccessTokenTTL           int
+}
+
+// PlantClient plants c in the organisation and returns its client_id, made unique to the
+// test. The organisation's removal takes it with it. A confidential client's secret hash is
+// SecretHash of "planted".
+func PlantClient(t testing.TB, m *sql.DB, org string, c Client) string {
+	t.Helper()
+	id := "console-go-client-" + tag()
+	kind, hash := "confidential", SecretHash("planted")
+	if c.Public {
+		kind, hash = "public", ""
+	}
+	alg, ttl := c.IDTokenAlg, c.AccessTokenTTL
+	if alg == "" {
+		alg = "ES256"
+	}
+	if ttl == 0 {
+		ttl = 300
+	}
+	if _, err := m.Exec(`insert into core.clients (client_id, org_id, display_name, client_type, client_secret_hash, enabled,
+			require_pkce, admin_api, backchannel_logout_uri, id_token_signed_alg, access_token_ttl_s, token_endpoint_auth_method)
+		values ($1, $2::uuid, $3, $4, nullif($5, ''), $6, $7, $8, nullif($9, ''), $10, $11,
+			case when $4 = 'public' then 'none' else 'client_secret_post' end)`,
+		id, org, c.Name, kind, hash, !c.Disabled, !c.NoPKCE, c.AdminAPI, c.LogoutURI, alg, ttl); err != nil {
+		t.Fatalf("planting a client: %v", err)
+	}
+	for _, u := range c.RedirectURIs {
+		if _, err := m.Exec(`insert into core.client_redirect_uris (client_id, redirect_uri) values ($1, $2)`, id, u); err != nil {
+			t.Fatalf("planting a client's redirect URI: %v", err)
+		}
+	}
+	return id
 }
 
 // NestGroup puts the group child inside parent.

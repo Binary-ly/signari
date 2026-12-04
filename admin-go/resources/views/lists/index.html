@@ -3,6 +3,14 @@
 {{define "title"}}<title>{{T .Title}} · Signari</title>{{end}}
 
 {{define "content"}}
+{{/* A secret the engine made, shown this once: the page is not kept, and nothing else holds it. */}}
+{{with .Revealed}}
+<div class="notice ok" role="status">
+  <strong>{{T .Notice}}</strong>
+  <p>{{T "Copy this now — it is stored only as a hash and cannot be shown again:"}}</p>
+  <p><code class="secret" dir="ltr">{{.Secret}}</code></p>
+</div>
+{{end}}
 <div class="page-head">
   <div>
     <h1>{{T .Title}}</h1>
@@ -65,8 +73,9 @@
       {{range $c := .Cells}}
         <td{{if eq .Kind "number"}} class="num"{{end}}{{with .Hint}} title="{{T .}}"{{end}}>
           {{if eq .Kind "time"}}<time datetime="{{.Time}}" dir="ltr"{{with .Tone}} class="{{.}}"{{end}}>{{.When}}</time>
-          {{else if eq .Kind "bool"}}{{if .On}}{{T "Yes"}}{{else}}<span class="faint">{{T "No"}}</span>{{end}}
-          {{else if eq .Kind "badges"}}{{range .Badges}}<span class="badge{{with $c.Tone}} {{.}}{{end}}"><bdi>{{if $c.Translate}}{{T .}}{{else}}{{.}}{{end}}</bdi></span> {{else}}<span class="faint">—</span>{{end}}
+          {{else if eq .Kind "bool"}}{{if .On}}{{with .Tone}}<span class="{{.}}">{{T "Yes"}}</span>{{else}}{{T "Yes"}}{{end}}{{else}}<span class="{{with .Tone}}{{.}}{{else}}faint{{end}}">{{T "No"}}</span>{{end}}
+          {{else if eq .Kind "badges"}}{{range .Head}}<span class="badge{{with $c.Tone}} {{.}}{{end}}"><bdi>{{if $c.Translate}}{{T .}}{{else}}{{.}}{{end}}</bdi></span> {{else}}<span class="faint">—</span>{{end}}
+          {{with .Tail}}<details class="more"><summary><span class="to-open">{{choice "Show :count more" $c.More}}</span><span class="to-close">{{choice "Show :count less" $c.More}}</span></summary>{{range .}}<span class="badge{{with $c.Tone}} {{.}}{{end}}"><bdi>{{if $c.Translate}}{{T .}}{{else}}{{.}}{{end}}</bdi></span> {{end}}</details>{{end}}
           {{else if .Text}}<bdi{{with .Tone}} class="{{.}}"{{end}}{{with .Title}} title="{{.}}"{{end}}>{{if .Translate}}{{T .Text}}{{else}}{{.Text}}{{end}}</bdi>
           {{else if .Missing}}<span class="faint">{{T .Missing}}</span>
           {{else}}<span class="faint">—</span>{{end}}
@@ -77,7 +86,7 @@
       {{if $.Acts}}
         <td class="acts">
         {{range .Actions}}
-          <button type="button" class="act{{if eq .Color "danger"}} bad{{else if eq .Color "gray"}} gray{{end}}" popovertarget="{{.ID}}">{{T .Label}}</button>
+          <button type="button" class="act{{if eq .Color "danger"}} bad{{else if eq .Color "success"}} ok{{else if eq .Color "warning"}} warn{{else if eq .Color "gray"}} gray{{end}}" popovertarget="{{.ID}}">{{T .Label}}</button>
           {{template "modal" .}}
         {{end}}
         </td>
@@ -104,30 +113,35 @@
 
 {{define "modal"}}
 {{/* Filament's modal, as a popover: no script, and Escape or a click outside cancels it.
-     An action with fields asks for them, with their help under each; one without asks
-     whether to go on, as requiresConfirmation() does. Its submit button is red for a
-     danger action and the panel's own colour otherwise, a gray one's included, as
-     Filament's is. The form carries the version the page was shown at. */}}
+     Its heading is the action's own, naming the row, or its label. An action with fields
+     asks for them, with their help under each; one without says what it will do, or asks
+     whether to go on, as requiresConfirmation() does. Its submit button is in the action's
+     colour, and the panel's own for a gray one, as Filament's is. The form carries the
+     version the page was shown at. */}}
 {{$a := .}}
 <div class="confirm" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
-  <h2 id="{{.ID}}-h">{{T .Label}}</h2>
-  {{if not .Fields}}<p>{{T "Are you sure you would like to do this?"}}</p>{{end}}
+  <h2 id="{{.ID}}-h">{{if .Heading}}{{Tr .Heading .Subject .Of}}{{else}}{{T .Label}}{{end}}</h2>
+  {{if .Description}}<p>{{T .Description}}</p>{{else if not .Fields}}<p>{{T "Are you sure you would like to do this?"}}</p>{{end}}
   <form method="post" action="{{.Href}}">{{csrfField}}
     <input type="hidden" name="version" value="{{.Version}}">
     <input type="hidden" name="back" value="{{.Back}}">
     {{range .Fields}}{{$id := printf "%s-%s" $a.ID .Name}}
     <div class="ask">
-      <label for="{{$id}}">{{T .Label}}<span class="req" aria-hidden="true">*</span></label>
-      {{if eq .Type "textarea"}}
-      <textarea class="field" name="{{.Name}}" id="{{$id}}" rows="4" required{{if .Max}} maxlength="{{.Max}}"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>{{.Default}}</textarea>
+      {{if eq .Type "checkbox"}}
+      <label class="check" for="{{$id}}"><input type="checkbox" name="{{.Name}}" id="{{$id}}" value="1"{{if .Default}} checked{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}> {{T .Label}}</label>
       {{else}}
-      <input class="field" type="{{.Type}}" name="{{.Name}}" id="{{$id}}"{{with .Default}} value="{{.}}"{{end}} required autocomplete="off"{{if .Max}} maxlength="{{.Max}}"{{end}}{{if eq .Type "email"}} dir="ltr"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>
+      <label for="{{$id}}">{{T .Label}}{{if not .Optional}}<span class="req" aria-hidden="true">*</span>{{end}}</label>
+      {{if eq .Type "textarea"}}
+      <textarea class="field" name="{{.Name}}" id="{{$id}}" rows="{{or .Rows 4}}"{{if not .Optional}} required{{end}}{{if .Max}} maxlength="{{.Max}}"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>{{.Default}}</textarea>
+      {{else}}
+      <input class="field" type="{{.Type}}" name="{{.Name}}" id="{{$id}}"{{with .Default}} value="{{.}}"{{end}}{{if not .Optional}} required{{end}} autocomplete="{{if eq .Type "password"}}new-password{{else}}off{{end}}"{{if .Max}} maxlength="{{.Max}}"{{end}}{{if or (eq .Type "email") (eq .Type "password")}} dir="ltr"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>
+      {{end}}
       {{end}}
       {{with .Help}}<span class="help" id="{{$id}}-help">{{T .}}</span>{{end}}
     </div>
     {{end}}
     <button type="button" class="btn btn-quiet" popovertarget="{{.ID}}" popovertargetaction="hide">{{T "Cancel"}}</button>
-    <button type="submit" class="btn{{if eq .Color "danger"}} btn-bad{{end}}">{{if .Fields}}{{T "Submit"}}{{else}}{{T "Confirm"}}{{end}}</button>
+    <button type="submit" class="btn{{if eq .Color "danger"}} btn-bad{{else if eq .Color "success"}} btn-ok{{else if eq .Color "warning"}} btn-warn{{end}}">{{if .Fields}}{{T "Submit"}}{{else}}{{T "Confirm"}}{{end}}</button>
   </form>
 </div>
 {{end}}

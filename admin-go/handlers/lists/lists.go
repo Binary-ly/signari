@@ -3,11 +3,16 @@
 // order, empty states, role and record actions. internal/kit does the rest the same way
 // for each.
 //
-// The actions here write through the Admin API: Sessions' "End session", Groups' "Add a
-// member" and "Remove a member", and Messages' "Reword a message" and "Use the
-// catalogue's".
+// The actions here write through the Admin API: Clients' "New client", "Disable",
+// "Enable" and "Rotate secret", Sessions' "End session", Groups' "Add a member" and
+// "Remove a member", and Messages' "Reword a message" and "Use the catalogue's".
 //
-// Two differences from the PHP console, on purpose. A user manager delegated over groups
+// An action is offered only to an operator whose roles let the engine make it; the PHP
+// console showed Clients' to every reader, and the engine refused them. A client's secret
+// is shown on the page that answers its action, never flashed through the session, and it
+// is selected with a click rather than copied by a button, as the console runs no script.
+//
+// Two more differences from the PHP console, on purpose. A user manager delegated over groups
 // sees only those groups' members' sessions, as they see only those members on the Users
 // screen, and so can end only theirs; the PHP screen showed them the whole organisation's,
 // and the engine refused the rest. And a member is found by their address whatever its
@@ -111,9 +116,9 @@ var Sessions = kit.List[models.Session]{
 		Key: "end", Label: "End session", Done: "Session ended", Scope: UsersWrite,
 		When:  func(s models.Session) bool { return s.IsLive },
 		Color: kit.ColorDanger,
-		Do: func(ctx context.Context, api *engine.Client, s models.Session, _ kit.Input) error {
+		Do: func(ctx context.Context, api *engine.Client, s models.Session, _ kit.Input) (kit.Outcome, error) {
 			_, err := api.EndSession(ctx, s.ID)
-			return err
+			return kit.Outcome{}, err
 		},
 	}},
 }
@@ -158,17 +163,17 @@ func member(key, label, done string, add bool) kit.Action[models.Group] {
 	return kit.Action[models.Group]{
 		Key: key, Label: label, Done: done, Scope: GroupsWrite,
 		Fields: []kit.Field{{Name: "email", Label: "Email", Type: kit.FieldEmail}},
-		Do: func(ctx context.Context, api *engine.Client, g models.Group, in kit.Input) error {
+		Do: func(ctx context.Context, api *engine.Client, g models.Group, in kit.Input) (kit.Outcome, error) {
 			person, err := model.Query[models.User]().WhereRaw("lower(email) = lower(?)", in["email"]).First(ctx)
 			var none *db.NotFoundError
 			switch {
 			case errors.As(err, &none):
-				return &kit.Refused{Notice: nobody}
+				return kit.Outcome{}, &kit.Refused{Notice: nobody}
 			case err != nil:
-				return err
+				return kit.Outcome{}, err
 			}
 			_, err = api.SetGroupMember(ctx, g.ID, person.ID, add)
-			return err
+			return kit.Outcome{}, err
 		},
 	}
 }
@@ -198,25 +203,25 @@ var OrgMessages = kit.List[models.OrgMessage]{
 			{Name: "key", Label: "Message", Type: kit.FieldText, Help: "Its key: `signari i18n keys` prints every one."},
 			{Name: "text", Label: "Says", Type: kit.FieldTextarea, Max: 2000, Help: "Plain text. Markup is shown as text."},
 		},
-		Do: func(ctx context.Context, api *engine.Client, in kit.Input) error {
+		Do: func(ctx context.Context, api *engine.Client, in kit.Input) (kit.Outcome, error) {
 			org, err := organisation(ctx)
 			if err != nil {
-				return err
+				return kit.Outcome{}, err
 			}
 			_, err = api.SetMessage(ctx, org, in["locale"], in["key"], in["text"])
-			return err
+			return kit.Outcome{}, err
 		},
 	}},
 	Actions: []kit.Action[models.OrgMessage]{{
 		Key: "remove", Label: "Use the catalogue's", Done: "Message restored", Scope: OrganizationsWrite,
 		Color: kit.ColorGray,
-		Do: func(ctx context.Context, api *engine.Client, m models.OrgMessage, _ kit.Input) error {
+		Do: func(ctx context.Context, api *engine.Client, m models.OrgMessage, _ kit.Input) (kit.Outcome, error) {
 			org, err := organisation(ctx)
 			if err != nil {
-				return err
+				return kit.Outcome{}, err
 			}
 			_, err = api.RemoveMessage(ctx, org, m.Locale, m.Key)
-			return err
+			return kit.Outcome{}, err
 		},
 	}},
 }
@@ -652,7 +657,7 @@ type Screen interface {
 
 // All are the list screens.
 var All = []Screen{
-	AuditEvents, Sessions, Groups, OrgMessages, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
+	Clients, AuditEvents, Sessions, Groups, OrgMessages, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
 	AccessPolicies, AdminTokens, AuthorizationModels, IdentityProviders, LogoutDeliveries, RadiusClients, Relations,
 	SamlProviders, ScimTargets,
 }
@@ -671,6 +676,7 @@ var Menu = []kit.Group{
 		{Key: home.Key, Href: "/", Label: "Dashboard"},
 		{Key: LogoutDeliveries.Key, Label: "Logout delivery", Scope: LogoutDeliveries.Scope, Count: Parked},
 		{Key: "users", Label: "Users", Scope: users.Scope},
+		item(Clients),
 	}},
 	{Label: "Configuration", Items: []kit.Item{
 		item(AccessPolicies), item(AdminTokens), item(Attributes), item(AuthorizationModels), item(ClaimMappers),

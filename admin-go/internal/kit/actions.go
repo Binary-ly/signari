@@ -135,6 +135,7 @@ type Field struct {
 const (
 	FieldText     = "text"
 	FieldEmail    = "email"
+	FieldURL      = "url"
 	FieldTextarea = "textarea"
 	FieldToggle   = "checkbox"
 	FieldPassword = "password"
@@ -216,13 +217,14 @@ const (
 const (
 	MsgRequired = "The :attribute field is required."
 	MsgEmail    = "The :attribute field must be a valid email address."
+	MsgURL      = "The :attribute field must be a valid URL."
 	MsgMax      = "The :attribute field must not be greater than :max characters."
 	MsgMin      = "The :attribute field must be at least :min characters."
 	MsgIn       = "The selected :attribute is invalid."
 )
 
 // Messages are what the actions say from Go, for the test that each has a translation.
-var Messages = []string{MsgGone, MsgSecret, MsgMore, MsgLess, MsgRequired, MsgEmail, MsgMax, MsgMin, MsgIn}
+var Messages = []string{MsgGone, MsgSecret, MsgMore, MsgLess, MsgRequired, MsgEmail, MsgURL, MsgMax, MsgMin, MsgIn}
 
 // offered are the actions the operator may use on this screen's rows.
 func (l List[T]) offered(ctx context.Context) []Action[T] {
@@ -331,6 +333,8 @@ func input(ctx context.Context, fields []Field, choices []Option, form map[strin
 			says = locale.Message(ctx, MsgRequired, attribute)
 		case f.Type == FieldEmail && !isEmail(value):
 			says = locale.Message(ctx, MsgEmail, attribute)
+		case f.Type == FieldURL && !isURL(value):
+			says = locale.Message(ctx, MsgURL, attribute)
 		case f.Type == FieldSelect && !slices.ContainsFunc(choices, func(o Option) bool { return o.Value == value }):
 			says = locale.Message(ctx, MsgIn, attribute)
 		case f.Max > 0 && utf8.RuneCountInString(value) > f.Max:
@@ -352,6 +356,25 @@ func input(ctx context.Context, fields []Field, choices []Option, form map[strin
 func isEmail(s string) bool {
 	a, err := mail.ParseAddress(s)
 	return err == nil && a.Address == s
+}
+
+// isURL reports whether s is an absolute address with a scheme and a host, as Laravel's
+// url rule asks of Filament's url() field. Which scheme the address may use is the
+// engine's to say: it refuses anything but https for a page people sign in on, and says
+// why.
+func isURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme != "" && u.Host != "" && !strings.ContainsAny(s, " \t\r\n")
+}
+
+// Bind is the form a page posted, by name, as bind reads an action's.
+func Bind(r *web.Request) (map[string]string, error) { return bind(r) }
+
+// Check is what was typed into fields, trimmed and checked as an action's are: a
+// *Refused, saying what is wrong with the first field that is wrong, for a form that is
+// not right.
+func Check(ctx context.Context, fields []Field, form map[string]string) (Input, error) {
+	return input(ctx, fields, nil, form)
 }
 
 // Routes registers the screen's address and its actions'.

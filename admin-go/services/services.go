@@ -23,6 +23,11 @@ type Services struct {
 	// SignIn signs operators in through Signari. Not Configured when SIGNARI_ISSUER or
 	// SIGNARI_CONSOLE_CLIENT_ID is unset, and then no one can sign in.
 	SignIn *signin.Client
+	// AdminToken is SIGNARI_ADMIN_TOKEN, the deployment's own Admin API token, which the
+	// break-glass account writes with, and every operator on a console with no Signari
+	// sign-in. The engine records each change made with it as break-glass. Empty when
+	// unset, and then such an operator can read but not write.
+	AdminToken string
 }
 
 // New builds the services from the environment.
@@ -48,7 +53,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		}
 	}
 
-	return Services{SignIn: client}
+	return Services{SignIn: client, AdminToken: env.String("SIGNARI_ADMIN_TOKEN", "")}
 }
 
 // From reads the services from a request's or the application's context.

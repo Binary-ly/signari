@@ -7,16 +7,18 @@ import (
 	"maps"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
-	"go.laravel.com/session"
 
+	"signari.dev/console/commands"
 	"signari.dev/console/handlers/lists"
 	"signari.dev/console/internal/headers"
 	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/locale"
 	"signari.dev/console/internal/operator"
+	"signari.dev/console/models"
 	"signari.dev/console/resources"
 	"signari.dev/console/routes"
 	"signari.dev/console/services"
@@ -26,14 +28,6 @@ import (
 // signari_admin owns. It is not the PHP console's sessions table, so both consoles can
 // run against one database until the cutover.
 const SessionTable = "console_sessions"
-
-// Migrations are the console's own tables. Laravel records them in admin.migrations, the
-// table the PHP console's migrations are recorded in too: the names never collide, and
-// neither console's migrate touches the other's rows. Never run migrate:fresh against a
-// shared database: it drops every table in schema admin, the PHP console's included.
-var Migrations = []db.Migration{
-	{Name: "2026_12_03_000000_create_console_sessions_table", Run: session.CreateTable},
-}
 
 // Options are the console's application options, for main and for the tests alike.
 func Options() laravel.Options {
@@ -58,13 +52,30 @@ func Options() laravel.Options {
 			// Every connection names schema admin first: the console's own tables live there.
 			// The engine's views are always named in full, as core_v1.users.
 			cfg.Database.Init = append(cfg.Database.Init, "set search_path to admin")
+			// The limits on guessing a password or a code count in the database, so every
+			// instance of the console counts the same attempts and a restart forgets none.
+			// The tables are the console's own (Migrations says why). CACHE_STORE, when set,
+			// decides.
+			if env.String("CACHE_STORE", "") == "" {
+				cfg.Cache.Store = "database"
+			}
+			if env.String("DB_CACHE_TABLE", "") == "" {
+				cfg.Cache.Table = "console_cache"
+			}
+			if env.String("DB_CACHE_LOCK_TABLE", "") == "" {
+				cfg.Cache.LockTable = "console_cache_locks"
+			}
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			// First of all, so every response carries the headers: a 404, the health check,
 			// and the framework's own refusals before routing, an untrusted Host among them.
 			m.Global.Prepend(headers.Secure{})
 			m.Web.Append(locale.Middleware{})
+			// The console's own accounts, signed in with a password and a code: read afresh
+			// on every request, and signed out when their password changes.
+			m.Web.Append(auth.Session[models.Operator]{})
 		},
+		Commands:   []laravel.Command{&commands.OperatorCreate{}, &commands.ReadModelSmoke{}, &commands.VerifyBoundary{}},
 		Services:   laravel.BuildServices(services.New),
 		Migrations: Migrations,
 		Views:      resources.Views,

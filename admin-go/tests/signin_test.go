@@ -202,10 +202,5 @@ func TestSignariUnreachableIsSaidNotHidden(t *testing.T) {
 	client.Get("/users").AssertServiceUnavailable().AssertSee(operator.MsgUnreachable)
 }
 
-func TestWithoutSignariSignInNobodyGetsIn(t *testing.T) {
-	client := spiketest.App(t, nil, nil)
-
-	client.Get("/sign-in").AssertOK().AssertSee(operator.MsgUnconfigured).AssertDontSee("/signari/redirect")
-	client.Get("/signari/redirect").AssertNotFound()
-	client.Get("/users").AssertRedirect("/sign-in")
-}
+// Without Signari sign-in, the page is the password form alone: breakglass_test.go's
+// TestWithoutSignariSignInEveryAccountSignsInWithAPasswordAndACode.

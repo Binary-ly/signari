@@ -1,4 +1,5 @@
-// Package operator is who is signed in to the console, as Signari says on each request.
+// Package operator is who is signed in to the console, as Signari says on each request, or
+// the console's own account signed in with a password and a code (package breakglass).
 //
 // It is the Go twin of the PHP console's EnsureSignariSession and EnsureSecondFactor
 // middleware and of SignariSignIn::may. Signing in keeps the person's tokens in their
@@ -15,6 +16,7 @@
 package operator
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"html/template"
@@ -22,8 +24,10 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/web"
@@ -31,6 +35,7 @@ import (
 	"signari.dev/console/internal/engine"
 	"signari.dev/console/internal/locale"
 	"signari.dev/console/internal/signin"
+	"signari.dev/console/models"
 	"signari.dev/console/services"
 )
 
@@ -45,18 +50,17 @@ const (
 
 // What the console says to the person, English keys of the language catalogues.
 const (
-	MsgEnded        = "Your Signari sign-in has ended. Sign in again."
-	MsgNoRole       = "You hold no administrative role in Signari."
-	MsgUnreachable  = "Signari cannot be reached to confirm your sign-in. Try again shortly."
-	MsgNotSignedIn  = "Signari did not sign you in. Start again."
-	MsgNotStarted   = "That sign-in was not started here, or was already used. Start again."
-	MsgNotAPerson   = "Signari did not sign a person in to administer with."
-	MsgRefused      = "Signari refused the sign-in (:error)."
-	MsgUnconfigured = "Sign-in through Signari is not set up for this console."
+	MsgEnded       = "Your Signari sign-in has ended. Sign in again."
+	MsgNoRole      = "You hold no administrative role in Signari."
+	MsgUnreachable = "Signari cannot be reached to confirm your sign-in. Try again shortly."
+	MsgNotSignedIn = "Signari did not sign you in. Start again."
+	MsgNotStarted  = "That sign-in was not started here, or was already used. Start again."
+	MsgNotAPerson  = "Signari did not sign a person in to administer with."
+	MsgRefused     = "Signari refused the sign-in (:error)."
 )
 
 // Messages lists every message above, for the test that each has a translation.
-var Messages = []string{MsgEnded, MsgNoRole, MsgUnreachable, MsgNotSignedIn, MsgNotStarted, MsgNotAPerson, MsgRefused, MsgUnconfigured}
+var Messages = []string{MsgEnded, MsgNoRole, MsgUnreachable, MsgNotSignedIn, MsgNotStarted, MsgNotAPerson, MsgRefused}
 
 // leeway is how close to expiry a token is refreshed, so a request does not carry a token
 // that dies under it.
@@ -71,15 +75,29 @@ type kept struct {
 
 type meKey struct{}
 
+type localKey struct{}
+
 // From is the person Require confirmed for this request.
 func From(ctx context.Context) (signin.Me, bool) {
 	me, ok := ctx.Value(meKey{}).(signin.Me)
 	return me, ok
 }
 
+// Local is the console's own account signed in on this request with a password and a
+// code: the break-glass account, or any account on a console with no Signari sign-in. Nil
+// for a person signed in through Signari, and for nobody.
+func Local(ctx context.Context) *models.Operator {
+	op, _ := ctx.Value(localKey{}).(*models.Operator)
+	return op
+}
+
 // May reports whether the person may use a screen that needs scope: the roles the engine
-// named on this request.
+// named on this request. An account of the console's own may use every screen, as the PHP
+// console's may() says: the token it writes with decides what it may change.
 func May(ctx context.Context, scope string) bool {
+	if Local(ctx) != nil {
+		return true
+	}
 	me, ok := From(ctx)
 	return ok && slices.Contains(me.Scopes, scope)
 }
@@ -97,6 +115,9 @@ func Delegated(ctx context.Context, scope string) []string {
 func Funcs(ctx context.Context) template.FuncMap {
 	return template.FuncMap{
 		"operator": func() string {
+			if op := Local(ctx); op != nil {
+				return cmp.Or(op.Name, op.Email)
+			}
 			if me, ok := From(ctx); ok {
 				return me.Label()
 			}
@@ -112,12 +133,21 @@ func Funcs(ctx context.Context) template.FuncMap {
 // audit trail. The PHP console sends its own user's number there; this console keeps no
 // users of its own, so it names the person by their Signari ID, never by an address.
 func Engine(r *web.Request) (*engine.Client, error) {
+	client := services.From(r.Context()).SignIn
+	// An account of the console's own writes with the deployment's token, which the
+	// engine records as break-glass, naming the account as the PHP console names it.
+	if op := Local(r.Context()); op != nil {
+		token := services.From(r.Context()).AdminToken
+		if token == "" {
+			return nil, &engine.Refusal{Key: engine.MsgNoToken}
+		}
+		return engine.New(client.AdminURL, client.Admin(), token, "console-user:"+strconv.FormatInt(op.ID, 10)), nil
+	}
 	token, err := accessToken(r)
 	if err != nil {
 		return nil, &engine.Refusal{Key: engine.MsgSignedOut, Err: err}
 	}
 	me, _ := From(r.Context())
-	client := services.From(r.Context()).SignIn
 	return engine.New(client.AdminURL, client.Admin(), token, "signari-user:"+me.User.ID), nil
 }
 
@@ -129,12 +159,20 @@ func Organisation(r *web.Request) (string, bool) { return OrganisationOf(r.Conte
 
 // OrganisationOf is the organisation the engine named for the person signed in on ctx, as
 // Organisation is, for a write that names it in its path.
+//
+// An account of the console's own administers the organisation its row names, as on the
+// PHP console: signari:operator-create --org sets it.
 func OrganisationOf(ctx context.Context) (string, bool) {
-	me, ok := From(ctx)
-	if !ok || me.OrgID == nil || !uuid.MatchString(*me.OrgID) {
+	org := (*string)(nil)
+	if op := Local(ctx); op != nil {
+		org = op.OrgID
+	} else if me, ok := From(ctx); ok {
+		org = me.OrgID
+	}
+	if org == nil || !uuid.MatchString(*org) {
 		return "", false
 	}
-	return *me.OrgID, true
+	return *org, true
 }
 
 // Begin starts a sign-in: where to send the browser. The state and the PKCE verifier stay
@@ -165,9 +203,15 @@ func Complete(r *web.Request, state, code string) error {
 	return nil
 }
 
-// Forget ends the console's hold on the sign-in: the refresh token given up, the session
-// emptied under a new ID.
+// Forget ends the console's hold on the sign-in: the refresh token given up, an account
+// of the console's own signed out with its remember token renewed, the session emptied
+// under a new ID.
 func Forget(r *web.Request) {
+	if auth.ID(r.Context()) != "" {
+		if err := auth.Logout(r); err != nil {
+			slog.WarnContext(r.Context(), "signing a console account out", "error", err)
+		}
+	}
 	if k, ok := r.Session().Value[kept](keyTokens); ok && k.RefreshToken != "" {
 		if refresh, err := crypt.DecryptString(r.Context(), k.RefreshToken); err == nil {
 			if err := services.From(r.Context()).SignIn.Revoke(r.Context(), refresh); err != nil {
@@ -179,12 +223,26 @@ func Forget(r *web.Request) {
 }
 
 // Require admits a request only for a person Signari confirms on this request, with a
-// role; everyone else goes to the sign-in page.
+// role, or for an account of the console's own signed in with its password and a code;
+// everyone else goes to the sign-in page.
 type Require struct{}
 
 // Handle implements web.Middleware.
 func (Require) Handle(r *web.Request, next web.Next) *web.Response {
 	client := services.From(r.Context()).SignIn
+	// auth.Session read the account afresh for this request, and ended the session if its
+	// password changed since it signed in.
+	if auth.ID(r.Context()) != "" {
+		op := auth.User[models.Operator](r.Context())
+		// An account Signari has since been configured over, or whose authenticator app
+		// was taken away, signs in again, and is then refused or sets one up. The PHP
+		// console answers the first 403 on every page, and sends the second to the set-up.
+		if (client.Configured() && !op.BreakGlass) || !op.Enrolled() {
+			Forget(r)
+			return web.Redirect("/sign-in")
+		}
+		return next(r.WithContext(context.WithValue(r.Context(), localKey{}, op)))
+	}
 	if !client.Configured() {
 		return web.Redirect("/sign-in")
 	}

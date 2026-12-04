@@ -1,0 +1,15 @@
+{{template "lone" .}}
+
+{{define "title"}}<title>{{T "Authenticator app has been enabled"}} · Signari</title>{{end}}
+
+{{define "card"}}
+{{/* The recovery codes, on the answer to the set-up and on no page after it: the account
+     is signed in, and Continue goes on to the console. The answer is not stored by the
+     browser (Cache-Control: no-store), so Back does not show them again. */}}
+<h1>{{T "Authenticator app has been enabled"}}</h1>
+<p>{{T "Please save the following recovery codes in a safe place. They will only be shown once, but you'll need them if you lose access to your authenticator app:"}}</p>
+<ul class="codes" dir="ltr">
+  {{range .Codes}}<li><code>{{.}}</code></li>{{end}}
+</ul>
+<a class="btn btn-lg" href="/">{{T "Continue"}}</a>
+{{end}}

@@ -55,6 +55,28 @@ func (User) TableName() string { return "core_v1.users" }
 // so silently at the person's next sign-in.
 func (u User) NeedsRehash() bool { return u.HasPassword && !u.PasswordIsCurrent }
 
+// CanGoPasswordless reports a person with two passkeys or more: a second to sign in with
+// when one is lost, so their password could be taken away.
+func (u User) CanGoPasswordless() bool { return u.PasskeyCount >= 2 }
+
+// OrgBrand is a row of core_v1.org_brands: what an organisation has set of its appearance,
+// worn over its instance's. What it leaves out is nil and falls through; the four colours
+// are set together or not at all (org_brands_palette_is_whole).
+type OrgBrand struct {
+	// ID is the organisation: the ORM keys a model by its field named ID, and the view has
+	// one row per organisation.
+	ID               string  `json:"org_id" db:"org_id"`
+	ProductName      *string `json:"product_name" db:"product_name"`
+	LogoURL          *string `json:"logo_url" db:"logo_url"`
+	SupportURL       *string `json:"support_url" db:"support_url"`
+	ColourPrimary    *string `json:"colour_primary" db:"colour_primary"`
+	ColourOnPrimary  *string `json:"colour_on_primary" db:"colour_on_primary"`
+	ColourBackground *string `json:"colour_background" db:"colour_background"`
+	ColourText       *string `json:"colour_text" db:"colour_text"`
+}
+
+func (OrgBrand) TableName() string { return "core_v1.org_brands" }
+
 // AuditEvent is a row of core_v1.audit_events, the organisation's trail. The detail is
 // not read: no screen shows it.
 type AuditEvent struct {

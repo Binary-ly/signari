@@ -1,9 +1,7 @@
-// Package auth is signing in to the console through Signari and signing out, ported from
-// admin/app/Http/Controllers/SignariSignInController.php.
-//
-// The PHP console's password form for a break-glass account is not here yet: it comes with
-// the operator:create command in phase 4. Until then a console with no Signari sign-in
-// configured admits nobody, and its sign-in page says so.
+// Package auth is signing in to the console and signing out: through Signari, ported from
+// admin/app/Http/Controllers/SignariSignInController.php, and with a password and a code
+// for the break-glass account, or for any account on a console with no Signari sign-in,
+// as the PHP console's Filament login does (password.go, internal/breakglass).
 package auth
 
 import (
@@ -12,6 +10,7 @@ import (
 
 	"go.laravel.com/web"
 
+	"signari.dev/console/internal/breakglass"
 	"signari.dev/console/internal/locale"
 	"signari.dev/console/internal/operator"
 	"signari.dev/console/internal/signin"
@@ -63,8 +62,10 @@ func Callback(r *web.Request) *web.Response {
 	return web.Redirect("/")
 }
 
-// SignOut gives the sign-in up and empties the session.
+// SignOut gives the sign-in up and empties the session: a sign-in through Signari, an
+// account signed in with its password, or one waiting for its code.
 func SignOut(r *web.Request) *web.Response {
+	breakglass.Forget(r)
 	operator.Forget(r)
 	return web.Redirect("/sign-in")
 }

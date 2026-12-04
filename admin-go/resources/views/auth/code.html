@@ -1,0 +1,24 @@
+{{template "lone" .}}
+
+{{define "title"}}<title>{{T "Verify your identity"}} · Signari</title>{{end}}
+
+{{define "card"}}
+{{/* The second step of a password sign-in, as Filament's login asks it: a code from the
+     authenticator app, or, for a lost phone, one of the recovery codes. Both fields are on
+     the page, so it works without script; a recovery code, when given, is the one used. */}}
+<h1>{{T "Verify your identity"}}</h1>
+<p class="muted">{{T "To continue signing in, you need to verify your identity."}}</p>
+{{with session "signari_error"}}<p class="alert" role="alert">{{.}}</p>{{end}}
+<form class="ask-form" method="post" action="/sign-in/code">{{csrfField}}
+  <div class="ask">
+    <label for="sign-in-code">{{T "Enter the 6-digit code from the authenticator app"}}</label>
+    <input class="field" type="text" name="code" id="sign-in-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" autofocus dir="ltr">
+  </div>
+  <div class="ask">
+    <label for="sign-in-recovery">{{T "Or, enter a recovery code"}}</label>
+    <input class="field" type="text" name="recovery_code" id="sign-in-recovery" autocomplete="off" spellcheck="false" dir="ltr">
+  </div>
+  <button class="btn" type="submit">{{T "Confirm sign in"}}</button>
+</form>
+<form method="post" action="/sign-out">{{csrfField}}<button class="btn btn-quiet" type="submit">{{T "Cancel"}}</button></form>
+{{end}}

@@ -33,6 +33,7 @@ import (
 	"go.laravel.com/web"
 
 	"signari.dev/console/handlers/home"
+	"signari.dev/console/handlers/pages"
 	"signari.dev/console/handlers/users"
 	"signari.dev/console/internal/engine"
 	"signari.dev/console/internal/kit"
@@ -681,6 +682,9 @@ var Menu = []kit.Group{
 		item(Clients),
 	}},
 	{Label: "Configuration", Items: []kit.Item{
+		// Filament lists a group's pages before its resources: the two pages come first.
+		{Key: pages.BrandKey, Label: "Brand", Scope: pages.ScopeRead},
+		{Key: pages.JourneysKey, Label: "Sign-in journeys", Scope: pages.ScopeRead},
 		item(AccessPolicies), item(AdminTokens), item(Attributes), item(AuthorizationModels), item(ClaimMappers),
 		item(Directories), item(Groups), item(IdentityProviders), item(OrgMessages), item(RadiusClients), item(Relations), item(SamlProviders),
 		item(ScimSources), item(ScimTargets), item(Scopes),

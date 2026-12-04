@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"signari.dev/console/handlers/lists"
+	"signari.dev/console/handlers/pages"
 	"signari.dev/console/internal/kit"
 	"signari.dev/console/models"
 )
@@ -124,13 +125,14 @@ func TestEachScreenIsThePHPScreen(t *testing.T) {
 	}
 }
 
-// The menu offers every screen there is a route for, and nothing else.
+// The menu offers every screen there is a route for, the lists and the two pages that are
+// not lists, and nothing else.
 func TestTheMenuIsTheScreens(t *testing.T) {
 	var routed, offered []string
 	for _, screen := range lists.All {
 		routed = append(routed, screen.Path())
 	}
-	routed = append(routed, "/")
+	routed = append(routed, "/", "/"+pages.BrandKey, "/"+pages.JourneysKey)
 	for _, g := range lists.Menu {
 		for _, item := range g.Items {
 			href := item.Href
@@ -150,12 +152,13 @@ func TestTheMenuIsTheScreens(t *testing.T) {
 // The menu is in the PHP console's order, as Filament's NavigationManager sorts it (read
 // in admin/vendor/filament/filament/src/Navigation/NavigationManager.php): ungrouped first,
 // each group by its entries' navigation sort, an entry with none counting as -1, then in
-// the order the resources were discovered, which is their folders' names; the groups in
-// the order their first entry comes. The screens not ported yet are left out.
+// the order they were registered: the pages before the resources (registerNavigationItems,
+// pages first), each kind in the order discovered, which is their files' or folders'
+// names; the groups in the order their first entry comes.
 func TestTheMenuIsInThePHPConsolesOrder(t *testing.T) {
 	want := [][]string{
 		{"", "Dashboard", "Logout delivery", "Users", "Clients"},
-		{"Configuration", "Access policy", "Admin tokens", "Attributes", "Authorization model", "Claim mappers",
+		{"Configuration", "Brand", "Sign-in journeys", "Access policy", "Admin tokens", "Attributes", "Authorization model", "Claim mappers",
 			"Directories", "Groups", "Sign-in providers", "Messages", "RADIUS clients", "Relations", "SAML providers", "Inbound SCIM",
 			"Provisioning", "Scopes"},
 		{"Activity", "Audit trail", "Sessions"},

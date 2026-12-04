@@ -19,7 +19,9 @@ import (
 	"strings"
 	"testing"
 
+	"signari.dev/console/handlers/auth"
 	"signari.dev/console/handlers/lists"
+	"signari.dev/console/handlers/pages"
 	"signari.dev/console/internal/engine"
 	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/locale"
@@ -81,7 +83,10 @@ func TestEveryStringAViewUsesIsTranslated(t *testing.T) {
 // What a handler says, and the labels a view translates from data rather than from a
 // literal, are not in any view for the test above to find.
 func TestEveryMessageIsTranslated(t *testing.T) {
-	keys := slices.Concat(operator.Messages, engine.Messages, kit.Messages)
+	keys := slices.Concat(operator.Messages, engine.Messages, kit.Messages, pages.Messages, auth.Messages)
+	for _, f := range pages.BrandFields {
+		keys = append(keys, f.Label)
+	}
 	// What the lists and the menu show through T with a key from Go, not from a view.
 	for _, screen := range lists.All {
 		keys = append(keys, screen.Keys()...)

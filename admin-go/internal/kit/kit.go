@@ -563,8 +563,8 @@ func (l List[T]) checkAction(key, label, done, scope string, idle, choices, down
 		switch {
 		case f.Name == "" || f.Label == "" || slices.Contains([]string{formVersion, formBack, formToken}, f.Name) || names[f.Name]:
 			return fmt.Errorf("%q: a field of action %q needs a label and a name of its own, not %q", l.Key, key, f.Name)
-		case !slices.Contains([]string{FieldText, FieldEmail, FieldTextarea, FieldToggle, FieldPassword, FieldSelect}, f.Type):
-			return fmt.Errorf("%q: field %q of action %q is a %q, not text, email, a textarea, a toggle, a password or a select", l.Key, f.Name, key, f.Type)
+		case !slices.Contains([]string{FieldText, FieldEmail, FieldURL, FieldTextarea, FieldToggle, FieldPassword, FieldSelect}, f.Type):
+			return fmt.Errorf("%q: field %q of action %q is a %q, not text, email, a URL, a textarea, a toggle, a password or a select", l.Key, f.Name, key, f.Type)
 		case f.Max < 0 || f.Max > 0 && utf8.RuneCountInString(f.Default) > f.Max:
 			return fmt.Errorf("%q: field %q of action %q takes at most %d characters", l.Key, f.Name, key, f.Max)
 		case f.Min < 0 || f.Max > 0 && f.Min > f.Max:

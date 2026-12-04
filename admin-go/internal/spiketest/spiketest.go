@@ -224,8 +224,11 @@ func App(t testing.TB, routes func(route *routing.Router), env map[string]string
 		options.Routes.Web = func(route *routing.Router, cfg *config.Config) { routes(route) }
 	}
 	vars := map[string]string{
-		"APP_ENV":              "testing",
-		"APP_DEBUG":            "false",
+		"APP_ENV":   "testing",
+		"APP_DEBUG": "false",
+		// As the PHP console's phpunit.xml: a password and eight recovery codes hashed at
+		// the cost production uses would make each sign-in test seconds slower.
+		"BCRYPT_ROUNDS":        "4",
 		"BROADCAST_CONNECTION": "discard",
 		"CACHE_STORE":          "memory",
 		"FEATURE_STORE":        "memory",

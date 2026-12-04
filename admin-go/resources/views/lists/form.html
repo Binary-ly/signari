@@ -26,7 +26,7 @@
       {{range $a.Choices}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
     </select>
     {{else}}
-    <input class="field" type="{{.Type}}" name="{{.Name}}" id="{{$id}}"{{with .Default}} value="{{.}}"{{end}}{{if not .Optional}} required{{end}} autocomplete="{{if eq .Type "password"}}new-password{{else}}off{{end}}"{{if .Max}} maxlength="{{.Max}}"{{end}}{{if .Min}} minlength="{{.Min}}"{{end}}{{if or (eq .Type "email") (eq .Type "password")}} dir="ltr"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>
+    <input class="field" type="{{.Type}}" name="{{.Name}}" id="{{$id}}"{{with .Default}} value="{{.}}"{{end}}{{if not .Optional}} required{{end}} autocomplete="{{if eq .Type "password"}}new-password{{else}}off{{end}}"{{if .Max}} maxlength="{{.Max}}"{{end}}{{if .Min}} minlength="{{.Min}}"{{end}}{{if or (eq .Type "email") (eq .Type "password") (eq .Type "url")}} dir="ltr"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>
     {{end}}
     {{end}}
     {{with .Help}}<span class="help" id="{{$id}}-help">{{T .}}</span>{{end}}

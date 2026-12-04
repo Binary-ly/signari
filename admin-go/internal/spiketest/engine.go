@@ -34,7 +34,13 @@ type Person struct {
 	Delegated map[string][]string
 	// Kind is "person" unless set: the engine names a service's token "client".
 	Kind string
+	// All is the deployment's own token, SIGNARI_ADMIN_TOKEN: every scope, as the real
+	// engine's break-glass principal holds them (ScopeAll).
+	All bool
 }
+
+// holds reports whether p's token holds scope.
+func (p Person) holds(scope string) bool { return p.All || slices.Contains(p.Scopes, scope) }
 
 // Engine is a Signari engine as far as the console sees one: discovery, the token and
 // revocation endpoints, and GET /admin/me. It checks what the real one checks of the
@@ -46,8 +52,15 @@ type Engine struct {
 	ClientID, ClientSecret, RedirectURI string
 	// ExpiresIn is the lifetime of the access tokens it issues, in seconds.
 	ExpiresIn int
+	// AdminToken is the deployment's own Admin API token, which Env names as
+	// SIGNARI_ADMIN_TOKEN: the break-glass account writes with it.
+	AdminToken string
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// paths is what it answers to GET /admin/organizations/{orgID}/sign-in-flow/paths, the
+	// org_id put in: the built-in journeys of the PHP console's test unless SetJourneys
+	// says otherwise.
+	paths   map[string]any
 	people  map[string]Person
 	codes   map[string]grant
 	access  map[string]string // access token -> person
@@ -111,11 +124,18 @@ func NewEngine(t testing.TB) *Engine {
 		ClientSecret: "secret-" + tag(),
 		RedirectURI:  "http://localhost/signari/callback",
 		ExpiresIn:    300,
-		people:       map[string]Person{},
-		codes:        map[string]grant{},
-		access:       map[string]string{},
-		refresh:      map[string]string{},
-		ended:        map[string]bool{},
+		AdminToken:   "deployment-" + tag(),
+		paths: map[string]any{"applied": false, "flows": []map[string]any{
+			{"name": "login", "on": "authentication", "paths": []map[string]any{
+				{"stages": []string{"password", "totp"}, "when": []string{"has_totp"}},
+				{"stages": []string{"password"}, "when": []string{}},
+			}},
+		}},
+		people:  map[string]Person{},
+		codes:   map[string]grant{},
+		access:  map[string]string{},
+		refresh: map[string]string{},
+		ended:   map[string]bool{},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", e.discovery)
@@ -127,6 +147,9 @@ func NewEngine(t testing.TB) *Engine {
 	mux.HandleFunc("DELETE /admin/groups/{groupID}/members/{userID}", e.recorded(e.removeMember))
 	mux.HandleFunc("PUT /admin/organizations/{orgID}/messages/{locale}/{key}", e.recorded(e.putMessage))
 	mux.HandleFunc("DELETE /admin/organizations/{orgID}/messages/{locale}/{key}", e.recorded(e.removeMessage))
+	mux.HandleFunc("PUT /admin/organizations/{orgID}/brand", e.recorded(e.putBrand))
+	mux.HandleFunc("DELETE /admin/organizations/{orgID}/brand", e.recorded(e.removeBrand))
+	mux.HandleFunc("GET /admin/organizations/{orgID}/sign-in-flow/paths", e.reading(e.journeys))
 	mux.HandleFunc("POST /admin/clients", e.recorded(e.createClient))
 	mux.HandleFunc("PATCH /admin/clients/{clientID}", e.recorded(e.patchClient))
 	mux.HandleFunc("POST /admin/clients/{clientID}/rotate-secret", e.recorded(e.rotateSecret))
@@ -152,6 +175,7 @@ func (e *Engine) Env() map[string]string {
 		"SIGNARI_CONSOLE_CLIENT_SECRET": e.ClientSecret,
 		"SIGNARI_CONSOLE_REDIRECT_URI":  e.RedirectURI,
 		"SIGNARI_ADMIN_URL":             e.URL,
+		"SIGNARI_ADMIN_TOKEN":           e.AdminToken,
 	}
 }
 
@@ -332,12 +356,7 @@ func (s *answered) WriteHeader(code int) {
 // recorded keeps each write the console asks for, and what the engine answered.
 func (e *Engine) recorded(h func(http.ResponseWriter, *http.Request, Person, bool)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		e.mu.Lock()
-		person, known := e.access[token]
-		p, admitted := e.people[person]
-		ok := known && admitted && !e.ended[person]
-		e.mu.Unlock()
+		p, ok := e.bearer(r)
 
 		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		if err != nil {
@@ -366,7 +385,7 @@ func (e *Engine) allowed(w http.ResponseWriter, p Person, ok bool, scope string)
 	case !ok:
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return false
-	case !slices.Contains(p.Scopes, scope):
+	case !p.holds(scope):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient_scope", "detail": "this token does not hold " + scope})
 		return false
 	case e.db == nil:
@@ -852,7 +871,7 @@ func (e *Engine) createClient(w http.ResponseWriter, r *http.Request, p Person, 
 // or in another organisation than the token's is left to the handler to answer. It
 // answers the request itself when it refuses.
 func (e *Engine) privileged(w http.ResponseWriter, r *http.Request, p Person) bool {
-	if slices.Contains(p.Scopes, "privileged-users:write") {
+	if p.holds("privileged-users:write") {
 		return true
 	}
 	var org string

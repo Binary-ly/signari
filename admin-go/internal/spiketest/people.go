@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +52,10 @@ func (e *Engine) reading(h func(http.ResponseWriter, *http.Request, Person, bool
 // takes it.
 func (e *Engine) bearer(r *http.Request) (Person, bool) {
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if e.AdminToken != "" && token == e.AdminToken {
+		// The deployment's token: no person, every scope, every organisation.
+		return Person{Kind: "break_glass", All: true}, true
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	person, known := e.access[token]
@@ -319,7 +322,7 @@ func (e *Engine) patchUser(w http.ResponseWriter, r *http.Request, p Person, ok 
 // codes counted. A kind whose table cannot be read is left out, as the engine leaves it.
 func (e *Engine) userFactors(w http.ResponseWriter, r *http.Request, p Person, ok bool) {
 	scope := "users:read"
-	if slices.Contains(p.Scopes, "users:write") {
+	if p.holds("users:write") {
 		scope = "users:write"
 	}
 	if !e.allowed(w, p, ok, scope) || !canonical(w, r, "userID") {

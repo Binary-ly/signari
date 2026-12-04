@@ -49,6 +49,9 @@ const (
 	MsgNoVersion   = "This page did not carry the configuration version it was shown at, so the change cannot be held to what you saw. Nothing was written. Reload and try again."
 	MsgRejected    = "The engine rejected that."
 	MsgFailed      = "The engine Admin API answered :status (:error)."
+	// MsgNoToken is a break-glass operator's write on a console whose environment names no
+	// token, as the PHP console says it.
+	MsgNoToken = "SIGNARI_ADMIN_TOKEN is not set. The admin console cannot write without it, and it has no database fallback by design (ADR-004)."
 
 	// The headings over them: a refusal, and a failure that may have written.
 	MsgNothingChanged = "Nothing was changed"
@@ -58,7 +61,7 @@ const (
 // Messages lists every message above, for the test that each has a translation.
 var Messages = []string{
 	MsgUnreachable, MsgSignedOut, MsgForbidden, MsgUnknown, MsgExists, MsgMoved, MsgNoVersion, MsgRejected, MsgFailed,
-	MsgNothingChanged, MsgUnconfirmed,
+	MsgNoToken, MsgNothingChanged, MsgUnconfirmed,
 }
 
 // budget bounds one call, the SDK's waits on a busy engine included: the operator is
@@ -215,6 +218,84 @@ func (c *Client) RemoveMessage(ctx context.Context, orgID, locale, key string) (
 		}
 		return out.ConfigVersion, nil
 	})
+}
+
+// Brand is what an organisation sets of its own appearance, over its instance's. What is
+// left blank is the instance's, and the four colours go together or not at all: the engine
+// refuses a palette that cannot be read, and says why, so the check has one home.
+type Brand struct {
+	ProductName, LogoURL, SupportURL                             string
+	ColourPrimary, ColourOnPrimary, ColourBackground, ColourText string
+}
+
+// SetBrand sets the organisation's appearance. Every field is sent as it is, a blank one
+// blank, as the PHP console sends it: a field the operator emptied is the instance's again.
+func (c *Client) SetBrand(ctx context.Context, orgID string, b Brand) (int64, error) {
+	return c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		body := signariadmin.PutOrganizationsOrgIDBrandRequest{
+			ProductName: &b.ProductName, LogoURL: &b.LogoURL, SupportURL: &b.SupportURL,
+			ColourPrimary: &b.ColourPrimary, ColourOnPrimary: &b.ColourOnPrimary,
+			ColourBackground: &b.ColourBackground, ColourText: &b.ColourText,
+		}
+		out, _, err := c.api.PutOrganizationsOrgIDBrand(ctx, orgID, body, at)
+		if err != nil {
+			return 0, err
+		}
+		return out.ConfigVersion, nil
+	})
+}
+
+// RemoveBrand returns the organisation to its instance's appearance.
+func (c *Client) RemoveBrand(ctx context.Context, orgID string) (int64, error) {
+	return c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		out, _, err := c.api.DeleteOrganizationsOrgIDBrand(ctx, orgID, at)
+		if err != nil {
+			return 0, err
+		}
+		return out.ConfigVersion, nil
+	})
+}
+
+// Journeys are every way an organisation's sign-in can go, as the engine's own walker of
+// its flow finds them, so what the console says is what happens. Applied is false for an
+// organisation with no flow of its own, whose journeys are the built-in ones.
+type Journeys struct {
+	Applied bool
+	Flows   []Flow
+}
+
+// Flow is one of an organisation's flows: its name, the event it runs on, and each path
+// through it.
+type Flow struct {
+	Name, On string
+	Paths    []Path
+}
+
+// Path is one journey: the stages a person passes, in order, and the conditions it is
+// taken under, none for the path taken when no other is.
+type Path struct {
+	Stages, When []string
+}
+
+// Journeys reads the organisation's sign-in journeys.
+func (c *Client) Journeys(ctx context.Context, orgID string) (Journeys, error) {
+	var j Journeys
+	err := c.read(ctx, func(ctx context.Context) error {
+		out, _, err := c.api.GetOrganizationsOrgIDSignInFlowPaths(ctx, orgID)
+		if err != nil {
+			return err
+		}
+		j.Applied = out.Applied
+		for _, f := range out.Flows {
+			flow := Flow{Name: f.Name, On: f.On}
+			for _, p := range f.Paths {
+				flow.Paths = append(flow.Paths, Path{Stages: p.Stages, When: p.When})
+			}
+			j.Flows = append(j.Flows, flow)
+		}
+		return nil
+	})
+	return j, err
 }
 
 // NewClient is an application the engine registers. orgID is the operator's organisation,

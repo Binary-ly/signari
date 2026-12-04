@@ -35,7 +35,7 @@ var every = []viewModel{
 	models.ScimSource{}, models.Attribute{}, models.ClaimMapper{}, models.Scope{}, models.Group{}, models.ConfigStatus{},
 	models.AccessPolicy{}, models.AdminToken{}, models.AuthorizationModel{}, models.IdentityProvider{},
 	models.LogoutDelivery{}, models.RadiusClient{}, models.Relation{}, models.SamlProvider{}, models.ScimTarget{},
-	models.OrgMessage{}, models.Client{},
+	models.OrgMessage{}, models.Client{}, models.OrgBrand{},
 }
 
 func TestEachModelIsItsViewsColumns(t *testing.T) {
@@ -108,6 +108,7 @@ func TestTheORMTakesEachModel(t *testing.T) {
 		"Relation":           func() { model.Query[models.Relation]() },
 		"SamlProvider":       func() { model.Query[models.SamlProvider]() },
 		"ScimTarget":         func() { model.Query[models.ScimTarget]() },
+		"OrgBrand":           func() { model.Query[models.OrgBrand]() },
 	}
 	if len(queries) != len(every) {
 		t.Fatalf("%d models are checked against their views and %d here: name each in both", len(every), len(queries))

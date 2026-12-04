@@ -1,0 +1,62 @@
+{{template "layout" .}}
+
+{{define "title"}}<title>{{T "Brand"}} · Signari</title>{{end}}
+
+{{define "content"}}
+{{/* The organisation's own appearance, over its instance's, as the PHP page shows it: a
+     section for the name and links, one for the four colours, and the buttons under them,
+     for an operator who may change it. Removing it asks first, as requiresConfirmation()
+     does. A colour is typed as hex, with a swatch of what it holds. */}}
+<div class="page-head">
+  <div>
+    <h1>{{T "Brand"}}</h1>
+  </div>
+</div>
+<form class="sheet" method="post" action="/brand">{{csrfField}}
+  <input type="hidden" name="version" value="{{.Version}}">
+  <section aria-labelledby="brand-names">
+    <h2 id="brand-names">{{T "Name and links"}}</h2>
+    <p>{{T "What you leave empty is the instance's."}}</p>
+    <div class="fields">
+      {{range .Names}}
+      <div class="ask">
+        <label for="brand-{{.Name}}">{{T .Label}}</label>
+        <input class="field" type="{{.Type}}" name="{{.Name}}" id="brand-{{.Name}}"{{with .Value}} value="{{.}}"{{end}} autocomplete="off"{{if .Max}} maxlength="{{.Max}}"{{end}}{{if eq .Type "url"}} dir="ltr"{{end}}{{if not $.CanWrite}} readonly{{end}}>
+      </div>
+      {{end}}
+    </div>
+  </section>
+  <section aria-labelledby="brand-colours">
+    <h2 id="brand-colours">{{T "Colours"}}</h2>
+    <p>{{T "All four or none. The engine refuses a palette that cannot be read."}}</p>
+    <div class="fields two">
+      {{range .Colours}}
+      <div class="ask">
+        <label for="brand-{{.Name}}">{{T .Label}}</label>
+        <span class="colour">
+          <svg class="swatch" viewBox="0 0 1 1" aria-hidden="true" focusable="false">{{with .Value}}<rect width="1" height="1" fill="{{.}}"/>{{end}}</svg>
+          <input class="field" type="text" name="{{.Name}}" id="brand-{{.Name}}"{{with .Value}} value="{{.}}"{{end}}{{if $.CanWrite}} placeholder="#1a2b3c"{{end}} autocomplete="off" spellcheck="false" dir="ltr"{{if not $.CanWrite}} readonly{{end}}>
+        </span>
+      </div>
+      {{end}}
+    </div>
+  </section>
+  {{if .CanWrite}}
+  <div class="sheet-acts">
+    <button type="submit" class="btn">{{T "Save brand"}}</button>
+    {{if .Stored}}<button type="button" class="btn btn-quiet" popovertarget="brand-remove">{{T "Use the instance's brand"}}</button>{{end}}
+  </div>
+  {{end}}
+</form>
+{{if and .CanWrite .Stored}}
+<section class="confirm" id="brand-remove" popover aria-labelledby="brand-remove-h">
+  <h2 id="brand-remove-h">{{T "Use the instance's brand"}}</h2>
+  <p>{{T "Are you sure you would like to do this?"}}</p>
+  <form method="post" action="/brand/remove">{{csrfField}}
+    <input type="hidden" name="version" value="{{.Version}}">
+    <button type="button" class="btn btn-quiet" popovertarget="brand-remove" popovertargetaction="hide">{{T "Cancel"}}</button>
+    <button type="submit" class="btn">{{T "Confirm"}}</button>
+  </form>
+</section>
+{{end}}
+{{end}}

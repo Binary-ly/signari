@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -43,18 +44,28 @@ var Roles = map[string][]string{
 		ScopeAuditRead, ScopeTokensRead},
 }
 
-// roleScopes is a role's scopes with the reads its writes imply, so a
-// narrowing on users:write narrows the users:read it carries too: otherwise a
-// user manager delegated over one group would read every person.
+// roleScopes is a role's scopes with every scope they imply, the chain followed
+// to its end as Principal.Can follows it. A narrowing on users:write then
+// narrows the users:read it carries too: otherwise a user manager delegated over
+// one group would read every person. And GET /admin/me names everything the role
+// may do: an owner's organizations:write is relations:write, and that is
+// relations:read, which a console asks for before it shows the relations screen.
 func roleScopes(role string) []string {
 	var out []string
-	for _, s := range Roles[role] {
+	var add func(string)
+	add = func(s string) {
+		if slices.Contains(out, s) {
+			return
+		}
 		out = append(out, s)
-		for read, write := range impliedBy {
-			if write == s {
-				out = append(out, read)
+		for implied, by := range impliedBy {
+			if by == s {
+				add(implied)
 			}
 		}
+	}
+	for _, s := range Roles[role] {
+		add(s)
 	}
 	return out
 }

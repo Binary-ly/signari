@@ -80,8 +80,8 @@ func TestUsersActionsAreThePHPOnes(t *testing.T) {
 		}
 	}
 
-	// Each status change is offered on the status it changes, and the passkey link where the
-	// engine would send one.
+	// Each status change is offered on the status it changes, the passkey link where the
+	// engine would send one, and Erase on anyone not active, whom the engine would erase.
 	address, blank := "ann@example.test", ""
 	applies := map[string][]string{}
 	for _, row := range []models.User{
@@ -98,9 +98,10 @@ func TestUsersActionsAreThePHPOnes(t *testing.T) {
 	}
 	every := []string{"set-password", "remove-factor"}
 	last := []string{"export", "erase", "|"}
+	kept := []string{"export", "|"}
 	for status, want := range map[string][]string{
-		"active": slices.Concat([]string{"deactivate"}, every, []string{"passkey-link"}, last,
-			[]string{"deactivate"}, every, last, []string{"deactivate"}, every, last),
+		"active": slices.Concat([]string{"deactivate"}, every, []string{"passkey-link"}, kept,
+			[]string{"deactivate"}, every, kept, []string{"deactivate"}, every, kept),
 		"pending":     slices.Concat([]string{"approve"}, every, last),
 		"deactivated": slices.Concat([]string{"reactivate"}, every, last),
 		"locked":      slices.Concat([]string{"reactivate"}, every, last),

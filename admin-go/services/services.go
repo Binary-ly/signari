@@ -6,10 +6,12 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	laravel "go.laravel.com"
@@ -36,9 +38,13 @@ func New(env *config.Env, app *laravel.App) Services {
 		Issuer:       env.String("SIGNARI_ISSUER", ""),
 		ClientID:     env.String("SIGNARI_CONSOLE_CLIENT_ID", ""),
 		ClientSecret: env.String("SIGNARI_CONSOLE_CLIENT_SECRET", ""),
-		RedirectURI:  env.String("SIGNARI_CONSOLE_REDIRECT_URI", ""),
-		AdminURL:     env.String("SIGNARI_ADMIN_URL", "http://127.0.0.1:8090"),
-		HTTP:         &http.Client{Timeout: 5 * time.Second},
+		// Unset, the console's own callback, as the PHP console's url('/signari/callback'):
+		// at APP_URL, read as Laravel Go reads it, since a request for any other host is
+		// refused.
+		RedirectURI: cmp.Or(env.String("SIGNARI_CONSOLE_REDIRECT_URI", ""),
+			strings.TrimRight(env.String("APP_URL", "http://localhost"), "/")+"/signari/callback"),
+		AdminURL: env.String("SIGNARI_ADMIN_URL", "http://127.0.0.1:8090"),
+		HTTP:     &http.Client{Timeout: 5 * time.Second},
 	}
 	if cert, key := env.String("SIGNARI_ADMIN_CLIENT_CERT", ""), env.String("SIGNARI_ADMIN_CLIENT_KEY", ""); cert != "" || key != "" {
 		pair, err := tls.LoadX509KeyPair(cert, key)

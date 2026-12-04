@@ -108,11 +108,13 @@ func (c *Client) Begin(ctx context.Context) (string, Pending, error) {
 	}
 	p := Pending{State: random(30), Verifier: random(48)}
 	challenge := sha256.Sum256([]byte(p.Verifier))
+	// offline_access, or the engine issues no refresh token, and the sign-in ends with its
+	// first access token, minutes after it began.
 	q := url.Values{
 		"response_type":         {"code"},
 		"client_id":             {c.ClientID},
 		"redirect_uri":          {c.RedirectURI},
-		"scope":                 {"openid"},
+		"scope":                 {"openid offline_access"},
 		"state":                 {p.State},
 		"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
 		"code_challenge_method": {"S256"},

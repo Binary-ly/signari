@@ -254,8 +254,11 @@ var Users = kit.List[models.User]{
 			},
 		},
 		{
-			// It cannot be undone, so it asks for the address as well as a yes.
+			// It cannot be undone, so it asks for the address as well as a yes. It is
+			// offered once the person is no longer active: the engine does not end an active
+			// account by omission, so Deactivate is the first of two steps.
 			Key: "erase", Label: "Erase", Done: "Person erased", Scope: SubjectsErase, Color: kit.ColorDanger,
+			When:        func(u models.User) bool { return u.Status != "active" },
 			Description: "Their key is destroyed, their sessions end and their account goes. This cannot be undone. The audit trail stays, naming them only by id.",
 			Fields:      []kit.Field{{Name: "confirm", Label: "Type their email to confirm", Type: kit.FieldText}},
 			Do: func(ctx context.Context, api *engine.Client, u models.User, in kit.Input) (kit.Outcome, error) {

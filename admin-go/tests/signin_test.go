@@ -116,7 +116,10 @@ func TestAScreenIsOfferedOnlyToTheRolesThatReadIt(t *testing.T) {
 
 	// The dashboard is every operator's; the menu offers nothing else to this role yet.
 	signIn(t, client, engine, clients.ID).AssertOK().AssertDontSee(someone).AssertDontSee(`href="/users"`)
-	client.Get("/users").AssertForbidden().AssertDontSee(`href="/users" aria-current`)
+	// The refusal leads back to the dashboard, which this operator may see, not to a screen
+	// that would refuse them again.
+	client.Get("/users").AssertForbidden().AssertDontSee(`href="/users"`).
+		AssertSee(`<a class="btn btn-quiet" href="/">`)
 }
 
 func TestAPersonWithNoRoleIsNotAnOperator(t *testing.T) {

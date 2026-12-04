@@ -104,7 +104,7 @@ func TestSignInAsksForASecondFactorWithPKCE(t *testing.T) {
 	for name, want := range map[string]string{
 		"response_type":         "code",
 		"client_id":             "console",
-		"scope":                 "openid",
+		"scope":                 "openid offline_access",
 		"acr_values":            "2",
 		"code_challenge_method": "S256",
 		"resource":              e.srv.URL + "/admin",

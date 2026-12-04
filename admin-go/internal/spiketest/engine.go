@@ -118,6 +118,9 @@ func (e *Engine) Issued() []string {
 
 type grant struct {
 	person, challenge, redirect string
+	// offline is whether the sign-in asked for offline_access, without which the engine
+	// issues no refresh token.
+	offline bool
 }
 
 // NewEngine starts a fake engine, stopped when the test ends.
@@ -246,7 +249,8 @@ func (e *Engine) Authorize(t testing.TB, location, person string) string {
 	}
 	code := "code-" + tag()
 	e.mu.Lock()
-	e.codes[code] = grant{person: person, challenge: q.Get("code_challenge"), redirect: q.Get("redirect_uri")}
+	e.codes[code] = grant{person: person, challenge: q.Get("code_challenge"), redirect: q.Get("redirect_uri"),
+		offline: slices.Contains(strings.Fields(q.Get("scope")), "offline_access")}
 	e.mu.Unlock()
 
 	return "/signari/callback?" + url.Values{"code": {code}, "state": {q.Get("state")}}.Encode()
@@ -280,7 +284,7 @@ func (e *Engine) token(w http.ResponseWriter, r *http.Request) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.grants = append(e.grants, r.PostForm.Get("grant_type"))
-	var person string
+	person, offline := "", true
 	switch r.PostForm.Get("grant_type") {
 	case "authorization_code":
 		g, ok := e.codes[r.PostForm.Get("code")]
@@ -290,7 +294,7 @@ func (e *Engine) token(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
 			return
 		}
-		person = g.person
+		person, offline = g.person, g.offline
 	case "refresh_token":
 		p, ok := e.refresh[r.PostForm.Get("refresh_token")]
 		delete(e.refresh, r.PostForm.Get("refresh_token"))
@@ -303,13 +307,19 @@ func (e *Engine) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported_grant_type"})
 		return
 	}
-	access, refresh := "at-"+tag(), "rt-"+tag()
+	access := "at-" + tag()
 	e.access[access] = person
-	e.refresh[refresh] = person
-	e.issued = append(e.issued, access, refresh)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"access_token": access, "refresh_token": refresh, "token_type": "Bearer", "expires_in": e.ExpiresIn,
-	})
+	e.issued = append(e.issued, access)
+	answer := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": e.ExpiresIn}
+	// As the engine's mintSet: a refresh token only for a sign-in that asked for
+	// offline_access, and a refresh goes on giving one.
+	if offline {
+		refresh := "rt-" + tag()
+		e.refresh[refresh] = person
+		e.issued = append(e.issued, refresh)
+		answer["refresh_token"] = refresh
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func (e *Engine) revoke(w http.ResponseWriter, r *http.Request) {

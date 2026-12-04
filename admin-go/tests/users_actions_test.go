@@ -640,9 +640,10 @@ func TestARefusedUsersActionIsSaidUnderItsOwnHeading(t *testing.T) {
 	}
 }
 
-// Erase asks for the person's address as well as a yes, and the engine for their account
-// to be stopped first, as each answers in PHP; with both, the person is gone, their key
-// destroyed, and their row with them. Nothing else erases anybody.
+// Erase is offered once the person is no longer active, since the engine does not end an
+// active account by omission, and asks for their address as well as a yes, as the PHP
+// console does; with both, the person is gone, their key destroyed, and their row with
+// them. Nothing else erases anybody.
 func TestAnOperatorErasesAPerson(t *testing.T) {
 	s := newUsersScene(t, users.Scope, lists.UsersWrite, lists.SubjectsErase)
 	// The record that a key is gone outlives the person, as the engine keeps it, so the
@@ -655,7 +656,20 @@ func TestAnOperatorErasesAPerson(t *testing.T) {
 	href := acting(s.person, "erase")
 	at := version(t, s.m)
 
-	page := s.client.Get("/users").AssertOK().
+	// Active, they are not offered Erase, and an erasure sent anyway asks nothing of the
+	// engine.
+	page := s.client.Get("/users").AssertOK().AssertDontSee(`popovertarget="act-0-erase"`)
+	stale := confirmation(t, page, acting(s.person, "deactivate"))
+	stale.Set("confirm", s.email)
+	s.client.Post(href, stale).AssertRedirect("/users").AssertOK().
+		AssertSee("<strong>Nothing was changed</strong>").AssertSee(esc(kit.MsgGone))
+	if w := s.engine.Writes(); len(w) != 0 {
+		t.Fatalf("the engine was asked %+v to erase an active person", w)
+	}
+	s.client.Post(acting(s.person, "deactivate"), confirmation(t, page, acting(s.person, "deactivate"))).AssertOK().
+		AssertSee("<strong>User deactivated</strong>")
+
+	page = s.client.Get("/users").AssertOK().
 		AssertSee(`<button type="button" class="act bad" popovertarget="act-0-erase">Erase</button>`)
 	contains(t, modal(t, page, href), `<h2 id="act-0-erase-h">Erase</h2>`,
 		"<p>Their key is destroyed, their sessions end and their account goes. This cannot be undone. The audit trail stays, naming them only by id.</p>",
@@ -669,23 +683,11 @@ func TestAnOperatorErasesAPerson(t *testing.T) {
 			AssertSee(`<div class="notice bad" role="alert">`).AssertSee("<strong>Nothing was changed</strong>").
 			AssertSee("That is not their address.")
 	}
-	if w := s.engine.Writes(); len(w) != 0 {
-		t.Fatalf("the engine was asked %+v for an erasure confirmed with another address", w)
+	if w := s.engine.Writes(); len(w) != 1 {
+		t.Fatalf("the engine was asked %+v for an erasure confirmed with another address", w[1:])
 	}
 
 	form := confirmation(t, page, href)
-	form.Set("confirm", s.email)
-	s.client.Post(href, form).AssertRedirect("/users").AssertOK().
-		AssertSee("<strong>Nothing was changed</strong>").
-		AssertSee("an active one is not ended by omission. Deactivate it first")
-	if k := keptAs(t, s.m, s.person); !k.there {
-		t.Fatal("an active person was erased")
-	}
-
-	page = s.client.Get("/users").AssertOK()
-	s.client.Post(acting(s.person, "deactivate"), confirmation(t, page, acting(s.person, "deactivate"))).AssertOK().
-		AssertSee("<strong>User deactivated</strong>")
-	form = confirmation(t, s.client.Get("/users").AssertOK(), href)
 	form.Set("confirm", s.email)
 	s.client.Post(href, form).AssertRedirect("/users").AssertOK().
 		AssertSee(`<div class="notice ok" role="status">`).AssertSee("<strong>Person erased</strong>").
@@ -699,17 +701,17 @@ func TestAnOperatorErasesAPerson(t *testing.T) {
 	}
 	w := s.engine.Writes()
 	erase := "/admin/subjects/" + s.person + "/erase"
-	if len(w) != 3 || w[0].Path != erase || w[0].Status != 409 || w[0].IfMatch != heldTo(at) ||
-		w[2].Method != "POST" || w[2].Path != erase || w[2].Status != 200 || w[2].IfMatch != heldTo(at+1) {
+	if len(w) != 2 || w[0].IfMatch != heldTo(at) ||
+		w[1].Method != "POST" || w[1].Path != erase || w[1].Status != 200 || w[1].IfMatch != heldTo(at+1) {
 		t.Fatalf("the engine was asked %+v", w)
 	}
-	if body := sent(t, s.engine, 2); len(body) != 1 || body["confirm_subject_id"] != s.person {
-		t.Errorf("the engine was sent %v, want the person's id again alone", body)
+	if body := sent(t, s.engine, 1); len(body) != 1 || body["confirm_subject_id"] != s.person {
+		t.Errorf("the engine was sent %v, want the person's id alone", body)
 	}
 
 	// Erased, they are not found, and nothing is asked of the engine.
 	s.client.Post(href, form).AssertNotFound()
-	if len(s.engine.Writes()) != 3 {
+	if len(s.engine.Writes()) != 2 {
 		t.Fatal("the engine was asked about somebody erased")
 	}
 }
@@ -720,6 +722,8 @@ func TestAnOperatorErasesAPerson(t *testing.T) {
 func TestAStaleUsersFormIsRefused(t *testing.T) {
 	s := newUsersScene(t, users.Scope, lists.UsersWrite, lists.SubjectsErase)
 	laptop := spiketest.PlantPasskey(t, s.m, s.org, s.person, "Work laptop")
+	// Erase is offered for somebody no longer active.
+	gone, goneName := spiketest.PlantPerson(t, s.m, s.org, "deactivated")
 	page := s.client.Get("/users").AssertOK()
 	asking := s.client.Get(acting(s.person, "remove-factor")).AssertOK()
 	late := "console-go-late-" + spiketest.NewID()[:8]
@@ -734,12 +738,12 @@ func TestAStaleUsersFormIsRefused(t *testing.T) {
 		{acting(s.person, "set-password"), confirmation(t, page, acting(s.person, "set-password")), "Password not changed"},
 		{acting(s.person, "remove-factor"), confirmation(t, asking, acting(s.person, "remove-factor")), "Nothing was removed"},
 		{acting(s.person, "passkey-link"), confirmation(t, page, acting(s.person, "passkey-link")), "No link was sent"},
-		{acting(s.person, "erase"), confirmation(t, page, acting(s.person, "erase")), "Nothing was changed"},
+		{acting(gone, "erase"), confirmation(t, page, acting(gone, "erase")), "Nothing was changed"},
 	}
 	stales[0].form.Set("username", late)
 	stales[2].form.Set("password", "violet harbour lantern quietly")
 	stales[3].form.Set("factor", "webauthn:"+laptop)
-	stales[5].form.Set("confirm", s.email)
+	stales[5].form.Set("confirm", goneName+"@example.test")
 	at := version(t, s.m)
 	bump(t, s.m)
 
@@ -750,6 +754,9 @@ func TestAStaleUsersFormIsRefused(t *testing.T) {
 	}
 	if k := keptAs(t, s.m, s.person); k.status != "active" || k.hash != "" {
 		t.Fatalf("a stale form changed the person: %+v", k)
+	}
+	if k := keptAs(t, s.m, gone); !k.there {
+		t.Fatal("a stale form erased somebody")
 	}
 	if count(t, s.m, `select count(*) from core.webauthn_credentials where id = $1::uuid`, laptop) != 1 ||
 		count(t, s.m, `select count(*) from core.passkey_links where user_id = $1::uuid`, s.person) != 0 ||
@@ -793,6 +800,8 @@ func TestOnlyAnOperatorWhoMayManagePeopleIsOffered(t *testing.T) {
 		{[]string{lists.UsersWrite, lists.SubjectsExport, lists.SubjectsErase}, nil},
 	} {
 		s := newUsersScene(t, c.scopes...)
+		// Erase is offered for somebody no longer active.
+		gone, _ := spiketest.PlantPerson(t, s.m, s.org, "deactivated")
 		reads := slices.Contains(c.scopes, users.Scope)
 		if reads {
 			page := s.client.Get("/users").AssertOK().AssertSee(s.email)
@@ -800,8 +809,12 @@ func TestOnlyAnOperatorWhoMayManagePeopleIsOffered(t *testing.T) {
 				t.Errorf("%v: New user offered %v", c.scopes, strings.Contains(page.Body, "New user"))
 			}
 			for _, key := range rowActions {
-				if offers(page, s.person, key) != slices.Contains(c.offered, key) {
-					t.Errorf("%v: %s offered %v", c.scopes, key, offers(page, s.person, key))
+				on := s.person
+				if key == "erase" {
+					on = gone
+				}
+				if offers(page, on, key) != slices.Contains(c.offered, key) {
+					t.Errorf("%v: %s offered %v", c.scopes, key, offers(page, on, key))
 				}
 			}
 		} else {
@@ -836,7 +849,7 @@ func TestAnotherOrganisationsPersonCannotBeChanged(t *testing.T) {
 	other := spiketest.PlantOrganisation(t, s.m)
 	theirs, _ := spiketest.PlantPerson(t, s.m, other, "active")
 	page := s.client.Get("/users").AssertOK().AssertDontSee(theirs)
-	form := confirmation(t, page, acting(s.person, "erase"))
+	form := confirmation(t, page, acting(s.person, "deactivate"))
 	form.Set("confirm", s.email)
 	form.Set("password", "violet harbour lantern quietly")
 	for _, key := range rowActions {
@@ -880,6 +893,8 @@ func TestUsersActionsInArabic(t *testing.T) {
 	spiketest.PlantSession(t, s.m, s.org, s.person, "", "pwd")
 	spiketest.PlantPasskey(t, s.m, s.org, s.person, "Work laptop")
 	spiketest.PlantAuthenticator(t, s.m, s.org, s.person, true)
+	// Somebody deactivated, whom Erase is offered for.
+	spiketest.PlantPerson(t, s.m, s.org, "deactivated")
 	client := s.client.WithHeader("Accept-Language", "ar")
 	ar := func(key string) string {
 		t.Helper()

@@ -188,6 +188,14 @@ class ConsoleScreensTest extends TestCase
         Http::fake(['*/admin/subjects/*' => Http::response(['config_version' => 1], 200)]);
         $this->actingAs($this->operator);
 
+        // Offered once the person is no longer active, since the engine does not end an
+        // active account by omission: Deactivate comes first.
+        $this->inOrganisation(function () {
+            Livewire::test(ListEngineUsers::class)
+                ->assertActionHidden(TestAction::make('erase')->table(EngineUser::query()->findOrFail($this->userId)));
+        });
+        $this->maintenance()->update("UPDATE core.users SET status = 'deactivated' WHERE id = ?::uuid", [$this->userId]);
+
         $this->inOrganisation(function () {
             $person = EngineUser::query()->findOrFail($this->userId);
             Livewire::test(ListEngineUsers::class)

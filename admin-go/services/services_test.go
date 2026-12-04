@@ -124,6 +124,27 @@ func TestItPresentsNoneWhenItHasNone(t *testing.T) {
 	}
 }
 
+// Unset, Signari returns to the console's own callback at APP_URL, as the PHP console's
+// url('/signari/callback') does; set, it returns where it is told. An empty redirect_uri
+// is refused by the engine, so a console set up as docs/admin-tokens.md describes, with no
+// SIGNARI_CONSOLE_REDIRECT_URI, could not sign anybody in.
+func TestSignariReturnsToTheConsolesOwnCallbackUnlessToldOtherwise(t *testing.T) {
+	for _, c := range []struct {
+		vars map[string]string
+		want string
+	}{
+		{map[string]string{"APP_URL": "https://console.example.test/"}, "https://console.example.test/signari/callback"},
+		{map[string]string{"APP_URL": "http://localhost:8000"}, "http://localhost:8000/signari/callback"},
+		{map[string]string{}, "http://localhost/signari/callback"},
+		{map[string]string{"APP_URL": "https://console.example.test", "SIGNARI_CONSOLE_REDIRECT_URI": "https://elsewhere.example.test/cb"},
+			"https://elsewhere.example.test/cb"},
+	} {
+		if got := services.New(config.NewEnv(c.vars), nil).SignIn.RedirectURI; got != c.want {
+			t.Errorf("%v: Signari returns to %q, want %q", c.vars, got, c.want)
+		}
+	}
+}
+
 // Half a pair, or a pair that cannot be read, stops the console at startup, saying which
 // variables, rather than leaving every Admin API request to fail at the engine's handshake.
 func TestACertificateItCannotPresentStopsItStarting(t *testing.T) {

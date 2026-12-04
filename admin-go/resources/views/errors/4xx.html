@@ -5,5 +5,5 @@
 {{define "card"}}
 <p class="status">{{.Status}}</p>
 <h1>{{if eq .Status 403}}{{T "Forbidden"}}{{else if eq .Status 404}}{{T "Page not found"}}{{else if eq .Status 419}}{{T "Page expired"}}{{else}}{{T "Something went wrong."}}{{end}}</h1>
-<a class="btn btn-quiet" href="/users">{{T "Back to the console"}}</a>
+<a class="btn btn-quiet" href="/">{{T "Back to the console"}}</a>
 {{end}}

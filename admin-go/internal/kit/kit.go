@@ -62,7 +62,8 @@ type Filter[T any] struct {
 	When func(*model.Builder[T]) *model.Builder[T]
 }
 
-// Option is one value a filter offers, and its label, a key of the language catalogues.
+// Option is one value a filter offers, and its label, a key of the language catalogues; or
+// one an action's Choices offer, its label already in the operator's language.
 type Option struct{ Value, Label string }
 
 // List is a list screen over the rows of one model, which reads them itself and changes
@@ -113,6 +114,10 @@ type List[T any] struct {
 	Actions []Action[T]
 	ID      func(T) string
 	RowKey  routing.Constraint
+	// Name is how a row is named on a page of its own, where the list is not there to show
+	// which row it is: the page of an action with Choices. A list with such an action needs
+	// one.
+	Name func(T) string
 	// Header are what an operator may do on the screen to no one row, shown above the list.
 	Header []HeaderAction
 }
@@ -434,8 +439,8 @@ func (l List[T]) Keys() []string {
 		}
 	}
 	for _, a := range l.Actions {
-		keys = append(append(keys, a.Label, a.Done), fieldKeys(a.Fields)...)
-		keys = append(keys, given(a.NotDone, a.Heading, a.Description)...)
+		keys = append(append(keys, a.Label), fieldKeys(a.Fields)...)
+		keys = append(keys, given(a.Done, a.NotDone, a.Heading, a.Description)...)
 	}
 	for _, h := range l.Header {
 		keys = append(append(keys, h.Label, h.Done), fieldKeys(h.Fields)...)
@@ -520,8 +525,10 @@ func (l List[T]) Check() error {
 			return fmt.Errorf("%q: action %q twice", l.Key, a.Key)
 		case a.Subject != "" && !strings.Contains(a.Heading, ":"+a.Subject):
 			return fmt.Errorf("%q: action %q names the row as :%s, which its heading %q does not have", l.Key, a.Key, a.Subject, a.Heading)
+		case a.Choices != nil && l.Name == nil:
+			return fmt.Errorf("%q: action %q asks on a page of its own, but nothing names the row there", l.Key, a.Key)
 		}
-		if err := l.checkAction(a.Key, a.Label, a.Done, a.Scope, a.Do == nil, a.Fields); err != nil {
+		if err := l.checkAction(a.Key, a.Label, a.Done, a.Scope, a.Do == nil, a.Choices != nil, a.Downloads, a.Fields); err != nil {
 			return err
 		}
 		acts[a.Key] = true
@@ -531,7 +538,7 @@ func (l List[T]) Check() error {
 		if heads[h.Key] {
 			return fmt.Errorf("%q: header action %q twice", l.Key, h.Key)
 		}
-		if err := l.checkAction(h.Key, h.Label, h.Done, h.Scope, h.Do == nil, h.Fields); err != nil {
+		if err := l.checkAction(h.Key, h.Label, h.Done, h.Scope, h.Do == nil, false, false, h.Fields); err != nil {
 			return err
 		}
 		heads[h.Key] = true
@@ -540,28 +547,38 @@ func (l List[T]) Check() error {
 }
 
 // checkAction reports an action, of a row or the screen, that cannot work: no key an
-// address can hold, no label, nothing said when done, no role, nothing to do, or a field
-// that cannot work.
-func (l List[T]) checkAction(key, label, done, scope string, idle bool, fields []Field) error {
+// address can hold, no label, nothing said when done (and something said by one that
+// downloads, which never says it), no role, nothing to do, a field that cannot work, or
+// choices with no one select to offer them in, or a select with none to offer.
+func (l List[T]) checkAction(key, label, done, scope string, idle, choices, downloads bool, fields []Field) error {
 	switch {
 	case key == "" || strings.ContainsAny(key, "/{}?#"):
 		return fmt.Errorf("%q: an action needs a key that an address can hold, not %q", l.Key, key)
-	case label == "" || done == "" || scope == "" || idle:
-		return fmt.Errorf("%q: action %q needs a label, what it says when done, a role and something to do", l.Key, key)
+	case label == "" || (done == "") != downloads || scope == "" || idle:
+		return fmt.Errorf("%q: action %q needs a label, what it says when done unless it downloads, a role and something to do", l.Key, key)
 	}
 	names := map[string]bool{}
+	selects := 0
 	for _, f := range fields {
 		switch {
 		case f.Name == "" || f.Label == "" || slices.Contains([]string{formVersion, formBack, formToken}, f.Name) || names[f.Name]:
 			return fmt.Errorf("%q: a field of action %q needs a label and a name of its own, not %q", l.Key, key, f.Name)
-		case !slices.Contains([]string{FieldText, FieldEmail, FieldTextarea, FieldToggle, FieldPassword}, f.Type):
-			return fmt.Errorf("%q: field %q of action %q is a %q, not text, email, a textarea, a toggle or a password", l.Key, f.Name, key, f.Type)
+		case !slices.Contains([]string{FieldText, FieldEmail, FieldTextarea, FieldToggle, FieldPassword, FieldSelect}, f.Type):
+			return fmt.Errorf("%q: field %q of action %q is a %q, not text, email, a textarea, a toggle, a password or a select", l.Key, f.Name, key, f.Type)
 		case f.Max < 0 || f.Max > 0 && utf8.RuneCountInString(f.Default) > f.Max:
 			return fmt.Errorf("%q: field %q of action %q takes at most %d characters", l.Key, f.Name, key, f.Max)
+		case f.Min < 0 || f.Max > 0 && f.Min > f.Max:
+			return fmt.Errorf("%q: field %q of action %q takes at least %d characters and at most %d", l.Key, f.Name, key, f.Min, f.Max)
 		case f.Rows < 0 || f.Rows > 0 && f.Type != FieldTextarea:
 			return fmt.Errorf("%q: field %q of action %q is %d rows high, which only a text area is", l.Key, f.Name, key, f.Rows)
 		}
+		if f.Type == FieldSelect {
+			selects++
+		}
 		names[f.Name] = true
+	}
+	if choices && selects != 1 || !choices && selects > 0 {
+		return fmt.Errorf("%q: action %q has %d selects; one action with choices has one, and no other has any", l.Key, key, selects)
 	}
 	return nil
 }

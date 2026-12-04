@@ -52,5 +52,10 @@
     "Show :count more": "{1} عرض عنصر إضافي واحد|{2} عرض عنصرين إضافيين|[3,10] عرض :count عناصر إضافية|[11,*] عرض :count عنصراً إضافياً",
     "Show :count less": "{1} عرض أقل بعنصر واحد|{2} عرض أقل بعنصرين|[3,10] عرض أقل بـ :count عناصر|[11,*] عرض أقل بـ :count عنصراً",
     "confidential": "سرّي",
-    "public": "عام"
+    "public": "عام",
+    "The :attribute field must be at least :min characters.": "يجب ألا يقل عدد أحرف حقل :attribute عن :min.",
+    "The selected :attribute is invalid.": "القيمة المختارة في حقل :attribute غير صالحة.",
+    "Select an option": "اختر خيارًا",
+    "none": "لا شيء",
+    "complete": "مكتمل"
 }

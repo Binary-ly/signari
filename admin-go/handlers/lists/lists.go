@@ -3,12 +3,14 @@
 // order, empty states, role and record actions. internal/kit does the rest the same way
 // for each.
 //
-// The actions here write through the Admin API: Clients' "New client", "Disable",
-// "Enable" and "Rotate secret", Sessions' "End session", Groups' "Add a member" and
-// "Remove a member", and Messages' "Reword a message" and "Use the catalogue's".
+// The actions here write through the Admin API: Users' "New user", "Deactivate",
+// "Approve", "Reactivate", "Set password", "Remove a sign-in method", "Email a passkey
+// link" and "Erase", and its "Export their data", which reads; Clients' "New client",
+// "Disable", "Enable" and "Rotate secret"; Sessions' "End session"; Groups' "Add a member"
+// and "Remove a member"; and Messages' "Reword a message" and "Use the catalogue's".
 //
 // An action is offered only to an operator whose roles let the engine make it; the PHP
-// console showed Clients' to every reader, and the engine refused them. A client's secret
+// console showed Users' and Clients' to every reader, and the engine refused them. A client's secret
 // is shown on the page that answers its action, never flashed through the session, and it
 // is selected with a click rather than copied by a button, as the console runs no script.
 //
@@ -657,7 +659,7 @@ type Screen interface {
 
 // All are the list screens.
 var All = []Screen{
-	Clients, AuditEvents, Sessions, Groups, OrgMessages, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
+	Users, Clients, AuditEvents, Sessions, Groups, OrgMessages, Attributes, ClaimMappers, Directories, ScimSources, Scopes,
 	AccessPolicies, AdminTokens, AuthorizationModels, IdentityProviders, LogoutDeliveries, RadiusClients, Relations,
 	SamlProviders, ScimTargets,
 }
@@ -675,7 +677,7 @@ var Menu = []kit.Group{
 	{Items: []kit.Item{
 		{Key: home.Key, Href: "/", Label: "Dashboard"},
 		{Key: LogoutDeliveries.Key, Label: "Logout delivery", Scope: LogoutDeliveries.Scope, Count: Parked},
-		{Key: "users", Label: "Users", Scope: users.Scope},
+		item(Users),
 		item(Clients),
 	}},
 	{Label: "Configuration", Items: []kit.Item{

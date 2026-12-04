@@ -44,10 +44,13 @@ func TestTheORMPagesThroughAView(t *testing.T) {
 				return err
 			}
 			for _, u := range p.Items() {
-				if seen[u.Username] {
-					t.Errorf("%s came back on two pages", u.Username)
+				if u.Username == nil {
+					t.Fatalf("%s came back without the username it was planted with", u.ID)
 				}
-				seen[u.Username] = true
+				if seen[*u.Username] {
+					t.Errorf("%s came back on two pages", *u.Username)
+				}
+				seen[*u.Username] = true
 			}
 			if !p.HasMorePages() {
 				return nil

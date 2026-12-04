@@ -276,6 +276,167 @@ func (c *Client) RotateClientSecret(ctx context.Context, clientID string) (versi
 	return version, secret, err
 }
 
+// NewUser is a person the engine creates. OrgID is the operator's organisation, never what
+// a form said. Each of the rest left blank is left out: a person invited without a password
+// sets their own through recovery, so nobody invents a credential for them and sends it on.
+type NewUser struct {
+	OrgID, Email, Username, Password string
+}
+
+// CreateUser creates u.
+func (c *Client) CreateUser(ctx context.Context, u NewUser) (int64, error) {
+	return c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		body := signariadmin.PostUsersRequest{OrgID: &u.OrgID}
+		if u.Email != "" {
+			body.Email = &u.Email
+		}
+		if u.Username != "" {
+			body.Username = &u.Username
+		}
+		if u.Password != "" {
+			body.Password = &u.Password
+		}
+		out, _, err := c.api.PostUsers(ctx, body, at)
+		if err != nil {
+			return 0, err
+		}
+		return out.ConfigVersion, nil
+	})
+}
+
+// SetUserActive lets the person sign in again, approving one who signed themselves up, or
+// stops them, which ends every session they hold in the same transaction. It says how many
+// sessions were ended.
+func (c *Client) SetUserActive(ctx context.Context, userID string, active bool) (ended int64, err error) {
+	return c.patchUser(ctx, userID, signariadmin.PatchUsersUserIDRequest{Active: &active})
+}
+
+// SetUserPassword gives the person password, and ends every session they hold: each one
+// predates it. It says how many were ended.
+func (c *Client) SetUserPassword(ctx context.Context, userID, password string) (ended int64, err error) {
+	return c.patchUser(ctx, userID, signariadmin.PatchUsersUserIDRequest{Password: &password})
+}
+
+func (c *Client) patchUser(ctx context.Context, userID string, body signariadmin.PatchUsersUserIDRequest) (ended int64, err error) {
+	_, err = c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		out, _, err := c.api.PatchUsersUserID(ctx, userID, body, at)
+		if err != nil {
+			return 0, err
+		}
+		ended = out.SessionsEnded
+		return out.ConfigVersion, nil
+	})
+	return ended, err
+}
+
+// Factor is one of a person's sign-in methods as the engine lists it: what it is, never
+// what it holds. ID is set for a kind a person may hold several of, such as a passkey.
+type Factor struct {
+	Type, ID, Label string
+	Disabled        bool
+}
+
+// Factors are a person's sign-in methods, and their recovery codes, counted, not listed.
+type Factors struct {
+	Factors          []Factor
+	RecoveryUnused   int64
+	RecoveryDisabled bool
+}
+
+// UserFactors lists the person's sign-in methods.
+func (c *Client) UserFactors(ctx context.Context, userID string) (Factors, error) {
+	var f Factors
+	err := c.read(ctx, func(ctx context.Context) error {
+		out, _, err := c.api.GetUsersUserIDFactors(ctx, userID)
+		if err != nil {
+			return err
+		}
+		for _, item := range out.Factors {
+			f.Factors = append(f.Factors, Factor{Type: item.Type, ID: item.ID, Label: item.Label, Disabled: item.Disabled})
+		}
+		f.RecoveryUnused, f.RecoveryDisabled = out.RecoveryCodesUnused, out.RecoveryCodesDisabled
+		return nil
+	})
+	return f, err
+}
+
+// RemoveUserFactor takes away one of the person's sign-in methods, for somebody whose phone
+// or key is lost: the one of its kind, or, named by id, one of several. The engine ends
+// every session they hold and tells them. It says how many sessions were ended.
+func (c *Client) RemoveUserFactor(ctx context.Context, userID, kind, id string) (ended int64, err error) {
+	_, err = c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		if id == "" {
+			out, _, err := c.api.DeleteUsersUserIDFactorsKind(ctx, userID, kind, at)
+			if err != nil {
+				return 0, err
+			}
+			ended = out.SessionsEnded
+			return out.ConfigVersion, nil
+		}
+		out, _, err := c.api.DeleteUsersUserIDFactorsKindFactorID(ctx, userID, kind, id, at)
+		if err != nil {
+			return 0, err
+		}
+		ended = out.SessionsEnded
+		return out.ConfigVersion, nil
+	})
+	return ended, err
+}
+
+// SendPasskeyLink emails the person a link that registers one passkey, for the engine's
+// own lifetime of a day, and says when it stops working, as the engine wrote it. The
+// link's token never reaches the console: the engine makes it as it sends the email.
+func (c *Client) SendPasskeyLink(ctx context.Context, userID string) (expires string, err error) {
+	_, err = c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		out, _, err := c.api.PostUsersUserIDPasskeyLink(ctx, userID, signariadmin.PostUsersUserIDPasskeyLinkRequest{TTLSeconds: signariadmin.Ptr(int64(0))}, at)
+		if err != nil {
+			return 0, err
+		}
+		expires = out.ExpiresAt
+		return out.ConfigVersion, nil
+	})
+	return expires, err
+}
+
+// EraseSubject erases the person: the engine destroys their key, ends their sessions and
+// removes their account, none of which can be undone. The id is sent twice, as the
+// engine's own confirmation asks.
+func (c *Client) EraseSubject(ctx context.Context, userID string) (int64, error) {
+	return c.held(ctx, func(ctx context.Context, at signariadmin.Option) (int64, error) {
+		out, _, err := c.api.PostSubjectsSubjectIDErase(ctx, userID, signariadmin.PostSubjectsSubjectIDEraseRequest{ConfirmSubjectID: &userID}, at)
+		if err != nil {
+			return 0, err
+		}
+		return out.ConfigVersion, nil
+	})
+}
+
+// ExportSubject is everything the engine keeps about the person, its export document, as
+// the engine wrote it: decoded and encoded again, its order could change, and a number
+// past what a float holds. The engine records the export against the operator. It is a
+// read, held to no version, as the PHP console's is.
+func (c *Client) ExportSubject(ctx context.Context, userID string) ([]byte, error) {
+	var document []byte
+	err := c.read(ctx, func(ctx context.Context) error {
+		_, _, err := c.api.GetSubjectsSubjectIDExport(ctx, userID, signariadmin.Body(&document))
+		return err
+	})
+	return document, err
+}
+
+// read makes one read, bounded by budget, and says what the operator is told of an error.
+// A read writes nothing, so no failure of one leaves the operator unsure.
+func (c *Client) read(ctx context.Context, do func(ctx context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	if err := do(ctx); err != nil {
+		r := refusal(err)
+		r.Unsure = false
+		return r
+	}
+	return nil
+}
+
 // held makes one write, held to the version the page was shown at (at, its If-Match) and
 // bounded by budget, and says what the operator is told of an error. It sends nothing
 // without a version.

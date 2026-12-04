@@ -151,11 +151,16 @@ table.list { width: 100%; border-collapse: collapse; }
    takes something away, as Filament's danger colour is, and gray for a quiet one */
 .list td.acts { text-align: end; white-space: nowrap; width: 1%; }
 .list td.acts .act ~ .act { margin-inline-start: 14px; }
+/* four or more wrap, each label whole, rather than push a row's last actions out of sight
+   behind a sideways scroll */
+.list td.acts:has(> .act ~ .act ~ .act ~ .act) { white-space: normal; width: 22rem; line-height: 1.9; }
+.list td.acts .act { white-space: nowrap; }
 .act { border: 0; padding: 0; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .act.bad { color: var(--bad); }
 .act.ok { color: var(--ok); }
 .act.warn { color: var(--warn); }
 .act.gray { color: var(--text-2); }
+a.act { text-decoration: none; }
 .act:hover { text-decoration: underline; text-underline-offset: 3px; }
 .btn-bad { background: var(--bad); border-color: var(--bad); color: var(--btn-text); }
 .btn-bad:hover { background: var(--bad); border-color: var(--bad); filter: brightness(1.1); }
@@ -175,6 +180,8 @@ table.list { width: 100%; border-collapse: collapse; }
 .confirm .ask .help { font-size: 13px; color: var(--text-2); }
 .confirm .field { width: 100%; }
 .confirm textarea.field { height: auto; min-height: 96px; padding: 8px 10px; resize: vertical; font: inherit; }
+/* an action that asks on a page of its own, whose choices are read for one row */
+.confirm.alone { margin: 0; }
 
 /* what a write came to, at the top of the page it returns to */
 .notice { margin-bottom: 20px; padding: 12px 14px; border: 1px solid transparent; border-inline-start-width: 3px; }

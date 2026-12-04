@@ -13,6 +13,7 @@ import (
 
 	"signari.dev/console/bootstrap"
 	"signari.dev/console/handlers/users"
+	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/locale"
 	"signari.dev/console/internal/spiketest"
 )
@@ -33,6 +34,10 @@ func TestTheUsersScreenShowsWhatThePHPScreenShows(t *testing.T) {
 	page.AssertSeeInOrder("Email", "Status", "Passkeys", "TOTP", "Hash current")
 	page.AssertSee("Locked").AssertSee("Waiting for approval")
 	page.AssertSee(`aria-current="page"`)
+	// Migration and Created are hidden until asked for, as Filament's toggled-off columns are.
+	page.AssertDontSee(">Migration<").AssertSee("More columns")
+	// A reader is offered no writes: each needs a role the engine asks for.
+	page.AssertDontSee("New user").AssertDontSee("/deactivate").AssertDontSee("Erase")
 }
 
 func TestTheFiltersNarrowTheList(t *testing.T) {
@@ -82,7 +87,7 @@ func TestTheListPagesByCursor(t *testing.T) {
 	m := spiketest.Maintenance(t)
 	org := spiketest.PlantOrganisation(t, m)
 	planted := map[string]bool{}
-	for range users.PageSize + 2 {
+	for range kit.PageSize + 2 {
 		planted[spiketest.PlantUser(t, m, org)] = true
 	}
 	engine := spiketest.NewEngine(t)

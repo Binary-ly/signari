@@ -1,108 +1,20 @@
-// Package users is the Users screen, ported from
-// admin/app/Filament/Resources/EngineUsers: the organisation's people, with their status
-// and their sign-in methods.
-//
-// It reads core_v1.users inside the request's organisation transaction (tenancy.Scope),
-// so PostgreSQL's row-level security, not this code, decides whose rows exist. The
-// writes the PHP screen offers (new user, deactivate, set password, remove a sign-in
-// method, passkey link, export, erase) come with the Admin API client in phase 3.
+// Package users holds what the screens about people share: the role that reads them, and
+// how a user manager delegated over groups is narrowed to those groups' members. The Users
+// screen itself is declared in handlers/lists, with its actions.
 package users
 
 import (
-	"net/url"
 	"regexp"
 	"strings"
 
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
-	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/operator"
-	"signari.dev/console/models"
 )
 
-// Scope is what an operator needs to see this screen.
+// Scope is what an operator needs to see the people, and their sessions.
 const Scope = "users:read"
-
-// PageSize is how many people one page lists.
-const PageSize = 25
-
-// Statuses are the stored status values, with what an operator reads for each. The keys
-// stay English because the filter matches them.
-var Statuses = []Status{
-	{"active", "Active"},
-	{"deactivated", "Deactivated"},
-	{"locked", "Locked"},
-	{"pending", "Waiting for approval"},
-}
-
-// Status is one status value and its label.
-type Status struct{ Value, Label string }
-
-// Filters are what the operator narrowed the list to.
-type Filters struct {
-	Search            string
-	Status            string
-	NeedsRehash       bool
-	PasswordlessReady bool
-}
-
-// Active reports whether any filter is set.
-func (f Filters) Active() bool {
-	return f.Search != "" || f.Status != "" || f.NeedsRehash || f.PasswordlessReady
-}
-
-// Page is what the view renders.
-type Page struct {
-	Users    []models.User
-	Filters  Filters
-	Statuses []Status
-	Next     string
-	Previous string
-}
-
-// Screen names the screen for the menu.
-func (Page) Screen() string { return "users" }
-
-// Index lists the people in the operator's organisation.
-func Index(r *web.Request) *web.Response {
-	if !operator.May(r.Context(), Scope) {
-		return web.Abort(403)
-	}
-	f := parse(r.URL.Query())
-	q := model.Query[models.User]()
-	if f.Search != "" {
-		like := "%" + kit.EscapeLike(f.Search) + "%"
-		q = q.WhereGroup(func(b *model.Builder[models.User]) *model.Builder[models.User] {
-			return b.WhereLike("email", like, false).OrWhereLike("username", like, false)
-		})
-	}
-	if f.Status != "" {
-		q = q.WhereEq("status", f.Status)
-	}
-	if f.NeedsRehash {
-		q = q.WhereEq("has_password", true).WhereEq("password_is_current", false)
-	}
-	if f.PasswordlessReady {
-		q = q.WhereGe("passkey_count", 2)
-	}
-	q = Within(r, q, "id")
-
-	users, err := q.OrderByDesc("created_at").OrderByDesc("id").CursorPaginate(r.Context(), r.Page(PageSize))
-	if err != nil {
-		return web.Fail(err)
-	}
-	users = users.WithQueryString()
-	page := Page{Users: users.Items(), Filters: f, Statuses: Statuses}
-	if users.HasMorePages() {
-		page.Next = kit.Relative(users.NextPageURL())
-	}
-	if !users.OnFirstPage() {
-		page.Previous = kit.Relative(users.PreviousPageURL())
-	}
-
-	return web.View("users.index", page)
-}
 
 var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
@@ -129,18 +41,4 @@ func Within[T any](r *web.Request, q *model.Builder[T], column string) *model.Bu
 			UNION
 			SELECT p.group_id FROM below JOIN core_v1.group_parents p ON p.parent_id = below.id
 		) SELECT id FROM below))`, "{"+strings.Join(groups, ",")+"}")
-}
-
-func parse(v url.Values) Filters {
-	f := Filters{
-		Search:            strings.TrimSpace(v.Get("q")),
-		NeedsRehash:       v.Get("needs_rehash") == "1",
-		PasswordlessReady: v.Get("passwordless_ready") == "1",
-	}
-	for _, s := range Statuses {
-		if v.Get("status") == s.Value {
-			f.Status = s.Value
-		}
-	}
-	return f
 }

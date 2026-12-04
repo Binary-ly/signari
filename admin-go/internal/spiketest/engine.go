@@ -57,6 +57,7 @@ type Engine struct {
 	grants  []string // the grant type of each token request it answered
 	issued  []string // every token it issued
 	writes  []Write
+	reads   []Write
 	sent    []string
 	db      *sql.DB
 }
@@ -129,6 +130,14 @@ func NewEngine(t testing.TB) *Engine {
 	mux.HandleFunc("POST /admin/clients", e.recorded(e.createClient))
 	mux.HandleFunc("PATCH /admin/clients/{clientID}", e.recorded(e.patchClient))
 	mux.HandleFunc("POST /admin/clients/{clientID}/rotate-secret", e.recorded(e.rotateSecret))
+	mux.HandleFunc("POST /admin/users", e.recorded(e.createUser))
+	mux.HandleFunc("PATCH /admin/users/{userID}", e.recorded(e.patchUser))
+	mux.HandleFunc("GET /admin/users/{userID}/factors", e.reading(e.userFactors))
+	mux.HandleFunc("DELETE /admin/users/{userID}/factors/{kind}", e.recorded(e.removeFactor))
+	mux.HandleFunc("DELETE /admin/users/{userID}/factors/{kind}/{factorID}", e.recorded(e.removeFactor))
+	mux.HandleFunc("POST /admin/users/{userID}/passkey-link", e.recorded(e.passkeyLink))
+	mux.HandleFunc("POST /admin/subjects/{subjectID}/erase", e.recorded(e.erase))
+	mux.HandleFunc("GET /admin/subjects/{subjectID}/export", e.reading(e.export))
 	e.Server = httptest.NewServer(mux)
 	t.Cleanup(e.Close)
 
@@ -425,11 +434,6 @@ func commit(w http.ResponseWriter, r *http.Request, tx *sql.Tx) (int64, bool) {
 	return version, true
 }
 
-// outside is the engine's answer to a record in another organisation than the token's.
-func outside(w http.ResponseWriter) {
-	writeJSON(w, http.StatusForbidden, map[string]string{"error": "outside_token_organisation", "detail": "the record is outside this token's organisation"})
-}
-
 // endSession is DELETE /admin/sessions/{sid}: the scope, then the precondition under the
 // version's lock, then the session (404 for none, 403 outside the token's organisation),
 // as the real engine's revokeSession checks them, in that order.
@@ -451,7 +455,7 @@ func (e *Engine) endSession(w http.ResponseWriter, r *http.Request, p Person, ok
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 		return
 	case org != p.OrgID:
-		outside(w)
+		outsideOrg(w, p)
 		return
 	}
 	res, err := tx.ExecContext(ctx, `update core.sessions set revoked_at = now(), revocation_reason = 'admin_revoke'
@@ -502,7 +506,7 @@ func (e *Engine) changeMembership(w http.ResponseWriter, r *http.Request, p Pers
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 		return
 	case groupOrg != p.OrgID:
-		outside(w)
+		outsideOrg(w, p)
 		return
 	}
 	err = tx.QueryRowContext(ctx, `select org_id::text from core.users where id::text = $1`, user).Scan(&userOrg)

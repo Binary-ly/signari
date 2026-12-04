@@ -228,6 +228,36 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 			a.Heading, a.Subject = "End the session", "session"
 			l.Actions = []Action[struct{}]{a}
 		},
+		"field at least less than nothing": func(l *List[struct{}]) {
+			f := field("note", "Note", FieldText)
+			f.Min = -1
+			l.Actions = []Action[struct{}]{asking(f)}
+		},
+		"field at least more than at most": func(l *List[struct{}]) {
+			f := field("note", "Note", FieldText)
+			f.Min, f.Max = 5, 3
+			l.Actions = []Action[struct{}]{asking(f)}
+		},
+		"select with no choices": func(l *List[struct{}]) {
+			l.Actions = []Action[struct{}]{asking(field("factor", "Method", FieldSelect))}
+		},
+		"choices with no select": func(l *List[struct{}]) { l.Actions = []Action[struct{}]{choosing()} },
+		"choices on a page that names nobody": func(l *List[struct{}]) {
+			l.Actions = []Action[struct{}]{choosing(field("factor", "Method", FieldSelect))}
+		},
+		"choices with two selects": func(l *List[struct{}]) {
+			l.Actions = []Action[struct{}]{choosing(field("factor", "Method", FieldSelect), field("other", "Other", FieldSelect))}
+		},
+		"header action with a select": func(l *List[struct{}]) {
+			h := head("reword")
+			h.Fields = []Field{field("factor", "Method", FieldSelect)}
+			l.Header = []HeaderAction{h}
+		},
+		"download that says it is done": func(l *List[struct{}]) {
+			a := act("export")
+			a.Downloads = true
+			l.Actions = []Action[struct{}]{a}
+		},
 	} {
 		l := good
 		l.ID = func(struct{}) string { return "x" }
@@ -238,6 +268,7 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 	}
 	withAction := good
 	withAction.ID = func(struct{}) string { return "x" }
+	withAction.Name = func(struct{}) string { return "X" }
 	note := field("note", "Note", FieldTextarea)
 	note.Max, note.Default = 3, "abc"
 	quiet := act("restore")
@@ -252,7 +283,13 @@ func TestADeclarationThatCannotWorkIsCaught(t *testing.T) {
 	secret.Optional = true
 	register := asking(field("public", "Public", FieldToggle), uris, secret)
 	register.Key = "register"
-	withAction.Actions = []Action[struct{}]{act("end"), asking(field("email", "Email", FieldEmail), note), quiet, named, back, rotate, register}
+	password := field("password", "Password", FieldPassword)
+	password.Min, password.Max = 8, 8
+	remove := choosing(field("factor", "Method", FieldSelect), password)
+	remove.Confirms = true
+	export := act("export")
+	export.Downloads, export.Done = true, ""
+	withAction.Actions = []Action[struct{}]{act("end"), asking(field("email", "Email", FieldEmail), note), quiet, named, back, rotate, register, remove, export}
 	// A header action may share a row action's key: their addresses differ.
 	withAction.Header = []HeaderAction{head("end"), head("reword")}
 	if err := withAction.Check(); err != nil {
@@ -273,6 +310,14 @@ func act(key string) Action[struct{}] {
 func asking(fields ...Field) Action[struct{}] {
 	a := act("add")
 	a.Fields = fields
+	return a
+}
+
+// choosing is an action whose choices are read for each row, which asks for fields.
+func choosing(fields ...Field) Action[struct{}] {
+	a := asking(fields...)
+	a.Key = "remove"
+	a.Choices = func(context.Context, *engine.Client, struct{}) ([]Option, error) { return nil, nil }
 	return a
 }
 
@@ -305,13 +350,13 @@ func TestAnActionChecksWhatWasTyped(t *testing.T) {
 		{map[string]string{"email": "ann@example.com", "note": "abcdef"}, "The note field must not be greater than 5 characters."},
 		{map[string]string{"email": "ann@example.com", "note": "بببببب"}, "The note field must not be greater than 5 characters."},
 	} {
-		_, err := input(ctx, fields, c.form)
+		_, err := input(ctx, fields, nil, c.form)
 		refused, ok := err.(*Refused)
 		if !ok || refused.Notice != engine.MsgNothingChanged || refused.Detail != c.detail {
 			t.Errorf("%v: refused %+v, want %q", c.form, err, c.detail)
 		}
 	}
-	in, err := input(ctx, fields, map[string]string{"email": " ann@example.com ", "note": " ببببب ", "version": "v"})
+	in, err := input(ctx, fields, nil, map[string]string{"email": " ann@example.com ", "note": " ببببب ", "version": "v"})
 	if err != nil || len(in) != 2 || in["email"] != "ann@example.com" || in["note"] != "ببببب" {
 		t.Errorf("a good form gives %v, %v; want its two fields, trimmed, and nothing else", in, err)
 	}
@@ -336,14 +381,51 @@ func TestAnOptionalFieldAndAToggle(t *testing.T) {
 		{map[string]string{"public": "true"}, "", ""},
 		{map[string]string{"public": "0"}, "", ""},
 	} {
-		in, err := input(ctx, fields, c.form)
+		in, err := input(ctx, fields, nil, c.form)
 		if err != nil || len(in) != 2 || in["name"] != c.name || in["public"] != c.public {
 			t.Errorf("%v gives %v, %v; want name %q and public %q", c.form, in, err, c.name, c.public)
 		}
 	}
-	_, err := input(ctx, fields, map[string]string{"name": "Anna"})
+	_, err := input(ctx, fields, nil, map[string]string{"name": "Anna"})
 	if refused, ok := err.(*Refused); !ok || refused.Detail != "The display name field must not be greater than 3 characters." {
 		t.Errorf("an optional field too long is %v", err)
+	}
+}
+
+// A select's pick must be one of the action's choices, as Filament's Select checks it with
+// Laravel's in rule; and a field with a minimum takes no fewer characters, counted as
+// characters, as Laravel's min rule counts a string's, which an optional one left empty
+// does not have to meet.
+func TestASelectPicksAChoiceAndAMinimumIsMet(t *testing.T) {
+	password := field("password", "Password", FieldPassword)
+	password.Min = 8
+	nickname := field("nickname", "Nickname", FieldText)
+	nickname.Optional, nickname.Min = true, 3
+	fields := []Field{field("factor", "Sign-in method", FieldSelect), password, nickname}
+	choices := []Option{{"totp", "Authenticator app"}, {"webauthn:k1", "Passkey — Key"}}
+	ctx := context.Background()
+	for _, c := range []struct {
+		form    map[string]string
+		choices []Option
+		detail  string
+	}{
+		{map[string]string{"password": "12345678"}, choices, "The sign-in method field is required."},
+		{map[string]string{"factor": "sms_otp", "password": "12345678"}, choices, "The selected sign-in method is invalid."},
+		{map[string]string{"factor": "webauthn", "password": "12345678"}, choices, "The selected sign-in method is invalid."},
+		{map[string]string{"factor": "totp", "password": "12345678"}, nil, "The selected sign-in method is invalid."},
+		{map[string]string{"factor": "totp", "password": "1234567"}, choices, "The password field must be at least 8 characters."},
+		{map[string]string{"factor": "totp", "password": "ببببببب"}, choices, "The password field must be at least 8 characters."},
+		{map[string]string{"factor": "totp", "password": "12345678", "nickname": "ab"}, choices, "The nickname field must be at least 3 characters."},
+	} {
+		_, err := input(ctx, fields, c.choices, c.form)
+		refused, ok := err.(*Refused)
+		if !ok || refused.Notice != engine.MsgNothingChanged || refused.Detail != c.detail {
+			t.Errorf("%v: refused %+v, want %q", c.form, err, c.detail)
+		}
+	}
+	in, err := input(ctx, fields, choices, map[string]string{"factor": " webauthn:k1 ", "password": "بببببببب"})
+	if err != nil || in["factor"] != "webauthn:k1" || in["password"] != "بببببببب" || in["nickname"] != "" {
+		t.Errorf("a good form gives %v, %v; want the passkey picked, the password, and no nickname", in, err)
 	}
 }
 
@@ -367,7 +449,9 @@ func TestAListsKeysHoldItsActionsWords(t *testing.T) {
 	named := act("disable")
 	named.Heading, named.Subject, named.Description, named.NotDone = "Disable :client", "client", "It stops.", "Not disabled"
 	h.NotDone = "Not reworded"
-	l = List[struct{}]{Title: "T", Empty: "E", Actions: []Action[struct{}]{named, act("end")}, Header: []HeaderAction{h}}
+	export := act("export")
+	export.Downloads, export.Done = true, ""
+	l = List[struct{}]{Title: "T", Empty: "E", Actions: []Action[struct{}]{named, act("end"), export}, Header: []HeaderAction{h}}
 	all := l.Keys()
 	for _, want := range []string{"Disable :client", "It stops.", "Not disabled", "Not reworded"} {
 		if !slices.Contains(all, want) {

@@ -20,7 +20,6 @@ import (
 	"testing"
 
 	"signari.dev/console/handlers/lists"
-	"signari.dev/console/handlers/users"
 	"signari.dev/console/internal/engine"
 	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/locale"
@@ -83,9 +82,6 @@ func TestEveryStringAViewUsesIsTranslated(t *testing.T) {
 // literal, are not in any view for the test above to find.
 func TestEveryMessageIsTranslated(t *testing.T) {
 	keys := slices.Concat(operator.Messages, engine.Messages, kit.Messages)
-	for _, s := range users.Statuses {
-		keys = append(keys, s.Label)
-	}
 	// What the lists and the menu show through T with a key from Go, not from a view.
 	for _, screen := range lists.All {
 		keys = append(keys, screen.Keys()...)

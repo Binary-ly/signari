@@ -20,7 +20,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"signari.dev/console/handlers/users"
+	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/spiketest"
 	"signari.dev/console/internal/tenancy"
 	"signari.dev/console/models"
@@ -89,7 +89,11 @@ func usersPage(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return web.View("users.index", users.Page{Users: list, Statuses: users.Statuses})
+	page := kit.Page{Key: "users", Title: "Users", Columns: []kit.Column{{Label: "Username"}}}
+	for _, u := range list {
+		page.Rows = append(page.Rows, kit.Row{Cells: []kit.Cell{kit.Optional(u.Username, "")}})
+	}
+	return web.View("lists.index", page)
 }
 
 func inSession(r *web.Request) *web.Response {
@@ -127,8 +131,8 @@ func TestAScopedRequestReadsItsOrganisationsRowsAndNoOthers(t *testing.T) {
 		t.Fatalf("scoped to one organisation, read %d people, want its %d", len(got), len(want))
 	}
 	for _, u := range got {
-		if u.OrgID != a || !want[u.Username] {
-			t.Errorf("scoped to %s, read %s of organisation %s", a, u.Username, u.OrgID)
+		if u.OrgID != a || u.Username == nil || !want[*u.Username] {
+			t.Errorf("scoped to %s, read %s of organisation %s", a, u.ID, u.OrgID)
 		}
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"signari.dev/console/handlers/auth"
 	"signari.dev/console/handlers/home"
 	"signari.dev/console/handlers/lists"
-	"signari.dev/console/handlers/users"
 	"signari.dev/console/internal/operator"
 	"signari.dev/console/internal/tenancy"
 	"signari.dev/console/resources"
@@ -30,7 +29,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	route.Middleware(operator.Require{}, tenancy.Scope{Organisation: operator.Organisation}).Group(func(route *routing.Router) {
 		route.Get("/", home.Show)
-		route.Get("/users", users.Index)
 		for _, screen := range lists.All {
 			screen.Routes(route)
 		}

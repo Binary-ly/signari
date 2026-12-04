@@ -1,0 +1,37 @@
+{{/* What an action asks, as Filament's modal asks it, in a modal on the list or on a page of
+     its own. Its heading is the action's own, naming the row, or its label. An action with
+     fields asks for them, with their help under each. One that confirms, as
+     requiresConfirmation() does (every one without fields), says what it will do or asks
+     whether to go on, and its button says Confirm; another's says Submit. A select offers
+     the action's choices. Its submit button is in the action's colour, and the panel's own
+     for a gray one, as Filament's is. The form carries the version the page was shown at and
+     the list to go back to. */}}
+{{$a := .}}{{$confirms := or .Confirms (not .Fields)}}
+<h2 id="{{.ID}}-h">{{if .Heading}}{{Tr .Heading .Subject .Of}}{{else}}{{T .Label}}{{end}}</h2>
+{{if .Description}}<p>{{T .Description}}</p>{{else if $confirms}}<p>{{T "Are you sure you would like to do this?"}}</p>{{end}}
+<form method="post" action="{{.Href}}">{{csrfField}}
+  <input type="hidden" name="version" value="{{.Version}}">
+  <input type="hidden" name="back" value="{{.Back}}">
+  {{range .Fields}}{{$id := printf "%s-%s" $a.ID .Name}}
+  <div class="ask">
+    {{if eq .Type "checkbox"}}
+    <label class="check" for="{{$id}}"><input type="checkbox" name="{{.Name}}" id="{{$id}}" value="1"{{if .Default}} checked{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}> {{T .Label}}</label>
+    {{else}}
+    <label for="{{$id}}">{{T .Label}}{{if not .Optional}}<span class="req" aria-hidden="true">*</span>{{end}}</label>
+    {{if eq .Type "textarea"}}
+    <textarea class="field" name="{{.Name}}" id="{{$id}}" rows="{{or .Rows 4}}"{{if not .Optional}} required{{end}}{{if .Max}} maxlength="{{.Max}}"{{end}}{{if .Min}} minlength="{{.Min}}"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>{{.Default}}</textarea>
+    {{else if eq .Type "select"}}
+    <select class="field" name="{{.Name}}" id="{{$id}}"{{if not .Optional}} required{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>
+      <option value="">{{T "Select an option"}}</option>
+      {{range $a.Choices}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+    </select>
+    {{else}}
+    <input class="field" type="{{.Type}}" name="{{.Name}}" id="{{$id}}"{{with .Default}} value="{{.}}"{{end}}{{if not .Optional}} required{{end}} autocomplete="{{if eq .Type "password"}}new-password{{else}}off{{end}}"{{if .Max}} maxlength="{{.Max}}"{{end}}{{if .Min}} minlength="{{.Min}}"{{end}}{{if or (eq .Type "email") (eq .Type "password")}} dir="ltr"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>
+    {{end}}
+    {{end}}
+    {{with .Help}}<span class="help" id="{{$id}}-help">{{T .}}</span>{{end}}
+  </div>
+  {{end}}
+  {{if .Alone}}<a class="btn btn-quiet" href="{{.Back}}">{{T "Cancel"}}</a>{{else}}<button type="button" class="btn btn-quiet" popovertarget="{{.ID}}" popovertargetaction="hide">{{T "Cancel"}}</button>{{end}}
+  <button type="submit" class="btn{{if eq .Color "danger"}} btn-bad{{else if eq .Color "success"}} btn-ok{{else if eq .Color "warning"}} btn-warn{{end}}">{{if $confirms}}{{T "Confirm"}}{{else}}{{T "Submit"}}{{end}}</button>
+</form>

@@ -86,8 +86,12 @@
       {{if $.Acts}}
         <td class="acts">
         {{range .Actions}}
+          {{if .Page}}
+          <a class="act{{if eq .Color "danger"}} bad{{else if eq .Color "success"}} ok{{else if eq .Color "warning"}} warn{{else if eq .Color "gray"}} gray{{end}}" href="{{.Page}}">{{T .Label}}</a>
+          {{else}}
           <button type="button" class="act{{if eq .Color "danger"}} bad{{else if eq .Color "success"}} ok{{else if eq .Color "warning"}} warn{{else if eq .Color "gray"}} gray{{end}}" popovertarget="{{.ID}}">{{T .Label}}</button>
           {{template "modal" .}}
+          {{end}}
         {{end}}
         </td>
       {{end}}
@@ -112,36 +116,8 @@
 {{end}}
 
 {{define "modal"}}
-{{/* Filament's modal, as a popover: no script, and Escape or a click outside cancels it.
-     Its heading is the action's own, naming the row, or its label. An action with fields
-     asks for them, with their help under each; one without says what it will do, or asks
-     whether to go on, as requiresConfirmation() does. Its submit button is in the action's
-     colour, and the panel's own for a gray one, as Filament's is. The form carries the
-     version the page was shown at. */}}
-{{$a := .}}
+{{/* Filament's modal, as a popover: no script, and Escape or a click outside cancels it. */}}
 <div class="confirm" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
-  <h2 id="{{.ID}}-h">{{if .Heading}}{{Tr .Heading .Subject .Of}}{{else}}{{T .Label}}{{end}}</h2>
-  {{if .Description}}<p>{{T .Description}}</p>{{else if not .Fields}}<p>{{T "Are you sure you would like to do this?"}}</p>{{end}}
-  <form method="post" action="{{.Href}}">{{csrfField}}
-    <input type="hidden" name="version" value="{{.Version}}">
-    <input type="hidden" name="back" value="{{.Back}}">
-    {{range .Fields}}{{$id := printf "%s-%s" $a.ID .Name}}
-    <div class="ask">
-      {{if eq .Type "checkbox"}}
-      <label class="check" for="{{$id}}"><input type="checkbox" name="{{.Name}}" id="{{$id}}" value="1"{{if .Default}} checked{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}> {{T .Label}}</label>
-      {{else}}
-      <label for="{{$id}}">{{T .Label}}{{if not .Optional}}<span class="req" aria-hidden="true">*</span>{{end}}</label>
-      {{if eq .Type "textarea"}}
-      <textarea class="field" name="{{.Name}}" id="{{$id}}" rows="{{or .Rows 4}}"{{if not .Optional}} required{{end}}{{if .Max}} maxlength="{{.Max}}"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>{{.Default}}</textarea>
-      {{else}}
-      <input class="field" type="{{.Type}}" name="{{.Name}}" id="{{$id}}"{{with .Default}} value="{{.}}"{{end}}{{if not .Optional}} required{{end}} autocomplete="{{if eq .Type "password"}}new-password{{else}}off{{end}}"{{if .Max}} maxlength="{{.Max}}"{{end}}{{if or (eq .Type "email") (eq .Type "password")}} dir="ltr"{{end}}{{if .Help}} aria-describedby="{{$id}}-help"{{end}}>
-      {{end}}
-      {{end}}
-      {{with .Help}}<span class="help" id="{{$id}}-help">{{T .}}</span>{{end}}
-    </div>
-    {{end}}
-    <button type="button" class="btn btn-quiet" popovertarget="{{.ID}}" popovertargetaction="hide">{{T "Cancel"}}</button>
-    <button type="submit" class="btn{{if eq .Color "danger"}} btn-bad{{else if eq .Color "success"}} btn-ok{{else if eq .Color "warning"}} btn-warn{{end}}">{{if .Fields}}{{T "Submit"}}{{else}}{{T "Confirm"}}{{end}}</button>
-  </form>
+{{template "lists.form" .}}
 </div>
 {{end}}

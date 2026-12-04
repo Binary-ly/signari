@@ -28,9 +28,11 @@ func (Organization) TableName() string { return "core_v1.organizations" }
 
 // User is a row of core_v1.users.
 type User struct {
-	ID              string     `json:"id" db:"id"`
-	OrgID           string     `json:"org_id" db:"org_id"`
-	Username        string     `json:"username" db:"username"`
+	ID    string `json:"id" db:"id"`
+	OrgID string `json:"org_id" db:"org_id"`
+	// Username and Email are each nil for a person known only by the other; the engine
+	// requires one of the two (users_has_an_identifier).
+	Username        *string    `json:"username" db:"username"`
 	Email           *string    `json:"email" db:"email"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at" db:"email_verified_at"`
 	// Status is active, deactivated, locked, or pending (a self-sign-up waiting for

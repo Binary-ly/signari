@@ -55,6 +55,13 @@ func of[T any](l kit.List[T]) declared {
 // sort, every sortable column, and the filters.
 func TestEachScreenIsThePHPScreen(t *testing.T) {
 	for name, c := range map[string]struct{ got, php declared }{
+		// Username is searched as well as the address, on purpose: somebody with no address
+		// is found by nothing else. The PHP screen searched the address alone. Created, the
+		// default sort, is toggled off by default.
+		"EngineUserResource": {of(lists.Users), declared{
+			"users:read", []string{"Email", "Status", "Passkeys", "TOTP", "Hash current", "Migration", "Created"}, 2,
+			[]string{"email", "username"}, -1, kit.Order{Column: "created_at", Desc: true}, []int{0, 1, 2, 6},
+			[]string{"status=status", "needs_rehash", "passwordless_ready"}}},
 		"AuditEventResource": {of(lists.AuditEvents), declared{
 			"audit:read", []string{"When", "What", "About", "Client", "Request"}, 1, nil, -1, kit.Order{Column: "id", Desc: true}, nil, nil}},
 		"SessionResource": {of(lists.Sessions), declared{
@@ -112,7 +119,7 @@ func TestEachScreenIsThePHPScreen(t *testing.T) {
 			t.Errorf("%s:\n got %+v\nPHP %+v", name, got, php)
 		}
 	}
-	if want := 19; len(lists.All) != want {
+	if want := 20; len(lists.All) != want {
 		t.Errorf("%d list screens, want %d: each needs its row above", len(lists.All), want)
 	}
 }
@@ -123,7 +130,7 @@ func TestTheMenuIsTheScreens(t *testing.T) {
 	for _, screen := range lists.All {
 		routed = append(routed, screen.Path())
 	}
-	routed = append(routed, "/users", "/")
+	routed = append(routed, "/")
 	for _, g := range lists.Menu {
 		for _, item := range g.Items {
 			href := item.Href

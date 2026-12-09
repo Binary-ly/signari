@@ -478,6 +478,13 @@ func TestAClientsSwitchesAreWrittenAndAValueTheServerCannotHonourIsRefused(t *te
 		cli.refused("give -client-id", s.command)
 		cli.refused(`no client "`+gone+`"`, s.command, "-client-id", gone)
 	}
+	// None of them takes -org, and each one's record is in the client's organisation's
+	// trail, naming the client: before, it was in no organisation's, and the Admin API
+	// access an application was given could not be found from the organisation.
+	if n := clientsValue[int](t, db, `SELECT count(*) FROM core.audit_events WHERE event_type = 'admin.cli_command'
+		AND org_id = $1::uuid AND client_id = $2 AND detail->>'command' = 'client set-admin-api'`, d.org, app); n != 2 {
+		t.Errorf("%d records of client set-admin-api in the organisation naming %s, want 2", n, app)
+	}
 
 	clientsSays(t, cli.must("client set-token-format", "-client-id", app, "-token-format", "opaque"),
 		"its access tokens are opaque from the next one issued")

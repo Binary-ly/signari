@@ -110,7 +110,20 @@ func TestANewDeploymentIsMigratedVerifiedAndItsAuditChainHeldToItsHeads(t *testi
 	first := []string{"user", "create", "-dsn", scratch, "-email", "first@scratch.example.test", "-password", instPassword()}
 	instRefused(t, "no instance", first...)
 	instRefused(t, "-issuer is required", "instance", "create", "-dsn", scratch)
+	// doctor judges the issuer serve would use, which with SIGNARI_ISSUER unset is
+	// the only instance's: none before there is one, and that one after.
+	doctor := func() string {
+		t.Helper()
+		out, _ := instRun(t, "doctor", "-dsn", scratch, "-json")
+		return out
+	}
+	if out := doctor(); !strings.Contains(out, "no issuer is configured") {
+		t.Errorf("doctor before any instance did not say there is no issuer:\n%s", out)
+	}
 	instSays(t, []string{"instance", "create", "-dsn", scratch, "-issuer", issuer}, "generated ES256 key")
+	if out := doctor(); strings.Contains(out, "no issuer is configured") || !strings.Contains(out, `"issuer URL"`) {
+		t.Errorf("doctor with one instance and SIGNARI_ISSUER unset said:\n%s", out)
+	}
 	instSays(t, []string{"instance", "create", "-dsn", scratch, "-issuer", issuer}, "signing keys already present")
 	instSays(t, first, "user ", "email first@scratch.example.test")
 	var org, slug string

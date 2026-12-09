@@ -7,13 +7,18 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"signari.dev/engine/internal/audit"
 	"signari.dev/engine/internal/store"
 )
 
 // Administrative roles from the command line: how the first owner of an
 // organisation is made, by an operator with the database, before anybody can
 // grant one through the Admin API. The binding is the same row the API writes,
-// through the same store function; the CLI's own trail records the command.
+// through the same store function, and the same audit event goes with it, in the
+// same transaction: admin.role_granted or admin.role_revoked, naming the role and
+// whom it reaches. The record every other command leaves names its flags and
+// never their values, so the organisation's trail could not have said who was
+// made its owner.
 
 func roleGrant(ctx context.Context, conn *pgx.Conn, orgID, email, clientID, role, group string) error {
 	switch {
@@ -41,8 +46,23 @@ func roleGrant(ctx context.Context, conn *pgx.Conn, orgID, email, clientID, role
 			return err
 		}
 	}
-	id, err := store.GrantRole(ctx, conn, b)
+	tx, err := conn.Begin(ctx)
 	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	id, err := store.GrantRole(ctx, tx, b)
+	if err != nil {
+		return err
+	}
+	if err := audit.Write(ctx, tx, audit.Event{
+		Type: "admin.role_granted", OrgID: orgID, SubjectID: b.UserID, ClientID: b.ClientID,
+		Detail: map[string]any{"binding_id": id, "role": role, "group_id": b.GroupID,
+			"via": "cli", "operator": cliOperator()},
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	reach := "everyone in the organisation"
@@ -92,8 +112,23 @@ func roleRevoke(ctx context.Context, conn *pgx.Conn, orgID, bindingID string) er
 	if orgID == "" || bindingID == "" {
 		return fmt.Errorf("role revoke needs -org and -binding (see `signari role list`)")
 	}
-	b, err := store.RevokeRole(ctx, conn, orgID, bindingID)
+	tx, err := conn.Begin(ctx)
 	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	b, err := store.RevokeRole(ctx, tx, orgID, bindingID)
+	if err != nil {
+		return err
+	}
+	if err := audit.Write(ctx, tx, audit.Event{
+		Type: "admin.role_revoked", OrgID: orgID, SubjectID: b.UserID, ClientID: b.ClientID,
+		Detail: map[string]any{"binding_id": b.ID, "role": b.Role, "group_id": b.GroupID,
+			"via": "cli", "operator": cliOperator()},
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	fmt.Printf("revoked %s from %s%s. The holder's next request is refused what it gave.\n",

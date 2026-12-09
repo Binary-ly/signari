@@ -1143,7 +1143,7 @@ func (r *setupRun) execute(ctx context.Context) error {
 		given = append(given, name)
 	}
 	slices.Sort(given)
-	if _, err := store.RecordCLICommand(ctx, r.eng, "setup", given, r.db.orgID, cliOperator()); err != nil {
+	if _, err := store.RecordCLICommand(ctx, r.eng, "setup", given, r.db.orgID, "", cliOperator()); err != nil {
 		return fmt.Errorf("setup finished and its audit record could not be written: %w", err)
 	}
 	return nil

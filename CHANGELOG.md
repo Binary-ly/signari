@@ -22,6 +22,21 @@ and its entry says how.
   list.
   If you hand out organisation-scoped tokens, check the audit log for
   `admin.subject_erased` events whose organisation differs from the token's.
+- **`signari doctor` checks the issuer `serve` uses.** With `SIGNARI_ISSUER` unset,
+  `serve` uses the only instance there is, but `doctor` reported "no issuer is
+  configured" as a critical finding and exited non-zero, failing any deploy step it
+  gated. It now checks that instance's issuer. With no instance, or several, the
+  finding stands, since `serve` would not start either.
+- **`signari role grant` and `role revoke` write the organisation's role events.** They
+  now write `admin.role_granted` and `admin.role_revoked`, as the Admin API does, naming
+  the role, the person or application and the group, with `via` set to `cli` and the
+  operator. Until now the only record was the generic one every command leaves, which
+  names the flags but not their values, so the trail could not say who was made an
+  organisation's owner.
+- **A command on an application is recorded in that application's organisation.**
+  `signari client set-admin-api` and the other commands that take `-client-id` but no
+  `-org` left their audit record in no organisation's trail. The record is now in the
+  application's organisation, and names the application.
 - **The Go Admin API client can hand on an answer unchanged.** With
   `signariadmin.Body(&dst)`, a call keeps a successful answer's bytes in `dst` exactly
   as the server wrote them, instead of decoding them. Use it for a subject's export,

@@ -1533,7 +1533,7 @@ func run(args []string) (err error) {
 			// moment before it expired is still recorded.
 			rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer rcancel()
-			if _, rerr := store.RecordCLICommand(rctx, conn, cmd, given, *orgID, cliOperator()); rerr != nil {
+			if _, rerr := store.RecordCLICommand(rctx, conn, cmd, given, *orgID, *clientID, cliOperator()); rerr != nil {
 				err = fmt.Errorf("the command succeeded and its audit record could not be written: %w", rerr)
 			}
 		}()
@@ -5981,6 +5981,16 @@ func policyShow(ctx context.Context, conn *pgx.Conn, orgID string) error {
 func doctorCmd(ctx context.Context, conn *pgx.Conn, issuer string, asJSON bool) error {
 	if issuer == "" {
 		issuer = os.Getenv("SIGNARI_ISSUER")
+	}
+	if issuer == "" {
+		// The issuer serve would use: with SIGNARI_ISSUER unset it serves the only
+		// instance there is. Without this, a deployment that never needed the
+		// variable was reported as having no issuer, a critical finding that fails
+		// whatever deploy the command gates. With several instances, or none, the
+		// finding stands: serve would not start either.
+		if _, only, err := selectInstance(ctx, conn, ""); err == nil {
+			issuer = only
+		}
 	}
 	rep, err := doctor.Inspect(ctx, conn, issuer)
 	if err != nil {

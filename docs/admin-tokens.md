@@ -19,15 +19,15 @@ that each acts with a role of their own instead of a shared token.
 
 ## Making a token
 
-This creates a token for the console that may write people and applications and
-read the configuration version, for 90 days. It then lists the tokens, and
-revokes one by its ID:
+This creates a token for the console, with the scopes each of its actions needs
+(see [the break-glass account](#signing-in-to-the-console-through-signari)), for
+90 days. It then lists the tokens, and revokes one by its ID:
 
 ```sh
 signari admin-token create \
   -name "laravel console (prod)" \
   -org  <org-uuid> \
-  -scopes users:write,clients:write,config:read \
+  -scopes users:write,clients:write,groups:write,organizations:write,subjects:erase,subjects:export,config:read \
   -expires-in 2160h            # 90 days
 
 signari admin-token list
@@ -306,7 +306,8 @@ put its value in the console's setting:
 
 ```sh
 signari admin-token create -name "laravel console (prod)" -org <org-uuid> \
-  -scopes users:write,clients:write,config:read -expires-in 2160h
+  -scopes users:write,clients:write,groups:write,organizations:write,subjects:erase,subjects:export,config:read \
+  -expires-in 2160h
 # put the printed value in the console's SIGNARI_ADMIN_TOKEN, and unset the
 # engine's own if nothing else needs break-glass
 ```
@@ -332,15 +333,19 @@ Set it up with the engine's command-line interface (CLI) and the console's
 environment:
 
 ```sh
-# the console's own client, designated for the Admin API
+# the console's own client, designated for the Admin API; it prints the
+# client's secret once, for SIGNARI_CONSOLE_CLIENT_SECRET below
 signari client create -org <org-uuid> -client-id console -name Console \
   -redirect https://console.example.com/signari/callback
 signari client set-grants -client-id console -grant-types authorization_code,refresh_token
 signari client set-admin-api -client-id console
+# it is yours, so administrators are not asked to consent to it
+signari client set-first-party -client-id console
 # the people who administer, and what each may do
 signari role grant -org <org-uuid> -email owner@example.com -role org-owner
-# the account that works when Signari is down
-php artisan signari:operator-create glass@example.com --break-glass
+# the account that works when Signari is down, in the same organisation;
+# it prints the account's password once
+php artisan signari:operator-create glass@example.com --break-glass --org <org-uuid>
 ```
 
 The console reads these settings:
@@ -351,9 +356,14 @@ The console reads these settings:
 | `SIGNARI_CONSOLE_CLIENT_ID`, `SIGNARI_CONSOLE_CLIENT_SECRET` | The console's client. Both unset, the console signs in with its local accounts |
 | `SIGNARI_CONSOLE_REDIRECT_URI` | Where Signari returns to; `<console>/signari/callback` unless set |
 
+Restart the console once they are set. Its sign-in page then offers "Sign in with
+Signari".
+
 The sign-in is the authorization code flow with Proof Key for Code Exchange
-([PKCE](glossary.md#pkce)). It asks for a second factor (`acr_values=2`) and for
-the Admin API's audience (`resource=<issuer>/admin`).
+([PKCE](glossary.md#pkce)). It asks for a second factor (`acr_values=2`), for
+the Admin API's audience (`resource=<issuer>/admin`), and for `offline_access`.
+That last one gives the console a refresh token, so it can renew its access
+token, which lasts minutes, without asking the administrator to sign in again.
 
 The console then asks the engine who signed in (`GET /admin/me`), rather than
 reading a token itself. It makes the administrator's console account from the
@@ -382,8 +392,33 @@ An administrator signed in this way is not asked to enrol a console time-based
 one-time password ([TOTP](glossary.md#totp)) as well. Signari required the second
 factor, and the engine refuses their token unless the session proved one.
 
+Signing out of the console ends the console's own sign-in and gives its refresh
+token back. It does not sign the administrator out of Signari. While their Signari
+session lasts, "Sign in with Signari" lets them straight back in, without a
+password or a code. On a computer others use, sign out of Signari as well, at
+`<issuer>/oauth2/logout`.
+
 The break-glass account signs in with its password and the console's own second
 factor, and writes with the console's `SIGNARI_ADMIN_TOKEN`. Every change it makes
-is recorded as break-glass. A local account made before Signari sign-in was
-configured is refused the panel (403). Give the person a role, and they sign in
-through Signari instead.
+is recorded as break-glass. It can change only what that token's scopes allow. The
+console offers it every action, and the engine refuses the ones the token does
+not hold, naming the missing scope. For every action the console has, give the
+token these scopes:
+
+- `users:write`;
+- `clients:write`;
+- `groups:write`;
+- `organizations:write`, for messages and the brand;
+- `subjects:erase` and `subjects:export`;
+- `config:read`.
+
+Leave out any action that break-glass should not have.
+
+If the engine itself is down, the account can still sign in, and it can open every
+screen the console reads from its database. Two things are read from the engine
+instead: Sign-in journeys, and the list of a person's sign-in methods. For those,
+the console says the Admin API is unreachable. Nothing can be changed until the
+engine is back, because every change goes through the Admin API.
+
+A local account made before Signari sign-in was configured is refused the panel
+(403). Give the person a role, and they sign in through Signari instead.

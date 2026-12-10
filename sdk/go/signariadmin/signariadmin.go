@@ -38,11 +38,17 @@ type Option func(*callConfig)
 type callConfig struct {
 	ifMatch int64
 	query   url.Values
+	body    *[]byte
 }
 
 // IfMatch makes a write conditional on the configuration version it names,
 // as a read answered it.
 func IfMatch(version int64) Option { return func(c *callConfig) { c.ifMatch = version } }
+
+// Body keeps a successful answer's body in *dst as the server wrote it, and
+// the method answers an empty value: for a document to pass on whole, such
+// as a subject's export, which decoding and encoding again would change.
+func Body(dst *[]byte) Option { return func(c *callConfig) { c.body = dst } }
 
 // Query adds a query parameter: a list's filters, limit and cursor.
 func Query(key, value string) Option {
@@ -163,6 +169,10 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 			}
 			return version, &Error{Status: resp.StatusCode, Code: e.Error, Detail: e.Detail,
 				ExpectedVersion: e.Expected, CurrentVersion: e.Current}
+		}
+		if cfg.body != nil {
+			*cfg.body = raw
+			return version, nil
 		}
 		if out != nil && len(raw) > 0 {
 			if err := json.Unmarshal(raw, out); err != nil {
@@ -1504,11 +1514,21 @@ type GetOrganizationsOrgIDRADIUSAuthorizationsResponse struct {
 
 // GetOrganizationsOrgIDRADIUSAuthorizationsResponseAuthorizationsItem is a JSON object of the Admin API.
 type GetOrganizationsOrgIDRADIUSAuthorizationsResponseAuthorizationsItem struct {
-	FilterID string `json:"filter_id"`
-	Group    string `json:"group"`
-	GroupID  string `json:"group_id"`
-	Priority int64  `json:"priority"`
-	VlanID   *int64 `json:"vlan_id"`
+	Class            string                                                                                    `json:"class,omitempty"`
+	FilterID         string                                                                                    `json:"filter_id"`
+	Group            string                                                                                    `json:"group"`
+	GroupID          string                                                                                    `json:"group_id"`
+	Priority         int64                                                                                     `json:"priority"`
+	SessionTimeout   int64                                                                                     `json:"session_timeout,omitempty"`
+	VendorAttributes []GetOrganizationsOrgIDRADIUSAuthorizationsResponseAuthorizationsItemVendorAttributesItem `json:"vendor_attributes"`
+	VlanID           *int64                                                                                    `json:"vlan_id"`
+}
+
+// GetOrganizationsOrgIDRADIUSAuthorizationsResponseAuthorizationsItemVendorAttributesItem is a JSON object of the Admin API.
+type GetOrganizationsOrgIDRADIUSAuthorizationsResponseAuthorizationsItemVendorAttributesItem struct {
+	Type   int64  `json:"type"`
+	Value  string `json:"value"`
+	Vendor int64  `json:"vendor"`
 }
 
 // GetOrganizationsOrgIDRADIUSClientsResponse is a JSON object of the Admin API.

@@ -2978,11 +2978,21 @@ export interface GetOrganizationsOrgIDRADIUSAuthorizationsResponse {
 
 /** A JSON object of the Admin API. */
 export interface GetOrganizationsOrgIDRADIUSAuthorizationsResponseAuthorizationsItem {
+  class?: string
   filter_id: string
   group: string
   group_id: string
   priority: number
+  session_timeout?: number
+  vendor_attributes: GetOrganizationsOrgIDRADIUSAuthorizationsResponseAuthorizationsItemVendorAttributesItem[]
   vlan_id: number | null
+}
+
+/** A JSON object of the Admin API. */
+export interface GetOrganizationsOrgIDRADIUSAuthorizationsResponseAuthorizationsItemVendorAttributesItem {
+  type: number
+  value: string
+  vendor: number
 }
 
 /** A JSON object of the Admin API. */

@@ -146,7 +146,7 @@ func TestACLICommandThatWroteIsAuditedOnce(t *testing.T) {
 	// Wrote, recorded nothing: one record, naming the command and the flags.
 	c := session()
 	write(c)
-	if did, err := RecordCLICommand(ctx, c, marker, []string{"client-id", "client-secret"}, "", "op@host"); err != nil || !did {
+	if did, err := RecordCLICommand(ctx, c, marker, []string{"client-id", "client-secret"}, "", "", "op@host"); err != nil || !did {
 		t.Fatalf("a command that wrote was not recorded: %v %v", did, err)
 	}
 	if n := recorded(); n != 1 {
@@ -166,16 +166,79 @@ func TestACLICommandThatWroteIsAuditedOnce(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if did, err := RecordCLICommand(ctx, c, marker, nil, "", "op@host"); err != nil || did {
+	if did, err := RecordCLICommand(ctx, c, marker, nil, "", "", "op@host"); err != nil || did {
 		t.Errorf("a command that audited its own change was recorded again: %v %v", did, err)
 	}
 
 	// Wrote nothing: nothing.
-	if did, err := RecordCLICommand(ctx, session(), marker, nil, "", "op@host"); err != nil || did {
+	if did, err := RecordCLICommand(ctx, session(), marker, nil, "", "", "op@host"); err != nil || did {
 		t.Errorf("a command that wrote nothing was recorded: %v %v", did, err)
 	}
 	if n := recorded(); n != 1 {
 		t.Errorf("%d records after all three, want still 1", n)
+	}
+}
+
+// A command that names an application with no -org, as `client set-admin-api`
+// does, is recorded in the application's organisation and names it; -org, when
+// given, stays; an application the command removed is named by neither.
+func TestACLICommandOnAnApplicationIsInItsOrganisationsTrail(t *testing.T) {
+	ctx := context.Background()
+	dsn := os.Getenv("SIGNARI_TEST_DSN")
+	if dsn == "" {
+		t.Skip("SIGNARI_TEST_DSN not set")
+	}
+	pool := rateTestPool(t)
+	app := fmt.Sprintf("cliaudit-app-%d", time.Now().UnixNano())
+	var org string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO core.clients (client_id, org_id, display_name, client_type, client_secret_hash)
+		SELECT $1, id, 'probe', 'confidential', 'x' FROM core.organizations ORDER BY created_at, id LIMIT 1
+		RETURNING org_id::text`, app).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM core.clients WHERE client_id = $1`, app)
+	})
+	other := "00000000-0000-4000-8000-0000000000c1"
+
+	for _, c := range []struct {
+		why                 string
+		org, client         string
+		wantOrg, wantClient string
+	}{
+		{"no -org", "", app, org, app},
+		{"-org given", other, app, other, app},
+		{"an application that is gone", "", app + "-gone", "", ""},
+	} {
+		marker := fmt.Sprintf("cliaudit-%d", time.Now().UnixNano())
+		conn, err := pgx.Connect(ctx, dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Exec(ctx, `SELECT set_config('signari.cli_write', 'on', false)`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Exec(ctx, `UPDATE core.clients SET display_name = display_name WHERE client_id = $1`,
+			c.client); err != nil {
+			t.Fatal(err)
+		}
+		did, err := RecordCLICommand(ctx, conn, marker, []string{"client-id"}, c.org, c.client, "op@host")
+		_ = conn.Close(ctx)
+		if err != nil || !did {
+			t.Fatalf("%s: not recorded: %v %v", c.why, did, err)
+		}
+		var gotOrg, gotClient string
+		if err := pool.QueryRow(ctx, `
+			SELECT COALESCE(org_id::text, ''), COALESCE(client_id, '') FROM core.audit_events
+			 WHERE event_type = 'admin.cli_command' AND detail->>'command' = $1`, marker).
+			Scan(&gotOrg, &gotClient); err != nil {
+			t.Fatalf("%s: %v", c.why, err)
+		}
+		if gotOrg != c.wantOrg || gotClient != c.wantClient {
+			t.Errorf("%s: recorded in organisation %q naming application %q, want %q and %q",
+				c.why, gotOrg, gotClient, c.wantOrg, c.wantClient)
+		}
 	}
 }
 

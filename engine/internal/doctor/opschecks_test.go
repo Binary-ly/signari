@@ -3,9 +3,11 @@ package doctor
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -93,10 +95,28 @@ func TestATableLeftOpenAndAJanitorThatStoppedAreReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = conn.Exec(context.Background(), `ROLLBACK`) })
-	if _, err := conn.Exec(ctx, `ALTER TABLE core.clients NO FORCE ROW LEVEL SECURITY`); err != nil {
+	// An organisation table of the test's own, made inside the transaction, which no other
+	// session can see. It altered core.clients until 10 December 2026, when a full run on
+	// PostgreSQL 17 stopped for 30 minutes: an ALTER TABLE waits for every session using
+	// the table, and every session that comes after it waits behind the ALTER, so the other
+	// packages' tests writing clients all timed out while it waited.
+	probe := fmt.Sprintf("doctor_probe_%d", time.Now().UnixNano())
+	for _, stmt := range []string{
+		`CREATE TABLE core.` + probe + ` (org_id uuid)`,
+		`ALTER TABLE core.` + probe + ` ENABLE ROW LEVEL SECURITY`,
+		`ALTER TABLE core.` + probe + ` FORCE ROW LEVEL SECURITY`,
+	} {
+		if _, err := conn.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := run(checkTenantIsolation); r.Count(Critical) != 0 {
+		t.Errorf("a table forcing row-level security was reported as %v", r.Findings)
+	}
+	if _, err := conn.Exec(ctx, `ALTER TABLE core.`+probe+` NO FORCE ROW LEVEL SECURITY`); err != nil {
 		t.Fatal(err)
 	}
-	if r := run(checkTenantIsolation); r.Count(Critical) != 1 || !strings.Contains(r.Findings[0].Summary, "clients") {
+	if r := run(checkTenantIsolation); r.Count(Critical) != 1 || !strings.Contains(r.Findings[0].Summary, probe) {
 		t.Errorf("a table no longer forcing row-level security was reported as %v", r.Findings)
 	}
 

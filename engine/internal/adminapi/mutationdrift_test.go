@@ -2417,10 +2417,13 @@ func TestEveryMutatingRouteHonoursPreconditions(t *testing.T) {
 
 			// The version is global, and other packages' tests move it while
 			// this runs, so one move proves nothing about this route. A
-			// refused write that commits moves it every time; up to eight
-			// tries, and a move on every one is the failure. Three
-			// were once all moved by other packages in a parallel run.
-			const tries = 8
+			// refused write that commits moves it every time; up to 24
+			// tries, and a move on every one is the failure. A quiet try
+			// ends the loop, so the count costs nothing when nothing else
+			// is writing. Three tries were once all moved by other
+			// packages in a parallel run, and eight on 10 December 2026,
+			// in a full run on PostgreSQL 18.
+			const tries = 24
 			moved := 0
 			var before, got int64
 			for i := 0; i < tries; i++ {

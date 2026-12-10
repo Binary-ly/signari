@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -22,13 +23,20 @@ import (
 // values: `-client-secret`, `-password` and an admin token's value all arrive
 // as flags. The operator is the operating-system account and host.
 //
+// A command that names an application by clientID changed it, or something of
+// it. The record names that application, as the Admin API's records do, since
+// an application's id is no secret. With no orgID it belongs to the
+// application's organisation: `client set-admin-api` takes no -org, and its
+// record would otherwise be in no organisation's trail. An application the
+// command removed is named by neither.
+//
 // Written after the command, in a transaction of its own, because a command may
 // commit several. The version moved inside each of those (0139), so a
 // conditional write already sees the change; this is the record of who.
 func RecordCLICommand(ctx context.Context, conn interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 	Begin(context.Context) (pgx.Tx, error)
-}, command string, flags []string, orgID, operator string) (bool, error) {
+}, command string, flags []string, orgID, clientID, operator string) (bool, error) {
 	var wrote, audited string
 	if err := conn.QueryRow(ctx, `
 		SELECT COALESCE(current_setting('signari.cli_wrote', true), ''),
@@ -43,6 +51,20 @@ func RecordCLICommand(ctx context.Context, conn interface {
 	if !ok {
 		org = ""
 	}
+	client := ""
+	if clientID != "" {
+		var owner string
+		switch err := conn.QueryRow(ctx, `SELECT org_id::text FROM core.clients WHERE client_id = $1`,
+			clientID).Scan(&owner); {
+		case err == nil:
+			client = clientID
+			if org == "" {
+				org = owner
+			}
+		case !errors.Is(err, pgx.ErrNoRows):
+			return false, err
+		}
+	}
 	if flags == nil {
 		flags = []string{}
 	}
@@ -52,7 +74,7 @@ func RecordCLICommand(ctx context.Context, conn interface {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := audit.Write(ctx, tx, audit.Event{
-		Type: "admin.cli_command", OrgID: org,
+		Type: "admin.cli_command", OrgID: org, ClientID: client,
 		Detail: map[string]any{"command": command, "flags": flags, "operator": operator},
 	}); err != nil {
 		return false, fmt.Errorf("auditing the command: %w", err)

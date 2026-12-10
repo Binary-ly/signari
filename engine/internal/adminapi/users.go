@@ -255,6 +255,22 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Password != nil {
+		// The policy reads the person's address and their past passwords, and says when
+		// the new one is built on either: so only for a token that may act on them. Checked
+		// again inside the write, which answers a person who does not exist.
+		var owner string
+		switch err := s.db.QueryRow(ctx, `SELECT org_id::text FROM core.users WHERE id = $1::uuid`, userID).Scan(&owner); {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			s.log.Error("finding the person's organisation", "err", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
+			return
+		default:
+			if err := requireOrg(ctx, owner); err != nil {
+				writeCrossOrg(w, err)
+				return
+			}
+		}
 		previous, perr := store.RecentPasswordHashes(ctx, s.db, userID, s.pwPolicy.HistoryDepth)
 		if perr != nil {
 			s.log.Error("reading password history", "err", perr)

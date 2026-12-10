@@ -18,6 +18,10 @@ const kerberosRealmRefusal = "change an organisation's Kerberos realms"
 
 func (s *Server) listKerberosRealms(w http.ResponseWriter, r *http.Request) {
 	orgID := r.PathValue("orgID")
+	// Another organisation's realms are not read for a token scoped to this one.
+	if !s.orgExists(w, r.Context(), orgID) {
+		return
+	}
 	list, err := store.KerberosRealms(r.Context(), s.db, orgID)
 	if err != nil {
 		s.log.Error("listing Kerberos realms", "org_id", orgID, "err", err)

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -143,6 +144,41 @@ func TestARoleIsGrantedToOnePersonOrApplicationAndRevokedByItsBinding(t *testing
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM core.admin_role_bindings WHERE org_id = $1::uuid`, org).
 		Scan(&left); err != nil || left != 1 {
 		t.Errorf("%d bindings left (%v), want the delegated one", left, err)
+	}
+
+	// The organisation's trail says who was given and who lost which role, as it does
+	// for a grant through the Admin API, and the command leaves no second record.
+	rows, err := db.Query(ctx, `SELECT event_type, COALESCE(subject_id::text, ''), COALESCE(client_id, ''),
+		detail->>'binding_id', detail->>'role', COALESCE(detail->>'group_id', ''), detail->>'via'
+		FROM core.audit_events WHERE org_id = $1::uuid AND event_type IN ('admin.role_granted', 'admin.role_revoked')
+		ORDER BY id`, org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var trail []string
+	for rows.Next() {
+		var typ, subject, client, binding, role, group, via string
+		if err := rows.Scan(&typ, &subject, &client, &binding, &role, &group, &via); err != nil {
+			t.Fatal(err)
+		}
+		trail = append(trail, strings.Join([]string{typ, subject, client, binding, role, group, via}, " "))
+	}
+	rows.Close()
+	want := []string{
+		strings.Join([]string{"admin.role_granted", person, "", auditor, "auditor", "", "cli"}, " "),
+		strings.Join([]string{"admin.role_granted", person, "", delegated, "user-manager", support, "cli"}, " "),
+		strings.Join([]string{"admin.role_granted", "", app, appBinding, "app-manager", "", "cli"}, " "),
+		strings.Join([]string{"admin.role_revoked", person, "", auditor, "auditor", "", "cli"}, " "),
+		strings.Join([]string{"admin.role_revoked", "", app, appBinding, "app-manager", "", "cli"}, " "),
+	}
+	if !slices.Equal(trail, want) {
+		t.Errorf("the trail is\n%s\nwant\n%s", strings.Join(trail, "\n"), strings.Join(want, "\n"))
+	}
+	var generic int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM core.audit_events WHERE org_id = $1::uuid
+		AND event_type = 'admin.cli_command' AND detail->>'command' IN ('role grant', 'role revoke')`, org).
+		Scan(&generic); err != nil || generic != 0 {
+		t.Errorf("%d generic records of the role commands (%v), want none beside their own", generic, err)
 	}
 }
 

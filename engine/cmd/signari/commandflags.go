@@ -30,7 +30,8 @@ var beforeFlags = []string{"help", "completion", "api"}
 // bookkeepingFlags are read for every command without changing what one does,
 // each with the reason; a command parses one only when its branch reads it too.
 var bookkeepingFlags = map[string]string{
-	"org": "named in the audit record every command that changed something writes",
+	"org":       "named in the audit record every command that changed something writes",
+	"client-id": "the application that record names, and whose organisation it is in when -org is not given",
 }
 
 // usageError is a command used wrongly: unknown, given a flag it does not

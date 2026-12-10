@@ -17,6 +17,10 @@ import (
 const samlKeyRefusal = "change the keys a SAML upstream is reached with"
 
 func (s *Server) listSAMLSourceKeys(w http.ResponseWriter, r *http.Request) {
+	// Another organisation's keys are not read for a token scoped to this one.
+	if !s.orgExists(w, r.Context(), r.PathValue("orgID")) {
+		return
+	}
 	list, err := store.SAMLSourceKeys(r.Context(), s.db, r.PathValue("orgID"), r.PathValue("slug"))
 	if err != nil {
 		s.writeIdPFailure(w, err, r.PathValue("orgID"))

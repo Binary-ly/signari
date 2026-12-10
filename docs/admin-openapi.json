@@ -20796,6 +20796,9 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "class": {
+                            "type": "string"
+                          },
                           "filter_id": {
                             "type": "string"
                           },
@@ -20809,6 +20812,32 @@
                           "priority": {
                             "type": "integer"
                           },
+                          "session_timeout": {
+                            "type": "integer"
+                          },
+                          "vendor_attributes": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "type": {
+                                  "type": "integer"
+                                },
+                                "value": {
+                                  "type": "string"
+                                },
+                                "vendor": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "vendor",
+                                "type",
+                                "value"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "vlan_id": {
                             "type": [
                               "integer",
@@ -20821,7 +20850,8 @@
                           "group",
                           "vlan_id",
                           "filter_id",
-                          "priority"
+                          "priority",
+                          "vendor_attributes"
                         ],
                         "type": "object"
                       },

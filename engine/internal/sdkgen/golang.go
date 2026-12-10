@@ -49,11 +49,17 @@ type Option func(*callConfig)
 type callConfig struct {
 	ifMatch int64
 	query   url.Values
+	body    *[]byte
 }
 
 // IfMatch makes a write conditional on the configuration version it names,
 // as a read answered it.
 func IfMatch(version int64) Option { return func(c *callConfig) { c.ifMatch = version } }
+
+// Body keeps a successful answer's body in *dst as the server wrote it, and
+// the method answers an empty value: for a document to pass on whole, such
+// as a subject's export, which decoding and encoding again would change.
+func Body(dst *[]byte) Option { return func(c *callConfig) { c.body = dst } }
 
 // Query adds a query parameter: a list's filters, limit and cursor.
 func Query(key, value string) Option {
@@ -174,6 +180,10 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 			}
 			return version, &Error{Status: resp.StatusCode, Code: e.Error, Detail: e.Detail,
 				ExpectedVersion: e.Expected, CurrentVersion: e.Current}
+		}
+		if cfg.body != nil {
+			*cfg.body = raw
+			return version, nil
 		}
 		if out != nil && len(raw) > 0 {
 			if err := json.Unmarshal(raw, out); err != nil {

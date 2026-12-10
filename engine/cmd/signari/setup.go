@@ -226,6 +226,26 @@ type setupAnswers struct {
 	from    map[string]string
 }
 
+// freeLoopback is where serve listens for a proxy on this machine: 8080 on
+// loopback, or the next port up when something else already listens there.
+// CrowdSec's local API takes 127.0.0.1:8080 on a server it protects, and setup
+// wrote that address all the same, so the service failed to bind once started
+// and nothing had said why. Signari's own service running is no reason to move:
+// that listener is Signari.
+func freeLoopback(h setupHost) string {
+	const first, last = 8080, 8099
+	if h.serviceActive || h.tcpOpen == nil {
+		return "127.0.0.1:8080"
+	}
+	for port := first; port <= last; port++ {
+		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		if !h.tcpOpen(addr) {
+			return addr
+		}
+	}
+	return "127.0.0.1:8080"
+}
+
 // setupDefault is the one table of defaults, read by the run that asks and the
 // run that does not alike: an answer nobody gives is this either way. An
 // installer whose quick defaults were set only where it asked would install
@@ -242,7 +262,7 @@ func setupDefault(name string, h setupHost, a setupAnswers) string {
 			_, port := issuerHost(a.issuer)
 			return ":" + port
 		}
-		return "127.0.0.1:8080"
+		return freeLoopback(h)
 	case "tls":
 		// What is here already says; with nothing found, a proxy in front,
 		// as the engine listens on loopback either way. A compose project
@@ -1143,7 +1163,7 @@ func (r *setupRun) execute(ctx context.Context) error {
 		given = append(given, name)
 	}
 	slices.Sort(given)
-	if _, err := store.RecordCLICommand(ctx, r.eng, "setup", given, r.db.orgID, cliOperator()); err != nil {
+	if _, err := store.RecordCLICommand(ctx, r.eng, "setup", given, r.db.orgID, "", cliOperator()); err != nil {
 		return fmt.Errorf("setup finished and its audit record could not be written: %w", err)
 	}
 	return nil

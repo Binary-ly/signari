@@ -84,14 +84,16 @@ class EngineClientsTable
                 ]),
                 Filter::make('disabled')
                     ->label(__('Disabled only'))
-                    ->query(fn (Builder $q): Builder => $q->where('enabled', false)),
+                    // $query, by name: Filament hands a filter the table's query only
+                    // under that name, and anything else a new, unattached builder.
+                    ->query(fn (Builder $query): Builder => $query->where('enabled', false)),
                 Filter::make('no_pkce')
                     ->label(__('Public clients without PKCE'))
-                    ->query(fn (Builder $q): Builder => $q
+                    ->query(fn (Builder $query): Builder => $query
                         ->where('client_type', 'public')->where('require_pkce', false)),
                 Filter::make('no_logout')
                     ->label(__('No back-channel logout endpoint'))
-                    ->query(fn (Builder $q): Builder => $q->whereNull('backchannel_logout_uri')),
+                    ->query(fn (Builder $query): Builder => $query->whereNull('backchannel_logout_uri')),
             ])
             ->headerActions([
                 self::createClientAction(),

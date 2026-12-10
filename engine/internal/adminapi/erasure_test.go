@@ -225,6 +225,51 @@ func TestASecondErasureReportsThatItAlreadyHappened(t *testing.T) {
 }
 
 // The scope is its own, so a token that may rename a user cannot destroy one.
+// A token scoped to one organisation erases that organisation's people and nobody else's.
+// The person here is in an organisation that wants a second person to approve every
+// erasure: a token from another organisation must not get past that, nor around it.
+func TestErasureStaysInsideTheTokensOrganisation(t *testing.T) {
+	s, _ := newTestServer(t)
+	ctx := context.Background()
+	orgOf := func(subject string) string {
+		var org string
+		if err := s.db.QueryRow(ctx, `SELECT org_id::text FROM core.users WHERE id = $1::uuid`, subject).Scan(&org); err != nil {
+			t.Fatal(err)
+		}
+		return org
+	}
+	victim, own := seedSubject(t, s, false), seedSubject(t, s, false)
+	requireApprovals(t, s, orgOf(victim), "subject_erasure")
+	outsider := approvalToken(t, s, orgOf(own), "outsider", ScopeSubjectsErase)
+
+	rec := call(t, s, http.MethodPost, "/admin/subjects/"+victim+"/erase", outsider,
+		map[string]any{"confirm_subject_id": victim})
+	if out := decoded(t, rec); rec.Code != http.StatusForbidden || out["error"] != "outside_token_organisation" {
+		t.Fatalf("erasing a person in another organisation answered %d %s", rec.Code, rec.Body.String())
+	}
+	var shredded bool
+	var accounts, waiting int
+	if err := s.db.QueryRow(ctx, `SELECT erased_at IS NOT NULL FROM core.subject_keys WHERE subject_id = $1::uuid`,
+		victim).Scan(&shredded); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM core.users WHERE id = $1::uuid`, victim).Scan(&accounts); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM core.admin_approvals WHERE org_id = $1::uuid`, orgOf(victim)).Scan(&waiting); err != nil {
+		t.Fatal(err)
+	}
+	if shredded || accounts != 1 || waiting != 0 {
+		t.Fatalf("a refused erasure left the key shredded %t, %d accounts, %d approvals waiting", shredded, accounts, waiting)
+	}
+
+	rec = call(t, s, http.MethodPost, "/admin/subjects/"+own+"/erase", outsider,
+		map[string]any{"confirm_subject_id": own})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("erasing a person in the token's own organisation answered %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestErasureNeedsItsOwnScope(t *testing.T) {
 	if contains(KnownScopes, ScopeSubjectsErase) == false {
 		t.Error("subjects:erase is not grantable, so no database token can ever erase")

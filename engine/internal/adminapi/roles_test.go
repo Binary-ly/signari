@@ -60,6 +60,13 @@ func TestARolePrincipalIsTheUnionOfItsBindingsNarrowedPerScope(t *testing.T) {
 	if owner.Can(ScopeAll) || owner.UserGroups != nil || owner.OrgID != "org" {
 		t.Errorf("an owner is %+v", owner)
 	}
+	// GET /admin/me reports the scopes themselves, and a console shows a screen only to
+	// a scope it names: organizations:write is relations:write, and that relations:read.
+	for _, sc := range []string{ScopeRelationsWrite, ScopeRelationsRead, ScopeUsersRead, ScopeTokensRead} {
+		if !slices.Contains(owner.Scopes, sc) {
+			t.Errorf("an owner's scopes %v leave out %s, which it holds", owner.Scopes, sc)
+		}
+	}
 
 	delegated := rolePrincipal("d", "org", []store.RoleBinding{bind("user-manager", g1), bind("user-manager", g2)}, nil)
 	if !delegated.Can(ScopeUsersWrite) || delegated.Can(ScopeClientsRead) || delegated.Can(ScopePrivilegedUsersWrite) {
@@ -84,6 +91,19 @@ func TestARolePrincipalIsTheUnionOfItsBindingsNarrowedPerScope(t *testing.T) {
 	}
 	if none := rolePrincipal("n", "org", nil, nil); len(none.Scopes) != 0 {
 		t.Errorf("no bindings held %v", none.Scopes)
+	}
+}
+
+// Every role names every scope it may use, and nothing else, so what GET /admin/me
+// reports is what the engine allows.
+func TestARolesScopesNameEverythingItMayDo(t *testing.T) {
+	for role := range Roles {
+		p := rolePrincipal(role, "org", []store.RoleBinding{{Role: role}}, nil)
+		for _, sc := range KnownScopes {
+			if listed := slices.Contains(p.Scopes, sc); p.Can(sc) != listed {
+				t.Errorf("%s: may %s %v, listed %v", role, sc, p.Can(sc), listed)
+			}
+		}
 	}
 }
 

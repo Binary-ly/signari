@@ -70,6 +70,15 @@ func (s *Server) eraseSubject(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 		return
 	}
+	// The person must be in the token's organisation, as every other write to a person
+	// checks and as export does. Without this, a token scoped to one organisation erased
+	// people in another, and unapproved: the gate below leaves an organisation the caller
+	// may not act on to this refusal. A subject with no account left names no
+	// organisation, so only an unscoped token erases one.
+	if err := requireOrg(ctx, subjectOrg); err != nil {
+		writeCrossOrg(w, err)
+		return
+	}
 	if s.approvalGate(w, r, pre, subjectOrg, store.ApprovalSubjectErasure,
 		fmt.Sprintf("erase subject %s (deactivate: %t)", subjectID, req.Deactivate), raw) {
 		return

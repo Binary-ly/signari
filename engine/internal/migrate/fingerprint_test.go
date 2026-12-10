@@ -228,6 +228,58 @@ func TestAnOwnersMaintainIsNotFingerprinted(t *testing.T) {
 	}
 }
 
+// A column's NOT NULL is one line, its column's, on every major: PostgreSQL 18
+// records each one in pg_constraint as well, and v0.2.1, pinned on 17, refused
+// every database on 18 for the 1097 lines that added. Dropping one still moves
+// the digest, through the column.
+func TestANotNullIsFingerprintedOnceOnEveryMajor(t *testing.T) {
+	conn, ctx := ddlConn(t)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	lines, err := fingerprintLines(ctx, tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range lines {
+		if strings.HasPrefix(l, "constraint ") && strings.Contains(l, "|NOT NULL ") {
+			major, _ := serverMajorTx(ctx, tx)
+			t.Fatalf("on PostgreSQL %d a NOT NULL is fingerprinted as a constraint as well as by its column, "+
+				"so the digest differs from 16 and 17: %s", major, l)
+		}
+	}
+	before, err := fingerprintTx(ctx, tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `ALTER TABLE core.signing_keys ALTER COLUMN state DROP NOT NULL`); err != nil {
+		t.Fatalf("could not drop the NOT NULL under test: %v", err)
+	}
+	if after, err := fingerprintTx(ctx, tx); err != nil || after == before {
+		t.Fatalf("dropping a NOT NULL left the fingerprint %.12s (%v)", after, err)
+	}
+}
+
+// A ledger row computed by scheme 3 is compared by scheme 4 where the two
+// computed alike, on 16 and 17, and not on 18, where 3 counted each NOT NULL
+// twice and would read as drift.
+func TestSchemeThreeIsComparedWhereItAgreesWithFour(t *testing.T) {
+	for _, c := range []struct {
+		scheme, major int
+		want          bool
+	}{
+		{4, 16, true}, {4, 17, true}, {4, 18, true},
+		{3, 16, true}, {3, 17, true}, {3, 18, false}, {3, 19, false},
+		{2, 17, false}, {5, 17, false},
+	} {
+		if got := sameScheme(c.scheme, c.major); got != c.want {
+			t.Errorf("scheme %d recorded under PostgreSQL %d: comparable %v, want %v", c.scheme, c.major, got, c.want)
+		}
+	}
+}
+
 // serverMajorTx is the major version the transaction's server runs.
 func serverMajorTx(ctx context.Context, tx pgx.Tx) (int, error) {
 	var num int

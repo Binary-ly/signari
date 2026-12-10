@@ -63,11 +63,17 @@ func Callback(r *web.Request) *web.Response {
 }
 
 // SignOut gives the sign-in up and empties the session: a sign-in through Signari, an
-// account signed in with its password, or one waiting for its code.
+// account signed in with its password, or one waiting for its code. A person signed in
+// through Signari then goes on to Signari, which ends its own session too and sends them
+// back to the sign-in page, so signing out of the console signs them out of Signari.
 func SignOut(r *web.Request) *web.Response {
+	to := operator.SignOutURL(r)
 	breakglass.Forget(r)
 	operator.Forget(r)
-	return web.Redirect("/sign-in")
+	if to == "" {
+		to = "/sign-in"
+	}
+	return web.Redirect(to)
 }
 
 func back(r *web.Request, message string, replace map[string]string) *web.Response {

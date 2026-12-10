@@ -66,6 +66,9 @@ type Tokens struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
 	ExpiresIn    int    `json:"expires_in"`
+	// IDToken is kept only to sign out with: the hint that lets Signari end its own
+	// session without asking the person first. The console reads nothing from it.
+	IDToken string `json:"id_token"`
 }
 
 // Me is the engine's answer to GET /admin/me (engine/internal/adminapi/me.go).
@@ -95,6 +98,58 @@ func (m Me) Label() string {
 		return m.Name
 	}
 	return "Signari operator"
+}
+
+// SignedOutURI is where Signari sends the browser back once it has signed the person out:
+// the console's sign-in page, at the host the sign-in comes back to.
+func (c *Client) SignedOutURI() string {
+	u, err := url.Parse(c.RedirectURI)
+	if err != nil {
+		return ""
+	}
+	u.Path, u.RawPath, u.RawQuery, u.Fragment = "/sign-in", "", "", ""
+	return u.String()
+}
+
+// SignOutURL is where Sign out sends the browser so that Signari ends its own session
+// with the console's, as OpenID Connect RP-Initiated Logout 1.0 describes: Signari's
+// end-session endpoint, with idToken as the hint that lets it end the session without
+// asking, the console as the client, and the sign-in page to come back to. Signari goes
+// back there only when the console's client registers it (`signari client set-logout
+// -post-logout-redirects`); otherwise the person stays on Signari's signed-out page.
+//
+// An endpoint on another origin than the issuer's is refused: the console's
+// Content-Security-Policy lets its forms lead to the issuer's origin and no other
+// (headers.PolicyFor), so the browser would not follow it.
+func (c *Client) SignOutURL(ctx context.Context, idToken string) (string, error) {
+	endpoint, err := c.endpoint(ctx, "end_session_endpoint")
+	if err != nil {
+		return "", err
+	}
+	if Origin(endpoint) == "" || Origin(endpoint) != Origin(c.Issuer) {
+		return "", errors.New("signin: Signari's end-session endpoint is not at its issuer's origin")
+	}
+	q := url.Values{"client_id": {c.ClientID}, "post_logout_redirect_uri": {c.SignedOutURI()}}
+	if idToken != "" {
+		q.Set("id_token_hint", idToken)
+	}
+	return endpoint + "?" + q.Encode(), nil
+}
+
+// Origin is raw's scheme and host, lower-cased, as a Content-Security-Policy source names
+// an origin: empty unless raw is an http or https URL with a host of letters, digits,
+// dots, hyphens, a port and IPv6 brackets only, so it can go into a policy as it is.
+func Origin(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+		return ""
+	}
+	for _, r := range u.Host {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(".-:[]", r)) {
+			return ""
+		}
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host)
 }
 
 // AdminAudience is the Admin API's audience, as the engine names it (tokens.AdminAudience).

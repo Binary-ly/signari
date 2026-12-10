@@ -19,6 +19,7 @@ import (
 	"signari.dev/console/internal/kit"
 	"signari.dev/console/internal/locale"
 	"signari.dev/console/internal/operator"
+	"signari.dev/console/internal/signin"
 	"signari.dev/console/models"
 	"signari.dev/console/resources"
 	"signari.dev/console/routes"
@@ -35,6 +36,9 @@ func Options() laravel.Options {
 	// The proxies TRUSTED_PROXIES names, as the PHP console reads it: read with the rest of
 	// the environment, and given to the middleware, which is built after.
 	var proxies []string
+	// The origin of the Signari the console signs in through, read with the environment
+	// too, for the policy's form-action (headers.PolicyFor).
+	var signari string
 	return laravel.Options{
 		Routes: laravel.Routes{
 			Web:    routes.Web,
@@ -79,12 +83,13 @@ func Options() laravel.Options {
 					proxies = append(proxies, proxy)
 				}
 			}
+			signari = signin.Origin(env.String("SIGNARI_ISSUER", ""))
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Proxies = proxies
 			// First of all, so every response carries the headers: a 404, the health check,
 			// and the framework's own refusals before routing, an untrusted Host among them.
-			m.Global.Prepend(headers.Secure{})
+			m.Global.Prepend(headers.Secure{Signari: signari})
 			m.Web.Append(locale.Middleware{})
 			// The console's own accounts, signed in with a password and a code: read afresh
 			// on every request, and signed out when their password changes.

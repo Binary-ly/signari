@@ -218,13 +218,17 @@ func TestSessionsAreKeptInTheDatabaseWithTheTokensEncrypted(t *testing.T) {
 	if err := json.Unmarshal([]byte(stored), &session); err != nil || session.Data.Signari.SignIn.AccessToken == "" {
 		t.Fatalf("the stored session does not hold the sign-in, so this checks nothing (%v):\n%s", err, stored)
 	}
-	for _, token := range engine.Issued() {
+	idToken := engine.IDToken(ada.ID)
+	if idToken == "" {
+		t.Fatal("the engine gave the sign-in no ID token, so this checks only the others")
+	}
+	for _, token := range append(engine.Issued(), idToken) {
 		if strings.Contains(stored, token) {
 			t.Fatalf("the Signari token %s is stored in the clear", token)
 		}
 	}
 
-	client.Post("/sign-out", nil).AssertRedirect("/sign-in")
+	client.WithoutRedirects().Post("/sign-out", nil).AssertRedirectContains("/oauth2/logout")
 	var left int
 	if err := m.QueryRow(`select count(*) from admin.`+bootstrap.SessionTable+` where id = $1`, id).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("the signed-out session is still stored (%d, %v)", left, err)

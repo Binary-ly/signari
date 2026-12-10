@@ -71,6 +71,8 @@ type kept struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token,omitempty"`
 	ExpiresAt    int64  `json:"expires_at"`
+	// IDToken is the sign-in's ID token, the hint Sign out gives Signari (SignOutURL).
+	IDToken string `json:"id_token,omitempty"`
 }
 
 type meKey struct{}
@@ -316,10 +318,41 @@ func accessToken(r *web.Request) (string, error) {
 		// A refresh that rotates nothing keeps the token it was given.
 		tokens.RefreshToken = refresh
 	}
+	if tokens.IDToken == "" && k.IDToken != "" {
+		// Nor does one that issues no ID token lose the sign-in's, which Sign out needs.
+		if tokens.IDToken, err = crypt.DecryptString(r.Context(), k.IDToken); err != nil {
+			return "", err
+		}
+	}
 	if err := keep(r, tokens); err != nil {
 		return "", err
 	}
 	return tokens.AccessToken, nil
+}
+
+// SignOutURL is where Sign out sends the browser, read before Forget empties the session:
+// Signari's end-session endpoint for a person signed in through Signari, so that their
+// Signari session ends with the console's and the next sign-in asks for them again. Empty
+// for an account of the console's own, and when Signari cannot be asked where that is; the
+// console's own sign-out still happens, and the person is sent to the sign-in page.
+func SignOutURL(r *web.Request) string {
+	k, ok := r.Session().Value[kept](keyTokens)
+	if !ok {
+		return ""
+	}
+	hint := ""
+	if k.IDToken != "" {
+		var err error
+		if hint, err = crypt.DecryptString(r.Context(), k.IDToken); err != nil {
+			hint = ""
+		}
+	}
+	to, err := services.From(r.Context()).SignIn.SignOutURL(r.Context(), hint)
+	if err != nil {
+		slog.WarnContext(r.Context(), "finding where Signari signs the person out", "error", err)
+		return ""
+	}
+	return to
 }
 
 func keep(r *web.Request, t signin.Tokens) error {
@@ -334,6 +367,12 @@ func keep(r *web.Request, t signin.Tokens) error {
 	k := kept{AccessToken: access, ExpiresAt: date.Now(r.Context()).Add(time.Duration(lifetime) * time.Second).Unix()}
 	if t.RefreshToken != "" {
 		if k.RefreshToken, err = crypt.EncryptString(r.Context(), t.RefreshToken); err != nil {
+			return err
+		}
+	}
+	// Encrypted as the others are: it names the person, and the session is a database row.
+	if t.IDToken != "" {
+		if k.IDToken, err = crypt.EncryptString(r.Context(), t.IDToken); err != nil {
 			return err
 		}
 	}

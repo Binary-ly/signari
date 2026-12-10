@@ -14,26 +14,43 @@ import (
 	"go.laravel.com/web"
 )
 
-// Policy is the Content-Security-Policy every response carries.
-var Policy = strings.Join([]string{
-	"default-src 'none'",
-	"script-src 'self'",
-	"style-src 'self'",
-	"img-src 'self' data:",
-	"font-src 'self'",
-	"connect-src 'self'",
-	"form-action 'self'",
-	"frame-ancestors 'none'",
-	"base-uri 'none'",
-}, "; ")
+// Policy is the Content-Security-Policy every response of a console with no Signari
+// sign-in carries.
+var Policy = PolicyFor("")
+
+// PolicyFor is the policy of a console that signs in through the Signari at origin, a
+// scheme and host as signin.Origin gives them. Its forms may lead there as well as to the
+// console: Sign out is a form, and it ends at Signari's end-session endpoint, so the
+// person's Signari session ends with the console's. Browsers hold the redirect a form
+// leads to to form-action as they hold the form.
+func PolicyFor(origin string) string {
+	form := "form-action 'self'"
+	if origin != "" {
+		form += " " + origin
+	}
+	return strings.Join([]string{
+		"default-src 'none'",
+		"script-src 'self'",
+		"style-src 'self'",
+		"img-src 'self' data:",
+		"font-src 'self'",
+		"connect-src 'self'",
+		form,
+		"frame-ancestors 'none'",
+		"base-uri 'none'",
+	}, "; ")
+}
 
 // Secure is the middleware.
-type Secure struct{}
+type Secure struct {
+	// Signari is the origin of the Signari the console signs in through, empty for none.
+	Signari string
+}
 
 // Handle sets the headers on the response the rest of the request produced.
-func (Secure) Handle(r *web.Request, next web.Next) *web.Response {
+func (s Secure) Handle(r *web.Request, next web.Next) *web.Response {
 	res := next(r).
-		WithHeader("Content-Security-Policy", Policy).
+		WithHeader("Content-Security-Policy", PolicyFor(s.Signari)).
 		// The legacy spelling of frame-ancestors, for anything that predates it.
 		WithHeader("X-Frame-Options", "DENY").
 		WithHeader("X-Content-Type-Options", "nosniff").

@@ -55,6 +55,9 @@ type Engine struct {
 	// AdminToken is the deployment's own Admin API token, which Env names as
 	// SIGNARI_ADMIN_TOKEN: the break-glass account writes with it.
 	AdminToken string
+	// EndSession is the end_session_endpoint its discovery names, its own /oauth2/logout
+	// unless a test says otherwise; empty, discovery names none.
+	EndSession string
 
 	mu sync.Mutex
 	// paths is what it answers to GET /admin/organizations/{orgID}/sign-in-flow/paths, the
@@ -70,9 +73,10 @@ type Engine struct {
 	hints   []string // the token_type_hint of each revocation
 	// refusals are the answers Refuse set, by method and path.
 	refusals map[string]refusal
-	bearers  []string // the access token of each GET /admin/me
-	grants   []string // the grant type of each token request it answered
-	issued   []string // every token it issued
+	bearers  []string          // the access token of each GET /admin/me
+	grants   []string          // the grant type of each token request it answered
+	issued   []string          // every token it issued
+	ids      map[string]string // person -> the ID token their sign-in was given
 	writes   []Write
 	reads    []Write
 	sent     []string
@@ -143,6 +147,7 @@ func NewEngine(t testing.TB) *Engine {
 		access:  map[string]string{},
 		refresh: map[string]string{},
 		ended:   map[string]bool{},
+		ids:     map[string]string{},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", e.discovery)
@@ -170,6 +175,7 @@ func NewEngine(t testing.TB) *Engine {
 	mux.HandleFunc("GET /admin/subjects/{subjectID}/export", e.reading(e.export))
 	e.Server = httptest.NewServer(mux)
 	t.Cleanup(e.Close)
+	e.EndSession = e.URL + "/oauth2/logout"
 
 	return e
 }
@@ -256,13 +262,52 @@ func (e *Engine) Authorize(t testing.TB, location, person string) string {
 	return "/signari/callback?" + url.Values{"code": {code}, "state": {q.Get("state")}}.Encode()
 }
 
+// IDToken is the ID token person's sign-in was given, "" for none.
+func (e *Engine) IDToken(person string) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.ids[person]
+}
+
+// SignOut is the browser arriving at the engine's end-session endpoint from the console's
+// Sign out: it checks the request as the real engine reads one (engine/internal/httpapi,
+// endSession), the hint being the ID token person's sign-in was given, and returns where
+// the engine sends the browser back, as a path on the console.
+func (e *Engine) SignOut(t testing.TB, location, person string) string {
+	t.Helper()
+	u, err := url.Parse(location)
+	if err != nil {
+		t.Fatalf("Sign out sent the browser to %q: %v", location, err)
+	}
+	if at := u.Scheme + "://" + u.Host + u.Path; at != e.URL+"/oauth2/logout" {
+		t.Fatalf("Sign out sent the browser to %s, want the engine's %s/oauth2/logout", at, e.URL)
+	}
+	q := u.Query()
+	for name, want := range map[string]string{
+		"client_id":                e.ClientID,
+		"id_token_hint":            e.IDToken(person),
+		"post_logout_redirect_uri": strings.TrimSuffix(e.RedirectURI, "/signari/callback") + "/sign-in",
+	} {
+		if got := q.Get(name); want == "" || got != want {
+			t.Fatalf("the end-session request's %s is %q, want %q (%s)", name, got, want, location)
+		}
+	}
+	e.End(person)
+
+	return "/sign-in"
+}
+
 func (e *Engine) discovery(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{
+	doc := map[string]string{
 		"issuer":                 e.URL,
 		"authorization_endpoint": e.URL + "/authorize",
 		"token_endpoint":         e.URL + "/token",
 		"revocation_endpoint":    e.URL + "/revoke",
-	})
+	}
+	if e.EndSession != "" {
+		doc["end_session_endpoint"] = e.EndSession
+	}
+	writeJSON(w, http.StatusOK, doc)
 }
 
 func (e *Engine) authenticated(r *http.Request) bool {
@@ -318,6 +363,13 @@ func (e *Engine) token(w http.ResponseWriter, r *http.Request) {
 		e.refresh[refresh] = person
 		e.issued = append(e.issued, refresh)
 		answer["refresh_token"] = refresh
+	}
+	// An ID token for the sign-in, the console asking for openid, and none for a refresh:
+	// the console keeps the sign-in's to sign out with.
+	if r.PostForm.Get("grant_type") == "authorization_code" {
+		id := "idt-" + tag()
+		e.ids[person] = id
+		answer["id_token"] = id
 	}
 	writeJSON(w, http.StatusOK, answer)
 }

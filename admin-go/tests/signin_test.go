@@ -5,6 +5,7 @@ package tests
 import (
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -221,20 +222,94 @@ func TestATokenAboutToExpireIsRefreshed(t *testing.T) {
 	client.Get("/users").AssertRedirect("/sign-in").AssertSee(operator.MsgEnded)
 }
 
-func TestSigningOutGivesUpTheRefreshToken(t *testing.T) {
+// Signing out of the console signs the person out of Signari too: the console gives up its
+// refresh token and empties its session, then sends the browser to Signari's end-session
+// endpoint with the sign-in's ID token as the hint, so Signari ends its own session without
+// asking and sends them back to the sign-in page. Without it, the next sign-in went
+// straight through on the Signari session still open, with no password asked.
+func TestSigningOutGivesUpTheRefreshTokenAndEndsTheSignariSession(t *testing.T) {
 	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
 	engine := spiketest.NewEngine(t)
 	ada := admit(engine, org, users.Scope)
 	client := console(t, engine, nil)
 	signIn(t, client, engine, ada.ID).AssertOK().AssertSee(`action="/sign-out"`)
 
-	client.Post("/sign-out", nil).AssertRedirect("/sign-in")
+	out := client.WithoutRedirects().Post("/sign-out", nil).AssertStatus(302)
 	// The refresh token it held, said to be one: the sign-in's second token.
 	revoked, hints, issued := engine.Revoked(), engine.Hints(), engine.Issued()
 	if len(revoked) != 1 || revoked[0] != issued[1] || hints[0] != "refresh_token" {
 		t.Fatalf("the console revoked %v with hints %v, want the refresh token it held, %q, as a refresh_token", revoked, hints, issued[1])
 	}
-	client.Get("/users").AssertRedirect("/sign-in")
+	// The console's own session ended before the browser left for Signari.
+	client.WithoutRedirects().Get("/users").AssertRedirect("/sign-in")
+	client.Get(engine.SignOut(t, out.Header.Get("Location"), ada.ID)).AssertOK().AssertSee("<h1>Sign in</h1>")
+}
+
+// The hint is the sign-in's ID token after the access token has been refreshed, as the
+// engine issues no new one with a refresh.
+func TestSigningOutAfterARefreshStillNamesTheSignIn(t *testing.T) {
+	org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+	engine := spiketest.NewEngine(t)
+	ada := admit(engine, org, users.Scope)
+	client := console(t, engine, nil)
+	signIn(t, client, engine, ada.ID).AssertOK()
+
+	client.Travel(10 * time.Minute)
+	client.Get("/users").AssertOK()
+	if grants := engine.Grants(); !slices.Contains(grants, "refresh_token") {
+		t.Fatalf("the engine answered %v, want a refresh, so this checks nothing", grants)
+	}
+	out := client.WithoutRedirects().Post("/sign-out", nil).AssertStatus(302)
+	engine.SignOut(t, out.Header.Get("Location"), ada.ID)
+}
+
+// Where Signari names no end-session endpoint, or names one on another origin than its
+// own, which the console's policy would not let the browser follow, the console still
+// signs the person out of itself and shows the sign-in page.
+func TestSigningOutWithoutSignarisEndSessionEndsTheConsoleOnly(t *testing.T) {
+	for name, endpoint := range map[string]string{
+		"none named":     "",
+		"another origin": "https://elsewhere.example.test/oauth2/logout",
+	} {
+		t.Run(name, func(t *testing.T) {
+			org := spiketest.PlantOrganisation(t, spiketest.Maintenance(t))
+			engine := spiketest.NewEngine(t)
+			ada := admit(engine, org, users.Scope)
+			client := console(t, engine, nil)
+			signIn(t, client, engine, ada.ID).AssertOK()
+
+			engine.EndSession = endpoint
+			client.WithoutRedirects().Post("/sign-out", nil).AssertRedirect("/sign-in")
+			if len(engine.Revoked()) != 1 {
+				t.Errorf("the console gave up %d refresh tokens, want the one it held", len(engine.Revoked()))
+			}
+			client.WithoutRedirects().Get("/users").AssertRedirect("/sign-in")
+		})
+	}
+}
+
+// The console's forms may lead to Signari, and to nowhere else, so the browser follows
+// Sign out's redirect there: browsers hold it to form-action as they hold the form.
+func TestTheFormsMayLeadToSignariAndNowhereElse(t *testing.T) {
+	engine := spiketest.NewEngine(t)
+	for name, c := range map[string]struct {
+		client *laraveltest.Client
+		want   string
+	}{
+		"with Signari sign-in":    {console(t, engine, nil), "'self' " + engine.URL},
+		"without Signari sign-in": {spiketest.App(t, nil, nil), "'self'"},
+	} {
+		policy := c.client.Get("/sign-in").AssertOK().Header.Get("Content-Security-Policy")
+		var got string
+		for _, d := range strings.Split(policy, ";") {
+			if value, ok := strings.CutPrefix(strings.TrimSpace(d), "form-action "); ok {
+				got = value
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: form-action is %q, want %q", name, got, c.want)
+		}
+	}
 }
 
 func TestSigningOutFromAnotherSiteIsRefused(t *testing.T) {

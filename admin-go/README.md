@@ -72,6 +72,11 @@ Where this console differs from the PHP one, on purpose:
 - A new account sets its app up before it is signed in, and a new secret is 160 bits where Filament's are
   80. A secret Filament made is still taken.
 - There is no Remember me, and the recovery codes are shown once without copy or download buttons.
+- Sign out signs a person who signed in through Signari out of Signari too. The console sends the browser to
+  Signari's end-session endpoint with the sign-in's ID token, so Signari ends its session without asking and
+  sends them back to the sign-in page, which their next sign-in then asks for again. The PHP console ends its
+  own session only. Signari sends the browser back only to an address the console's client registers
+  (`signari client set-logout -client-id <id> -post-logout-redirects <console>/sign-in`).
 - An operator who signs in through Signari is not kept as an account in `admin.users`. Their session holds
   who they are, and each write names them to the engine as `signari-user:<their Signari id>`. The
   break-glass account, which is kept there, is `console-user:<its id>`.

@@ -74,7 +74,9 @@ class LogoutDeliveriesTable
                 ]),
                 Filter::make('unreachable')
                     ->label(__('No endpoint registered'))
-                    ->query(fn (Builder $q): Builder => $q->whereNull('backchannel_logout_uri')),
+                    // $query, by name: Filament hands a filter the table's query only
+                    // under that name, and anything else a new, unattached builder.
+                    ->query(fn (Builder $query): Builder => $query->whereNull('backchannel_logout_uri')),
             ])
             // Parked first, then oldest. The default view answers "what is broken
             // right now", which is the only reason anyone opens this screen.

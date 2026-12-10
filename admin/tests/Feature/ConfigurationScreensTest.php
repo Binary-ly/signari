@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AdminToken;
 use App\Models\User;
 use App\Services\SignariSignIn;
 use Illuminate\Support\Facades\DB;
@@ -322,6 +323,30 @@ class ConfigurationScreensTest extends TestCase
             ->assertSee($own)
             ->assertDontSee($deploymentWide)
             ->assertDontSee($foreign);
+    }
+
+    /**
+     * A token's scopes are listed, each on its own. The view's column is text[],
+     * which PDO hands over as {clients:read,users:read}; read through the array
+     * cast, as JSON, it was nothing, and the Scopes column of every token was
+     * empty. Found by the Laravel Go console's screens comparison.
+     */
+    public function test_an_admin_tokens_scopes_are_listed(): void
+    {
+        $org = $this->plantOrganisation();
+        $name = $this->plantAdminToken($org, 'clients:read users:read');
+
+        $scopes = DB::transaction(function () use ($org, $name) {
+            DB::selectOne('SELECT set_config(?, ?, true)', ['app.org_id', $org]);
+
+            return AdminToken::query()->where('name', $name)->firstOrFail()->scopes;
+        });
+        $this->assertSame(['clients:read', 'users:read'], $scopes);
+
+        $this->actingAs($this->operatorFor($org))
+            ->get('/admin/admin-tokens')
+            ->assertOk()
+            ->assertSeeInOrder([$name, 'clients:read', 'users:read']);
     }
 
     /**

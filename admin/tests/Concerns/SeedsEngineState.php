@@ -98,16 +98,17 @@ trait SeedsEngineState
     private array $plantedAdminTokens = [];
 
     /**
-     * An admin token, scoped to the organisation or deployment-wide when null;
-     * returns its name. The hash is random bytes: nothing here can authenticate.
+     * An admin token, scoped to the organisation or deployment-wide when null,
+     * holding the space-separated scopes; returns its name. The hash is random
+     * bytes: nothing here can authenticate.
      */
-    protected function plantAdminToken(?string $orgId): string
+    protected function plantAdminToken(?string $orgId, string $scopes = 'clients:read'): string
     {
         $name = 'console-test-'.Str::lower(Str::random(10));
         $this->plantedAdminTokens[] = $this->maintenance()->selectOne(
             "INSERT INTO core.admin_tokens (org_id, name, token_hash, scopes)
-             VALUES (?::uuid, ?, decode(?, 'hex'), ARRAY['clients:read']) RETURNING id::text AS id",
-            [$orgId, $name, bin2hex(random_bytes(32))]
+             VALUES (?::uuid, ?, decode(?, 'hex'), string_to_array(?, ' ')) RETURNING id::text AS id",
+            [$orgId, $name, bin2hex(random_bytes(32)), $scopes]
         )->id;
 
         return $name;

@@ -578,9 +578,11 @@ var opSchemas = map[string]opSchema{
 			"enabled": boolean()}))},
 	"GET /admin/organizations/{orgID}/radius-authorizations": {http.StatusOK, nil, object(
 		[]string{"org_id", "authorizations"}, map[string]jsonSchema{"org_id": uuidStr(), "authorizations": arrayOf(
-			object([]string{"group_id", "group", "vlan_id", "filter_id", "priority"}, map[string]jsonSchema{
-				"group_id": uuidStr(), "group": str(), "vlan_id": nullable(integer()), "filter_id": str(),
-				"priority": integer()}))})},
+			object([]string{"group_id", "group", "vlan_id", "filter_id", "priority", "vendor_attributes"},
+				map[string]jsonSchema{"group_id": uuidStr(), "group": str(), "vlan_id": nullable(integer()),
+					"filter_id": str(), "priority": integer(), "session_timeout": integer(), "class": str(),
+					"vendor_attributes": arrayOf(object([]string{"vendor", "type", "value"}, map[string]jsonSchema{
+						"vendor": integer(), "type": integer(), "value": str()}))}))})},
 	"PUT /admin/groups/{groupID}/radius": {http.StatusOK, typeOf[putRADIUSAuthorizationRequest](), object(
 		[]string{"group_id", "config_version"}, withVersion(map[string]jsonSchema{"group_id": uuidStr()}))},
 	"DELETE /admin/groups/{groupID}/radius": {http.StatusOK, nil, object(

@@ -61,12 +61,18 @@ var fingerprintSections = []struct{ name, query string }{
 		JOIN pg_namespace n ON n.oid = c.relnamespace
 		LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
 		WHERE n.nspname = 'core' AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped`},
+	// Not a column's own NOT NULL: PostgreSQL 18 began to record each one in
+	// pg_constraint (contype 'n'), and attnotnull above already counts it, so
+	// the same schema fingerprinted differently on 18 and a release pinned on
+	// 17 refused every 18 database it met. One that is not valid, which only 18
+	// can hold, still counts.
 	{"constraints", `
 		SELECT format('constraint %s.%s|%s', c.relname, con.conname, pg_get_constraintdef(con.oid))
 		FROM pg_constraint con
 		JOIN pg_class c ON c.oid = con.conrelid
 		JOIN pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname = 'core' AND c.relkind IN ('r', 'p')`},
+		WHERE n.nspname = 'core' AND c.relkind IN ('r', 'p')
+		  AND NOT (con.contype = 'n' AND con.convalidated)`},
 	// Unique indexes only: one refuses writes, so adding or dropping it changes
 	// what the engine does. An index added for speed changes nothing, and
 	// refusing to start over one would punish an operator for tuning.
@@ -219,9 +225,17 @@ func fingerprintLines(ctx context.Context, tx pgx.Tx) ([]string, error) {
 // the same one: a binary that fingerprints differently, older or newer, would
 // otherwise read every row as drift. Scheme 1 covered columns and constraints;
 // scheme 2 the tenant boundary too; scheme 3 is scheme 2 without an owner's
-// MAINTAIN, so PostgreSQL 16 and 17 agree. Change the number whenever a line
-// changes.
-const fingerprintScheme = 3
+// MAINTAIN, so PostgreSQL 16 and 17 agree; scheme 4 is scheme 3 without the
+// NOT NULL constraints 18 records, so 18 agrees too. Change the number whenever
+// a line changes.
+const fingerprintScheme = 4
+
+// sameScheme reports whether a ledger row's scheme, recorded under major,
+// computed what this binary computes. Schemes 3 and 4 differ only on
+// PostgreSQL 18 and later, where 3 counted each NOT NULL twice.
+func sameScheme(scheme, major int) bool {
+	return scheme == fingerprintScheme || (scheme == 3 && major < 18)
+}
 
 // LedgerCheck compares the live schema with what the ledger recorded when the
 // latest migration was applied.
@@ -296,7 +310,7 @@ func recordedFingerprint(ctx context.Context, conn *pgx.Conn, version int) (fp, 
 	case recordedNum == nil:
 		return "", fmt.Sprintf("migration %d was recorded before the ledger recorded the PostgreSQL "+
 			"version, by an earlier fingerprint", version), nil
-	case recordedScheme == nil || *recordedScheme != fingerprintScheme:
+	case recordedScheme == nil || !sameScheme(*recordedScheme, *recordedNum/10000):
 		other := "an unrecorded"
 		if recordedScheme != nil {
 			other = fmt.Sprint(*recordedScheme)

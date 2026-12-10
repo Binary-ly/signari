@@ -4,7 +4,13 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
-## Unreleased
+## v0.3.0 — 2026-12-10
+
+v0.3.0 adds the `address` and `phone` scopes and the rest of OpenID Connect's standard
+claims, and fixes three defects. Its two migrations can run under v0.2.2, so the usual
+[upgrade order](docs/upgrading.md) applies. One change reaches applications without any
+setting: an application granted `profile` now also receives `updated_at`, and `locale`
+for a person who has one.
 
 - **The `address` and `phone` scopes, and the rest of OpenID Connect's standard
   claims.** A person can now hold `middle_name`, `nickname`, `profile`, `picture`,

@@ -109,6 +109,10 @@ and its entry says how.
   the program goes. The staging directory builds a package's tree: the program and
   the service's unit, and nothing else on the machine. See
   [installation](docs/installation.md#where-it-installs).
+- The console's Laravel framework and Carbon dependencies are past the advisories
+  published on 4 and 10 December 2026: numeric validation that an extreme exponent
+  could make exhaust resources, and two Carbon methods that took quadratic time in
+  the length of their input.
 - CI now measures statement coverage of the engine and the console on every change,
   runs staticcheck on the engine and the Terraform provider, and checks the console
   with Pint and Larastan.

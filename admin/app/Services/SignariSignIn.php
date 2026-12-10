@@ -112,7 +112,9 @@ class SignariSignIn
             'response_type' => 'code',
             'client_id' => (string) config('services.signari.client_id'),
             'redirect_uri' => $this->redirectUri(),
-            'scope' => 'openid',
+            // offline_access, or the engine issues no refresh token, and the sign-in ends
+            // with its first access token, minutes after it began.
+            'scope' => 'openid offline_access',
             'state' => $state,
             'code_challenge' => $challenge,
             'code_challenge_method' => 'S256',

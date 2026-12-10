@@ -266,7 +266,8 @@ class EngineUsersTable
     /**
      * Erasure cannot be undone, so it asks for the address as well as a yes, and it
      * has a scope of its own: somebody who may manage people may not thereby erase
-     * them.
+     * them. It is offered once the person is no longer active: the engine does not
+     * end an active account by omission, so Deactivate is the first of two steps.
      */
     private static function eraseAction(): Action
     {
@@ -274,7 +275,7 @@ class EngineUsersTable
             ->label(__('Erase'))
             ->icon('heroicon-m-trash')
             ->color('danger')
-            ->visible(fn (): bool => SignariSignIn::may('subjects:erase'))
+            ->visible(fn ($record): bool => SignariSignIn::may('subjects:erase') && $record->status !== 'active')
             ->modalDescription(__('Their key is destroyed, their sessions end and their account goes. This cannot be undone. The audit trail stays, naming them only by id.'))
             ->schema([TextInput::make('confirm')->label(__('Type their email to confirm'))->required()])
             ->action(function (array $data, $record, $livewire): void {

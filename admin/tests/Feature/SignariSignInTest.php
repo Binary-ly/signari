@@ -132,6 +132,8 @@ class SignariSignInTest extends TestCase
         parse_str((string) parse_url($location, PHP_URL_QUERY), $q);
         $this->assertSame('code', $q['response_type']);
         $this->assertSame('console', $q['client_id']);
+        // The engine issues a refresh token only for offline_access.
+        $this->assertSame('openid offline_access', $q['scope']);
         $this->assertSame('S256', $q['code_challenge_method']);
         $this->assertSame('2', $q['acr_values']);
         $this->assertSame(self::ISSUER.'/admin', $q['resource']);

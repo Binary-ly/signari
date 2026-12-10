@@ -337,10 +337,13 @@ signari client create -org <org-uuid> -client-id console -name Console \
   -redirect https://console.example.com/signari/callback
 signari client set-grants -client-id console -grant-types authorization_code,refresh_token
 signari client set-admin-api -client-id console
+# it is yours, so administrators are not asked to consent to it
+signari client set-first-party -client-id console
 # the people who administer, and what each may do
 signari role grant -org <org-uuid> -email owner@example.com -role org-owner
-# the account that works when Signari is down
-php artisan signari:operator-create glass@example.com --break-glass
+# the account that works when Signari is down, in the same organisation;
+# it prints the account's password once
+php artisan signari:operator-create glass@example.com --break-glass --org <org-uuid>
 ```
 
 The console reads these settings:
@@ -352,8 +355,10 @@ The console reads these settings:
 | `SIGNARI_CONSOLE_REDIRECT_URI` | Where Signari returns to; `<console>/signari/callback` unless set |
 
 The sign-in is the authorization code flow with Proof Key for Code Exchange
-([PKCE](glossary.md#pkce)). It asks for a second factor (`acr_values=2`) and for
-the Admin API's audience (`resource=<issuer>/admin`).
+([PKCE](glossary.md#pkce)). It asks for a second factor (`acr_values=2`), for
+the Admin API's audience (`resource=<issuer>/admin`), and for `offline_access`.
+That last one gives the console a refresh token, so it can renew its access
+token, which lasts minutes, without asking the administrator to sign in again.
 
 The console then asks the engine who signed in (`GET /admin/me`), rather than
 reading a token itself. It makes the administrator's console account from the

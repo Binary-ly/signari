@@ -23,7 +23,7 @@ The console has a screen for each of these, and each answers one question:
 | --- | --- |
 | SAML providers | which are registered, and which are half-configured |
 | Sign-in providers | which are enabled, and whether sign-up can succeed |
-| Groups | membership, and who the group is released to |
+| Groups | how many members each has, and who the group is released to |
 | Provisioning | whether SCIM is writing, and who is still active downstream |
 | Admin tokens | scopes, expiry and last use, for this organisation only |
 | Relations | who holds what on what, directly and in force. A relation held through a parent or a team has no row of its own, and the screen says so |
@@ -41,8 +41,9 @@ action is refused rather than made over it:
 - **End session** on a session;
 - **Add a member** and **Remove a member** on a group, which find the person by
   address among the organisation's own people;
-- **Erase** on a person, which asks for their address as well as a yes, and needs
-  `subjects:erase`.
+- **Erase** on a person who is no longer active, which asks for their address as
+  well as a yes, and needs `subjects:erase`. The engine does not end an active
+  account by omission, so **Deactivate** them first.
 
 The console is one organisation's. There is no organisation switcher, because the
 organisation a request is scoped to comes from the administrator's own record, so

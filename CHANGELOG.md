@@ -4,6 +4,12 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## Unreleased
+
+- The console's Guzzle HTTP client is past the two advisories published against
+  `guzzlehttp/guzzle` 8.6.0: response header lines that could be read as separate
+  headers, and proxy credentials the stream handler could send to a tunnelled origin.
+
 ## v0.3.0 — 2026-12-10
 
 v0.3.0 adds the `address` and `phone` scopes and the rest of OpenID Connect's standard

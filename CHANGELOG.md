@@ -22,6 +22,20 @@ and its entry says how.
   list.
   If you hand out organisation-scoped tokens, check the audit log for
   `admin.subject_erased` events whose organisation differs from the token's.
+- **Signari starts on PostgreSQL 18.** A release refuses to start on a database whose
+  schema differs from the one it was built for, and compares a fingerprint of it.
+  PostgreSQL 18 records each column's NOT NULL a second time, as a constraint, so
+  the same schema fingerprinted differently there. Every release so far refused to
+  start on 18 with "schema fingerprint mismatch", although `signari setup` had
+  finished and `signari doctor` found nothing critical. The fingerprint now counts a
+  NOT NULL once, by its column, so a database on 18 matches. A database set up on 18
+  by an earlier release needs nothing done: the upgraded engine starts on it. 18 is
+  still not among the versions the test suites run on, which `signari doctor` says.
+- **`signari setup` no longer chooses a port another program holds.** Behind a proxy,
+  setup has Signari listen on `127.0.0.1:8080`, and wrote that address even when
+  another program already listened there, such as CrowdSec's local API, so the
+  service failed to start. It now takes the next free port up to 8099 and names it
+  in its summary. An `-addr` you give, or an address an earlier run wrote, is kept.
 - **`signari doctor` checks the issuer `serve` uses.** With `SIGNARI_ISSUER` unset,
   `serve` uses the only instance there is, but `doctor` reported "no issuer is
   configured" as a critical finding and exited non-zero, failing any deploy step it
@@ -41,6 +55,11 @@ and its entry says how.
   `signariadmin.Body(&dst)`, a call keeps a successful answer's bytes in `dst` exactly
   as the server wrote them, instead of decoding them. Use it for a subject's export,
   where decoding and encoding again would reorder its fields and round large numbers.
+- **The OpenAPI document declares everything a RADIUS authorization carries.**
+  `GET /admin/organizations/{orgID}/radius-authorizations` has returned each group's
+  `session_timeout`, `class` and `vendor_attributes` since v0.1.0, but the document
+  left all three out of its schema, so the generated Go and TypeScript clients had no
+  fields for them. The document and both clients now have them.
 - **Signed and encrypted objects are read only in the compact serialization.** Every
   JWT, key proof, client assertion, request object, Security Event Token, Entity
   Statement, Trust Mark and encrypted response Signari receives is now read in the

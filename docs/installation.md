@@ -56,7 +56,9 @@ Setup looks at the machine first, and offers what it finds:
   `/etc/letsencrypt/live`, setup offers `files`.
 - Otherwise, it offers `proxy`.
 
-With `proxy`, Signari listens on `127.0.0.1:8080` in plain HTTP. It believes the
+With `proxy`, Signari listens on `127.0.0.1:8080` in plain HTTP, or on the next
+free port up to 8099 when another program already listens there. The summary's
+`TLS` line names the address to point the proxy at. It believes the
 `X-Forwarded-For` header from the proxies `-trusted-proxies` names, which is
 `127.0.0.1` and `::1` unless you say otherwise. Point the proxy at that address.
 

@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // Operator is a row of the console's own table of accounts, users in schema admin, which
 // the PHP console made and both consoles share until the cutover.
@@ -43,6 +46,22 @@ type Operator struct {
 }
 
 func (Operator) TableName() string { return "users" }
+
+// AuthIdentifier is the account's id as text, as the session and the remember cookie hold
+// it: the same text earlier releases read from ID, so sessions already open still match.
+func (o Operator) AuthIdentifier() string { return strconv.FormatInt(o.ID, 10) }
+
+// AuthPassword is the bcrypt hash sign-in checks, which the session also signs: changing the
+// password ends every session signed in with the old one.
+func (o Operator) AuthPassword() string { return o.Password }
+
+// AuthRememberToken is the account's remember token, "" when it has none.
+func (o Operator) AuthRememberToken() string {
+	if o.RememberToken == nil {
+		return ""
+	}
+	return *o.RememberToken
+}
 
 // Enrolled reports whether the operator has set up their authenticator app.
 func (o Operator) Enrolled() bool {

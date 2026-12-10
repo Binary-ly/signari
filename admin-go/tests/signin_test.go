@@ -319,7 +319,11 @@ func TestSigningOutFromAnotherSiteIsRefused(t *testing.T) {
 	client := console(t, engine, nil)
 	signIn(t, client, engine, ada.ID).AssertOK()
 
-	client.WithHeader("Sec-Fetch-Site", "cross-site").Post("/sign-out", nil).AssertStatus(419)
+	// Refused as Laravel Go refuses a CSRF failure since v0.3.0, 403 with X-CSRF-Error, and
+	// the page says "Page expired", not "Forbidden", as the PHP console's 419 page does.
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post("/sign-out", nil).
+		AssertStatus(403).AssertHeader("X-CSRF-Error", "token-mismatch").
+		AssertSee("Page expired").AssertDontSee("Forbidden")
 	if len(engine.Revoked()) != 0 {
 		t.Fatal("a cross-site form signed the operator out")
 	}

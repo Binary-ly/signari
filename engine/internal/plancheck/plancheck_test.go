@@ -43,6 +43,53 @@ func TestReadWholeTellsASeekFromAWalk(t *testing.T) {
 	}
 }
 
+// PostgreSQL 18's hashed EXISTS, as it planned one on 10 December 2026, is named, and
+// nothing else: a disabled scan at the top of the statement, a subplan's scan that was not
+// disabled, and one under a subplan's other nodes are all still ReadWhole's to judge.
+func TestSubplanTopsNamesOnlyADisabledScanHeadingASubplan(t *testing.T) {
+	for name, tc := range map[string]struct {
+		plan string
+		want []string
+	}{
+		"postgresql 18's hashed exists": {`Bitmap Heap Scan on users u  (cost=160.26..172.55 rows=1 width=32)
+  Recheck Cond: (id = '43515e7f-1615-414c-abcd-9ce7ae1d5b54'::uuid)
+  ->  Bitmap Index Scan on users_pkey  (cost=0.00..160.26 rows=1 width=0)
+        Index Cond: (id = '43515e7f-1615-414c-abcd-9ce7ae1d5b54'::uuid)
+  SubPlan 2
+    ->  Seq Scan on organizations o_srv  (cost=0.00..1.01 rows=1 width=16)
+          Disabled: true
+          Filter: (status = 'active'::text)`, []string{"organizations"}},
+		"a disabled scan at the top": {`Seq Scan on sessions  (cost=0.00..1.01 rows=1 width=4)
+  Disabled: true
+  Filter: (revoked_at < now())`, nil},
+		"a subplan's scan not disabled": {`Result  (cost=0.00..1.02 rows=1 width=1)
+  SubPlan 1
+    ->  Seq Scan on organizations o  (cost=0.00..1.01 rows=1 width=16)
+          Filter: (status = 'active'::text)`, nil},
+		"a disabled scan below a subplan's top": {`Result  (cost=0.00..9.02 rows=1 width=1)
+  SubPlan 1
+    ->  Nested Loop  (cost=0.00..9.01 rows=1 width=0)
+          ->  Seq Scan on clients c  (cost=0.00..1.01 rows=1 width=16)
+                Disabled: true
+                Filter: (enabled)`, nil},
+		"the next subplan's disabled scan is its own": {`Result  (cost=0.00..9.02 rows=1 width=1)
+  SubPlan 1
+    ->  Seq Scan on groups g  (cost=0.00..1.01 rows=1 width=16)
+          Filter: (name = 'x'::text)
+  SubPlan 2
+    ->  Seq Scan on organizations o  (cost=0.00..1.01 rows=1 width=16)
+          Disabled: true
+          Filter: (status = 'active'::text)`, []string{"organizations"}},
+	} {
+		if got := SubplanTops(tc.plan); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+	if got := minus([]string{"organizations", "users", "organizations"}, []string{"organizations"}); !reflect.DeepEqual(got, []string{"users", "organizations"}) {
+		t.Errorf("minus took %v, want one organizations taken", got)
+	}
+}
+
 // With sorting left on in the seek-only pass, a statement no index can seek is still
 // reported, on a table other tests have emptied as on any other, and one with an index
 // made for it is not.

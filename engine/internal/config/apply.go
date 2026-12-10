@@ -150,6 +150,7 @@ func read(ctx context.Context, tx pgx.Tx, orgID string) (*current, error) {
 		cl.SubjectType, cl.Sector, cl.SecurityProfile = &st.SubjectType, &st.Sector, &st.SecurityProfile
 		cl.RequirePAR, cl.FirstParty, cl.IssuerAlias = &st.RequirePAR, &st.FirstParty, &st.IssuerAlias
 		cl.RequireState = &st.RequireState
+		cl.ScopeClaimsInIDToken = &st.ScopeClaimsInIDToken
 		cl.RequireSignedRequest = &st.RequireSignedRequest
 		cl.AuthorizationResponseAlg = &st.AuthorizationResponseAlg
 		cl.UserinfoSignedAlg = &st.UserinfoSignedAlg
@@ -584,6 +585,9 @@ func clientDiff(have, want Client) string {
 	}
 	if w, h := want.RequireState, have.RequireState; w != nil && h != nil && *w != *h {
 		d = append(d, "require_state")
+	}
+	if w, h := want.ScopeClaimsInIDToken, have.ScopeClaimsInIDToken; w != nil && h != nil && *w != *h {
+		d = append(d, "scope_claims_in_id_token")
 	}
 	if w, h := want.FirstParty, have.FirstParty; w != nil && h != nil && *w != *h {
 		d = append(d, "first_party")

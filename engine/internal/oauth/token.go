@@ -225,6 +225,9 @@ type GrantRecord struct {
 	ACR string
 	// GrantAction and GrantID are what the request asked of a managed grant.
 	GrantAction, GrantID string
+	// IDTokenClaims are the claims the request's claims parameter asked for in
+	// its id_token member (OIDC Core §5.5): IDTokenClaimNames.
+	IDTokenClaims []string
 }
 
 // ValidateCodeRedemption checks a code exchange.

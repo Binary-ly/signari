@@ -519,7 +519,7 @@
   "reason.administrator": "An administrator has asked you to choose a new password.",
   "reason.upstreamcompromise": "A service you sign in with has reported that your account may have been compromised, so your password needs to be changed before you continue.",
 
-  "scope.profile": "See your name and username",
+  "scope.profile": "See your name, username and other profile details, such as your picture and birthdate",
   "scope.email": "See your email address",
   "scope.offline_access": "Stay signed in and access your account while you are away",
   "scope.address": "See your postal address",

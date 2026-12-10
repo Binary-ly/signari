@@ -949,6 +949,9 @@ type patchClientRequest struct {
 	RequireSignedRequestObject *bool `json:"require_signed_request_object"`
 	RequireState               *bool `json:"require_state"`
 	FirstParty                 *bool `json:"first_party"`
+	// ScopeClaimsInIDToken false keeps the claims a scope releases to userinfo,
+	// but for those the claims parameter asks of the ID token itself.
+	ScopeClaimsInIDToken *bool `json:"scope_claims_in_id_token"`
 	// AdminAPI designates the client for the Admin API: it may obtain
 	// tokens that act with their holder's roles. Needs privileged-users:write,
 	// as every later write on such a client does (targetClient).
@@ -1197,17 +1200,18 @@ func (r patchClientRequest) settings() (store.ClientSettings, bool) {
 	s.SubjectType, s.Sector, s.SecurityProfile = r.SubjectType, r.Sector, r.SecurityProfile
 	s.RequirePAR, s.FirstParty, s.IssuerAlias = r.RequirePushedAuthorizationRequests, r.FirstParty, r.IssuerAlias
 	s.RequireState = r.RequireState
+	s.ScopeClaimsInIDToken = r.ScopeClaimsInIDToken
 	s.RequireSignedRequest = r.RequireSignedRequestObject
 	s.MinimumACR = r.MinimumACR
 	if r.ConsentLifetimeSeconds != nil {
 		d := time.Duration(*r.ConsentLifetimeSeconds) * time.Second
 		s.ConsentLifetime = &d
 	}
-	return s, r.AccessTokenTTLSeconds != nil || r.RefreshTokenTTLSeconds != nil ||
-		r.RefreshReuseGraceSeconds != nil || r.IDTokenSignedResponseAlg != nil ||
-		r.AccessTokenSignedResponseAlg != nil || r.RolesClaim != nil || r.LoginUIURL != nil || r.AccessTokenFormat != nil ||
-		r.SubjectType != nil || r.Sector != nil || r.SecurityProfile != nil || r.RequirePushedAuthorizationRequests != nil ||
-		r.FirstParty != nil || r.IssuerAlias != nil || r.MinimumACR != nil || r.ConsentLifetimeSeconds != nil
+	// Whether anything is set, read off what was built rather than a second list of
+	// the fields: that list had lost require_state, require_signed_request_object and
+	// every response algorithm, so a request setting only one of them was refused as
+	// having nothing to change.
+	return s, s != store.ClientSettings{}
 }
 
 func (s *Server) patchClient(w http.ResponseWriter, r *http.Request) {
@@ -1377,6 +1381,7 @@ func (s *Server) patchClient(w http.ResponseWriter, r *http.Request) {
 				"require_pushed_authorization_requests": got.RequirePAR,
 				"require_signed_request_object":         got.RequireSignedRequest,
 				"require_state":                         got.RequireState,
+				"scope_claims_in_id_token":              got.ScopeClaimsInIDToken,
 				"first_party":                           got.FirstParty,
 				"issuer_alias":                          got.IssuerAlias,
 				"minimum_acr":                           got.MinimumACR,

@@ -359,6 +359,45 @@ func TestQueryAndFragmentAreIgnoredInHTU(t *testing.T) {
 	}
 }
 
+// RFC 9449 §4.3 compares htu after RFC 3986's syntax- and scheme-based
+// normalisation, so a proof naming the scheme's default port is a proof for the
+// URI without it. The OpenID conformance suite's DPoP tests send one with :443
+// and expect it accepted; one naming another port, scheme or path is refused.
+func TestHTUIsComparedAfterSchemeBasedNormalisation(t *testing.T) {
+	k := newClientKey(t)
+	c := goodClaims()
+	c["htu"] = "https://auth.example.com:443/oauth2/userinfo"
+	if _, err := Verify(k.sign(t, TypDPoP, c), testMethod, testURI, "", time.Now()); err != nil {
+		t.Errorf("a proof naming the default port was refused: %v", err)
+	}
+
+	for _, tc := range []struct {
+		htu, request string
+		same         bool
+	}{
+		{"https://as.example/token", "https://as.example/token", true},
+		{"https://as.example:443/token", "https://as.example/token", true},
+		{"https://as.example/token", "https://as.example:443/token", true},
+		{"http://as.example:80/token", "http://as.example/token", true},
+		{"HTTPS://AS.Example/token", "https://as.example/token", true},
+		{"https://as.example:/token", "https://as.example/token", true},
+		{"https://as.example", "https://as.example/", true},
+		{"https://[::1]:443/token", "https://[::1]/token", true},
+		{"https://as.example:8443/token", "https://as.example/token", false},
+		{"https://as.example:80/token", "https://as.example/token", false},
+		{"http://as.example:443/token", "https://as.example/token", false},
+		{"http://as.example/token", "https://as.example/token", false},
+		{"https://as.example/Token", "https://as.example/token", false},
+		{"https://as.example/token/", "https://as.example/token", false},
+		{"https://as.example.evil/token", "https://as.example/token", false},
+		{"https://other.example/token", "https://as.example/token", false},
+	} {
+		if got := sameURI(tc.htu, tc.request); got != tc.same {
+			t.Errorf("sameURI(%q, %q) = %v, want %v", tc.htu, tc.request, got, tc.same)
+		}
+	}
+}
+
 func TestAccessTokenHashIsStable(t *testing.T) {
 	if first, second := AccessTokenHash("abc"), AccessTokenHash("abc"); first != second {
 		t.Error("not deterministic")

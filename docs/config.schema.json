@@ -243,6 +243,9 @@
         "roles_claim": {
           "type": "string"
         },
+        "scope_claims_in_id_token": {
+          "type": "boolean"
+        },
         "scopes": {
           "items": {
             "type": "string"

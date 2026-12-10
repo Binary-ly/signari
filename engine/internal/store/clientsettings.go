@@ -81,6 +81,11 @@ type ClientSettings struct {
 	RequireSignedRequest *bool
 	// RequireState refuses an authorization request with no `state` (0210).
 	RequireState *bool
+	// ScopeClaimsInIDToken is whether the claims a scope releases go in the
+	// client's ID tokens as well as userinfo (0309). False keeps them to userinfo,
+	// as OIDC Core §5.4 has it when an access token is issued, but for those its
+	// claims parameter asks of the ID token itself.
+	ScopeClaimsInIDToken *bool
 	// FirstParty skips the consent screen for the client (migration 0010). An
 	// operator's decision only; dynamic registration never sets it.
 	FirstParty *bool
@@ -306,6 +311,12 @@ func SetClientSettings(ctx context.Context, tx pgx.Tx, clientID string, s Client
 	if v := s.RequireState; v != nil {
 		if err := clientUpdated(tx.Exec(ctx, `UPDATE core.clients SET require_state = $2, updated_at = now()
 			WHERE client_id = $1`, clientID, *v)); err != nil {
+			return err
+		}
+	}
+	if v := s.ScopeClaimsInIDToken; v != nil {
+		if err := clientUpdated(tx.Exec(ctx, `UPDATE core.clients SET scope_claims_in_id_token = $2,
+			updated_at = now() WHERE client_id = $1`, clientID, *v)); err != nil {
 			return err
 		}
 	}
@@ -582,6 +593,8 @@ type ClientSettingsView struct {
 	FirstParty        bool
 	IssuerAlias       string
 	MinimumACR        string
+	// ScopeClaimsInIDToken is 0309's scope_claims_in_id_token.
+	ScopeClaimsInIDToken bool
 	// RequireSignedRequest is RFC 9101's require_signed_request_object.
 	RequireSignedRequest bool
 	// AuthorizationResponseAlg is JARM's authorization_signed_response_alg.
@@ -614,14 +627,15 @@ func ClientSettingsOf(ctx context.Context, q interface {
 		       COALESCE(userinfo_encrypted_response_alg, ''), COALESCE(userinfo_encrypted_response_enc, ''),
 		       COALESCE(authorization_encrypted_response_alg, ''), COALESCE(authorization_encrypted_response_enc, ''),
 		       COALESCE(introspection_signed_response_alg, ''),
-		       COALESCE(introspection_encrypted_response_alg, ''), COALESCE(introspection_encrypted_response_enc, '')
+		       COALESCE(introspection_encrypted_response_alg, ''), COALESCE(introspection_encrypted_response_enc, ''),
+		       scope_claims_in_id_token
 		FROM core.clients WHERE client_id = $1`, clientID).
 		Scan(&access, &refresh, &grace, &v.IDTokenAlg, &v.AccessTokenAlg, &v.RolesClaim, &v.AccessTokenFormat,
 			&v.SubjectType, &v.Sector, &v.SecurityProfile, &v.RequirePAR, &v.FirstParty, &v.IssuerAlias, &v.MinimumACR, &consent,
 			&v.RequireState, &v.LoginUI, &v.RequireSignedRequest, &v.AuthorizationResponseAlg, &v.UserinfoSignedAlg,
 			&v.IDTokenEncryption.Alg, &v.IDTokenEncryption.Enc, &v.UserinfoEncryption.Alg, &v.UserinfoEncryption.Enc,
 			&v.AuthorizationEncryption.Alg, &v.AuthorizationEncryption.Enc, &v.IntrospectionSignedAlg,
-			&v.IntrospectionEncryption.Alg, &v.IntrospectionEncryption.Enc)
+			&v.IntrospectionEncryption.Alg, &v.IntrospectionEncryption.Enc, &v.ScopeClaimsInIDToken)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, ErrClientNotFound
 	}

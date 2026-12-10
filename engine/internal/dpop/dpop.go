@@ -329,19 +329,45 @@ func AccessTokenHash(token string) string {
 // otherwise fail against a server that does not -- and the interoperability
 // failure would look like an attack in the logs.
 //
-// Everything else is compared exactly. Scheme and host are folded because they
-// are case-insensitive by definition; the path is not.
+// The rest is compared after the normalisation §4.3 asks for, RFC 3986 §6.2.2
+// and §6.2.3: scheme and host without regard to case, a port that is the
+// scheme's default the same as none (https://as.example:443/token is
+// https://as.example/token), and an empty path the same as "/". The path is
+// otherwise compared exactly: it is case-sensitive, and a trailing slash names
+// another resource.
 func sameURI(htu, actual string) bool {
 	a, err1 := url.Parse(htu)
 	b, err2 := url.Parse(actual)
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	a.RawQuery, a.Fragment = "", ""
-	b.RawQuery, b.Fragment = "", ""
 	return strings.EqualFold(a.Scheme, b.Scheme) &&
-		strings.EqualFold(a.Host, b.Host) &&
-		a.Path == b.Path
+		strings.EqualFold(a.Hostname(), b.Hostname()) &&
+		effectivePort(a) == effectivePort(b) &&
+		pathOrRoot(a.Path) == pathOrRoot(b.Path)
+}
+
+// effectivePort is the port a URI names, or its scheme's default when it names
+// none: 443 for https and 80 for http, the only schemes a proof's htu can be.
+func effectivePort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return "443"
+	case "http":
+		return "80"
+	}
+	return ""
+}
+
+// pathOrRoot is "/" for an empty path, which RFC 3986 §6.2.3 makes the same.
+func pathOrRoot(p string) string {
+	if p == "" {
+		return "/"
+	}
+	return p
 }
 
 // Confirmation is the `cnf` claim carried by a bound token.

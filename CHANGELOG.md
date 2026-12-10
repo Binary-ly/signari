@@ -4,6 +4,46 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## v0.3.0 — 2026-12-10
+
+v0.3.0 adds the `address` and `phone` scopes and the rest of OpenID Connect's standard
+claims, and fixes three defects. Its two migrations can run under v0.2.2, so the usual
+[upgrade order](docs/upgrading.md) applies. One change reaches applications without any
+setting: an application granted `profile` now also receives `updated_at`, and `locale`
+for a person who has one.
+
+- **The `address` and `phone` scopes, and the rest of OpenID Connect's standard
+  claims.** A person can now hold `middle_name`, `nickname`, `profile`, `picture`,
+  `website`, `gender`, `birthdate`, `zoneinfo`, `phone_number` with
+  `phone_number_verified`, and an `address`, set through `PATCH /admin/users/{id}` and
+  read back by `GET`. `profile` releases them with the names, and `locale` and
+  `updated_at` too. `address` releases the address, and `phone` the phone number.
+  Each is released only when it is set, in the ID token and at userinfo alike, and
+  discovery lists the new scopes and claims. The phone number is the claim's alone,
+  not the number SMS sign-in codes go to. The consent screen's line for `profile`
+  now says it brings more than a name.
+- **An application can keep scope claims out of its ID tokens.** With
+  `signari client set-id-token-claims -in-id-token=false`, or
+  `scope_claims_in_id_token: false` in the client PATCH and `apply`, its ID tokens
+  carry only the claims its `claims` parameter asks for under `id_token`, and it reads
+  the rest from userinfo, which is how OpenID Connect describes the code flow.
+  A refreshed ID token carries the same ones. Applications are unchanged until you
+  set it.
+- **A replayed authorization code revokes its access token even when there is no
+  refresh token.** A second redemption of a code revoked the refresh tokens of its
+  session, which reached the access token only through a refresh token. A sign-in
+  without `offline_access` has none, so its access token kept working at userinfo
+  after the code was replayed. Such a code now records its access token, and a
+  replay revokes it.
+- **A DPoP proof's `htu` is compared after normalisation.** A proof naming
+  `https://host:443/path`, or the host in other letter case, was refused for
+  `https://host/path`. The scheme and host are now compared without case, a default
+  port counts as no port, and an empty path as `/`.
+- **A client PATCH that sets only `require_state`, `require_signed_request_object` or
+  one of the response algorithms is applied.** It was refused with
+  `nothing_to_change`, because the check for settings in the request did not list
+  them. They were applied when the request also set another setting.
+
 ## v0.2.2 — 2026-12-10
 
 v0.2.2 fixes a security defect in organisation-scoped Admin API tokens, present since

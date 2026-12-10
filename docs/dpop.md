@@ -93,6 +93,13 @@ enforces the binding: issuance would work and every use would fail.
 specifies. Comparing them would fail against applications that include them, and
 that interoperability failure looks like an attack in the logs.
 
+**`htu` is compared after normalisation** (§4.3, RFC 3986 §6.2.2 and §6.2.3). The
+scheme and host are compared without regard to case, the scheme's default port is
+the same as none (`https://auth.example.com:443/oauth2/userinfo` is a proof for
+`https://auth.example.com/oauth2/userinfo`), and an empty path is the same as `/`.
+Another port, scheme or path is refused. The path is case-sensitive, and a trailing
+slash makes it another path.
+
 ## Coverage
 
 The binding is enforced at `/oauth2/userinfo`. It is carried in the token's `cnf`

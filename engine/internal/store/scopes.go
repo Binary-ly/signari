@@ -26,7 +26,7 @@ type Scope struct {
 // Exported so the discovery document and the declaration path agree on the set
 // without either holding its own copy.
 var StandardScopes = []string{
-	"openid", "profile", "email", "groups", "offline_access",
+	"openid", "profile", "email", "address", "phone", "groups", "offline_access",
 }
 
 // IsStandardScope reports whether a name belongs to the fixed set.

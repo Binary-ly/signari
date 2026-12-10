@@ -2,6 +2,7 @@ package oauth
 
 import (
 	"net/url"
+	"slices"
 	"testing"
 
 	"signari.dev/engine/internal/clients"
@@ -70,5 +71,29 @@ func TestClaimsCompileToWhatTheServerAlreadyDecides(t *testing.T) {
 				t.Errorf("run again it gave scope %q, acr %q, subject %q (%v)", q.Get("scope"), q.Get("acr_values"), again, err)
 			}
 		})
+	}
+}
+
+// What the id_token member asks for is the person's claims it names, sorted, and
+// nothing from the userinfo member, nothing released by its own rules (groups), and
+// nothing that is not a claim about the person (acr, sub).
+func TestTheIDTokenMemberNamesTheClaimsAskedOfTheIDToken(t *testing.T) {
+	for raw, want := range map[string][]string{
+		`{"id_token":{"email":null,"birthdate":{"essential":true},"groups":null,"acr":null,"sub":null,` +
+			`"phone_number":null,"x-custom":null},"userinfo":{"name":null}}`: {"birthdate", "email", "phone_number"},
+		`{"userinfo":{"email":null}}`: nil,
+		`{"id_token":{}}`:             nil,
+		``:                            nil,
+		`not json`:                    nil,
+	} {
+		if got := IDTokenClaimNames(raw); !slices.Equal(got, want) {
+			t.Errorf("IDTokenClaimNames(%s) = %v, want %v", raw, got, want)
+		}
+	}
+	// A claim asked for in the ID token alone still asks for its scope.
+	q := url.Values{"scope": {"openid"}, "claims": {`{"id_token":{"address":null}}`}}
+	if _, err := CompileClaims(q, &clients.Client{Scopes: []string{"openid", "address"}}); err != nil ||
+		q.Get("scope") != "openid address" {
+		t.Errorf("an address asked of the ID token compiled to scope %q (%v)", q.Get("scope"), err)
 	}
 }

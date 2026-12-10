@@ -4,7 +4,11 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
-## Unreleased
+## v0.2.2 — 2026-12-10
+
+v0.2.2 fixes a security defect in organisation-scoped Admin API tokens, present since
+v0.1.0: the first entry below says what it allowed and what to check. Upgrade if you
+hand out such tokens.
 
 - **An Admin API token scoped to one organisation stays inside it on five more routes.**
   - `POST /admin/subjects/{id}/erase` erased a person in another organisation, and did
@@ -22,6 +26,23 @@ and its entry says how.
   list.
   If you hand out organisation-scoped tokens, check the audit log for
   `admin.subject_erased` events whose organisation differs from the token's.
+- **`GET /admin/me` names every scope a role holds.** It added the scopes a role's own
+  scopes imply only one step deep. An organisation owner's `organizations:write`
+  implies `relations:write`, which implies `relations:read`, and that last one was
+  left out, so the console hid the Relations screen from owners, who may read it.
+- **The console's sign-in lasts.** It asked for no `offline_access`, so Signari issued
+  no refresh token and the sign-in ended with its first access token, minutes after it
+  began.
+- **Six of the console's table filters filter.** Applications' "Disabled only",
+  "Public clients without PKCE" and "No back-channel logout endpoint", People's
+  "Imported hash not yet upgraded" and "Ready for passwordless (2+ passkeys)", and
+  Logout deliveries' "No endpoint registered" each left the list unchanged.
+- **Admin API tokens show their scopes in the console.** The Scopes column was empty
+  for every token.
+- **The console offers Erase only for people already deactivated.** Signari erases an
+  active person only when the same request asks it to deactivate them, which the
+  console's Erase does not, so for an active person it failed with
+  `account_still_active`. Deactivate first, then erase.
 - **Signari starts on PostgreSQL 18.** A release refuses to start on a database whose
   schema differs from the one it was built for, and compares a fingerprint of it.
   PostgreSQL 18 records each column's NOT NULL a second time, as a constraint, so

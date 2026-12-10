@@ -455,6 +455,8 @@ func TestAClientsSwitchesAreWrittenAndAValueTheServerCannotHonourIsRefused(t *te
 			"must be a signed request object", "authorization may be unsigned"},
 		{"client set-state", "require-state", "require_state",
 			"an authorization request must carry state", "state is the client's own choice"},
+		{"client set-id-token-claims", "in-id-token", "scope_claims_in_id_token",
+			"are in its ID tokens and at userinfo", "in its ID tokens only when asked for there"},
 		{"client set-first-party", "first-party", "first_party",
 			"the consent screen is skipped", "the consent screen is shown"},
 		{"client set-admin-api", "admin-api", "admin_api",

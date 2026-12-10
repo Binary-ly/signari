@@ -55,7 +55,9 @@ for the scope that carries it:
 | Claim | Scope |
 |---|---|
 | `email`, `email_verified` | `email` |
-| `name`, `given_name`, `family_name`, `preferred_username` | `profile` |
+| `name`, `given_name`, `family_name`, `middle_name`, `nickname`, `preferred_username`, `profile`, `picture`, `website`, `gender`, `birthdate`, `zoneinfo`, `locale`, `updated_at` | `profile` |
+| `address` | `address` |
+| `phone_number`, `phone_number_verified` | `phone` |
 | `groups` | `groups` |
 
 So the parameter cannot release anything the application is not registered for,
@@ -69,9 +71,15 @@ Two claims in the request do more than ask:
   [glossary](glossary.md#acr)).
 - A `sub` with a value holds the session to that person, as `id_token_hint` does.
 
-This is less precise. Asking for `email` under `userinfo` alone puts it in the ID
-token too, because the scope does. An application gets what its scopes would give
-it, not exactly what it listed.
+By default this is less precise. Asking for `email` under `userinfo` alone puts it
+in the ID token too, because the scope does. An application gets what its scopes
+would give it, not exactly what it listed.
+
+You can make it precise for one application by keeping scope claims out of its ID
+tokens (`signari client set-id-token-claims -in-id-token=false`, or
+`scope_claims_in_id_token: false` in the client PATCH and `apply`). Its ID token
+then carries only the claims its `claims` parameter asks for under `id_token`, and
+it reads the rest from userinfo. A refreshed ID token carries the same ones.
 
 OpenID Connect Core is not among the specifications held in this repository. So
 this page describes what Signari does, and not what the specification says. The

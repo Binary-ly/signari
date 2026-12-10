@@ -59,19 +59,23 @@ func IssueCode(ctx context.Context, tx pgx.Tx, orgID, clientID, sid, userID stri
 	if resources == nil {
 		resources = []string{}
 	}
+	idTokenClaims := g.IDTokenClaims
+	if idTokenClaims == nil {
+		idTokenClaims = []string{}
+	}
 
 	_, err := tx.Exec(ctx, `
 		INSERT INTO core.authorization_codes
 			(code_hash, org_id, client_id, sid, user_id, redirect_uri, scopes,
 			 code_challenge, code_challenge_method, nonce, resources, expires_at,
-			 dpop_jkt, authorization_details, acr, grant_action, client_grant)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+			 dpop_jkt, authorization_details, acr, grant_action, client_grant, id_token_claims)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
 		hash, orgID, clientID, sid, userID, g.RedirectURI, g.Scopes,
 		// NULL, not "", when the client did not use PKCE. The database enforces
 		// that the challenge and its method are both present or both absent.
 		nullIfEmpty(g.CodeChallenge), nullIfEmpty(g.CodeChallengeMethod),
 		nullIfEmpty(g.Nonce), resources, g.ExpiresAt, nullIfEmpty(g.DPoPJKT), details, nullIfEmpty(g.ACR),
-		nullIfEmpty(g.GrantAction), nullIfEmpty(g.GrantID))
+		nullIfEmpty(g.GrantAction), nullIfEmpty(g.GrantID), idTokenClaims)
 	if err != nil {
 		return fmt.Errorf("issuing authorization code: %w", err)
 	}
@@ -111,9 +115,10 @@ func ConsumeCode(ctx context.Context, tx pgx.Tx, hash []byte) (*ConsumedCode, er
 		WHERE code_hash = $1 AND consumed_at IS NULL
 		RETURNING org_id::text, client_id, sid, user_id::text, redirect_uri, scopes,
 		          code_challenge, code_challenge_method, nonce, resources, expires_at,
-		          dpop_jkt, authorization_details, acr, grant_action, client_grant`, hash).
+		          dpop_jkt, authorization_details, acr, grant_action, client_grant, id_token_claims`, hash).
 		Scan(&c.OrgID, &c.ClientID, &c.SessionID, &c.UserID, &c.RedirectURI, &c.Scopes,
-			&challenge, &method, &nonce, &c.Resources, &c.ExpiresAt, &jkt, &c.Details, &acr, &grantAction, &grantID)
+			&challenge, &method, &nonce, &c.Resources, &c.ExpiresAt, &jkt, &c.Details, &acr, &grantAction, &grantID,
+			&c.IDTokenClaims)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Distinguish "never existed" from "already spent". Only the latter is a
@@ -217,6 +222,42 @@ func RevokeFamilyForCode(ctx context.Context, tx pgx.Tx, hash []byte) (int64, er
 		return 0, fmt.Errorf("revoking token families after code reuse: %w", err)
 	}
 	return tag.RowsAffected(), nil
+}
+
+// RecordCodeToken records on a redeemed code the access token its exchange minted, in the
+// exchange's transaction, so there is no token from a code without the record that lets a
+// replay of the code revoke it (RevokeTokenOfCode).
+func RecordCodeToken(ctx context.Context, tx pgx.Tx, hash []byte, jti string, expiresAt time.Time) error {
+	tag, err := tx.Exec(ctx, `
+		UPDATE core.authorization_codes
+		SET access_token_jti = $2, access_token_expires_at = $3
+		WHERE code_hash = $1 AND consumed_at IS NOT NULL AND access_token_jti IS NULL`,
+		hash, jti, expiresAt)
+	if err != nil {
+		return fmt.Errorf("recording the access token a code minted: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.New("the code was not redeemed, or already recorded a token")
+	}
+	return nil
+}
+
+// RevokeTokenOfCode revokes the access token a code's exchange minted, by its jti, which every
+// resource server here reads (TokenStandingOf). Called with RevokeFamilyForCode when ConsumeCode
+// reports reuse: a token with a refresh family ends with its family, and one without, a sign-in
+// that asked for no offline_access, ends only this way. Reports whether a token was revoked: none
+// when the exchange failed, the code was redeemed by an older binary, or the token has expired.
+func RevokeTokenOfCode(ctx context.Context, tx pgx.Tx, hash []byte) (bool, error) {
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO core.revoked_jtis (jti, client_id, expires_at)
+		SELECT access_token_jti, client_id, access_token_expires_at
+		FROM core.authorization_codes
+		WHERE code_hash = $1 AND access_token_jti IS NOT NULL AND access_token_expires_at > now()
+		ON CONFLICT (jti) DO NOTHING`, hash)
+	if err != nil {
+		return false, fmt.Errorf("revoking the access token of a reused code: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 // PurgeExpiredCodes removes spent and expired codes. A singleton job, not

@@ -717,6 +717,7 @@ Answers:
 | `require_state` | boolean |  |
 | `response_types` | list of string |  |
 | `roles_claim` | string or null |  |
+| `scope_claims_in_id_token` | boolean |  |
 | `scopes` | list of string | always |
 | `sector` | string |  |
 | `security_profile` | string |  |
@@ -794,6 +795,7 @@ Takes:
 | `require_signed_request_object` | boolean |  |
 | `require_state` | boolean |  |
 | `roles_claim` | string |  |
+| `scope_claims_in_id_token` | boolean |  |
 | `scopes` | list of string |  |
 | `sector` | string |  |
 | `security_profile` | string |  |
@@ -844,6 +846,7 @@ Answers:
 | `require_signed_request_object` | boolean |  |
 | `require_state` | boolean |  |
 | `roles_claim` | string |  |
+| `scope_claims_in_id_token` | boolean |  |
 | `sector` | string |  |
 | `security_profile` | string |  |
 | `subject_type` | string |  |
@@ -4984,20 +4987,31 @@ Answers:
 
 | Field | Type | |
 |---|---|---|
+| `address` | object or null | always |
+| `birthdate` | string | always |
 | `created_at` | string | always |
 | `display_name` | string | always |
 | `email` | string | always |
 | `email_verified` | boolean | always |
+| `gender` | string | always |
 | `given_name` | string | always |
 | `id` | string | always |
 | `locale` | string | always |
+| `middle_name` | string | always |
+| `nickname` | string | always |
 | `org_id` | string | always |
+| `phone_number` | string | always |
+| `phone_number_verified` | boolean | always |
+| `picture` | string | always |
 | `posix_uid` | integer | always |
+| `profile` | string | always |
 | `require_password_change` | boolean | always |
 | `status` | string | always |
 | `surname` | string | always |
 | `updated_at` | string | always |
 | `username` | string | always |
+| `website` | string | always |
+| `zoneinfo` | string | always |
 
 ### `PATCH /admin/users/{userID}`
 
@@ -5010,15 +5024,26 @@ Takes:
 | Field | Type | |
 |---|---|---|
 | `active` | boolean |  |
+| `address` | any |  |
+| `birthdate` | string |  |
 | `display_name` | string |  |
 | `email` | string |  |
+| `gender` | string |  |
 | `given_name` | string |  |
 | `locale` | string |  |
+| `middle_name` | string |  |
+| `nickname` | string |  |
 | `password` | string |  |
+| `phone_number` | string |  |
+| `phone_number_verified` | boolean |  |
+| `picture` | string |  |
 | `posix_uid` | integer |  |
+| `profile` | string |  |
 | `require_password_change` | boolean |  |
 | `surname` | string |  |
 | `username` | string |  |
+| `website` | string |  |
+| `zoneinfo` | string |  |
 
 Answers:
 

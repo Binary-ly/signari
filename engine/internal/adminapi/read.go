@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -350,6 +351,19 @@ type userDetail struct {
 	Locale string `json:"locale"`
 	// PosixUID is the number a host knows them by.
 	PosixUID int `json:"posix_uid"`
+	// The rest of OpenID Connect's standard claims, as PATCH sets them; empty
+	// when unset, and address null.
+	MiddleName          string          `json:"middle_name"`
+	Nickname            string          `json:"nickname"`
+	Profile             string          `json:"profile"`
+	Picture             string          `json:"picture"`
+	Website             string          `json:"website"`
+	Gender              string          `json:"gender"`
+	Birthdate           string          `json:"birthdate"`
+	Zoneinfo            string          `json:"zoneinfo"`
+	PhoneNumber         string          `json:"phone_number"`
+	PhoneNumberVerified bool            `json:"phone_number_verified"`
+	Address             json.RawMessage `json:"address"`
 }
 
 func (s *Server) getUser(w http.ResponseWriter, r *http.Request) {
@@ -362,13 +376,19 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) {
 		       u.status, to_char(u.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM'),
 		       coalesce(u.display_name, ''), coalesce(u.given_name, ''), coalesce(u.surname, ''),
 		       u.email_verified_at IS NOT NULL, coalesce(pc.must_change, false),
-		       to_char(u.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM'), coalesce(u.locale, ''), u.posix_uid
+		       to_char(u.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM'), coalesce(u.locale, ''), u.posix_uid,
+		       coalesce(u.middle_name, ''), coalesce(u.nickname, ''), coalesce(u.profile_url, ''),
+		       coalesce(u.picture_url, ''), coalesce(u.website_url, ''), coalesce(u.gender, ''),
+		       coalesce(u.birthdate, ''), coalesce(u.zoneinfo, ''), coalesce(u.phone_number, ''),
+		       u.phone_number_verified_at IS NOT NULL, u.address
 		  FROM core.users u
 		  LEFT JOIN core.password_credentials pc ON pc.user_id = u.id
 		 WHERE u.id = $1::uuid`, userID).
 		Scan(&u.ID, &u.OrgID, &u.Email, &u.Username, &u.Status, &u.CreatedAt,
 			&u.DisplayName, &u.GivenName, &u.Surname, &u.EmailVerified, &u.RequirePasswordChange,
-			&u.UpdatedAt, &u.Locale, &u.PosixUID)
+			&u.UpdatedAt, &u.Locale, &u.PosixUID,
+			&u.MiddleName, &u.Nickname, &u.Profile, &u.Picture, &u.Website, &u.Gender,
+			&u.Birthdate, &u.Zoneinfo, &u.PhoneNumber, &u.PhoneNumberVerified, &u.Address)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user_not_found"})
 		return

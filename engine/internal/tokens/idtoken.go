@@ -48,6 +48,90 @@ const (
 	TypLogoutToken = "logout+jwt"
 )
 
+// IdentityClaims are a person's standard claims, OIDC Core §5.1, as an ID token
+// and userinfo release them: one type, so the two cannot release a claim
+// differently. Each is omitted when it is not released, and email_verified and
+// phone_number_verified are pointers so that false is said and not dropped.
+type IdentityClaims struct {
+	Email               string   `json:"email,omitempty"`
+	EmailVerified       *bool    `json:"email_verified,omitempty"`
+	Name                string   `json:"name,omitempty"`
+	GivenName           string   `json:"given_name,omitempty"`
+	FamilyName          string   `json:"family_name,omitempty"`
+	MiddleName          string   `json:"middle_name,omitempty"`
+	Nickname            string   `json:"nickname,omitempty"`
+	Username            string   `json:"preferred_username,omitempty"`
+	Profile             string   `json:"profile,omitempty"`
+	Picture             string   `json:"picture,omitempty"`
+	Website             string   `json:"website,omitempty"`
+	Gender              string   `json:"gender,omitempty"`
+	Birthdate           string   `json:"birthdate,omitempty"`
+	Zoneinfo            string   `json:"zoneinfo,omitempty"`
+	Locale              string   `json:"locale,omitempty"`
+	UpdatedAt           int64    `json:"updated_at,omitempty"`
+	PhoneNumber         string   `json:"phone_number,omitempty"`
+	PhoneNumberVerified *bool    `json:"phone_number_verified,omitempty"`
+	Address             *Address `json:"address,omitempty"`
+}
+
+// Address is §5.1.1's address claim. Every member is optional.
+type Address struct {
+	Formatted     string `json:"formatted,omitempty"`
+	StreetAddress string `json:"street_address,omitempty"`
+	Locality      string `json:"locality,omitempty"`
+	Region        string `json:"region,omitempty"`
+	PostalCode    string `json:"postal_code,omitempty"`
+	Country       string `json:"country,omitempty"`
+}
+
+// identityFields maps each identity claim's name to its field.
+var identityFields = func() map[string]int {
+	t := reflect.TypeOf(IdentityClaims{})
+	out := map[string]int{}
+	for i := 0; i < t.NumField(); i++ {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		out[name] = i
+	}
+	return out
+}()
+
+// IsIdentityClaim reports whether a name is one of the standard claims above.
+func IsIdentityClaim(name string) bool {
+	_, ok := identityFields[name]
+	return ok
+}
+
+// Only is c with every claim not named left out.
+func (c IdentityClaims) Only(names []string) IdentityClaims {
+	var out IdentityClaims
+	from, to := reflect.ValueOf(c), reflect.ValueOf(&out).Elem()
+	for _, name := range names {
+		if i, ok := identityFields[name]; ok {
+			to.Field(i).Set(from.Field(i))
+		}
+	}
+	return out
+}
+
+// Into adds the claims c releases to out, each as the bytes an ID token carries
+// it as, and none whose name out already holds.
+func (c IdentityClaims) Into(out map[string]any) error {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	var each map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &each); err != nil {
+		return err
+	}
+	for name, value := range each {
+		if _, taken := out[name]; !taken {
+			out[name] = value
+		}
+	}
+	return nil
+}
+
 // IDTokenClaims is the OIDC ID token payload.
 type IDTokenClaims struct {
 	Issuer   string `json:"iss"`
@@ -112,12 +196,8 @@ type IDTokenClaims struct {
 	// log entry naming the real actor, without having to trust our log.
 	Actor *Actor `json:"act,omitempty"`
 
-	Email         string `json:"email,omitempty"`
-	EmailVerified *bool  `json:"email_verified,omitempty"`
-	Name          string `json:"name,omitempty"`
-	GivenName     string `json:"given_name,omitempty"`
-	FamilyName    string `json:"family_name,omitempty"`
-	Username      string `json:"preferred_username,omitempty"`
+	// The person's standard claims, the same type userinfo answers with.
+	IdentityClaims
 	// Groups is authorization data, not identity: downstream software gates on
 	// it. omitempty matters -- an empty array and an absent claim mean different
 	// things to a relying party, and "absent" is the honest answer when the

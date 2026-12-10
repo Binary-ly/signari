@@ -1,18 +1,23 @@
 package adminapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/mail"
+	"net/url"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"signari.dev/engine/internal/audit"
 	"signari.dev/engine/internal/passwords"
 	"signari.dev/engine/internal/store"
+	"signari.dev/engine/internal/tokens"
 )
 
 // User administration.
@@ -202,9 +207,109 @@ type patchUserRequest struct {
 	// clears it to the deployment's default.
 	Locale *string `json:"locale"`
 
+	// The rest of OpenID Connect's standard claims (Core §5.1), released under the
+	// profile, address and phone scopes. An empty string clears each. Profile,
+	// Picture and Website are http or https URLs; Birthdate is YYYY-MM-DD, or YYYY
+	// alone, or 0000-MM-DD for a year left out; Zoneinfo is a time zone database
+	// name such as Europe/Paris; PhoneNumber is E.164, such as +15555550100,
+	// optionally with ;ext=.
+	MiddleName  *string `json:"middle_name"`
+	Nickname    *string `json:"nickname"`
+	Profile     *string `json:"profile"`
+	Picture     *string `json:"picture"`
+	Website     *string `json:"website"`
+	Gender      *string `json:"gender"`
+	Birthdate   *string `json:"birthdate"`
+	Zoneinfo    *string `json:"zoneinfo"`
+	PhoneNumber *string `json:"phone_number"`
+	// PhoneNumberVerified is the administrator's word that the number is the
+	// person's. A number that moves loses it unless the same request gives it.
+	PhoneNumberVerified *bool `json:"phone_number_verified"`
+	// Address is §5.1.1's object, with any of formatted, street_address, locality,
+	// region, postal_code and country; null or {} clears it.
+	Address json.RawMessage `json:"address"`
+
 	// PosixUID is a number kept from a directory this one replaces, so that a
 	// person's files stay theirs.
 	PosixUID *int `json:"posix_uid"`
+}
+
+var (
+	birthdateForm = regexp.MustCompile(`^[0-9]{4}(-[0-9]{2}-[0-9]{2})?$`)
+	zoneinfoForm  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$`)
+	phoneForm     = regexp.MustCompile(`^\+[1-9][0-9]{1,14}(;ext=[0-9]{1,10})?$`)
+)
+
+// standardClaimsProblem is why the request's standard claims cannot be stored, as an
+// error code and a detail, or "" when they can. It also returns the address to store:
+// nil to leave it, "" to clear it, or the object with only its members that are set.
+func (req patchUserRequest) standardClaimsProblem() (code, detail string, address *string) {
+	for _, u := range []struct {
+		name  string
+		value *string
+	}{{"profile", req.Profile}, {"picture", req.Picture}, {"website", req.Website}} {
+		if u.value == nil || strings.TrimSpace(*u.value) == "" {
+			continue
+		}
+		parsed, err := url.Parse(strings.TrimSpace(*u.value))
+		if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+			return "invalid_" + u.name, u.name + " is an http or https URL", nil
+		}
+	}
+	if req.Birthdate != nil {
+		if b := strings.TrimSpace(*req.Birthdate); b != "" {
+			if !birthdateForm.MatchString(b) {
+				return "invalid_birthdate", "a birthdate is YYYY-MM-DD, YYYY, or 0000-MM-DD for a year left out", nil
+			}
+			if len(b) == 10 {
+				// Year 0000 stands for one left out, so a leap year judges 29 February.
+				if _, err := time.Parse("2006-01-02", strings.Replace(b, "0000-", "2000-", 1)); err != nil {
+					return "invalid_birthdate", "not a date in the calendar", nil
+				}
+			}
+		}
+	}
+	if req.Zoneinfo != nil {
+		if z := strings.TrimSpace(*req.Zoneinfo); z != "" && (len(z) > 64 || !zoneinfoForm.MatchString(z)) {
+			return "invalid_zoneinfo", "a time zone database name, such as Europe/Paris", nil
+		}
+	}
+	if req.PhoneNumber != nil {
+		if p := strings.TrimSpace(*req.PhoneNumber); p != "" && !phoneForm.MatchString(p) {
+			return "invalid_phone_number", "an E.164 number, such as +15555550100, optionally with ;ext=", nil
+		}
+	}
+	if req.Address != nil {
+		var a tokens.Address
+		dec := json.NewDecoder(bytes.NewReader(req.Address))
+		dec.DisallowUnknownFields()
+		if string(bytes.TrimSpace(req.Address)) != "null" {
+			if err := dec.Decode(&a); err != nil {
+				return "invalid_address", "an object with any of formatted, street_address, locality, " +
+					"region, postal_code and country, each a string", nil
+			}
+		}
+		a = tokens.Address{Formatted: strings.TrimSpace(a.Formatted), StreetAddress: strings.TrimSpace(a.StreetAddress),
+			Locality: strings.TrimSpace(a.Locality), Region: strings.TrimSpace(a.Region),
+			PostalCode: strings.TrimSpace(a.PostalCode), Country: strings.TrimSpace(a.Country)}
+		stored := ""
+		if a != (tokens.Address{}) {
+			b, err := json.Marshal(a)
+			if err != nil {
+				return "invalid_address", err.Error(), nil
+			}
+			stored = string(b)
+		}
+		address = &stored
+	}
+	return "", "", address
+}
+
+// setsStandardClaims reports whether the request sets any of them.
+func (req patchUserRequest) setsStandardClaims() bool {
+	return req.MiddleName != nil || req.Nickname != nil || req.Profile != nil || req.Picture != nil ||
+		req.Website != nil || req.Gender != nil || req.Birthdate != nil || req.Zoneinfo != nil ||
+		req.PhoneNumber != nil || req.PhoneNumberVerified != nil || req.Address != nil
 }
 
 // nullableTrimmed maps an absent or blank field to SQL NULL.
@@ -234,10 +339,16 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Active == nil && req.Password == nil && req.RequirePasswordChange == nil &&
 		req.Email == nil && req.Username == nil && req.DisplayName == nil &&
-		req.GivenName == nil && req.Surname == nil && req.Locale == nil && req.PosixUID == nil {
+		req.GivenName == nil && req.Surname == nil && req.Locale == nil && req.PosixUID == nil &&
+		!req.setsStandardClaims() {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error": "nothing_to_change", "detail": "no supported field present",
 		})
+		return
+	}
+	claimProblem, claimDetail, address := req.standardClaimsProblem()
+	if claimProblem != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": claimProblem, "detail": claimDetail})
 		return
 	}
 	if req.PosixUID != nil && !store.PosixIDAssignable(*req.PosixUID) {
@@ -423,15 +534,25 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Display fields. No uniqueness, no authentication meaning: two people
-		// may share a name, and none of these is ever a login identifier.
+		// may share a name, and none of these is ever a login identifier. Each
+		// statement is written out whole, so no column name is ever built at run
+		// time and every write is where a reader, or the write-path test, finds it.
 		for _, f := range []struct {
-			column string
-			value  *string
+			statement string
+			value     *string
 		}{
-			{"display_name", req.DisplayName},
-			{"given_name", req.GivenName},
-			{"surname", req.Surname},
-			{"locale", req.Locale},
+			{`UPDATE core.users SET display_name = $2, updated_at = now() WHERE id = $1::uuid`, req.DisplayName},
+			{`UPDATE core.users SET given_name = $2, updated_at = now() WHERE id = $1::uuid`, req.GivenName},
+			{`UPDATE core.users SET surname = $2, updated_at = now() WHERE id = $1::uuid`, req.Surname},
+			{`UPDATE core.users SET locale = $2, updated_at = now() WHERE id = $1::uuid`, req.Locale},
+			{`UPDATE core.users SET middle_name = $2, updated_at = now() WHERE id = $1::uuid`, req.MiddleName},
+			{`UPDATE core.users SET nickname = $2, updated_at = now() WHERE id = $1::uuid`, req.Nickname},
+			{`UPDATE core.users SET profile_url = $2, updated_at = now() WHERE id = $1::uuid`, req.Profile},
+			{`UPDATE core.users SET picture_url = $2, updated_at = now() WHERE id = $1::uuid`, req.Picture},
+			{`UPDATE core.users SET website_url = $2, updated_at = now() WHERE id = $1::uuid`, req.Website},
+			{`UPDATE core.users SET gender = $2, updated_at = now() WHERE id = $1::uuid`, req.Gender},
+			{`UPDATE core.users SET birthdate = $2, updated_at = now() WHERE id = $1::uuid`, req.Birthdate},
+			{`UPDATE core.users SET zoneinfo = $2, updated_at = now() WHERE id = $1::uuid`, req.Zoneinfo},
 		} {
 			if f.value == nil {
 				continue
@@ -441,11 +562,38 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 			if trimmed != "" {
 				value = trimmed
 			}
-			// The column name is from the fixed list above, never from the
-			// request -- the one place this loop could have become an injection
-			// point is the one place it takes no input.
-			if _, err := tx.Exec(ctx, `UPDATE core.users SET `+f.column+
-				` = $2, updated_at = now() WHERE id = $1::uuid`, userID, value); err != nil {
+			if _, err := tx.Exec(ctx, f.statement, userID, value); err != nil {
+				return err
+			}
+		}
+
+		// A number that moves loses its verified mark, as an address does, unless
+		// the same request gives the administrator's word for the new one.
+		if req.PhoneNumber != nil || req.PhoneNumberVerified != nil {
+			if _, err := tx.Exec(ctx, `
+				UPDATE core.users SET
+					phone_number = CASE WHEN $2 THEN $3 ELSE phone_number END,
+					-- Every right-hand side reads the row as it was, so this compares
+					-- the old number with the new one whatever the order.
+					phone_number_verified_at = CASE
+						WHEN $4 THEN CASE WHEN $5 THEN now() END
+						WHEN $2 AND $3::text IS DISTINCT FROM phone_number THEN NULL
+						ELSE phone_number_verified_at END,
+					updated_at = now()
+				WHERE id = $1::uuid`,
+				userID, req.PhoneNumber != nil, nullableTrimmed(req.PhoneNumber),
+				req.PhoneNumberVerified != nil, req.PhoneNumberVerified != nil && *req.PhoneNumberVerified,
+			); err != nil {
+				return err
+			}
+		}
+		if address != nil {
+			var value any
+			if *address != "" {
+				value = *address
+			}
+			if _, err := tx.Exec(ctx, `UPDATE core.users SET address = $2::jsonb, updated_at = now()
+				WHERE id = $1::uuid`, userID, value); err != nil {
 				return err
 			}
 		}
@@ -539,6 +687,17 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 				"surname_set":            req.Surname != nil,
 				"locale_set":             req.Locale != nil,
 				"posix_uid_set":          req.PosixUID != nil,
+				"middle_name_set":        req.MiddleName != nil,
+				"nickname_set":           req.Nickname != nil,
+				"profile_set":            req.Profile != nil,
+				"picture_set":            req.Picture != nil,
+				"website_set":            req.Website != nil,
+				"gender_set":             req.Gender != nil,
+				"birthdate_set":          req.Birthdate != nil,
+				"zoneinfo_set":           req.Zoneinfo != nil,
+				"phone_number_set":       req.PhoneNumber != nil,
+				"phone_verified_set":     req.PhoneNumberVerified != nil,
+				"address_set":            req.Address != nil,
 			},
 		})
 	})

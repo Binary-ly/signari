@@ -2144,6 +2144,7 @@ export interface GetClientsClientIDResponse {
   require_state?: boolean
   response_types?: string[]
   roles_claim?: string | null
+  scope_claims_in_id_token?: boolean
   scopes: string[]
   sector?: string
   security_profile?: string
@@ -3432,20 +3433,41 @@ export interface GetUsersResponseUsersItem {
 
 /** A JSON object of the Admin API. */
 export interface GetUsersUserIDResponse {
+  address: GetUsersUserIDResponseAddress | null
+  birthdate: string
   created_at: string
   display_name: string
   email: string
   email_verified: boolean
+  gender: string
   given_name: string
   id: string
   locale: string
+  middle_name: string
+  nickname: string
   org_id: string
+  phone_number: string
+  phone_number_verified: boolean
+  picture: string
   posix_uid: number
+  profile: string
   require_password_change: boolean
   status: string
   surname: string
   updated_at: string
   username: string
+  website: string
+  zoneinfo: string
+}
+
+/** A JSON object of the Admin API. */
+export interface GetUsersUserIDResponseAddress {
+  country?: string
+  formatted?: string
+  locality?: string
+  postal_code?: string
+  region?: string
+  street_address?: string
 }
 
 /** A JSON object of the Admin API. */
@@ -3579,6 +3601,7 @@ export interface PatchClientsClientIDRequest {
   require_signed_request_object?: boolean
   require_state?: boolean
   roles_claim?: string
+  scope_claims_in_id_token?: boolean
   scopes?: string[]
   sector?: string
   security_profile?: string
@@ -3628,6 +3651,7 @@ export interface PatchClientsClientIDResponse {
   require_signed_request_object?: boolean
   require_state?: boolean
   roles_claim?: string
+  scope_claims_in_id_token?: boolean
   sector?: string
   security_profile?: string
   subject_type?: string
@@ -3891,15 +3915,26 @@ export interface PatchOrganizationsOrgIDSettingsResponse {
 /** A JSON object of the Admin API. */
 export interface PatchUsersUserIDRequest {
   active?: boolean
+  address?: unknown
+  birthdate?: string
   display_name?: string
   email?: string
+  gender?: string
   given_name?: string
   locale?: string
+  middle_name?: string
+  nickname?: string
   password?: string
+  phone_number?: string
+  phone_number_verified?: boolean
+  picture?: string
   posix_uid?: number
+  profile?: string
   require_password_change?: boolean
   surname?: string
   username?: string
+  website?: string
+  zoneinfo?: string
 }
 
 /** A JSON object of the Admin API. */

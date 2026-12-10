@@ -165,17 +165,12 @@ func (s *Server) answerUserinfo(w http.ResponseWriter, r *http.Request, claims *
 		return
 	}
 
-	if tokens.HasScope(claims.Scope, "email") && person.Email != "" {
-		out["email"] = person.Email
-		out["email_verified"] = person.EmailVerified
-	}
-	if tokens.HasScope(claims.Scope, "profile") {
-		for claim, v := range map[string]string{"preferred_username": person.Username,
-			"name": person.Name, "given_name": person.Given, "family_name": person.Family} {
-			if v != "" {
-				out[claim] = v
-			}
-		}
+	// The standard claims, by the scopes the token carries (OIDC Core §5.4), through
+	// the one function the ID token releases them by.
+	if err := person.Released(strings.Fields(claims.Scope)).Into(out); err != nil {
+		s.log.ErrorContext(ctx, "releasing the standard claims", "err", err, "correlation_id", correlationID(ctx))
+		w.WriteHeader(http.StatusInternalServerError)
+		return
 	}
 	// Same two gates as the ID token, and read fresh for the same reason: a
 	// long-lived access token must not keep asserting a group after the

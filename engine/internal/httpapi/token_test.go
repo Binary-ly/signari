@@ -141,8 +141,15 @@ func newTokenFixture(t *testing.T) *tokenFixture {
 	return f
 }
 
-// issueCode plants an authorization code the way the authorize endpoint would.
+// issueCode plants an authorization code the way the authorize endpoint would,
+// for openid and offline_access.
 func (f *tokenFixture) issueCode(t *testing.T, verifier string) string {
+	t.Helper()
+	return f.issueCodeFor(t, verifier, "openid", "offline_access")
+}
+
+// issueCodeFor is issueCode for the scopes given.
+func (f *tokenFixture) issueCodeFor(t *testing.T, verifier string, scopes ...string) string {
 	t.Helper()
 	ctx := context.Background()
 
@@ -162,7 +169,7 @@ func (f *tokenFixture) issueCode(t *testing.T, verifier string) string {
 	grant := oauth.GrantRecord{
 		ClientID: f.clientID, RedirectURI: "https://rp.test/cb",
 		CodeChallenge: challenge, CodeChallengeMethod: "S256",
-		Nonce: "nonce-1", Scopes: []string{"openid", "offline_access"},
+		Nonce: "nonce-1", Scopes: scopes,
 		ExpiresAt: time.Now().Add(time.Minute),
 	}
 	if err := store.IssueCode(ctx, tx, f.orgID, f.clientID, f.sid, f.userID, grant, hash, nil, nil); err != nil {
@@ -235,6 +242,55 @@ func TestCodeReuseRevokesTheIssuedTokens(t *testing.T) {
 	}
 	if !revoked {
 		t.Error("code was replayed and the token family is STILL LIVE")
+	}
+}
+
+// A sign-in that asked for no offline_access has no refresh family, so the
+// family's revocation cannot reach its access token: the replay revokes that
+// token itself. RFC 6749 §4.1.2 asks for "all tokens previously issued based on
+// that authorization code"; the OpenID conformance suite's code-reuse modules
+// replay the code and then present the first access token at userinfo.
+func TestCodeReuseRevokesAnAccessTokenWithoutARefreshToken(t *testing.T) {
+	f := newTokenFixture(t)
+	verifier := strings.Repeat("v", 64)
+	code := f.issueCodeFor(t, verifier, "openid")
+
+	status, body := f.post(t, f.redeem(code, verifier))
+	if status != http.StatusOK {
+		t.Fatalf("first redemption gave %d: %v", status, body)
+	}
+	if body["refresh_token"] != nil {
+		t.Fatal("a refresh token was issued without offline_access; the rest of this test proves nothing")
+	}
+	access, _ := body["access_token"].(string)
+	userinfo := func() int {
+		r := httptest.NewRequest(http.MethodGet, oidc.PathUserinfo, nil)
+		r.Header.Set("Authorization", "Bearer "+access)
+		rec := httptest.NewRecorder()
+		f.srv.Routes().ServeHTTP(rec, r)
+		return rec.Code
+	}
+	if got := userinfo(); got != http.StatusOK {
+		t.Fatalf("the access token was refused at userinfo before any replay: %d", got)
+	}
+
+	if status, _ := f.post(t, f.redeem(code, verifier)); status != http.StatusBadRequest {
+		t.Fatalf("the replay gave %d, not 400", status)
+	}
+	if got := userinfo(); got != http.StatusUnauthorized {
+		t.Errorf("the code was replayed and its access token still answers at userinfo: %d", got)
+	}
+
+	// Recorded once, by jti, for as long as the token would have lived.
+	var n int
+	if err := f.pool.QueryRow(context.Background(), `
+		SELECT count(*) FROM core.revoked_jtis r JOIN core.authorization_codes c
+		  ON c.access_token_jti = r.jti AND c.access_token_expires_at = r.expires_at
+		WHERE c.code_hash = $1 AND r.client_id = $2`, store.HashToken(code), f.clientID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("%d revocations recorded for the code's access token, want 1", n)
 	}
 }
 

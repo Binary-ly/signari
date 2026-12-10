@@ -189,6 +189,14 @@ var columnClass = map[string]string{
 	// A token's identifier, not the token: it is in the token's own claims,
 	// and knowing it lets nobody present the token.
 	"preauthorized_codes.access_token_jti": "public",
+	"authorization_codes.access_token_jti": "public",
+	// When that token expires, a timestamp.
+	"authorization_codes.access_token_expires_at": "public",
+	// The names of the claims asked of an ID token, such as "email", not their values.
+	"authorization_codes.id_token_claims":    "public",
+	"refresh_token_families.id_token_claims": "public",
+	// A switch: whether scope claims go in the client's ID tokens.
+	"clients.scope_claims_in_id_token": "public",
 
 	// Root-sealed and read, though nothing writes the table yet.
 	"migration_sources.client_secret_enc": "rootSealed",

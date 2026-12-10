@@ -298,7 +298,7 @@ func Build(cfg Config) (*Metadata, error) {
 		// Note what advertising it does NOT mean: asking for `groups` gets a
 		// client nothing unless an operator has also released groups to that
 		// client. Both gates apply, and only one of them is the client's to pass.
-		ScopesSupported: []string{"openid", "profile", "email", "groups", "offline_access"},
+		ScopesSupported: []string{"openid", "profile", "email", "address", "phone", "groups", "offline_access"},
 		// Advertised because it works end to end: bound at the token endpoint,
 		// enforced at the resource. A client reads this to decide whether to
 		// generate a key at all.
@@ -437,10 +437,14 @@ func Build(cfg Config) (*Metadata, error) {
 			"groups",
 			"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce",
 			"acr", "amr", "azp", "sid", "email", "email_verified",
-			// Released under `profile` when the account holds them. "name" was
-			// left out while nothing stored a display name; migration 0105
-			// added one, and the claims followed only with 2.15.
-			"preferred_username", "name", "given_name", "family_name",
+			// Released under `profile` when the account holds them, updated_at
+			// always (OIDC Core §5.4). "name" was left out while nothing stored a
+			// display name; migration 0105 added one, and the claims followed
+			// only with 2.15. The rest of §5.1 followed with 0309.
+			"preferred_username", "name", "given_name", "family_name", "middle_name", "nickname",
+			"profile", "picture", "website", "gender", "birthdate", "zoneinfo", "locale", "updated_at",
+			// Released under `address` and `phone`.
+			"address", "phone_number", "phone_number_verified",
 		},
 		ClaimsParameterSupported: true,
 		DisplayValuesSupported:   []string{"page", "popup", "touch"},

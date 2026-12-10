@@ -40,16 +40,23 @@ func (s *Server) listIDJAGAudiences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The client must be in the token's organisation, as for setting and removing one:
-	// another organisation's audiences are not read for a token scoped to this one.
+	// another organisation's audiences are not read for a token scoped to this one. The
+	// check and the read share one transaction, released before anything else touches
+	// the pool: holding it while writeList or s.db took a second connection could
+	// deadlock the pool under load.
 	tx, err := s.db.Begin(ctx)
-	if err == nil {
-		_, err = clientOrg(ctx, tx, clientID)
-		_ = tx.Rollback(ctx)
-	}
 	if s.writeIDJAGFailure(w, err, clientID) {
 		return
 	}
-	got, err := store.IDJAGAudiences(ctx, s.db, clientID)
+	_, orgErr := clientOrg(ctx, tx, clientID)
+	var got []store.IDJAGAudience
+	if orgErr == nil {
+		got, err = store.IDJAGAudiences(ctx, tx, clientID)
+	}
+	_ = tx.Rollback(ctx)
+	if s.writeIDJAGFailure(w, orgErr, clientID) {
+		return
+	}
 	if err != nil {
 		s.log.Error("listing id-jag audiences", "client_id", clientID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})

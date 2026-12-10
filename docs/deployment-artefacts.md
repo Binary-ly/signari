@@ -62,7 +62,7 @@ CONSOLE_APP_KEY=base64:$(head -c 32 /dev/urandom | base64) \
 SIGNARI_ADMIN_ADDR=:8081 SIGNARI_ADMIN_INSECURE=1 \
   docker compose --profile console up -d
 docker compose exec engine /signari admin-token create -name console -org <org-uuid> \
-  -scopes users:write,clients:write,config:read
+  -scopes users:write,clients:write,groups:write,organizations:write,subjects:erase,subjects:export,config:read
 # set SIGNARI_ADMIN_TOKEN to what it printed, and run the up again
 docker compose exec console php artisan signari:operator-create you@example.com --break-glass --org <org-uuid>
 ```

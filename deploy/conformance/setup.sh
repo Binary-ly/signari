@@ -200,6 +200,11 @@ for c in conformance-1 conformance-2 conformance-post; do
   run client set-hybrid -client-id "$c" -review-by 2031-01-01
 done
 
+# The address and phone scopes for those three, and their scope claims kept to userinfo.
+# There is no verb for a client's scopes, so the file says it (scopes.yaml).
+docker cp scopes.yaml "signari-engine-1:/tmp/scopes.yaml"
+run apply -f /tmp/scopes.yaml
+
 # OID4VCI (./run.sh vci): the FAPI clients as wallets, asking with authorization details
 # for a credential anybody signed in may hold. Its vct is not an https URL, because the
 # suite then fetches Type Metadata from it, which this issuer does not serve.

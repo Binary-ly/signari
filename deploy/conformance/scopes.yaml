@@ -1,0 +1,28 @@
+# Applied by setup.sh to the three clients the Basic, Form Post and Hybrid plans use.
+#
+# Their scopes are what `client create` gives a client, with address and phone. Discovery
+# lists both, so the plans' oidcc-scope-address, -phone and -all ask for them, and a
+# client without them has those requests refused with invalid_scope. And the claims a
+# scope releases stay at userinfo, which is where the plans' code flow reads them from;
+# the FAPI clients keep theirs in the ID token too.
+#
+# `apply` compares a client's redirect URIs whole, so each one setup.sh registers is here.
+version: 1
+clients:
+  - client_id: conformance-1
+    redirect_uris:
+      - https://localhost.emobix.co.uk:8443/test/a/signari/callback
+      - https://localhost.emobix.co.uk:8443/test/a/signari/callback?dummy1=lorem&dummy2=ipsum
+    scopes: [openid, profile, email, offline_access, address, phone]
+    scope_claims_in_id_token: false
+  - client_id: conformance-2
+    redirect_uris:
+      - https://localhost.emobix.co.uk:8443/test/a/signari/callback
+      - https://localhost.emobix.co.uk:8443/test/a/signari/callback?dummy1=lorem&dummy2=ipsum
+    scopes: [openid, profile, email, offline_access, address, phone]
+    scope_claims_in_id_token: false
+  - client_id: conformance-post
+    redirect_uris:
+      - https://localhost.emobix.co.uk:8443/test/a/signari/callback
+    scopes: [openid, profile, email, offline_access, address, phone]
+    scope_claims_in_id_token: false

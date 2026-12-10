@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"testing"
 
+	"signari.dev/engine/internal/radius"
 	"signari.dev/engine/internal/store"
 )
 
@@ -145,7 +146,19 @@ func allReadRoutes() []readRoute {
 		{"GET /admin/organizations/{orgID}/kerberos-realms", org("/kerberos-realms")},
 		{"GET /admin/organizations/{orgID}/ssf-sources", org("/ssf-sources")},
 		{"GET /admin/organizations/{orgID}/sign-in-flow", org("/sign-in-flow")},
-		{"GET /admin/organizations/{orgID}/radius-authorizations", org("/radius-authorizations")},
+		{"GET /admin/organizations/{orgID}/radius-authorizations", func(t *testing.T, s *Server) string {
+			// An authorisation of the test's own with every field set, so the list always has
+			// an item to check against its schema. Until 10 December 2026 it had one only when
+			// another test's happened to be there, and so the schema went without
+			// session_timeout, class and vendor_attributes from v0.1.0 until a full run caught it.
+			group := newDriftGroup(t, s)
+			if err := store.SetRADIUSAuthorization(context.Background(), s.db, anyOrgID(t, s), group,
+				store.RADIUSGrant{VLAN: 42, FilterID: "drift", SessionTimeout: 3600, Class: "drift",
+					Vendor: []radius.VendorAttribute{{Vendor: 9, Type: 1, Value: "drift"}}}); err != nil {
+				t.Fatalf("authorising the fixture group: %v", err)
+			}
+			return org("/radius-authorizations")(t, s)
+		}},
 		{"GET /admin/organizations/{orgID}/uma/requests", org("/uma/requests")},
 		{"GET /admin/organizations/{orgID}/registration-tokens", org("/registration-tokens")},
 		{"GET /admin/organizations/{orgID}/claim-mappers", org("/claim-mappers")},

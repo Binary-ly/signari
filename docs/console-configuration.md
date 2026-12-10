@@ -41,9 +41,9 @@ action is refused rather than made over it:
 - **End session** on a session;
 - **Add a member** and **Remove a member** on a group, which find the person by
   address among the organisation's own people;
-- **Erase** on a person who is no longer active, which asks for their address as
-  well as a yes, and needs `subjects:erase`. The engine does not end an active
-  account by omission, so **Deactivate** them first.
+- **Erase** on a person who is no longer active, which needs `subjects:erase` and
+  asks you to type their email address to confirm. The engine does not end an
+  active account by omission, so **Deactivate** them first.
 
 The console is one organisation's. There is no organisation switcher, because the
 organisation a request is scoped to comes from the administrator's own record, so

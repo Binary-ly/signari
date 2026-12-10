@@ -147,6 +147,44 @@ func TestAskingAndNotAskingSettleTheSameAnswers(t *testing.T) {
 
 // An answer setup needs and cannot work out is an error naming the flag when
 // it cannot ask (B6), exiting 2; a dry run lists it instead; and a re-run,
+// For a proxy, serve listens on loopback at the first port from 8080 that
+// nothing listens on: on a server CrowdSec protects, its local API holds
+// 127.0.0.1:8080, and setup wrote that address all the same. Signari's own
+// running service, an -addr given, or an earlier run's address keep theirs.
+func TestServeListensWhereNothingElseDoes(t *testing.T) {
+	h := testHost(t)
+	taken := map[string]bool{"127.0.0.1:8080": true, "127.0.0.1:8081": true}
+	h.tcpOpen = func(addr string) bool { return taken[addr] }
+	none := envFile{path: filepath.Join(h.home, envFileName), values: map[string]string{}}
+	settle := func(f setupFlags, h setupHost, prior envFile) setupAnswers {
+		t.Helper()
+		f.email = "ada@example.com"
+		a, _, err := resolveAnswers(f, h, prior, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	if a := settle(setupFlags{}, h, none); a.addr != "127.0.0.1:8082" || a.from["addr"] != "default" {
+		t.Errorf("8080 and 8081 taken: listens on %s (%s), want 127.0.0.1:8082 by default", a.addr, a.from["addr"])
+	}
+	if a := settle(setupFlags{addr: "127.0.0.1:8080"}, h, none); a.addr != "127.0.0.1:8080" {
+		t.Errorf("-addr 127.0.0.1:8080 given: listens on %s", a.addr)
+	}
+	earlier := envFile{path: none.path, exists: true, values: map[string]string{"SIGNARI_ADDR": "127.0.0.1:8080"}}
+	if a := settle(setupFlags{}, h, earlier); a.addr != "127.0.0.1:8080" || a.from["addr"] != "env file" {
+		t.Errorf("an earlier run's address: listens on %s (%s)", a.addr, a.from["addr"])
+	}
+	running := h
+	running.serviceActive = true
+	if a := settle(setupFlags{}, running, none); a.addr != "127.0.0.1:8080" {
+		t.Errorf("Signari's service already running on 8080: listens on %s, want it kept", a.addr)
+	}
+	if a := settle(setupFlags{}, testHost(t), none); a.addr != "127.0.0.1:8080" {
+		t.Errorf("nothing listening: listens on %s, want 127.0.0.1:8080", a.addr)
+	}
+}
+
 // whose earlier env file says the rest, needs no email until the database says
 // the first administrator has no link.
 func TestAMissingAnswerNamesItsFlag(t *testing.T) {

@@ -91,6 +91,50 @@ func ReadWhole(plan string) []string {
 	return out
 }
 
+var subplanSeq = regexp.MustCompile(`^\s*->\s+Seq Scan on (\w+)`)
+
+// SubplanTops names the tables a plan reads whole as the top node of a subplan, with
+// that scan disabled. PostgreSQL 18 stopped pricing a disabled node at disable_cost and
+// counts disabled nodes beside the cost instead, but where it may either hash an EXISTS
+// subquery's rows once or run the subquery for each outer row, it still chooses on cost
+// alone. So on a test's small tables the hashed form, which reads its table whole, beats
+// a per-row seek an index serves, sequential scans off or not. On 10 December 2026 the
+// same PostgreSQL 18 sought core.organizations by organizations_pkey for the same EXISTS
+// once the subquery could not be hashed (OFFSET 0), and PostgreSQL 17 sought it either
+// way. Find leaves such a scan on 18 to 17, where CI runs the guards.
+func SubplanTops(plan string) []string {
+	lines := strings.Split(plan, "\n")
+	var out []string
+	for i := 1; i < len(lines); i++ {
+		m := subplanSeq.FindStringSubmatch(lines[i])
+		if m == nil || !strings.HasPrefix(strings.TrimSpace(lines[i-1]), "SubPlan ") {
+			continue
+		}
+		for _, next := range lines[i+1:] {
+			trimmed := strings.TrimSpace(next)
+			if strings.Contains(next, "->") || strings.HasPrefix(trimmed, "SubPlan ") {
+				break
+			}
+			if trimmed == "Disabled: true" {
+				out = append(out, m[1])
+				break
+			}
+		}
+	}
+	return out
+}
+
+// minus takes one of each of drop out of from.
+func minus(from, drop []string) []string {
+	out := slices.Clone(from)
+	for _, d := range drop {
+		if i := slices.Index(out, d); i >= 0 {
+			out = slices.Delete(out, i, i+1)
+		}
+	}
+	return out
+}
+
 // walkFree is what Explain turns off. The joins and the sort too, because on a test's
 // small tables a hash join reads one side whole though an index would serve it, and a
 // sort beats an index that has the order already, and that is the size of the table
@@ -169,6 +213,10 @@ func SortsToPage(ctx context.Context, pool *pgxpool.Pool, sent []Statement, allo
 func Find(ctx context.Context, pool *pgxpool.Pool, sent []Statement, allowed func(table, sql string) bool) ([]string, int, error) {
 	seen := map[string]bool{}
 	var found []string
+	var version int
+	if err := pool.QueryRow(ctx, `SELECT current_setting('server_version_num')::int`).Scan(&version); err != nil {
+		return found, 0, fmt.Errorf("reading the server's version: %w", err)
+	}
 	for _, s := range sent {
 		if !strings.Contains(s.SQL, "core.") || seen[s.SQL] {
 			continue
@@ -186,7 +234,11 @@ func Find(ctx context.Context, pool *pgxpool.Pool, sent []Statement, allowed fun
 		if err != nil {
 			return found, len(seen), fmt.Errorf("explaining %s: %w", strings.Join(strings.Fields(s.SQL), " "), err)
 		}
-		for _, table := range ReadWhole(bitmap) {
+		read := ReadWhole(bitmap)
+		if version >= 180000 {
+			read = minus(read, SubplanTops(bitmap))
+		}
+		for _, table := range read {
 			if slices.Contains(whole, table) && !allowed(table, s.SQL) {
 				found = append(found, table+": "+strings.Join(strings.Fields(s.SQL), " ")+"\n"+bitmap)
 			}

@@ -4,7 +4,14 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
-## Unreleased
+## v0.4.0 — 2026-12-11
+
+v0.4.0 is about staying stable from one release to the next. It writes down what
+stays stable and how a part is retired, has CI hold every change to the last release,
+and moves Signari past five Go advisories and the console past five more. It has no
+migrations, so you can replace the binary in place. One change reaches applications
+without any setting: a back-channel logout notice goes to the address the application
+has when the notice is sent.
 
 - **A back-channel logout notice goes where the application takes notices when it is
   sent.** A notice was sent to the address the application had when the notice was
@@ -28,6 +35,13 @@ and its entry says how.
   release from its published binary, writes a person, an application, a group, an
   admin token and a sign-in with it, upgrades to the change, and checks that each
   still works.
+- **Each release checks the claims Signari 1.0 will make.** `release/v1.json` lists
+  them with the evidence for each, and `tools/v1check` works out from that evidence
+  whether each one holds. The release workflow runs it before it signs anything.
+  Before v1.0 it reports the claims and holds nothing back; from v1.0, a release
+  whose claims do not all hold is not signed and gets no image.
+- The console is being rebuilt in Go, on Laravel Go, in `admin-go/`. It is not part
+  of the release: Compose and the Helm chart still run the PHP console in `admin/`.
 - **Built with Go 1.26.12 and `golang.org/x/net` v0.65.0**, past five Go advisories
   reachable from Signari's HTTP client and server: GO-2026-7037, GO-2026-7039,
   GO-2026-7051 and GO-2026-7052, CPU and memory exhaustion through media types,

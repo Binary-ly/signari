@@ -16,7 +16,7 @@ A self-hosted identity provider. One binary and one PostgreSQL database serve
 OpenID Connect, OAuth 2.0, SAML 2.0, LDAP, RADIUS and SCIM, with a web console
 beside it.
 
-> **Status: v0.4.0.** It runs, it is tested, and it is neither
+> **Status: v0.5.0.** It runs, it is tested, and it is neither
 > certified nor independently audited yet. The OpenID Foundation's conformance plans
 > run whole on a GitHub runner every week (`.github/workflows/conformance.yml`) and
 > the suite has a runbook here

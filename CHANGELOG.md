@@ -4,7 +4,14 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
-## Unreleased
+## v0.5.0 — 2026-12-11
+
+v0.5.0 is about running Signari. CI now follows the backup runbook to a second
+PostgreSQL server, and kills one of three copies while people sign in. The public
+deployment's uptime is published every five minutes. Someone who had never seen
+Signari installed it from signari.dev alone, and this release fixes what they ran
+into, including help that printed the database password. It has no migrations, so
+you can replace the binary in place.
 
 - **Help no longer prints the database password.** Every command's `-h` showed the
   `-dsn` default, which is `SIGNARI_DSN`, so with the environment file loaded it

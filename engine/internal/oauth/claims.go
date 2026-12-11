@@ -21,7 +21,9 @@ import (
 // for, and nothing the person did not consent to.
 //
 // What that costs is precision: asking for `email` in `userinfo` alone also puts it in the
-// ID token, as the scope does. A client gets at most what its scopes would give it.
+// ID token, as the scope does, unless the client keeps scope claims out of its ID tokens
+// (scope_claims_in_id_token), when its ID token carries only what its id_token member asks
+// for (IDTokenClaimNames). A client gets at most what its scopes would give it.
 
 // claimAsk is one claim's request: null, or an object saying how much it matters.
 type claimAsk struct {
@@ -36,12 +38,42 @@ type claimsRequest struct {
 	IDToken  map[string]*claimAsk `json:"id_token"`
 }
 
-// claimScope is the scope each claim is released under. A claim not here is released
-// to everybody or to nobody, and asking changes neither.
+// claimScope is the scope each claim is released under, OIDC Core §5.4 for the
+// standard ones. A claim not here is released to everybody or to nobody, and asking
+// changes neither.
 var claimScope = map[string]string{
 	"email": "email", "email_verified": "email",
-	"name": "profile", "given_name": "profile", "family_name": "profile", "preferred_username": "profile",
+	"name": "profile", "given_name": "profile", "family_name": "profile", "middle_name": "profile",
+	"nickname": "profile", "preferred_username": "profile", "profile": "profile", "picture": "profile",
+	"website": "profile", "gender": "profile", "birthdate": "profile", "zoneinfo": "profile",
+	"locale": "profile", "updated_at": "profile",
+	"address":      "address",
+	"phone_number": "phone", "phone_number_verified": "phone",
 	"groups": "groups",
+}
+
+// IDTokenClaimNames are the person's claims a request's `claims` parameter asks for
+// in its id_token member, sorted: the ones an application that keeps scope claims out
+// of its ID tokens is still given there, since asking there is asking for exactly
+// that (§5.5). groups is not among them: it is released by its own rules, and never
+// kept out. A parameter that does not parse asks for nothing; CompileClaims has
+// refused it before a code is issued.
+func IDTokenClaimNames(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	var asked claimsRequest
+	if json.Unmarshal([]byte(raw), &asked) != nil {
+		return nil
+	}
+	var names []string
+	for name := range asked.IDToken {
+		if scope := claimScope[name]; scope != "" && scope != "groups" {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // CompileClaims rewrites a request's `claims` parameter into its scope and acr_values,

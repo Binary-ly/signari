@@ -85,7 +85,11 @@ that accepts access tokens.
 
 The requirement was met and the revocation was tested:
 `TestCodeReuseRevokesTheIssuedTokens` replays the code and then reads
-`core.refresh_token_families` to confirm `revoked_at` is set.
+`core.refresh_token_families` to confirm `revoked_at` is set. A sign-in without
+`offline_access` has no refresh family, so the replay also revokes the access token the
+first exchange minted, by its `jti`:
+`TestCodeReuseRevokesAnAccessTokenWithoutARefreshToken` presents that token at userinfo
+before and after the replay, and it is refused after.
 
 No test reached **concurrency**. A stolen authorization code races the legitimate
 client, since both hold it at the same moment. A sequential "redeem twice" test

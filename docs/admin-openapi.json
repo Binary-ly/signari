@@ -1146,6 +1146,9 @@
                         "null"
                       ]
                     },
+                    "scope_claims_in_id_token": {
+                      "type": "boolean"
+                    },
                     "scopes": {
                       "items": {
                         "type": "string"
@@ -1481,6 +1484,9 @@
                   "roles_claim": {
                     "type": "string"
                   },
+                  "scope_claims_in_id_token": {
+                    "type": "boolean"
+                  },
                   "scopes": {
                     "items": {
                       "type": "string"
@@ -1638,6 +1644,9 @@
                     },
                     "roles_claim": {
                       "type": "string"
+                    },
+                    "scope_claims_in_id_token": {
+                      "type": "boolean"
                     },
                     "sector": {
                       "type": "string"
@@ -30873,6 +30882,36 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "address": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "country": {
+                          "type": "string"
+                        },
+                        "formatted": {
+                          "type": "string"
+                        },
+                        "locality": {
+                          "type": "string"
+                        },
+                        "postal_code": {
+                          "type": "string"
+                        },
+                        "region": {
+                          "type": "string"
+                        },
+                        "street_address": {
+                          "type": "string"
+                        }
+                      },
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "birthdate": {
+                      "type": "string"
+                    },
                     "created_at": {
                       "format": "date-time",
                       "type": "string"
@@ -30886,6 +30925,9 @@
                     "email_verified": {
                       "type": "boolean"
                     },
+                    "gender": {
+                      "type": "string"
+                    },
                     "given_name": {
                       "type": "string"
                     },
@@ -30896,12 +30938,30 @@
                     "locale": {
                       "type": "string"
                     },
+                    "middle_name": {
+                      "type": "string"
+                    },
+                    "nickname": {
+                      "type": "string"
+                    },
                     "org_id": {
                       "format": "uuid",
                       "type": "string"
                     },
+                    "phone_number": {
+                      "type": "string"
+                    },
+                    "phone_number_verified": {
+                      "type": "boolean"
+                    },
+                    "picture": {
+                      "type": "string"
+                    },
                     "posix_uid": {
                       "type": "integer"
+                    },
+                    "profile": {
+                      "type": "string"
                     },
                     "require_password_change": {
                       "type": "boolean"
@@ -30917,6 +30977,12 @@
                       "type": "string"
                     },
                     "username": {
+                      "type": "string"
+                    },
+                    "website": {
+                      "type": "string"
+                    },
+                    "zoneinfo": {
                       "type": "string"
                     }
                   },
@@ -30934,7 +31000,18 @@
                     "require_password_change",
                     "updated_at",
                     "locale",
-                    "posix_uid"
+                    "posix_uid",
+                    "middle_name",
+                    "nickname",
+                    "profile",
+                    "picture",
+                    "website",
+                    "gender",
+                    "birthdate",
+                    "zoneinfo",
+                    "phone_number",
+                    "phone_number_verified",
+                    "address"
                   ],
                   "type": "object"
                 }
@@ -31012,10 +31089,17 @@
                   "active": {
                     "type": "boolean"
                   },
+                  "address": {},
+                  "birthdate": {
+                    "type": "string"
+                  },
                   "display_name": {
                     "type": "string"
                   },
                   "email": {
+                    "type": "string"
+                  },
+                  "gender": {
                     "type": "string"
                   },
                   "given_name": {
@@ -31024,11 +31108,29 @@
                   "locale": {
                     "type": "string"
                   },
+                  "middle_name": {
+                    "type": "string"
+                  },
+                  "nickname": {
+                    "type": "string"
+                  },
                   "password": {
+                    "type": "string"
+                  },
+                  "phone_number": {
+                    "type": "string"
+                  },
+                  "phone_number_verified": {
+                    "type": "boolean"
+                  },
+                  "picture": {
                     "type": "string"
                   },
                   "posix_uid": {
                     "type": "integer"
+                  },
+                  "profile": {
+                    "type": "string"
                   },
                   "require_password_change": {
                     "type": "boolean"
@@ -31037,6 +31139,12 @@
                     "type": "string"
                   },
                   "username": {
+                    "type": "string"
+                  },
+                  "website": {
+                    "type": "string"
+                  },
+                  "zoneinfo": {
                     "type": "string"
                   }
                 },

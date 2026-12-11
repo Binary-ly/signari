@@ -59,6 +59,10 @@ type AuthzRequest struct {
 	// GrantManagementAction and GrantID are Grant Management's §5.2 parameters.
 	GrantManagementAction, GrantID string
 
+	// Claims is OIDC Core §5.5's `claims` as sent. CompileClaims makes it scopes;
+	// what it asks of the ID token alone is IDTokenClaimNames.
+	Claims string
+
 	// RequestObject is RFC 9101's `request`, which the handler verifies and takes off
 	// the query before this is parsed, and RequestURI its `request_uri`, which is taken
 	// only as a pushed request's handle, so neither is here for a request that is in
@@ -114,6 +118,7 @@ func ParseAuthz(q url.Values) AuthzRequest {
 		RequestURI:              q.Get("request_uri"),
 		GrantManagementAction:   q.Get("grant_management_action"),
 		GrantID:                 q.Get("grant_id"),
+		Claims:                  q.Get("claims"),
 	}
 }
 

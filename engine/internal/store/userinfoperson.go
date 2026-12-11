@@ -14,9 +14,9 @@ import (
 // whether there is anything further to ask, so that a deployment with no claim
 // mappers and no provider asks nothing further.
 type UserinfoPerson struct {
-	Email, Username, Name, Given, Family string
-	EmailVerified                        bool
-	OrgID                                string
+	// PersonClaims are read with the ID token's columns, so the two say the same.
+	PersonClaims
+	OrgID string
 	// ClientOfOrg is whether the token's client is of the person's organisation,
 	// and RolesClaim the claim it named for their roles there.
 	ClientOfOrg bool
@@ -56,8 +56,8 @@ func userinfoPersonArgs(userID, clientID string) []any {
 
 func scanUserinfoPerson(row pgx.Row) (UserinfoPerson, error) {
 	var p UserinfoPerson
-	err := row.Scan(&p.Email, &p.Username, &p.EmailVerified, &p.Name, &p.Given, &p.Family, &p.OrgID,
-		&p.ClientOfOrg, &p.RolesClaim, &p.HasMappers, &p.HasProvider, &p.AsJWT)
+	err := row.Scan(append(p.targets(), &p.OrgID,
+		&p.ClientOfOrg, &p.RolesClaim, &p.HasMappers, &p.HasProvider, &p.AsJWT)...)
 	if err != nil {
 		return p, fmt.Errorf("reading the person a token names: %w", err)
 	}
@@ -65,8 +65,7 @@ func scanUserinfoPerson(row pgx.Row) (UserinfoPerson, error) {
 }
 
 const userinfoPersonStatement = `
-		SELECT COALESCE(u.email, ''), COALESCE(u.username, ''), u.email_verified_at IS NOT NULL,
-		       COALESCE(u.display_name, ''), COALESCE(u.given_name, ''), COALESCE(u.surname, ''),
+		SELECT ` + personClaimsColumns + `,
 		       u.org_id::text, c.client_id IS NOT NULL, COALESCE(c.roles_claim, ''),
 		       EXISTS (SELECT 1 FROM core.claim_mappers m WHERE m.org_id = u.org_id AND m.destination = $3),
 		       EXISTS (SELECT 1 FROM core.providers x WHERE x.org_id = u.org_id AND x.hook = $4),

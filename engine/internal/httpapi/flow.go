@@ -605,6 +605,9 @@ func (s *Server) issueCodeAndRedirect(w http.ResponseWriter, r *http.Request,
 		// dpop_jkt. Read, kept and checked at the token endpoint, and never set
 		// here until November 2026, so no code was ever bound to a key.
 		DPoPJKT: req.DPoPJKT,
+		// What the claims parameter asked of the ID token itself, which a client
+		// keeping scope claims out of its ID tokens is still given there.
+		IDTokenClaims: oauth.IDTokenClaimNames(req.Claims),
 	}
 	// §5.4: a grant named has to be this client's for this person, which is the first
 	// point a person is known, and before anything is spent on a request that fails.
@@ -1087,15 +1090,21 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(cerr, store.ErrCodeReused) {
 		// Reuse is theft until proven otherwise. Reject AND kill the lineage,
 		// then commit the revocation -- rolling back here would leave a stolen
-		// code's tokens alive.
+		// code's tokens alive. The lineage is the session's refresh families and
+		// the access token the first exchange minted, which has no family when
+		// the sign-in asked for no offline_access (RFC 6749 §4.1.2).
 		n, rerr := store.RevokeFamilyForCode(ctx, tx, hash)
+		tokenRevoked := false
+		if rerr == nil {
+			tokenRevoked, rerr = store.RevokeTokenOfCode(ctx, tx, hash)
+		}
 		if rerr != nil {
 			s.log.ErrorContext(ctx, "revoking after code reuse", "err", rerr)
 		} else if aerr := audit.Write(ctx, tx, audit.Event{
 			Type:          audit.EventCodeReused,
 			ClientID:      req.ClientID,
 			CorrelationID: correlationID(ctx),
-			Detail:        map[string]any{"families_revoked": n},
+			Detail:        map[string]any{"families_revoked": n, "access_token_revoked": tokenRevoked},
 		}); aerr != nil {
 			// The revocation still commits below if it can. Losing the audit row
 			// for a theft signal is bad; failing to revoke the stolen tokens
@@ -1108,7 +1117,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			s.log.ErrorContext(ctx, "committing revocation after code reuse", "err", err)
 		}
 		s.log.WarnContext(ctx, "authorization code reuse detected", "client_id", req.ClientID,
-			"families_revoked", n, "correlation_id", correlationID(ctx))
+			"families_revoked", n, "access_token_revoked", tokenRevoked, "correlation_id", correlationID(ctx))
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_grant",
 			Description: "authorization code has already been used", Status: http.StatusBadRequest})
 		return
@@ -1199,6 +1208,19 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		writeMintError(w, err)
 		return
 	}
+	// Which access token this code minted, so a replay of the code revokes it.
+	// In this transaction: no token from a code without the record. Only when the
+	// token names no refresh family: one that does is ended by the family's
+	// revocation, which a replay already makes, and the token endpoint keeps its
+	// round trips for the exchange that has a family.
+	if resp.family == "" {
+		if rerr := store.RecordCodeToken(ctx, tx, hash, resp.jti, resp.expiresAt); rerr != nil {
+			s.log.ErrorContext(ctx, "recording the access token a code minted", "err", rerr,
+				"correlation_id", correlationID(ctx))
+			writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+			return
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
 		return
@@ -1242,8 +1264,13 @@ type tokenResponse struct {
 	AuthorizationDetails []rar.Detail `json:"authorization_details,omitempty"`
 
 	// jti is the access token's, for a grant that records which token it
-	// minted. Unexported, so it never reaches the response body.
-	jti string
+	// minted, and expiresAt its exp, which revoking it records. Unexported, so
+	// neither reaches the response body.
+	jti       string
+	expiresAt time.Time
+	// family is the refresh family the access token names, empty when it names
+	// none. Revoking the family ends the token (TokenStanding.GrantRevoked).
+	family string
 }
 
 // mintSet issues the access token, ID token, and -- when offline_access was
@@ -1396,6 +1423,11 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 				return nil, nil, err
 			}
 		}
+		if asked := idTokenClaimsFrom(ctx); len(asked) > 0 {
+			if err := store.SetFamilyIDTokenClaims(ctx, tx, familyID, asked); err != nil {
+				return nil, nil, err
+			}
+		}
 	}
 
 	// §9: the RS is the party that has to ENFORCE these, and it never sees the
@@ -1474,6 +1506,8 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 		ExpiresIn: int(c.AccessTokenTTL().Seconds()),
 		Scope:     joinScopes(scopes),
 		jti:       jti,
+		expiresAt: time.Unix(now.Add(c.AccessTokenTTL()).Unix(), 0),
+		family:    familyID,
 	}
 
 	// An ID token is an authentication statement, so it is only minted where
@@ -1506,7 +1540,7 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 			AccessTokenHash: atHash,
 			Actor:           actor,
 		}
-		if err := s.addProfileClaims(ctx, tx, &claims, userID, scopes); err != nil {
+		if err := s.addProfileClaims(ctx, tx, c, &claims, userID, scopes); err != nil {
 			return nil, nil, err
 		}
 
@@ -1583,7 +1617,8 @@ func (s *Server) mintTokens(ctx context.Context, tx pgx.Tx, c *clients.Client, g
 	if derr != nil {
 		return nil, derr
 	}
-	resp, _, err := s.mintSet(withGrantedACR(ctx, g.ACR), tx, c, g.OrgID, g.UserID, g.SessionID, g.Nonce,
+	ctx = withIDTokenClaims(withGrantedACR(ctx, g.ACR), g.IDTokenClaims)
+	resp, _, err := s.mintSet(ctx, tx, c, g.OrgID, g.UserID, g.SessionID, g.Nonce,
 		g.Scopes, g.Resources, granted, "")
 	if err != nil {
 		return resp, err
@@ -1618,7 +1653,9 @@ func (s *Server) mintFromGrant(ctx context.Context, tx pgx.Tx, c *clients.Client
 	if len(scopes) == 0 {
 		scopes = g.Scopes
 	}
-	resp, rtHash, err := s.mintSet(ctx, tx, c, g.OrgID, g.UserID, g.SessionID, "",
+	// The ID token claims the authorization asked for, kept on the family, so a
+	// refreshed ID token carries what the first one did (OIDC Core §12.2).
+	resp, rtHash, err := s.mintSet(withIDTokenClaims(ctx, g.IDTokenClaims), tx, c, g.OrgID, g.UserID, g.SessionID, "",
 		scopes, g.Resources, granted, g.FamilyID)
 	if err != nil {
 		return resp, rtHash, err
@@ -1642,49 +1679,41 @@ func containsScope(scopes []string, want string) bool {
 // userinfo, which forces every relying party into a second round trip for an
 // email address they were told the ID token carries.
 //
-// Release is strictly by granted scope, and `profile` and `email` are separate
-// grants that must not leak into each other -- the same rule userinfo applies,
-// deliberately duplicated here rather than assumed, because two endpoints
-// disagreeing about which scope releases what is how data escapes.
+// Release is strictly by granted scope, and `profile`, `email`, `address` and
+// `phone` are separate grants that must not leak into each other. The values and
+// the rule are userinfo's own (store.PersonClaims.Released), because two
+// endpoints disagreeing about which scope releases what is how data escapes.
+//
+// An application that keeps scope claims out of its ID tokens
+// (scope_claims_in_id_token, 0309) reads them from userinfo, as OIDC Core §5.4
+// has it whenever an access token is issued, and its ID token carries only the
+// ones its claims parameter asked of the ID token itself (§5.5).
 //
 // A user who no longer exists or is deactivated is an ERROR, not an empty claim
 // set: minting an authentication statement about a deactivated account is the
 // one outcome that must not happen quietly.
-func (s *Server) addProfileClaims(ctx context.Context, tx pgx.Tx,
+func (s *Server) addProfileClaims(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	claims *tokens.IDTokenClaims, userID string, scopes []string) error {
 
-	wantEmail := containsScope(scopes, "email")
-	wantProfile := containsScope(scopes, "profile")
 	wantGroups := containsScope(scopes, "groups")
-	if !wantEmail && !wantProfile && !wantGroups {
+	wantIdentity := false
+	for _, scope := range []string{"email", "profile", "address", "phone"} {
+		wantIdentity = wantIdentity || containsScope(scopes, scope)
+	}
+	if !wantIdentity && !wantGroups {
 		return nil
 	}
 
-	var email, username, name, given, family string
-	var verified bool
-	if err := tx.QueryRow(ctx, `
-		SELECT COALESCE(email,''), COALESCE(username,''), email_verified_at IS NOT NULL,
-		       COALESCE(display_name,''), COALESCE(given_name,''), COALESCE(surname,'')
-		FROM core.users WHERE id = $1 AND status = 'active'`, userID).
-		Scan(&email, &username, &verified, &name, &given, &family); err != nil {
-		return fmt.Errorf("loading identity claims for %s: %w", userID, err)
+	person, err := store.PersonClaimsOf(ctx, tx, userID)
+	if err != nil {
+		return err
 	}
+	released := person.Released(scopes)
+	if c.ScopeClaimsOutOfIDToken {
+		released = released.Only(idTokenClaimsFrom(ctx))
+	}
+	claims.IdentityClaims = released
 
-	if wantEmail && email != "" {
-		claims.Email = email
-		// A pointer, so `false` is emitted rather than dropped by omitempty.
-		// "email_verified absent" and "email_verified false" mean different
-		// things to a relying party deciding whether to trust the address.
-		claims.EmailVerified = &verified
-	}
-	if wantProfile {
-		claims.Username = username
-		// The names an account holds, each only when it holds one. They were
-		// never released: this said no display name was stored anywhere, which
-		// stopped being true when migration 0105 added them, so relying parties
-		// greeted everybody by their username.
-		claims.Name, claims.GivenName, claims.FamilyName = name, given, family
-	}
 	if wantGroups {
 		// TWO gates, not one: the scope must be granted AND the client must be
 		// released groups. The scope is asked for by the client; the release is

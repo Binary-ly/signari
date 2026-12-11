@@ -141,6 +141,7 @@ var cliAPI = map[string]string{
 	"client id-jag-forget":            "DELETE /admin/clients/{clientID}/id-jag-audiences",
 	"client set-exchange-containment": "PATCH /admin/clients/{clientID}",
 	"client set-hybrid":               "PATCH /admin/clients/{clientID}",
+	"client set-id-token-claims":      "PATCH /admin/clients/{clientID}",
 	"client set-claims-redirects":     "PATCH /admin/clients/{clientID}",
 	"client set-grants":               "PATCH /admin/clients/{clientID}",
 	"client set-ciba":                 "PATCH /admin/clients/{clientID}",

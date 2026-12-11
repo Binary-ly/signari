@@ -140,15 +140,19 @@ func TestTheExportCoversEveryTableKeyedByAPerson(t *testing.T) {
 // exportedDespiteName are text columns in exported tables whose names sound
 // like a credential and are not one.
 var exportedDespiteName = map[string]string{
-	"credential_notifications.token_jti":   "the identifier of an access token, not the token",
-	"credential_requests.token_jti":        "the identifier of an access token, not the token",
-	"credential_requests.holder_keys":      "public keys, which the wallet's own proofs showed",
-	"authorization_codes.nonce":            "the application's own value, sent in the clear on its request",
-	"preauthorized_codes.access_token_jti": "the identifier of an access token, not the token",
-	"subject_keys.wrap_key_ref":            "names the root key that wraps it, not the key",
-	"outbox.subject_key":                   "the delivery's ordering key",
-	"audit_events.admin_token_id":          "which administrator token acted, by id",
-	"audit_events.hash_version":            "which way the entry is hashed",
+	"credential_notifications.token_jti":          "the identifier of an access token, not the token",
+	"credential_requests.token_jti":               "the identifier of an access token, not the token",
+	"credential_requests.holder_keys":             "public keys, which the wallet's own proofs showed",
+	"authorization_codes.nonce":                   "the application's own value, sent in the clear on its request",
+	"authorization_codes.access_token_jti":        "the identifier of an access token, not the token",
+	"authorization_codes.access_token_expires_at": "when that access token expires",
+	"authorization_codes.id_token_claims":         "the names of the claims asked of an ID token, not their values",
+	"refresh_token_families.id_token_claims":      "the names of the claims asked of an ID token, not their values",
+	"preauthorized_codes.access_token_jti":        "the identifier of an access token, not the token",
+	"subject_keys.wrap_key_ref":                   "names the root key that wraps it, not the key",
+	"outbox.subject_key":                          "the delivery's ordering key",
+	"audit_events.admin_token_id":                 "which administrator token acted, by id",
+	"audit_events.hash_version":                   "which way the entry is hashed",
 }
 
 // Text columns are not withheld by type the way bytea is, so one that holds a

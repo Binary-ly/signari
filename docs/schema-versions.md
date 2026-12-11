@@ -9,6 +9,18 @@ It is generated from the migrations the binary embeds, by `engine/internal/migra
 `TestTheSchemaVersionNotesAreCurrent`; do not edit it by hand. How to upgrade, and what
 "compatible" lets you do during one, is in [Upgrading](upgrading.md).
 
+## 0309 standard_claims
+
+Compatible with the release before: its binary may still serve this schema.
+
+Each person's standard claims, OpenID Connect Core §5.1, so the profile, address and phone scopes release them (§5.4): middle_name, nickname, profile, picture, website, gender, birthdate and zoneinfo beside the names 0105 added and the locale the person's notices are written in; address, §5.1.1's object; and phone_number with when it was verified. Each is null until it is set, a claim is released only when its value is, and each is erased with the person's row, as the names are. The phone number is the claim's alone: it is not the number SMS sign-in codes go to, which an organisation may keep only as a hash (0173).
+
+## 0308 code_access_token
+
+Compatible with the release before: its binary may still serve this schema.
+
+A redeemed authorization code records the access token its exchange minted, so that a second redemption of the code revokes that token as well as the refresh-token families of its session. RFC 6749 §4.1.2 says the authorization server SHOULD revoke "all tokens previously issued based on that authorization code" when a code is used more than once. An access token reaches the revocation through its refresh family only when there is one: a sign-in without offline_access has none, so its access token kept answering at userinfo after the code was replayed. Null for a code redeemed by an older binary, which writes none, and whose replay then revokes the families alone, as before this.
+
 ## 0307 cli_writes_take_the_version_first
 
 Not compatible with the release before: stop it before migrating.

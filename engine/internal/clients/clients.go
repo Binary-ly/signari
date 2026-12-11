@@ -216,6 +216,11 @@ type Client struct {
 	// MinimumACR is the weakest authentication the client accepts, "1" to
 	// "4" (migrations 0166, 0174; oauth.Meets), whatever its request asks for.
 	MinimumACR string
+	// ScopeClaimsOutOfIDToken keeps the claims a scope releases out of the client's
+	// ID tokens, for it to read from userinfo, unless its claims parameter asks for
+	// one in the ID token (0309, scope_claims_in_id_token false). The zero value is
+	// the default: in the ID token as well.
+	ScopeClaimsOutOfIDToken bool
 }
 
 // HeldToSignedResponses is whether a plain authorization response would go against what
@@ -349,7 +354,7 @@ const lookupStatement = `
 		       EXISTS (SELECT 1 FROM core.providers p WHERE p.org_id = core.clients.org_id AND p.hook = 'token_issue'),
 		       EXISTS (SELECT 1 FROM core.access_policies a WHERE a.org_id = core.clients.org_id),
 		       EXISTS (SELECT 1 FROM core.providers p WHERE p.org_id = core.clients.org_id AND p.hook = 'client_access'),
-		       COALESCE(login_ui_url, '')
+		       COALESCE(login_ui_url, ''), NOT scope_claims_in_id_token
 		FROM core.clients
 		WHERE client_id = $1`
 
@@ -379,7 +384,7 @@ func scanLookup(row pgx.Row, clientID string) (*Client, error) {
 		&c.IntrospectionEncryption.Alg, &c.IntrospectionEncryption.Enc, &c.EncryptionKeys,
 		&c.FederationExpiry, &c.RequireState, &c.MinimumACR, &c.AdminAPI,
 		&c.OrgSuspended, &c.InstanceID, &c.RedirectURIs, &c.TokenBudget, &c.HasClaimMappers, &c.HasTokenHook,
-		&c.HasAccessPolicy, &c.HasClientAccessHook, &c.LoginUI)
+		&c.HasAccessPolicy, &c.HasClientAccessHook, &c.LoginUI, &c.ScopeClaimsOutOfIDToken)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

@@ -2,9 +2,12 @@ package httpapi
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"sync"
 	"testing"
+
+	"signari.dev/engine/internal/oidc"
 )
 
 // ASVS 5.0 V10.4.2, both halves, end to end.
@@ -43,6 +46,20 @@ func TestCodeReuseRevokesTheTokensTheStolenCodeAlreadyProduced(t *testing.T) {
 	if refresh == "" {
 		t.Fatalf("no refresh token to revoke, so the requirement cannot be tested: %v", body)
 	}
+	// The first access token too. It names its refresh family, and the replay
+	// reaches it only through that family: the code records no jti when there
+	// is one.
+	access, _ := body["access_token"].(string)
+	userinfo := func() int {
+		r := httptest.NewRequest(http.MethodGet, oidc.PathUserinfo, nil)
+		r.Header.Set("Authorization", "Bearer "+access)
+		rec := httptest.NewRecorder()
+		f.srv.Routes().ServeHTTP(rec, r)
+		return rec.Code
+	}
+	if got := userinfo(); got != http.StatusOK {
+		t.Fatalf("the first access token was refused at userinfo before any replay: %d", got)
+	}
 
 	// 2. The refresh token is live. Established BEFORE the replay, so that a
 	//    later failure means the replay killed it rather than that it never
@@ -67,6 +84,9 @@ func TestCodeReuseRevokesTheTokensTheStolenCodeAlreadyProduced(t *testing.T) {
 	}
 	if body["error"] != "invalid_grant" {
 		t.Errorf("replay error = %v, want invalid_grant", body["error"])
+	}
+	if got := userinfo(); got != http.StatusUnauthorized {
+		t.Errorf("the code was replayed and its first access token still answers at userinfo: %d", got)
 	}
 
 	// 4. The half that was never verified: the lineage is dead. The successor

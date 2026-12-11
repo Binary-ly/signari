@@ -77,6 +77,20 @@ func grantedACRFrom(ctx context.Context) string {
 	return s
 }
 
+type idTokenClaimsKey struct{}
+
+// withIDTokenClaims carries the claims an authorization's claims parameter asked
+// of the ID token (oauth.IDTokenClaimNames), kept with its code and its refresh
+// family, into mintSet, as the granted rung is carried.
+func withIDTokenClaims(ctx context.Context, names []string) context.Context {
+	return context.WithValue(ctx, idTokenClaimsKey{}, names)
+}
+
+func idTokenClaimsFrom(ctx context.Context) []string {
+	names, _ := ctx.Value(idTokenClaimsKey{}).([]string)
+	return names
+}
+
 // stepUpNeverAsked reports whether signing in again cannot reach
 // multi-factor for somebody who has a factor enrolled: the flow would not ask a
 // password sign-in for it, and they have no passkey, whose own sign-in is

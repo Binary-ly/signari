@@ -288,6 +288,9 @@ type Client struct {
 	RequireSignedRequest *bool `yaml:"require_signed_request_object"`
 	RequireState         *bool `yaml:"require_state"`
 	FirstParty           *bool `yaml:"first_party"`
+	// ScopeClaimsInIDToken false keeps the claims a scope releases to userinfo,
+	// but for those the claims parameter asks of the ID token; absent leaves it.
+	ScopeClaimsInIDToken *bool `yaml:"scope_claims_in_id_token"`
 	// IssuerAlias pins the client to a legacy issuer the instance claims;
 	// empty clears it, absent leaves it.
 	IssuerAlias *string `yaml:"issuer_alias"`
@@ -308,7 +311,7 @@ func (c Client) settings() store.ClientSettings {
 		RolesClaim: c.RolesClaim, LoginUI: c.LoginUI,
 		AccessTokenFormat: c.AccessTokenFormat, SubjectType: c.SubjectType, Sector: c.Sector,
 		SecurityProfile: c.SecurityProfile, RequirePAR: c.RequirePAR, RequireSignedRequest: c.RequireSignedRequest,
-		RequireState: c.RequireState, FirstParty: c.FirstParty,
+		RequireState: c.RequireState, FirstParty: c.FirstParty, ScopeClaimsInIDToken: c.ScopeClaimsInIDToken,
 		IssuerAlias: c.IssuerAlias, MinimumACR: c.MinimumACR}
 }
 

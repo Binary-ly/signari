@@ -680,6 +680,7 @@ type GetClientsClientIDResponse struct {
 	RequireState                          bool           `json:"require_state,omitempty"`
 	ResponseTypes                         []string       `json:"response_types,omitempty"`
 	RolesClaim                            *string        `json:"roles_claim,omitempty"`
+	ScopeClaimsInIDToken                  bool           `json:"scope_claims_in_id_token,omitempty"`
 	Scopes                                []string       `json:"scopes"`
 	Sector                                string         `json:"sector,omitempty"`
 	SecurityProfile                       string         `json:"security_profile,omitempty"`
@@ -1968,20 +1969,41 @@ type GetUsersResponseUsersItem struct {
 
 // GetUsersUserIDResponse is a JSON object of the Admin API.
 type GetUsersUserIDResponse struct {
-	CreatedAt             string `json:"created_at"`
-	DisplayName           string `json:"display_name"`
-	Email                 string `json:"email"`
-	EmailVerified         bool   `json:"email_verified"`
-	GivenName             string `json:"given_name"`
-	ID                    string `json:"id"`
-	Locale                string `json:"locale"`
-	OrgID                 string `json:"org_id"`
-	PosixUid              int64  `json:"posix_uid"`
-	RequirePasswordChange bool   `json:"require_password_change"`
-	Status                string `json:"status"`
-	Surname               string `json:"surname"`
-	UpdatedAt             string `json:"updated_at"`
-	Username              string `json:"username"`
+	Address               *GetUsersUserIDResponseAddress `json:"address"`
+	Birthdate             string                         `json:"birthdate"`
+	CreatedAt             string                         `json:"created_at"`
+	DisplayName           string                         `json:"display_name"`
+	Email                 string                         `json:"email"`
+	EmailVerified         bool                           `json:"email_verified"`
+	Gender                string                         `json:"gender"`
+	GivenName             string                         `json:"given_name"`
+	ID                    string                         `json:"id"`
+	Locale                string                         `json:"locale"`
+	MiddleName            string                         `json:"middle_name"`
+	Nickname              string                         `json:"nickname"`
+	OrgID                 string                         `json:"org_id"`
+	PhoneNumber           string                         `json:"phone_number"`
+	PhoneNumberVerified   bool                           `json:"phone_number_verified"`
+	Picture               string                         `json:"picture"`
+	PosixUid              int64                          `json:"posix_uid"`
+	Profile               string                         `json:"profile"`
+	RequirePasswordChange bool                           `json:"require_password_change"`
+	Status                string                         `json:"status"`
+	Surname               string                         `json:"surname"`
+	UpdatedAt             string                         `json:"updated_at"`
+	Username              string                         `json:"username"`
+	Website               string                         `json:"website"`
+	Zoneinfo              string                         `json:"zoneinfo"`
+}
+
+// GetUsersUserIDResponseAddress is a JSON object of the Admin API.
+type GetUsersUserIDResponseAddress struct {
+	Country       string `json:"country,omitempty"`
+	Formatted     string `json:"formatted,omitempty"`
+	Locality      string `json:"locality,omitempty"`
+	PostalCode    string `json:"postal_code,omitempty"`
+	Region        string `json:"region,omitempty"`
+	StreetAddress string `json:"street_address,omitempty"`
 }
 
 // GetUsersUserIDAttributesResponse is a JSON object of the Admin API.
@@ -2115,6 +2137,7 @@ type PatchClientsClientIDRequest struct {
 	RequireSignedRequestObject            *bool           `json:"require_signed_request_object,omitempty"`
 	RequireState                          *bool           `json:"require_state,omitempty"`
 	RolesClaim                            *string         `json:"roles_claim,omitempty"`
+	ScopeClaimsInIDToken                  *bool           `json:"scope_claims_in_id_token,omitempty"`
 	Scopes                                *[]string       `json:"scopes,omitempty"`
 	Sector                                *string         `json:"sector,omitempty"`
 	SecurityProfile                       *string         `json:"security_profile,omitempty"`
@@ -2164,6 +2187,7 @@ type PatchClientsClientIDResponse struct {
 	RequireSignedRequestObject         bool     `json:"require_signed_request_object,omitempty"`
 	RequireState                       bool     `json:"require_state,omitempty"`
 	RolesClaim                         string   `json:"roles_claim,omitempty"`
+	ScopeClaimsInIDToken               bool     `json:"scope_claims_in_id_token,omitempty"`
 	Sector                             string   `json:"sector,omitempty"`
 	SecurityProfile                    string   `json:"security_profile,omitempty"`
 	SubjectType                        string   `json:"subject_type,omitempty"`
@@ -2426,16 +2450,27 @@ type PatchOrganizationsOrgIDSettingsResponse struct {
 
 // PatchUsersUserIDRequest is a JSON object of the Admin API.
 type PatchUsersUserIDRequest struct {
-	Active                *bool   `json:"active,omitempty"`
-	DisplayName           *string `json:"display_name,omitempty"`
-	Email                 *string `json:"email,omitempty"`
-	GivenName             *string `json:"given_name,omitempty"`
-	Locale                *string `json:"locale,omitempty"`
-	Password              *string `json:"password,omitempty"`
-	PosixUid              *int64  `json:"posix_uid,omitempty"`
-	RequirePasswordChange *bool   `json:"require_password_change,omitempty"`
-	Surname               *string `json:"surname,omitempty"`
-	Username              *string `json:"username,omitempty"`
+	Active                *bool           `json:"active,omitempty"`
+	Address               json.RawMessage `json:"address,omitempty"`
+	Birthdate             *string         `json:"birthdate,omitempty"`
+	DisplayName           *string         `json:"display_name,omitempty"`
+	Email                 *string         `json:"email,omitempty"`
+	Gender                *string         `json:"gender,omitempty"`
+	GivenName             *string         `json:"given_name,omitempty"`
+	Locale                *string         `json:"locale,omitempty"`
+	MiddleName            *string         `json:"middle_name,omitempty"`
+	Nickname              *string         `json:"nickname,omitempty"`
+	Password              *string         `json:"password,omitempty"`
+	PhoneNumber           *string         `json:"phone_number,omitempty"`
+	PhoneNumberVerified   *bool           `json:"phone_number_verified,omitempty"`
+	Picture               *string         `json:"picture,omitempty"`
+	PosixUid              *int64          `json:"posix_uid,omitempty"`
+	Profile               *string         `json:"profile,omitempty"`
+	RequirePasswordChange *bool           `json:"require_password_change,omitempty"`
+	Surname               *string         `json:"surname,omitempty"`
+	Username              *string         `json:"username,omitempty"`
+	Website               *string         `json:"website,omitempty"`
+	Zoneinfo              *string         `json:"zoneinfo,omitempty"`
 }
 
 // PatchUsersUserIDResponse is a JSON object of the Admin API.

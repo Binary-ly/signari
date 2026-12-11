@@ -6,16 +6,19 @@ wrong in the same way and still pass. The `interop/` checks cover part of this b
 verifying tokens with an independent JOSE library. The conformance suite covers
 the rest: a third party drives the protocol and judges the answers.
 
-## Current state, measured 29 November 2026 on a GitHub runner
+## Current state, measured 10 December 2026 on a GitHub runner
 
-The [conformance workflow](../../.github/workflows/conformance.yml), run 46277273865:
-the engine at `fe492aa5`, the suite at the same commit as below, everything from a
-fresh clone in one job. **No plan has a failed condition but Hybrid, whose 50 are
-the by-design refusals below.** Each plan was run whole, and every figure in the
-table below came out as it did in run 44887840115 on 21 November, against the
-engine at `aa517310`. The workflow now runs every week, and each run's summary has
-the same table. Until 21 November the FAPI 2.0 plans had last been run whole on 3
-November, and only the PKCE module that failed then had been rerun alone.
+The [conformance workflow](../../.github/workflows/conformance.yml), run 48603349275:
+the engine at `d7311768`, which is v0.3.0's, the suite at the same commit as below,
+everything from a fresh clone in one job. **No plan has a failed condition but Hybrid,
+whose 56 are the by-design refusals below.** Each plan was run whole. The workflow
+runs every week, and each run's summary has the same table.
+
+Three modules of each OIDC plan run now that were skipped before: discovery lists
+the `address` and `phone` scopes since v0.3.0, so `oidcc-scope-address`,
+`oidcc-scope-phone` and `oidcc-scope-all` ask for them, and `setup.sh` gives the
+plans' clients both (`scopes.yaml`). The same file keeps those clients' scope claims
+at userinfo, where the code flow reads them.
 
 The module counts are the modules that ran. The runner's own "ran N test modules"
 is one more, because the dictionary it counts also holds the plan's name
@@ -25,13 +28,13 @@ the runner's number.
 | Plan | Modules | Results | Conditions passed | Failures | Warnings |
 |---|---|---|---|---|---|
 | Config OP | 1 | 1 PASSED | 45 | 0 | 0 |
-| Basic OP | 35 | 22 PASSED, 3 REVIEW, 5 SKIPPED, 5 WARNING | 1737 | 0 | 5, the five below |
-| Form Post OP | 35 | 22 PASSED, 3 REVIEW, 5 SKIPPED, 5 WARNING | 1877 | 0 | 5, the same |
-| Hybrid OP | 96 | 21 PASSED, 5 REVIEW, 15 SKIPPED, 5 WARNING, 50 FAILED | 3618 | 50, every one `code token` or `code id_token token` | 5 |
-| FAPI 2.0 Security Profile | 56 | 47 PASSED, 5 REVIEW, 2 SKIPPED, 2 WARNING | 4133 | **0** | 4 |
-| FAPI 2.0 SP, mutual TLS | 37 | 29 PASSED, 5 REVIEW, 1 SKIPPED, 2 WARNING | 2358 | **0** | 4 |
-| FAPI 2.0 SP, CA-issued mutual TLS | 37 | 29 PASSED, 5 REVIEW, 1 SKIPPED, 2 WARNING | 2358 | **0** | 4 |
-| FAPI 2.0 Message Signing | 70 | 61 PASSED, 4 REVIEW, 3 SKIPPED, 2 WARNING | 5565 | **0** | 4 |
+| Basic OP | 35 | 25 PASSED, 3 REVIEW, 2 SKIPPED, 5 WARNING | 1857 | 0 | 5, the five below |
+| Form Post OP | 35 | 25 PASSED, 3 REVIEW, 2 SKIPPED, 5 WARNING | 2009 | 0 | 5, the same |
+| Hybrid OP | 96 | 24 PASSED, 5 REVIEW, 6 SKIPPED, 5 WARNING, 56 FAILED | 3849 | 56, every one `code token` or `code id_token token` | 5 |
+| FAPI 2.0 Security Profile | 56 | 48 PASSED, 5 REVIEW, 2 SKIPPED, 1 WARNING | 4135 | **0** | 3 |
+| FAPI 2.0 SP, mutual TLS | 37 | 30 PASSED, 5 REVIEW, 1 SKIPPED, 1 WARNING | 2360 | **0** | 3 |
+| FAPI 2.0 SP, CA-issued mutual TLS | 37 | 30 PASSED, 5 REVIEW, 1 SKIPPED, 1 WARNING | 2360 | **0** | 3 |
+| FAPI 2.0 Message Signing | 70 | 62 PASSED, 4 REVIEW, 3 SKIPPED, 1 WARNING | 5567 | **0** | 3 |
 | OID4VCI issuer | 15 | 12 PASSED, 3 SKIPPED | 1695 | 0 | 0 |
 | OID4VCI issuer, an offer redeemed | 15 | 11 PASSED, 3 SKIPPED, the multiple-clients module left waiting, as below | 1259 | 0 | 0 |
 | OID4VP verifier, signed | 11 | 11 WARNING | 463 | 0 | 22 |
@@ -42,19 +45,21 @@ the runner's number.
 | Front-Channel Logout | 2 | 2 PASSED | 91 | 0 | 0 |
 | Back-Channel Logout | 2 | 2 PASSED | 95 | 0 | 0 |
 
-FAPI 2.0's four warnings, the same in each of its four plans: the access token from
-a reused code still answering after the reuse, as Basic's `oidcc-codereuse-30seconds`
-below; discovery advertising the `refresh_token` grant to clients that were issued
-none, since the plan's clients do not ask for `offline_access`
+FAPI 2.0's three warnings, the same in each of its four plans: discovery advertising
+the `refresh_token` grant to clients that were issued none, since the plan's clients
+do not ask for `offline_access`
 (`FAPIEnsureServerConfigurationDoesNotSupportRefreshToken`); and two in the
 claims-parameter module, the requested claims missing because the conformance user
-has only an email, as Basic's `oidcc-claims-essential`, and ID token claims the suite
-does not know. The OID4VP warnings are the two a module described below.
+has only an email, as Basic's `oidcc-claims-essential`, and `sid` in the ID token,
+which the suite's list of known claims lacks (`CheckForUnexpectedClaimsInIdToken`,
+reported to the suite as
+[issue 2123](https://gitlab.com/openid/conformance-suite/-/work_items/2123)). The
+OID4VP warnings are the two a module described below.
 `par-attempt-to-use-expired-request_uri` finishes, REVIEW, in 301 seconds, now that
 the runner is allowed 600. Five FAPI modules, and Basic's `oidcc-response-type-missing`,
-read REVIEW in the run before this one (44883492414) and PASSED here: they end at
-the suite's callback, and the driver had uploaded a blank screenshot to their
-placeholder on the way, which is all that made them REVIEW.
+read REVIEW in run 44883492414 on 21 November and have PASSED since run 44887840115
+the same day: they end at the suite's callback, and the driver had uploaded a blank screenshot to
+their placeholder on the way, which is all that made them REVIEW.
 
 The runner found four things wrong with the harness, none of which a laptop run
 showed. A fresh clone had the CA's certificate and not its key, so `setup.sh`
@@ -310,22 +315,20 @@ ignored.
 
 Recorded so a green run is read accurately rather than as "nothing left to do".
 
-- **`oidcc-codereuse-30seconds`**: after a code is replayed, the access token
-  already issued from it still works at UserInfo. RFC 6749 section 4.1.2 says the
-  server SHOULD revoke all tokens issued from a reused code; refresh-token
-  families are revoked (`RevokeFamilyForCode`), but this module requests no
-  `offline_access`, so there is no family and therefore no grant to revoke.
-  Closing it means recording every issued access token's `jti` so it can be
-  denied later. Today issuance is stateless, and `core.revoked_jtis` is a
-  denylist. Recording them would cost a write per token issued, so this is a
-  design decision rather than a defect.
-- **`oidcc-scope-email`, `oidcc-alternate-happy-flow`**: `email` appears in the
-  ID token when only the `email` scope was requested and no claims request was
-  made. Permitted, but the suite expects code-flow claims to come from UserInfo.
-- **`oidcc-scope-profile`, `oidcc-claims-essential`**: `name` and other profile
-  claims are absent from UserInfo. The conformance user is created with an email
-  and nothing else, so there is nothing to return; give it profile data before
-  reading anything into this.
+- **`oidcc-scope-profile`, `oidcc-scope-address`, `oidcc-scope-phone`,
+  `oidcc-scope-all`**: the claims the requested scopes release are absent from
+  UserInfo (`VerifyScopesReturnedInUserInfoClaims`).
+- **`oidcc-claims-essential`**: `name` is absent from UserInfo
+  (`EnsureUserInfoContainsName`).
+
+All five have one cause: the conformance user is created with an email and nothing
+else, so there is nothing to return. Give it the claims (`PATCH /admin/users/{id}`)
+before reading anything into them.
+
+Runs before 10 December had a different five. They skipped the address, phone and
+all-scopes modules, and warned instead on `oidcc-codereuse-30seconds`, whose access
+token v0.3.0 revokes when its code is replayed, and on `oidcc-scope-email` and
+`oidcc-alternate-happy-flow`, whose `email` claim the clients now keep to UserInfo.
 
 **REVIEW** is not a failure either: it is the status of a module whose screenshot
 placeholder was filled, and it means a human should confirm the picture shows

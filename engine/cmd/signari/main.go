@@ -231,6 +231,7 @@ clients:
   client set-par                   refuse an authorization request not pushed first
   client set-signed-requests       refuse an authorization request that is not signed
   client set-state                 refuse an authorization request with no state
+  client set-id-token-claims       whether the claims its scopes release are in its ID tokens too
   client set-logout                post-logout redirects and front- and back-channel logout
   client set-lifetimes             token lifetimes, and how long consent lasts
   client name                      the client's name in another language (-locale), or not (-remove)
@@ -780,6 +781,9 @@ func run(args []string) (err error) {
 			"(`retire-alias`: default now)")
 	requireState := fs.Bool("require-state", true,
 		"`client set-state`: refuse an authorization request with no state (false lifts it)")
+	inIDToken := fs.Bool("in-id-token", true,
+		"`client set-id-token-claims`: put the claims the client's scopes release in its ID tokens as well as "+
+			"userinfo (false keeps them to userinfo, but for those its claims parameter asks of the ID token)")
 	requirePAR := fs.Bool("require-par", true,
 		"`client set-par`: refuse any authorization the client did not push first (false lifts it)")
 	requireSigned := fs.Bool("require-signed", true,
@@ -1725,6 +1729,10 @@ func run(args []string) (err error) {
 		return clientSetSwitch(ctx, conn, *clientID, store.ClientSettings{RequireState: requireState},
 			map[bool]string{true: "an authorization request must carry state",
 				false: "state is the client's own choice"}[*requireState])
+	case "client set-id-token-claims":
+		return clientSetSwitch(ctx, conn, *clientID, store.ClientSettings{ScopeClaimsInIDToken: inIDToken},
+			map[bool]string{true: "the claims its scopes release are in its ID tokens and at userinfo",
+				false: "the claims its scopes release are at userinfo, and in its ID tokens only when asked for there"}[*inIDToken])
 	case "client set-admin-api":
 		return clientSetAdminAPI(ctx, conn, *clientID, *adminAPI)
 	case "client set-token-format":

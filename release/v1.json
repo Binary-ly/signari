@@ -35,7 +35,7 @@
       "claim": "Deprecations follow a published policy",
       "proof": "A docs page lists what stays stable, what is deprecated, the warning it prints and the earliest release that removes it",
       "evidence": [
-        {"kind": "document", "path": "docs/deprecations.md", "sha256": "6fafe1e0c4837bcf280afdb4e608016fa1f65ee1ad12e869fb55502931f63aa9"}
+        {"kind": "document", "path": "docs/deprecations.md", "sha256": "8ab66916a3af69e53dbf170a6d4fef9e52c175153a5c78751abdd1bf47c74284"}
       ]
     },
     {

@@ -26,7 +26,7 @@ These are not covered, and can change in any release:
 - The wording of log lines, error descriptions and pages. Match on an error's `error`
   code, not its text.
 - The HTML of the built-in pages. An override you made with `signari theme eject` is
-  checked when the server starts, and a page whose override no longer fits is served
+  checked when Signari starts, and a page whose override no longer fits is served
   built-in, with the reason in the log.
 
 ## How something is retired

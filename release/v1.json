@@ -119,7 +119,9 @@
       "gate": "Operable",
       "claim": "Someone who has never seen Signari can install and use it",
       "proof": "A person or an agent follows only signari.dev from an empty Linux server to a signed-in application, recorded",
-      "needs": ["the recorded run"]
+      "evidence": [
+        {"kind": "document", "path": "release/evidence/g4.1-stranger-run-2026-12-11.md", "sha256": "8fffa198d1e703876abc3088ce2db890f4c546e74a838787d99933bb9c04ebf8"}
+      ]
     },
     {
       "id": "G4.2",

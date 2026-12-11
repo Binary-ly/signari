@@ -1468,6 +1468,13 @@ func (r *setupRun) printSummary() {
 	pad := "                 "
 	fmt.Fprintf(w, "\n  Signari is set up.\n\n")
 	fmt.Fprintf(w, "  %-14s %s\n", "Address", r.a.issuer)
+	// The -org every command that registers an application takes. Nothing else
+	// printed it once the organisation had an owner, so a person following a
+	// quickstart had no way to learn it.
+	if r.db.orgID != "" {
+		fmt.Fprintf(w, "  %-14s %s, the -org that commands such as signari client create take\n",
+			"Organisation", r.db.orgID)
+	}
 	switch {
 	case r.link != "":
 		fmt.Fprintf(w, "  %-14s %s finishes setting up here, once, within %d hours:\n\n%s%s\n\n", "First admin",

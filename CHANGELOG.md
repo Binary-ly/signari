@@ -6,6 +6,18 @@ and its entry says how.
 
 ## Unreleased
 
+- **Help no longer prints the database password.** Every command's `-h` showed the
+  `-dsn` default, which is `SIGNARI_DSN`, so with the environment file loaded it
+  printed the engine's database password in clear, ready to be pasted into an issue.
+  Help now shows it as `xxxxx`, in a URL and in a `password=` setting alike.
+- **`signari setup` names the organisation.** Its summary has an `Organisation` line
+  with the id `signari client create -org` takes. Once the organisation had an owner,
+  nothing printed it.
+- **Installing on a server, as someone new to Signari found it.** The installation page
+  says to install PostgreSQL first and how, and that a proxy on another machine needs
+  `-addr` as well as `-trusted-proxies`. The [Go quickstart](docs/quickstart-go.md)
+  clones the repository, names its Go version, says where `<org-id>` comes from, and
+  listens on port 8090, clear of the 8080 setup gives Signari.
 - **`signari keys list` with the wrong root key says so.** It failed with "unwrapping
   key …: cipher: message authentication failed", and the
   [backup runbook](docs/runbook-backup-restore.md#verifying-a-restore-worked) told you to

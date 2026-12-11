@@ -16,7 +16,21 @@ again, it skips whatever is already done.
 
 ## Installing on a server
 
-On a Linux server, run the installer:
+Signari needs PostgreSQL 16 or later. Setup finds one running on the same machine
+by itself, so on a server with none, install it first. On Ubuntu 24.04 or Debian 13
+and later, the system's own package is new enough:
+
+```sh
+sudo apt-get install -y postgresql
+```
+
+On an older release, install it from
+[PostgreSQL's own packages](https://www.postgresql.org/download/linux/). On a
+machine without systemd, such as a container, start it with
+`service postgresql start`. To use a PostgreSQL on another machine instead, give
+setup its address when it asks.
+
+Then run the installer:
 
 ```sh
 curl -fsSL https://signari.dev/install | sh
@@ -76,11 +90,15 @@ restart the service after you renew them.
 With `none`, setup writes no TLS setting. Signari serves plain HTTP until you add
 a certificate or a proxy.
 
-You can answer in advance, for example for a proxy on another machine:
+A proxy on another machine cannot reach `127.0.0.1`. Give Signari an address that
+machine can reach with `-addr`, and name the proxy with `-trusted-proxies`:
 
 ```sh
-signari setup -tls proxy -trusted-proxies 10.0.0.5
+signari setup -tls proxy -addr 10.0.0.4:8080 -trusted-proxies 10.0.0.5
 ```
+
+In this example, `10.0.0.4` is this server's private address and `10.0.0.5` is the
+proxy's. The installer passes `--addr` on to setup as well.
 
 ### What it does
 
@@ -380,7 +398,8 @@ After a successful setup, you have:
 - the engine's settings, in `/etc/signari/signari.env`, or in
   `~/.config/signari/signari.env` when you did not run setup as root;
 - an instance whose issuer is the address you chose, with its first signing keys;
-- one organisation, with no people in it yet;
+- one organisation, with no people in it yet, whose id the summary's
+  `Organisation` line gives;
 - a one-time link for the first administrator, good for 72 hours.
 
 Signari is not running yet. Finish in this order: start it, put TLS or a proxy
@@ -535,8 +554,10 @@ What uninstall keeps stays listed in the manifest, so a later run can remove it.
 
 ## Next steps
 
-- [Your first application](first-application.md): register an application and
+- [A Go application](quickstart-go.md): register an application on this server and
   sign in to it.
+- [Your first application](first-application.md): the same with Docker on your own
+  computer, beside five other examples.
 - [How Signari works](how-signari-works.md): what an instance, an organisation
   and an application are.
 - [Configuration](configuration.md): every setting the engine reads.

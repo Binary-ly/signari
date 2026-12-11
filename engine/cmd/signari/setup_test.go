@@ -1135,6 +1135,28 @@ func TestARunningServiceIsToldToRestart(t *testing.T) {
 	}
 }
 
+// The summary names the organisation's id, the -org a quickstart's `signari client
+// create` asks for, on every run, the one after the owner is made included: before,
+// only the hint to make an owner carried it, and that went once there was one.
+func TestTheSummaryNamesTheOrganisation(t *testing.T) {
+	const org = "8eed37ed-0b5e-4c11-9d7a-2f2b8c1f0a11"
+	for _, owners := range []int{0, 1} {
+		var out bytes.Buffer
+		r := &setupRun{out: &out, a: setupAnswers{issuer: "https://id.example.com", email: "admin@example.com",
+			envFile: "/etc/signari/signari.env"}, adminID: "u1"}
+		r.db.orgID, r.db.owners = org, owners
+		r.printSummary()
+		if !strings.Contains(out.String(), "Organisation   "+org+", the -org") {
+			t.Errorf("with %d owners, the summary does not name the organisation:\n%s", owners, out.String())
+		}
+	}
+	var out bytes.Buffer
+	(&setupRun{out: &out, a: setupAnswers{envFile: "/etc/signari/signari.env"}}).printSummary()
+	if strings.Contains(out.String(), "Organisation") {
+		t.Errorf("a run that knows no organisation names one:\n%s", out.String())
+	}
+}
+
 func mustRead(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)

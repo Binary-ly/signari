@@ -1,0 +1,12 @@
+{
+  "issuer": "https://conformance.signari.dev",
+  "since": "2026-12-11T15:48:36Z",
+  "last": "2026-12-11T15:48:36Z",
+  "days": 0,
+  "ninety_days": false,
+  "probes": 1,
+  "failed": 0,
+  "uptime_percent": 100,
+  "incidents": [],
+  "not_probed": []
+}

@@ -210,6 +210,154 @@ jobs:
         working-directory: admin
         run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
+  # The console on Laravel Go (admin-go/): its six spikes and its screens walked end to
+  # end, as the console's own role against the engine's schema at head, with fixtures
+  # planted as the superuser. Laravel Go needs Go 1.27, which only this module declares.
+  console-go:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://signari_admin@localhost:5432/signari_console?sslmode=disable
+      CONSOLE_MAINTENANCE_URL: postgres://postgres@localhost:5432/signari_console?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: admin-go/go.mod
+          cache-dependency-path: admin-go/go.sum
+      - name: Engine schema at head
+        working-directory: engine
+        run: |
+          psql -h localhost -U postgres -c "CREATE DATABASE signari_console"
+          SIGNARI_DSN=postgres://postgres@localhost:5432/signari_console go run ./cmd/signari migrate bootstrap
+          SIGNARI_DSN=postgres://signari_engine@localhost:5432/signari_console go run ./cmd/signari migrate up
+      - name: Format
+        working-directory: admin-go
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Build and vet
+        working-directory: admin-go
+        # The parity tag builds tests/parity_screens_test.go, which needs the PHP console
+        # to run (scripts/parity-screens.sh) but must keep compiling without it.
+        run: |
+          go vet ./...
+          go vet -tags parity ./tests
+      - name: Test
+        working-directory: admin-go
+        run: go test -race -count=1 ./...
+
+  # The release gate's own tests, among them that release/v1.json names only CI jobs and
+  # steps that exist, so renaming one fails here rather than on release day.
+  v1check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - name: Vet and test
+        working-directory: tools/v1check
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -count=1 ./...
+
+  # The Admin API keeps what the last release promised (tools/apicompat): nothing a client
+  # sent is refused and nothing it read is gone. The older document is the last release
+  # tag's, read from git, so no file in a change can move what it is compared with.
+  api-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - name: Vet and test the checker
+        working-directory: tools/apicompat
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -count=1 ./...
+      - name: The Admin API keeps what the last release promised
+        run: |
+          base=$(git tag --merged HEAD --no-contains HEAD --sort=-v:refname 'v*' | head -1)
+          test -n "$base" || { echo "no release tag before this commit"; exit 1; }
+          echo "compared with $base"
+          git show "$base:docs/admin-openapi.json" > "$RUNNER_TEMP/base.json"
+          go -C tools/apicompat run . -base "$RUNNER_TEMP/base.json" -head ../../docs/admin-openapi.json
+      # config.schema.json is generated from the types signari plan decodes a file into
+      # (internal/config), so a file the last release's schema accepted and this one's
+      # refuses is a file this release would refuse.
+      - name: Configuration files the last release accepted are accepted
+        run: |
+          base=$(git tag --merged HEAD --no-contains HEAD --sort=-v:refname 'v*' | head -1)
+          echo "compared with $base"
+          git show "$base:docs/config.schema.json" > "$RUNNER_TEMP/config-base.json"
+          go -C tools/apicompat run . -input -base "$RUNNER_TEMP/config-base.json" -head ../../docs/config.schema.json
+      # The configuration, flow and policy files the last release's docs show, each read
+      # by this change as signari plan, flow test and policy test read them.
+      - name: Files the last release documented are read
+        run: |
+          base=$(git tag --merged HEAD --no-contains HEAD --sort=-v:refname 'v*' | head -1)
+          case "$base" in
+            v0.[0-3].*)
+              echo "$base's docs show a policy file with no tests, which no release reads; this check reads the docs of v0.4.0 and later"
+              exit 0 ;;
+          esac
+          echo "reading $base's docs"
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$base" docs | tar -x -C "$RUNNER_TEMP/base"
+          SIGNARI_DOCS_DIR="$RUNNER_TEMP/base/docs" go -C engine test -count=1 -run '^TestEveryFileTheDocsShowIsRead$' ./internal/docsync/
+
+  # Every earlier release upgraded to this change, and what it wrote read back
+  # (tools/upgradecheck): its signing keys still published, a refresh token it issued
+  # still refreshing, its person signing in with the same password, its application's
+  # secret and its admin token still accepted. Each release's binary is downloaded and
+  # checked against that release's SHA256SUMS.
+  upgrade:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - name: Vet the checker
+        working-directory: tools/upgradecheck
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+      - name: Build this change's binary
+        working-directory: engine
+        run: go build -o "$RUNNER_TEMP/signari" ./cmd/signari
+      - name: Upgrade from every earlier release and read the data back
+        working-directory: tools/upgradecheck
+        run: go run . -head "$RUNNER_TEMP/signari" -pg postgres://postgres@localhost:5432
+
   # The alert rules' PromQL, run. docsync's TestTheMonitoringNamesOnlyExportedSeries
   # holds their names and structure to what the engine exports; this evaluates every
   # alert against series that should fire it, and a healthy deployment's, which should

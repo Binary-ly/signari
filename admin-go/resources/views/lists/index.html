@@ -1,0 +1,123 @@
+{{template "layout" .}}
+
+{{define "title"}}<title>{{T .Title}} · Signari</title>{{end}}
+
+{{define "content"}}
+{{/* A secret the engine made, shown this once: the page is not kept, and nothing else holds it. */}}
+{{with .Revealed}}
+<div class="notice ok" role="status">
+  <strong>{{T .Notice}}</strong>
+  <p>{{T "Copy this now — it is stored only as a hash and cannot be shown again:"}}</p>
+  <p><code class="secret" dir="ltr">{{.Secret}}</code></p>
+</div>
+{{end}}
+<div class="page-head">
+  <div>
+    <h1>{{T .Title}}</h1>
+  </div>
+  {{if .Rows}}{{with .Toggle}}<a href="{{.}}" class="btn btn-quiet head-end">{{if $.Every}}{{T "Fewer columns"}}{{else}}{{T "More columns"}}{{end}}</a>{{end}}{{end}}
+  {{with .Header}}
+  <div class="head-acts">
+    {{range .}}
+    <button type="button" class="btn" popovertarget="{{.ID}}">{{T .Label}}</button>
+    {{template "modal" .}}
+    {{end}}
+  </div>
+  {{end}}
+</div>
+
+{{if .Toolbar}}
+<form class="toolbar" method="get" action="/{{.Key}}"{{if .Searchable}} role="search"{{end}}>
+  {{if .Searchable}}
+  <label class="sr" for="q">{{T "Search"}}</label>
+  <input class="field" type="search" id="q" name="q" value="{{.Search}}" placeholder="{{T "Search"}}">
+  {{end}}
+  {{range .Filters}}
+  {{if .Switch}}
+  <label class="check"><input type="checkbox" name="{{.Key}}" value="1"{{if .On}} checked{{end}}> {{T .Label}}</label>
+  {{else}}
+  <label class="pick"><span>{{T .Label}}</span>
+    <select class="field" name="{{.Key}}">
+      <option value="">{{T "All"}}</option>
+      {{range .Options}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{T .Label}}</option>{{end}}
+    </select>
+  </label>
+  {{end}}
+  {{end}}
+  {{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+  <div class="actions">
+    {{if .Narrowed}}<a class="btn btn-quiet" href="/{{.Key}}">{{T "Reset filters"}}</a>{{end}}
+    <button class="btn" type="submit">{{if .Searchable}}{{T "Search"}}{{else}}{{T "Apply filters"}}{{end}}</button>
+  </div>
+</form>
+{{end}}
+
+<div class="frame">
+{{if .Rows}}
+  <table class="list">
+    <thead>
+      <tr>
+      {{range .Columns}}
+        {{if .Sort}}
+        <th scope="col"{{if .Sort.Active}} aria-sort="{{if .Sort.Ascending}}ascending{{else}}descending{{end}}"{{end}}><a href="{{.Sort.Toggle}}" class="sort">{{T .Label}}{{if .Sort.Active}}<span aria-hidden="true">{{if .Sort.Ascending}} ↑{{else}} ↓{{end}}</span>{{end}}</a></th>
+        {{else}}
+        <th scope="col">{{T .Label}}</th>
+        {{end}}
+      {{end}}
+      {{if .Acts}}<th scope="col"><span class="sr">{{T "Actions"}}</span></th>{{end}}
+      </tr>
+    </thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+      {{range $c := .Cells}}
+        <td{{if eq .Kind "number"}} class="num"{{end}}{{with .Hint}} title="{{T .}}"{{end}}>
+          {{if eq .Kind "time"}}<time datetime="{{.Time}}" dir="ltr"{{with .Tone}} class="{{.}}"{{end}}>{{.When}}</time>
+          {{else if eq .Kind "bool"}}{{if .On}}{{with .Tone}}<span class="{{.}}">{{T "Yes"}}</span>{{else}}{{T "Yes"}}{{end}}{{else}}<span class="{{with .Tone}}{{.}}{{else}}faint{{end}}">{{T "No"}}</span>{{end}}
+          {{else if eq .Kind "badges"}}{{range .Head}}<span class="badge{{with $c.Tone}} {{.}}{{end}}"><bdi>{{if $c.Translate}}{{T .}}{{else}}{{.}}{{end}}</bdi></span> {{else}}<span class="faint">—</span>{{end}}
+          {{with .Tail}}<details class="more"><summary><span class="to-open">{{choice "Show :count more" $c.More}}</span><span class="to-close">{{choice "Show :count less" $c.More}}</span></summary>{{range .}}<span class="badge{{with $c.Tone}} {{.}}{{end}}"><bdi>{{if $c.Translate}}{{T .}}{{else}}{{.}}{{end}}</bdi></span> {{end}}</details>{{end}}
+          {{else if .Text}}<bdi{{with .Tone}} class="{{.}}"{{end}}{{with .Title}} title="{{.}}"{{end}}>{{if .Translate}}{{T .Text}}{{else}}{{.Text}}{{end}}</bdi>
+          {{else if .Missing}}<span class="faint">{{T .Missing}}</span>
+          {{else}}<span class="faint">—</span>{{end}}
+          {{with .Sub}}<span class="sub"><bdi>{{.}}</bdi></span>{{end}}
+          {{with .Plural}}<span class="sub">{{choice . $c.Count}}</span>{{end}}
+        </td>
+      {{end}}
+      {{if $.Acts}}
+        <td class="acts">
+        {{range .Actions}}
+          {{if .Page}}
+          <a class="act{{if eq .Color "danger"}} bad{{else if eq .Color "success"}} ok{{else if eq .Color "warning"}} warn{{else if eq .Color "gray"}} gray{{end}}" href="{{.Page}}">{{T .Label}}</a>
+          {{else}}
+          <button type="button" class="act{{if eq .Color "danger"}} bad{{else if eq .Color "success"}} ok{{else if eq .Color "warning"}} warn{{else if eq .Color "gray"}} gray{{end}}" popovertarget="{{.ID}}">{{T .Label}}</button>
+          {{template "modal" .}}
+          {{end}}
+        {{end}}
+        </td>
+      {{end}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+{{else}}
+  <div class="empty">
+    <h2>{{T .Empty}}</h2>
+    {{with .Detail}}<p>{{T .}}</p>{{end}}
+  </div>
+{{end}}
+</div>
+
+{{if or .Previous .Next}}
+<nav class="pager" aria-label="{{T "Pagination"}}">
+  <span>{{with .Previous}}<a class="btn btn-quiet" href="{{.}}" rel="prev">{{T "Previous"}}</a>{{end}}</span>
+  <span>{{with .Next}}<a class="btn btn-quiet" href="{{.}}" rel="next">{{T "Next"}}</a>{{end}}</span>
+</nav>
+{{end}}
+{{end}}
+
+{{define "modal"}}
+{{/* Filament's modal, as a popover: no script, and Escape or a click outside cancels it. */}}
+<div class="confirm" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
+{{template "lists.form" .}}
+</div>
+{{end}}

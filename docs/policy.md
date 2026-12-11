@@ -104,7 +104,6 @@ isolation tells you what it does.
 rule:
 
 ```yaml
-version: 1
 default: deny
 ```
 

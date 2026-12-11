@@ -189,8 +189,15 @@ anchored. It is fixed in **go1.26.10**.
 The release script refused to build until the toolchain moved. In November 2026 it
 refused again. On go1.26.10 it found **GO-2026-6859**, an
 HTTP/1 server crash through a header race in `http.MaxBytesReader`. That function
-bounds request bodies on two dozen paths here. It is fixed in **go1.26.11**, now
-the floor in each module's `go.mod` and in every build image.
+bounds request bodies on two dozen paths here. It is fixed in **go1.26.11**.
+
+In December 2026 it refused once more. On go1.26.11 it found five reachable from
+the HTTP client and server: **GO-2026-7037** and **GO-2026-7039**, memory
+exhaustion through media types and multipart headers; **GO-2026-7051** and
+**GO-2026-7052**, CPU exhaustion through IDNA processing and HTTP/2 trailers; and
+**GO-2026-7049**, an HTTP/2 connection made through an HTTPS proxy pooled under the
+target's name. They are fixed in **go1.26.12**, now the floor in each module's
+`go.mod` and in every build image, with `golang.org/x/net` v0.65.0.
 
 The Terraform provider had fifteen of its own, gRPC authorization bypass and
 memory exhaustion among them. They were fixed by the same toolchain and newer

@@ -128,6 +128,7 @@
     - [Every command](cli.md)
     - [Checking a deployment](doctor.md)
     - [Upgrading](upgrading.md)
+    - [Deprecations and what stays stable](deprecations.md)
     - [Backing up and restoring](runbook-backup-restore.md)
     - [Running several copies of Signari](high-availability.md)
     - [Connection pooling](connection-pooling.md)

@@ -1,0 +1,17 @@
+{{template "layout" .}}
+
+{{define "title"}}<title>{{T .Title}} · Signari</title>{{end}}
+
+{{define "content"}}
+{{/* An action whose choices are read from the engine for one row asks on a page of its own,
+     not in a modal on the list, so the list does not ask the engine once for each row. */}}
+<div class="page-head">
+  <div>
+    <h1>{{T .Title}}</h1>
+    <p><bdi>{{.Of}}</bdi></p>
+  </div>
+</div>
+<section class="confirm alone" aria-labelledby="{{.Action.ID}}-h">
+{{template "lists.form" .Action}}
+</section>
+{{end}}

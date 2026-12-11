@@ -1,0 +1,191 @@
+{
+  "release": "1.0",
+  "claims": [
+    {
+      "id": "G1.1",
+      "gate": "Stable",
+      "claim": "The Admin API is frozen as v1",
+      "proof": "admin-openapi.json is compared in CI with the last release's, read from its tag, and a change that would refuse a request it took or drop something it returned fails the build",
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "The Admin API keeps what the last release promised"}
+      ]
+    },
+    {
+      "id": "G1.2",
+      "gate": "Stable",
+      "claim": "Configuration files keep working within 1.x",
+      "proof": "config.schema.json, generated from the types signari plan reads, is compared in CI with the last release's, and a change that would refuse a file it accepted fails the build; and every configuration, flow and policy file the last release's docs show is read by the change",
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Configuration files the last release accepted are accepted"},
+        {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Files the last release documented are read"}
+      ]
+    },
+    {
+      "id": "G1.3",
+      "gate": "Stable",
+      "claim": "A deployment upgrades from every 0.x release",
+      "proof": "CI installs every earlier release from its published binary, writes data with it, upgrades to the release and reads the data back: signing keys, refresh tokens, passwords, application secrets and admin tokens",
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "upgrade", "step": "Upgrade from every earlier release and read the data back"}
+      ]
+    },
+    {
+      "id": "G1.4",
+      "gate": "Stable",
+      "claim": "Deprecations follow a published policy",
+      "proof": "A docs page lists what stays stable, what is deprecated, the warning it prints and the earliest release that removes it",
+      "evidence": [
+        {"kind": "document", "path": "docs/deprecations.md", "sha256": "8ab66916a3af69e53dbf170a6d4fef9e52c175153a5c78751abdd1bf47c74284"}
+      ]
+    },
+    {
+      "id": "G2.1",
+      "gate": "Correct",
+      "claim": "Signari is OpenID certified for every profile it implements",
+      "proof": "The OpenID Foundation lists Signari for Basic, Hybrid, Config, Dynamic, Form Post, RP-Initiated, Front- and Back-Channel Logout, FAPI 2.0 and OID4VCI",
+      "needs": ["the OpenID Foundation's listing of each profile"]
+    },
+    {
+      "id": "G2.2",
+      "gate": "Correct",
+      "claim": "SAML, LDAP, RADIUS and SCIM work with the software people run",
+      "proof": "An interoperability table in which every cell is a recorded run against a named product and version",
+      "needs": ["the interoperability table as one docs page, each cell linked to its recorded run"]
+    },
+    {
+      "id": "G2.3",
+      "gate": "Correct",
+      "claim": "The test suites prove something",
+      "proof": "The engine suite passes twice in a row and under the race detector against PostgreSQL, and mutation testing over the security packages keeps a recorded kill rate",
+      "evidence": [
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (second run, with coverage)" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (race detector)" }
+      ],
+      "needs": ["a standing mutation-testing score over the security packages"]
+    },
+    {
+      "id": "G2.4",
+      "gate": "Correct",
+      "claim": "Every documented behaviour has a test",
+      "proof": "The docs guards hold every command, setting and Admin API route to the docs in both directions, and every page's examples are run",
+      "evidence": [
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" }
+      ],
+      "needs": ["every docs page's examples run in CI"]
+    },
+    {
+      "id": "G3.1",
+      "gate": "Safe",
+      "claim": "An independent penetration test was passed",
+      "proof": "A report from a named firm, with every high and critical finding fixed and retested, and its summary published",
+      "needs": ["the published summary, recorded here by its SHA-256"]
+    },
+    {
+      "id": "G3.2",
+      "gate": "Safe",
+      "claim": "Signari is fuzzed continuously",
+      "proof": "Accepted into OSS-Fuzz and running, with no open crash older than 30 days",
+      "needs": ["acceptance into OSS-Fuzz"]
+    },
+    {
+      "id": "G3.3",
+      "gate": "Safe",
+      "claim": "Releases can be verified and rebuilt by anyone",
+      "proof": "Releases are signed and reproducible, carry SLSA level 3 provenance, and a second party has rebuilt one and got the same bytes",
+      "needs": ["SLSA level 3 provenance", "a second party's rebuild of a release, byte for byte"]
+    },
+    {
+      "id": "G3.4",
+      "gate": "Safe",
+      "claim": "OpenSSF Best Practices at gold",
+      "proof": "The project's Best Practices badge is at gold",
+      "evidence": [
+        { "kind": "page", "url": "https://www.bestpractices.dev/projects/16996.json", "contains": "\"badge_level\":\"gold\"" }
+      ]
+    },
+    {
+      "id": "G3.5",
+      "gate": "Safe",
+      "claim": "A vulnerability has been handled in the open",
+      "proof": "One report taken through SECURITY.md to a fixed release and a published advisory",
+      "evidence": [
+        {"kind": "page", "url": "https://github.com/Binary-ly/signari/security/advisories/GHSA-mh56-m9wc-3xgc", "contains": "Organisation-scoped Admin API tokens could erase people and read settings in other organisations"},
+        {"kind": "page", "url": "https://github.com/Binary-ly/signari/releases/tag/v0.2.2", "contains": "GHSA-mh56-m9wc-3xgc"}
+      ]
+    },
+    {
+      "id": "G4.1",
+      "gate": "Operable",
+      "claim": "Someone who has never seen Signari can install and use it",
+      "proof": "A person or an agent follows only signari.dev from an empty Linux server to a signed-in application, recorded",
+      "needs": ["the recorded run"]
+    },
+    {
+      "id": "G4.2",
+      "gate": "Operable",
+      "claim": "Backup and restore work",
+      "proof": "A scripted drill backs up, destroys, restores on a new host, refuses an old session and accepts a new one",
+      "needs": ["the drill as a CI job"]
+    },
+    {
+      "id": "G4.3",
+      "gate": "Operable",
+      "claim": "Signari stays available when a node fails",
+      "proof": "Three nodes behind a load balancer, one killed under load, and no failed sign-in beyond those in flight",
+      "needs": ["the kill test, recorded"]
+    },
+    {
+      "id": "G4.4",
+      "gate": "Operable",
+      "claim": "Signari runs in public",
+      "proof": "A public sign-in runs on Signari for 90 days with its uptime and incidents published",
+      "needs": ["a public deployment", "90 days of published uptime"]
+    },
+    {
+      "id": "G5.1",
+      "gate": "Ahead",
+      "claim": "A published capability table",
+      "proof": "One row per capability against each rival, each Signari cell linked to the test that shows it and each rival cell to their docs or code at a pinned version",
+      "needs": ["the capability table as one page"]
+    },
+    {
+      "id": "G5.2",
+      "gate": "Ahead",
+      "claim": "A published performance table",
+      "proof": "tools/bench runs against each rival's latest release on the same machine, five rounds with intervals, scripts published",
+      "needs": ["the performance table as one page, linked to its recorded runs"]
+    },
+    {
+      "id": "G5.3",
+      "gate": "Ahead",
+      "claim": "No row where Signari is behind and silent",
+      "proof": "Every cell where a rival is ahead is fixed, or stated on the page with the reason",
+      "needs": ["device-code polling, at about a third of the fastest rival's rate, fixed or stated with the reason", "every other performance cell checked the same way"]
+    },
+    {
+      "id": "G5.4",
+      "gate": "Ahead",
+      "claim": "The tables stay true",
+      "proof": "A scheduled job re-runs both tables against each rival's newest release every quarter and opens an issue for any row that flips",
+      "needs": ["the scheduled job"]
+    },
+    {
+      "id": "G6.1",
+      "gate": "Console",
+      "claim": "The console keeps the boundary",
+      "proof": "The console suite passes as signari_admin, never a superuser, and the engine's tenant-isolation tests pass",
+      "evidence": [
+        { "kind": "workflow", "workflow": "ci.yml", "job": "console", "step": "Test, with coverage" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" }
+      ]
+    },
+    {
+      "id": "G6.2",
+      "gate": "Console",
+      "claim": "The console's framework is stable",
+      "proof": "1.0 does not ship a console built on a framework below its own 1.0",
+      "needs": ["the console built on a 1.x framework, or 1.0 shipped with the current console"]
+    }
+  ]
+}

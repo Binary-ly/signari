@@ -1,0 +1,19 @@
+{{template "layout" .}}
+
+{{define "title"}}<title>{{T "Dashboard"}} · Signari</title>{{end}}
+
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{T "Dashboard"}}</h1>
+  </div>
+</div>
+
+<section class="frame account">
+  <div>
+    <h2>{{T "Welcome"}}</h2>
+    {{with operator}}<p class="muted"><bdi>{{.}}</bdi></p>{{end}}
+  </div>
+  <form method="post" action="/sign-out">{{csrfField}}<button class="btn btn-quiet" type="submit">{{T "Sign out"}}</button></form>
+</section>
+{{end}}

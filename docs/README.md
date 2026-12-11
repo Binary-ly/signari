@@ -37,6 +37,7 @@ and not on its page.
 | [Configuration as code](config-as-code.md) | `signari plan` and `apply`: clients, groups and providers from a file |
 | [Pinning a build to its schema](schema-pinning.md) | Pinning a release binary to the schema it was built for |
 | [Upgrading](upgrading.md) | Upgrading, rolling back, and which migrations the previous release may run against |
+| [Deprecations](deprecations.md) | What stays stable from one release to the next, how a part is retired, and what is retired today |
 | [Troubleshooting](troubleshooting.md) | What a refusal means, quoted as the server writes it, and what to do about it |
 | [Go](quickstart-go.md) | A Go application signing people in, standard library only, every check it must make itself |
 | [Express](quickstart-express.md) | An Express application signing people in with openid-client, the ID token's signature checked too |

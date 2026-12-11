@@ -194,7 +194,7 @@ Two older artefacts remain the basis the chart builds on:
 
 Every `FROM` in `engine/Dockerfile`, `operator/Dockerfile`, `admin/Dockerfile` and
 the quickstarts' `examples/*/Dockerfile` names its base by tag and digest. An
-example is `golang:1.26.11@sha256:9579…`. The digest is what gets pulled, and the
+example is `golang:1.26.12@sha256:5f24…`. The digest is what gets pulled, and the
 tag says what it is.
 
 A tag is whatever its registry says today. So a build from a bare tag can differ
@@ -206,7 +206,7 @@ one, read the digest of the index the tag names now, and put it in place of the
 old one:
 
 ```sh
-docker buildx imagetools inspect --format '{{json .Manifest}}' golang:1.26.11 | jq -r .digest
+docker buildx imagetools inspect --format '{{json .Manifest}}' golang:1.26.12 | jq -r .digest
 ```
 
 That is the multi-platform index, so the pin holds for every architecture the

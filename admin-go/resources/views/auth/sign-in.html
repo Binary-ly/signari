@@ -1,0 +1,26 @@
+{{template "lone" .}}
+
+{{define "title"}}<title>{{T "Sign in"}} · Signari</title>{{end}}
+
+{{define "card"}}
+{{/* Signing in through Signari, and below it the password form, which admits only the
+     break-glass account once Signari is configured, and any account of the console's own
+     until then, as the PHP console's login page does. */}}
+<h1>{{T "Sign in"}}</h1>
+{{with session "signari_error"}}<p class="alert" role="alert">{{.}}</p>{{end}}
+{{if .Configured}}
+<a class="btn btn-lg" href="/signari/redirect">{{T "Sign in with Signari"}}</a>
+<p class="muted">{{T "Or, when Signari itself is down, a break-glass account below."}}</p>
+{{end}}
+<form class="ask-form" method="post" action="/sign-in">{{csrfField}}
+  <div class="ask">
+    <label for="sign-in-email">{{T "Email address"}}</label>
+    <input class="field" type="email" name="email" id="sign-in-email" value="{{old "email"}}" autocomplete="username" required dir="ltr">
+  </div>
+  <div class="ask">
+    <label for="sign-in-password">{{T "Password"}}</label>
+    <input class="field" type="password" name="password" id="sign-in-password" autocomplete="current-password" required dir="ltr">
+  </div>
+  <button class="btn{{if .Configured}} btn-quiet{{end}}" type="submit">{{T "Sign in"}}</button>
+</form>
+{{end}}

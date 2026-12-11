@@ -4,8 +4,52 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
-## Unreleased
+## v0.4.0 — 2026-12-11
 
+v0.4.0 is about staying stable from one release to the next. It writes down what
+stays stable and how a part is retired, has CI hold every change to the last release,
+and moves Signari past five Go advisories and the console past five more. It has no
+migrations, so you can replace the binary in place. One change reaches applications
+without any setting: a back-channel logout notice goes to the address the application
+has when the notice is sent.
+
+- **A back-channel logout notice goes where the application takes notices when it is
+  sent.** A notice was sent to the address the application had when the notice was
+  queued, and it is retried for minutes, so an application that changed its
+  `backchannel_logout_uri` in that time kept being sent logout tokens at the address it
+  gave up. Now each attempt reads the application's address. A notice for an
+  application that has removed its address, or been deleted, is closed at once with
+  that reason in Logout delivery, where it was retried until it parked. Notices queued
+  by v0.3.0 are delivered the same way after the upgrade.
+- **A `one_of` branch with no condition can be written as its bare name**, `- password`,
+  as a stage can. It was refused with "expected a stage name or a mapping", and the
+  flow in [external factors](docs/external-factors.md) was written that way.
+- **What stays stable from one release to the next is written down.**
+  [Deprecations](docs/deprecations.md) lists what holds from one release to the next,
+  what does not, how a part is retired and what is retired today, which is nothing.
+- **CI holds each change to the last release.** On every push it compares the Admin
+  API's OpenAPI document, and `config.schema.json`, with the last release's, and fails
+  on a change that would refuse a request or a configuration file the release took, or
+  drop something it returned. It reads every configuration, flow and policy file the
+  docs show, and those of the last release's docs. It also installs every earlier
+  release from its published binary, writes a person, an application, a group, an
+  admin token and a sign-in with it, upgrades to the change, and checks that each
+  still works.
+- **Each release checks the claims Signari 1.0 will make.** `release/v1.json` lists
+  them with the evidence for each, and `tools/v1check` works out from that evidence
+  whether each one holds. The release workflow runs it before it signs anything.
+  Before v1.0 it reports the claims and holds nothing back; from v1.0, a release
+  whose claims do not all hold is not signed and gets no image.
+- The console is being rebuilt in Go, on Laravel Go, in `admin-go/`. It is not part
+  of the release: Compose and the Helm chart still run the PHP console in `admin/`.
+- **Built with Go 1.26.12 and `golang.org/x/net` v0.65.0**, past five Go advisories
+  reachable from Signari's HTTP client and server: GO-2026-7037, GO-2026-7039,
+  GO-2026-7051 and GO-2026-7052, CPU and memory exhaustion through media types,
+  multipart headers, IDNA processing and HTTP/2 trailers; and GO-2026-7049, an HTTP/2
+  connection made through an HTTPS proxy pooled under the target's name. Go 1.26.12 is
+  now the floor for building from source.
+- The console's `league/commonmark` is 2.10.12, past three advisories of denial of
+  service through regular expressions in Markdown parsing.
 - The console's Guzzle HTTP client is past the two advisories published against
   `guzzlehttp/guzzle` 8.6.0: response header lines that could be read as separate
   headers, and proxy credentials the stream handler could send to a tunnelled origin.

@@ -1,0 +1,10 @@
+{{template "lone" .}}
+
+{{define "title"}}<title>{{.Status}} · Signari</title>{{end}}
+
+{{define "card"}}
+<p class="status">{{.Status}}</p>
+{{/* A form that outlived its session, or was sent from another site, is refused 403 with Laravel Go's CSRF error (419 before v0.3.0), whose message is the one compared here: the page says what happened, as the PHP console's does. */}}
+<h1>{{if eq .Status 403}}{{if eq .Message "CSRF token mismatch."}}{{T "Page expired"}}{{else}}{{T "Forbidden"}}{{end}}{{else if eq .Status 404}}{{T "Page not found"}}{{else}}{{T "Something went wrong."}}{{end}}</h1>
+<a class="btn btn-quiet" href="/">{{T "Back to the console"}}</a>
+{{end}}

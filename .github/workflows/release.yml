@@ -23,6 +23,10 @@
 # v0.1.0, by starting this by hand with its tag. A dry run does everything but sign,
 # attach and push. The tag reaches the shell only through the TAG variable, never
 # interpolated into a command.
+#
+# Before any of that, from v1.0 on, every claim in release/v1.json must pass at the
+# tagged commit (tools/v1check). A release whose claims do not all pass is not signed
+# and gets no image. Before v1.0 the claims are reported and nothing is held back.
 name: release
 
 on:
@@ -46,7 +50,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Reads the CI runs at the tagged commit, so it needs the Actions API and nothing more.
+  claims:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - name: Every 1.0 claim passes at the tagged commit
+        run: |
+          set -o pipefail
+          status=0
+          go -C tools/v1check run . -root ../.. -repo "$GITHUB_REPOSITORY" -sha "$(git rev-parse HEAD)" \
+            | tee "$RUNNER_TEMP/claims.txt" || status=$?
+          { echo '```'; cat "$RUNNER_TEMP/claims.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # 2 is a claims file or a flag that is wrong, which no release gets past.
+          [ "$status" -ne 2 ] || exit 2
+          case "$TAG" in
+            v0.*) echo "$TAG is before 1.0: the claims are reported, not required" ;;
+            *) [ "$status" -eq 0 ] || { echo "::error::$TAG is not signed: not every claim in release/v1.json passes"; exit 1; } ;;
+          esac
+
   sign:
+    needs: claims
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

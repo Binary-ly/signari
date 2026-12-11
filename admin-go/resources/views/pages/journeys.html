@@ -1,0 +1,34 @@
+{{template "layout" .}}
+
+{{define "title"}}<title>{{T "Sign-in journeys"}} · Signari</title>{{end}}
+
+{{define "content"}}
+{{/* Every journey the organisation's sign-in can take, as the engine's walker of its flow
+     finds them, read-only, as the PHP page lists them: a section for each flow, under the
+     event it runs on, and a line for each path, its stages in order and the conditions it
+     is taken under. The stages and conditions are the engine's names, left to right on an
+     Arabic page too. */}}
+<div class="page-head">
+  <div>
+    <h1>{{T "Sign-in journeys"}}</h1>
+  </div>
+</div>
+<div class="sheet">
+  {{if .Says}}
+  <p>{{.Says}}</p>
+  {{else}}
+  {{if not .Journeys.Applied}}<p>{{T "This organisation has no flow of its own, so these are the built-in journeys."}}</p>{{end}}
+  {{range .Journeys.Flows}}
+  <section>
+    <h2><bdi>{{.Name}}</bdi></h2>
+    <p><bdi>{{.On}}</bdi></p>
+    <ul class="paths">
+      {{range .Paths}}
+      <li><bdi dir="ltr">{{join " → " .Stages}}</bdi>{{with .When}} <span class="muted">({{T "when"}} <bdi dir="ltr">{{join ", " .}}</bdi>)</span>{{end}}</li>
+      {{end}}
+    </ul>
+  </section>
+  {{end}}
+  {{end}}
+</div>
+{{end}}

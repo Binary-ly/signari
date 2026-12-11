@@ -1,0 +1,26 @@
+{{template "lone" .}}
+
+{{define "title"}}<title>{{T "Set up two-factor authentication"}} · Signari</title>{{end}}
+
+{{define "card"}}
+{{/* Setting up the authenticator app of an account that has none, at its first sign-in
+     and before it is signed in, as Filament's required set-up asks it: the image to scan,
+     the secret to type instead, and a code from the app to show it was set up. The
+     recovery codes come on the page that answers, once the code is right. */}}
+<h1>{{T "Set up two-factor authentication"}}</h1>
+<p class="muted">{{T "2FA adds an extra layer of security to your account by requiring a second form of verification when signing in."}}</p>
+{{with session "signari_error"}}<p class="alert" role="alert">{{.}}</p>{{end}}
+<p>{{T "Scan this QR code with your authenticator app:"}}</p>
+<div class="qr">{{.QR}}</div>
+<p>{{T "Or enter this code manually:"}}</p>
+<p><code class="secret" dir="ltr">{{.Secret}}</code></p>
+<form class="ask-form" method="post" action="/sign-in/enrol">{{csrfField}}
+  <div class="ask">
+    <label for="enrol-code">{{T "Enter the 6-digit code from the authenticator app"}}</label>
+    <input class="field" type="text" name="code" id="enrol-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required dir="ltr" aria-describedby="enrol-code-help">
+    <span class="help" id="enrol-code-help">{{T "You will need to enter the 6-digit code from your authenticator app each time you sign in or perform sensitive actions."}}</span>
+  </div>
+  <button class="btn" type="submit">{{T "Enable authenticator app"}}</button>
+</form>
+<form method="post" action="/sign-out">{{csrfField}}<button class="btn btn-quiet" type="submit">{{T "Cancel"}}</button></form>
+{{end}}

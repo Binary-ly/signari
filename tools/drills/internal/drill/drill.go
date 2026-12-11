@@ -54,13 +54,20 @@ type Deployment struct {
 	Work string
 	// Addr is where serve listens, and AdminAddr the Admin API.
 	Addr, AdminAddr string
+	// IssuerURL is the issuer when it is not Addr, as behind a load balancer.
+	IssuerURL string
 
 	// Set by Seed.
 	OrgID, UserID, Secret, AdminToken string
 }
 
 // Issuer is the plain-HTTP issuer the deployment is bootstrapped with and served at.
-func (d *Deployment) Issuer() string { return "http://" + d.Addr }
+func (d *Deployment) Issuer() string {
+	if d.IssuerURL != "" {
+		return d.IssuerURL
+	}
+	return "http://" + d.Addr
+}
 
 // Psql runs one statement on the server's postgres database as the superuser.
 func (d *Deployment) Psql(sql string) (string, error) {
@@ -198,9 +205,13 @@ type Server struct {
 	Log    string
 }
 
-// Serve starts bin serving the deployment, with the Admin API on AdminAddr, and waits for
-// discovery to answer.
+// Serve starts bin serving the deployment on Addr, with the Admin API on AdminAddr, and
+// waits for discovery to answer there, asked for by the issuer's host.
 func (d *Deployment) Serve(bin, name string, extra ...string) (*Server, error) {
+	iss, err := url.Parse(d.Issuer())
+	if err != nil {
+		return nil, err
+	}
 	log := filepath.Join(d.Work, d.DB+"-"+name+".log")
 	f, err := os.Create(log)
 	if err != nil {
@@ -223,7 +234,9 @@ func (d *Deployment) Serve(bin, name string, extra ...string) (*Server, error) {
 			return nil, fmt.Errorf("serve exited\n%s", Tail(log))
 		default:
 		}
-		resp, err := http.Get(d.Issuer() + "/.well-known/openid-configuration")
+		req, _ := http.NewRequest("GET", "http://"+d.Addr+"/.well-known/openid-configuration", nil)
+		req.Host = iss.Host
+		resp, err := http.DefaultClient.Do(req)
 		if err == nil {
 			resp.Body.Close()
 			if resp.StatusCode == 200 {
@@ -381,17 +394,22 @@ var (
 	titleRe  = regexp.MustCompile(`(?is)<title>(.*?)</title>`)
 )
 
-// SignIn runs the authorization-code flow with PKCE as the person, with a cookie jar as a
-// browser has, and checks the ID token's signature against keys, and its issuer, nonce,
-// email and audience.
+// SignIn runs the authorization-code flow with PKCE as the seeded person, with a cookie jar
+// as a browser has, and checks the ID token's signature against keys, and its issuer,
+// nonce, email and audience.
 func (d *Deployment) SignIn(keys map[string]crypto.PublicKey) (Session, error) {
+	return d.SignInAs(keys, Email)
+}
+
+// SignInAs is SignIn as another person with the seeded password.
+func (d *Deployment) SignInAs(keys map[string]crypto.PublicKey, email string) (Session, error) {
 	jar, _ := cookiejar.New(nil)
 	none := Session{Jar: jar}
 	disc, err := d.Discovery()
 	if err != nil {
 		return none, err
 	}
-	hc := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	hc := &http.Client{Jar: jar, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	verifier := RandText()
 	sum := sha256.Sum256([]byte(verifier))
 	state, nonce := RandText(), RandText()
@@ -431,7 +449,7 @@ func (d *Deployment) SignIn(keys map[string]crypto.PublicKey) (Session, error) {
 				if back.Query().Get("state") != state {
 					return none, errors.New("the sign-in returned another state")
 				}
-				tok, err := d.redeem(disc.TokenEndpoint, back.Query().Get("code"), verifier, nonce, keys)
+				tok, err := d.redeem(disc.TokenEndpoint, back.Query().Get("code"), verifier, nonce, email, keys)
 				return Session{Jar: jar, Tokens: tok}, err
 			}
 			next, method = resolve(next, loc), "GET"
@@ -447,7 +465,7 @@ func (d *Deployment) SignIn(keys map[string]crypto.PublicKey) (Session, error) {
 		if !ok {
 			return none, fmt.Errorf("a page with no password form: %s", title(page))
 		}
-		form.Set("username", Email)
+		form.Set("username", email)
 		form.Set("password", Password)
 		next, method, body, posted = resolve(next, action), "POST", form, true
 	}
@@ -518,7 +536,7 @@ func resolve(base, ref string) string {
 	return b.ResolveReference(r).String()
 }
 
-func (d *Deployment) redeem(endpoint, code, verifier, nonce string, keys map[string]crypto.PublicKey) (Tokens, error) {
+func (d *Deployment) redeem(endpoint, code, verifier, nonce, email string, keys map[string]crypto.PublicKey) (Tokens, error) {
 	tok, err := d.Token(endpoint, url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
@@ -532,7 +550,7 @@ func (d *Deployment) redeem(endpoint, code, verifier, nonce string, keys map[str
 	if err != nil {
 		return tok, fmt.Errorf("the ID token: %w", err)
 	}
-	if claims["iss"] != d.Issuer() || claims["nonce"] != nonce || claims["email"] != Email {
+	if claims["iss"] != d.Issuer() || claims["nonce"] != nonce || claims["email"] != email {
 		return tok, fmt.Errorf("the ID token says iss %v, nonce %v, email %v", claims["iss"], claims["nonce"], claims["email"])
 	}
 	if aud, ok := claims["aud"].(string); ok && aud != ClientID {
@@ -666,10 +684,11 @@ func Fetch(u string) ([]byte, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("%s: %s", u, resp.Status)
+		return nil, fmt.Errorf("%s: %s %s", u, resp.Status, title(body))
 	}
-	return io.ReadAll(resp.Body)
+	return body, err
 }
 
 // Sha is the hex SHA-256 of b.

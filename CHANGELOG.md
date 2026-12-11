@@ -16,6 +16,11 @@ and its entry says how.
   database up with the root key, signs them out everywhere, destroys the deployment,
   restores it on a second PostgreSQL server and checks that the ended session is refused
   after `restore finalize` while a new sign-in works.
+- **CI kills a copy of Signari while people sign in.** It runs three copies on one
+  database behind a load balancer, has six people sign in through it again and again,
+  kills one with `SIGKILL`, and fails if any sign-in fails without a request in flight
+  on that copy. [Running several copies](docs/high-availability.md#when-a-copy-dies)
+  now says what a copy's death costs and what the load balancer must do.
 
 ## v0.4.0 — 2026-12-11
 

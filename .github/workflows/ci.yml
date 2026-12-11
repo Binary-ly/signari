@@ -410,6 +410,35 @@ jobs:
           -pg postgres://postgres@localhost:5432 -restore-pg postgres://postgres@localhost:5433
           -pgbin /usr/lib/postgresql/17/bin
 
+  # Three copies of this change on one database behind a balancer that checks /readyz
+  # and sends a refused connection to another copy (tools/drills/cmd/failoverdrill). Six
+  # people sign in through it again and again, and one copy is killed with SIGKILL: no
+  # sign-in may fail except one with a request in flight on that copy when it died.
+  failover:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - name: Build this change's binary
+        working-directory: engine
+        run: go build -o "$RUNNER_TEMP/signari" ./cmd/signari
+      - name: Kill one of three copies while people sign in
+        working-directory: tools/drills
+        run: go run ./cmd/failoverdrill -head "$RUNNER_TEMP/signari" -pg postgres://postgres@localhost:5432
+
   # The alert rules' PromQL, run. docsync's TestTheMonitoringNamesOnlyExportedSeries
   # holds their names and structure to what the engine exports; this evaluates every
   # alert against series that should fire it, and a healthy deployment's, which should

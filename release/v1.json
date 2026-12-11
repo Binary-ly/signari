@@ -135,7 +135,9 @@
       "gate": "Operable",
       "claim": "Signari stays available when a node fails",
       "proof": "Three nodes behind a load balancer, one killed under load, and no failed sign-in beyond those in flight",
-      "needs": ["the kill test, recorded"]
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "failover", "step": "Kill one of three copies while people sign in"}
+      ]
     },
     {
       "id": "G4.4",

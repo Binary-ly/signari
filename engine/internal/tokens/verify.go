@@ -141,6 +141,17 @@ func VerifyIDTokenAudience(set *keys.Set, issuer, raw string) (string, error) {
 // for. Past its expiry is no matter, for the reason above: it is a statement of who, and
 // an ID token long expired is the usual one a client has to hand.
 func VerifyIDTokenHint(set *keys.Set, issuer, raw string) (subject, audience string, err error) {
+	c, err := VerifyIDTokenHintClaims(set, issuer, raw)
+	if err != nil {
+		return "", "", err
+	}
+	return c.Subject, c.Audience, nil
+}
+
+// VerifyIDTokenHintClaims is VerifyIDTokenHint for a caller that needs more of the
+// token than who and for whom: the end-session endpoint reads its sid, to tell whether
+// the hint is for a session the browser holds.
+func VerifyIDTokenHintClaims(set *keys.Set, issuer, raw string) (*IDTokenClaims, error) {
 	// Through the SHARED verifier, which is the whole point of there being one.
 	//
 	// This function used to hand-roll its own copy of the header hardening, and
@@ -160,16 +171,16 @@ func VerifyIDTokenHint(set *keys.Set, issuer, raw string) (subject, audience str
 	// the tests went through code that did not use it.
 	payload, err := verifiedPayload(set, raw, TypIDToken)
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
 	var c IDTokenClaims
 	if err := json.Unmarshal(payload, &c); err != nil {
-		return "", "", fmt.Errorf("%w: malformed claims", ErrInvalidToken)
+		return nil, fmt.Errorf("%w: malformed claims", ErrInvalidToken)
 	}
 	if c.Issuer != issuer {
-		return "", "", fmt.Errorf("%w: wrong issuer", ErrInvalidToken)
+		return nil, fmt.Errorf("%w: wrong issuer", ErrInvalidToken)
 	}
-	return c.Subject, c.Audience, nil
+	return &c, nil
 }
 
 // VerifyIDToken verifies an ID token that is being spent, so unlike a hint it has to be

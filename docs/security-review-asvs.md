@@ -181,8 +181,11 @@ is true:
 
 - The request is a `POST` carrying a valid cross-site request forgery (CSRF)
   token, so the person confirmed.
-- It carries an `id_token_hint` that **verifies**. An application asked for the
-  sign-out, which the specification accepts in place of asking the person.
+- It carries an `id_token_hint` that **verifies** and is for a session this
+  browser holds, from the application any `client_id` names, returning, if
+  anywhere, to an address that application registered. That is what the
+  specification accepts in place of asking the person.
+  `TestOnlyAHintForThisBrowsersSessionSignsOutWithoutAsking` checks each part.
 - There is no session cookie at all, so there is nothing to end.
 
 Otherwise a confirmation page is rendered, and nothing is terminated.

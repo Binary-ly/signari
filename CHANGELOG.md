@@ -6,6 +6,16 @@ and its entry says how.
 
 ## Unreleased
 
+- **A sign-out asks first unless its `id_token_hint` is for this browser's session.**
+  Any `id_token_hint` that Signari had signed let an application's sign-out skip the
+  "Sign out?" question, whichever session it came from. Sent with a
+  `post_logout_redirect_uri` that was not registered, or a registered one with a query
+  added, it signed the person out without asking and left them at a signed-out page.
+  OpenID's RP-Initiated Logout requires the question then, and the OpenID Foundation's
+  certification review found it missing. Now the question is skipped only for a hint
+  that Signari signed for a session this browser holds, whose application matches any
+  `client_id`, returning only to an address that application registered.
+  [Signing out](docs/logout.md#when-signari-asks-first) lists the conditions.
 - **The security packages' tests are held to a mutation score.** For eight packages,
   including client authentication, DPoP, tokens, MFA and outbound requests, CI changes
   one operator at a time and runs the package's tests against each change. It fails when

@@ -196,8 +196,17 @@ func (s *Step) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// UnmarshalYAML exists on Branch only to reject unknown keys. See checkKeys.
+// UnmarshalYAML accepts a bare stage name, as Step does, and rejects unknown keys
+// (see checkKeys). A branch named bare has no condition, so it can only be the last.
 func (b *Branch) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		var name string
+		if err := n.Decode(&name); err != nil {
+			return err
+		}
+		b.Stage = StageName(name)
+		return nil
+	}
 	if err := checkKeys(n, "stage", "when", "provider", "factor"); err != nil {
 		return err
 	}

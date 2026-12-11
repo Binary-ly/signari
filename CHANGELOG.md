@@ -14,6 +14,9 @@ and its entry says how.
   application that has removed its address, or been deleted, is closed at once with
   that reason in Logout delivery, where it was retried until it parked. Notices queued
   by v0.3.0 are delivered the same way after the upgrade.
+- **A `one_of` branch with no condition can be written as its bare name**, `- password`,
+  as a stage can. It was refused with "expected a stage name or a mapping", and the
+  flow in [external factors](docs/external-factors.md) was written that way.
 - The console's Guzzle HTTP client is past the two advisories published against
   `guzzlehttp/guzzle` 8.6.0: response header lines that could be read as separate
   headers, and proxy credentials the stream handler could send to a tunnelled origin.

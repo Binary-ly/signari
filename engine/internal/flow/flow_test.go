@@ -85,6 +85,49 @@ flows:
 	}
 }
 
+// A one_of branch takes the same bare spelling as a step, as a reader writing
+// `- password` under one_of expects. It has no condition, so it is the default, and a
+// bare branch before the end is refused as any default there is.
+func TestABareStageNameIsABranch(t *testing.T) {
+	f := mustParse(t, `
+version: 1
+flows:
+  - name: terse
+    on: authentication
+    stages:
+      - one_of:
+          - {stage: passkey, when: user_has_passkey}
+          - password
+      - session
+    tests:
+      - name: without a passkey
+        given: {}
+        expect: [password, session]
+      - name: with one
+        given: {user_has_passkey: true}
+        expect: [passkey, session]
+`)
+	fl, _ := f.Flow("terse")
+	if b := fl.Stages[0].OneOf[1]; b.Stage != StagePassword || b.When != "" {
+		t.Fatalf("a bare name did not become an unconditional branch: %+v", b)
+	}
+	parseErr(t, `
+version: 1
+flows:
+  - name: bad
+    on: authentication
+    stages:
+      - one_of:
+          - password
+          - {stage: passkey, when: user_has_passkey}
+      - session
+    tests:
+      - name: x
+        given: {}
+        expect: [password, session]
+`, "can never run")
+}
+
 // TestTheFilesOwnTestsAreRun is the property the whole design rests on.
 func TestTheFilesOwnTestsAreRun(t *testing.T) {
 	parseErr(t, `

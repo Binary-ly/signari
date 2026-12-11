@@ -447,7 +447,8 @@ A group of branches, of which exactly one runs, is written like this:
 
 Exactly one branch runs: the first whose condition holds, and the last branch has
 no condition, so there is always one. **The last branch must be the default**,
-so that the group always has a branch to run.
+so that the group always has a branch to run. A branch with no condition can be
+written as its bare name, `- password`, as a stage can.
 
 Written instead as two conditional stages:
 

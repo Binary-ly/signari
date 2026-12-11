@@ -98,6 +98,63 @@ func TestAProfileAddsToWhatARequestObjectIsHeldTo(t *testing.T) {
 	}
 }
 
+// RFC 9101 §6.3 and §10.2: a request object is the client's, for this server, and
+// current. Each claim below is the one thing wrong with an otherwise good object.
+func TestARequestObjectIsTheClientsForThisServerAndCurrent(t *testing.T) {
+	k := newKey(t, "k1")
+	now := time.Unix(1_800_000_000, 0)
+	limit := int64(MaxRequestObjectLifetime / time.Second)
+	verify := func(extra map[string]any) error {
+		t.Helper()
+		claims := map[string]any{"iss": "app", "aud": "https://id.test", "client_id": "app", "scope": "openid",
+			"nbf": now.Unix(), "exp": now.Add(time.Minute).Unix()}
+		for name, value := range extra {
+			if value == nil {
+				delete(claims, name)
+				continue
+			}
+			claims[name] = value
+		}
+		_, err := VerifyRequestObject(signObject(t, k.priv, claims), "app", k.jwks(t),
+			[]string{"https://id.test"}, now, RequestObjectRules{})
+		return err
+	}
+	for name, extra := range map[string]map[string]any{
+		"as it is":                           nil,
+		"for this server among others":       {"aud": []string{"https://other.test", "https://id.test"}},
+		"good for exactly the limit":         {"exp": now.Unix() + limit},
+		"expiring this second":               {"exp": now.Unix()},
+		"no nbf, good for exactly the limit": {"nbf": nil, "exp": now.Unix() + limit},
+	} {
+		if err := verify(extra); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		extra map[string]any
+		says  string
+	}{
+		"for another server":         {map[string]any{"aud": "https://other.test"}, "audience"},
+		"for other servers":          {map[string]any{"aud": []string{"https://other.test"}}, "audience"},
+		"with no audience":           {map[string]any{"aud": nil}, "audience"},
+		"another client's":           {map[string]any{"client_id": "other"}, "client_id"},
+		"issued by another client":   {map[string]any{"iss": "other"}, "iss"},
+		"expired":                    {map[string]any{"exp": now.Unix() - 1}, "expired"},
+		"good for a second too long": {map[string]any{"exp": now.Unix() + limit + 1}, "over the"},
+		"not valid yet":              {map[string]any{"nbf": now.Add(MaxClockSkew).Unix() + 1}, "not valid until"},
+		"carrying a request":         {map[string]any{"request": "x"}, "may not contain request"},
+		"carrying a request_uri":     {map[string]any{"request_uri": "x"}, "may not contain request_uri"},
+	} {
+		if err := verify(tc.extra); err == nil || !strings.Contains(err.Error(), tc.says) {
+			t.Errorf("%s: %v, want an error saying %q", name, err, tc.says)
+		}
+	}
+	// The size limit is the largest allowed.
+	if _, err := VerifyRequestObject(strings.Repeat("x", maxRequestObjectBytes), "app", k.jwks(t), nil, now, RequestObjectRules{}); err == nil || strings.Contains(err.Error(), "over the limit") {
+		t.Errorf("an object of exactly the size limit was refused for its size: %v", err)
+	}
+}
+
 func TestARequestObjectBecomesItsParameters(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

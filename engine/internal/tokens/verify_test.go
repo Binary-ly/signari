@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -283,6 +284,10 @@ func TestRequiredClaimsAreEnforced(t *testing.T) {
 	for name, mutate := range map[string]func(*AccessTokenClaims){
 		"no subject": func(c *AccessTokenClaims) { c.Subject = "" },
 		"no jti":     func(c *AccessTokenClaims) { c.JTI = "" },
+		"no exp":     func(c *AccessTokenClaims) { c.Expiry = 0 },
+		"no iat":     func(c *AccessTokenClaims) { c.IssuedAt = 0 },
+		// Issued past the leeway ahead of now: a clock that far out is not skew.
+		"issued in the future": func(c *AccessTokenClaims) { c.IssuedAt = time.Now().Add(2 * Leeway).Unix() },
 	} {
 		c := validClaims()
 		mutate(&c)
@@ -290,6 +295,80 @@ func TestRequiredClaimsAreEnforced(t *testing.T) {
 		if _, err := VerifyAccessToken(set, testIssuer, raw); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// An ID token being spent, as one exchanged for an identity assertion is, must be
+// ours, whole and in date. Each case is one thing wrong with a good one.
+func TestAnIDTokenBeingSpentIsOursWholeAndInDate(t *testing.T) {
+	set, key := testSet(t)
+	now := time.Now()
+	sign := func(change func(*IDTokenClaims)) string {
+		t.Helper()
+		c := IDTokenClaims{Issuer: testIssuer, Subject: "user-1", Audience: "webapp",
+			Expiry: now.Add(5 * time.Minute).Unix(), IssuedAt: now.Unix()}
+		change(&c)
+		raw, err := NewSigner(key).SignJSON(c, TypIDToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	issuers := []string{"https://old.example.test", testIssuer}
+	if c, err := VerifyIDToken(set, issuers, sign(func(*IDTokenClaims) {}), now); err != nil || c.Subject != "user-1" {
+		t.Fatalf("a good ID token: %v, %v", c, err)
+	}
+	// Inside the leeway after exp is still in date.
+	if _, err := VerifyIDToken(set, issuers, sign(func(c *IDTokenClaims) { c.Expiry = now.Add(-Leeway / 2).Unix() }), now); err != nil {
+		t.Errorf("an ID token inside the leeway: %v", err)
+	}
+	for name, change := range map[string]func(*IDTokenClaims){
+		"another issuer's": func(c *IDTokenClaims) { c.Issuer = "https://evil.test" },
+		"with no subject":  func(c *IDTokenClaims) { c.Subject = "" },
+		"with no audience": func(c *IDTokenClaims) { c.Audience = "" },
+		"with no exp":      func(c *IDTokenClaims) { c.Expiry = 0 },
+		"expired":          func(c *IDTokenClaims) { c.Expiry = now.Add(-2 * Leeway).Unix() },
+	} {
+		if _, err := VerifyIDToken(set, issuers, sign(change), now); !errors.Is(err, ErrInvalidToken) {
+			t.Errorf("an ID token %s: %v", name, err)
+		}
+	}
+	// An access token, with the same signer, is not an ID token.
+	at, _ := NewSigner(key).SignJSON(validClaims(), TypAccessToken)
+	if _, err := VerifyIDToken(set, issuers, at, now); err == nil {
+		t.Error("an access token was spent as an ID token")
+	}
+}
+
+// VerifyTypedJSON decodes a token of the type named, from an issuer in the list; an
+// empty issuer in the list is not a wildcard.
+func TestATypedTokenIsDecodedOnlyFromAnIssuerListed(t *testing.T) {
+	set, key := testSet(t)
+	raw, err := NewSigner(key).SignJSON(map[string]any{"iss": testIssuer, "n": 7}, "pending+jwt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		N int `json:"n"`
+	}
+	if err := VerifyTypedJSON(set, []string{"", testIssuer}, raw, "pending+jwt", &got); err != nil || got.N != 7 {
+		t.Fatalf("a token of the type named: %v, n = %d", err, got.N)
+	}
+	for name, tc := range map[string]struct {
+		issuers []string
+		typ     string
+	}{
+		"from an issuer not listed": {[]string{"https://other.test"}, "pending+jwt"},
+		"with only an empty issuer": {[]string{""}, "pending+jwt"},
+		"of another type":           {[]string{testIssuer}, TypAccessToken},
+	} {
+		if err := VerifyTypedJSON(set, tc.issuers, raw, tc.typ, &got); !errors.Is(err, ErrInvalidToken) {
+			t.Errorf("a token %s: %v", name, err)
+		}
+	}
+	empty, _ := NewSigner(key).SignJSON(map[string]any{"n": 1}, "pending+jwt")
+	if err := VerifyTypedJSON(set, []string{""}, empty, "pending+jwt", &got); err == nil {
+		t.Error("a token with no issuer matched an empty one in the list")
 	}
 }
 

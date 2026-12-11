@@ -56,6 +56,18 @@ Open it against `main`, one focused change per pull request. It is ready when:
   The console's suite runs from `admin/` with `composer test`, also against PostgreSQL.
   A fix comes with a test that fails without it.
 
+  CI also checks that the security packages' tests notice small changes to their
+  code. `tools/mutate` turns one operator at a time, such as `==` into `!=` or `&&`
+  into `||`, and runs the package's tests against each change. It fails when a
+  package's tests catch fewer of these changes, or run less of the package, than
+  [tools/mutate/baseline.json](tools/mutate/baseline.json) records. It lists each change
+  the tests missed, with its file and line. You can run it yourself from
+  `tools/mutate`:
+
+  ```sh
+  go run . -module ../../engine -baseline baseline.json
+  ```
+
 - **The documentation moves with the code.** A new or changed command, setting or Admin
   API route belongs on [docs/cli.md](docs/cli.md),
   [docs/configuration.md](docs/configuration.md) or

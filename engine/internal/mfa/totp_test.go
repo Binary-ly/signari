@@ -82,6 +82,29 @@ func TestHOTPVectors(t *testing.T) {
 	if _, err := def.VerifyHOTP(secret, want[9], 2, 3); err == nil {
 		t.Error("a code seven ahead was accepted with a look-ahead of three")
 	}
+	// The look-ahead's last step is inside it.
+	if got, err := def.VerifyHOTP(secret, want[5], 2, 3); err != nil || got != 5 {
+		t.Errorf("a code exactly three ahead with a look-ahead of three: %d, %v", got, err)
+	}
+	// A token registered from its first codes is checked from -1, before the first
+	// press, so its counter-0 code is accepted.
+	if got, err := def.VerifyHOTP(secret, want[0], -1, 3); err != nil || got != 0 {
+		t.Errorf("a new token's first code: %d, %v", got, err)
+	}
+}
+
+// A period or a digit count that is not set is the default, not zero.
+func TestUnsetParametersAreTheDefaults(t *testing.T) {
+	at := time.Unix(1_800_000_000, 0)
+	if got, want := Counter(at, 0), Counter(at, DefaultPeriod); got != want {
+		t.Errorf("Counter with no period is %d, want the default's %d", got, want)
+	}
+	if got := Counter(at, time.Second); got != at.Unix() {
+		t.Errorf("Counter with a one-second period is %d, want %d", got, at.Unix())
+	}
+	if !Plausible("123456", 0) || Plausible("1234567", 0) {
+		t.Error("Plausible with no digit count is not the default's six")
+	}
 }
 
 // A leading zero is part of the code. Trimming it is a classic bug that fails
@@ -228,9 +251,16 @@ func TestSecretDecodingIsForgiving(t *testing.T) {
 			t.Errorf("%q decoded to the wrong bytes", variant)
 		}
 	}
-	// But a secret too short to be safe is refused rather than quietly used.
+	// But a secret too short to be safe is refused rather than quietly used. Ten
+	// bytes, 80 bits, is the shortest taken.
 	if _, err := DecodeSecret("AAAA"); err == nil {
 		t.Error("a 2-byte secret was accepted")
+	}
+	if got, err := DecodeSecret(b32.EncodeToString(make([]byte, 10))); err != nil || len(got) != 10 {
+		t.Errorf("a 10-byte secret: %d bytes, %v", len(got), err)
+	}
+	if _, err := DecodeSecret(b32.EncodeToString(make([]byte, 9))); err == nil {
+		t.Error("a 9-byte secret was accepted")
 	}
 }
 

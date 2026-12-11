@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -109,6 +110,10 @@ func TestAnUnreferencedDisclosureIsRejected(t *testing.T) {
 	if rerr == nil {
 		t.Fatalf("a disclosure the credential never referenced was accepted, "+
 			"yielding %v", got)
+	}
+	// The refusal names the one that was not referenced, and only that one.
+	if msg := rerr.Error(); !strings.Contains(msg, "1 disclosure(s)") || !strings.Contains(msg, "is_admin") || strings.Contains(msg, "given_name") {
+		t.Errorf("the refusal says %q, want it to name is_admin alone", msg)
 	}
 }
 
@@ -233,6 +238,33 @@ func TestAnObjectDisclosureIsNotAcceptedForAnArrayItem(t *testing.T) {
 	}
 	if _, err := Reconstruct(payload, []string{obj}); err == nil {
 		t.Fatal("a three-element object disclosure was accepted for an array item")
+	}
+}
+
+// An array nothing in is disclosable comes back as it went in, whatever its items
+// are: values, objects of one key or more, and arrays.
+func TestAPlainArrayComesBackAsItWentIn(t *testing.T) {
+	tags := []any{"a", float64(2), map[string]any{"k": "v"}, map[string]any{"k": "v", "j": "w"}, []any{"x", "y"}}
+	got, err := Reconstruct(map[string]any{"iss": "https://issuer.test", "tags": tags}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got["tags"], tags) {
+		t.Errorf("tags came back as %#v, want %#v", got["tags"], tags)
+	}
+}
+
+// §4.2.4.2: an array item is a digest only when `...` is its one key. One with a
+// second key beside it is an ordinary object, so the disclosure it seems to name is
+// referenced by nothing and refused.
+func TestAnArrayItemWithMoreThanTheDigestIsNotADigest(t *testing.T) {
+	a := handArrayDisclosure(t, "salt-value-aaaaaaaaaaaaaaaaaaaaaa", "GB")
+	payload := map[string]any{
+		"iss":           "https://issuer.test",
+		"nationalities": []any{map[string]any{"...": DigestOf(a), "note": "x"}},
+	}
+	if got, err := Reconstruct(payload, []string{a}); err == nil {
+		t.Fatalf("an item with a key beside `...` was read as a digest: %v", got)
 	}
 }
 

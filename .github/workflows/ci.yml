@@ -439,6 +439,26 @@ jobs:
         working-directory: tools/drills
         run: go run ./cmd/failoverdrill -head "$RUNNER_TEMP/signari" -pg postgres://postgres@localhost:5432
 
+  # How much of the security packages' logic their tests hold: tools/mutate turns one
+  # operator at a time (== and !=, < and >=, && and ||, a dropped !) and runs the
+  # package's tests against it. The job fails when a package's tests catch a smaller
+  # share of those changes, or run less of the package, than tools/mutate/baseline.json
+  # records for it.
+  mutation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - name: Test the mutation tool
+        working-directory: tools/mutate
+        run: test -z "$(gofmt -l .)" && go vet ./... && go test -count=1 ./...
+      - name: Mutation score of the security packages
+        working-directory: tools/mutate
+        run: go run . -module ../../engine -baseline baseline.json -j 4
+
   # The alert rules' PromQL, run. docsync's TestTheMonitoringNamesOnlyExportedSeries
   # holds their names and structure to what the engine exports; this evaluates every
   # alert against series that should fire it, and a healthy deployment's, which should

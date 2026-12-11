@@ -44,6 +44,24 @@ func TestEveryInstantInAPeriodRoundsToOneValue(t *testing.T) {
 // impossible rather than unlikely. This checks the bound holds across the range
 // where the period changes -- around eight minutes, eight hours and eight days,
 // which is where an off-by-one in the selection would show.
+// The period is the coarsest that fits eight times into the lifetime, so a lifetime
+// of exactly eight periods gets that period, not the next finer one; with no
+// lifetime, nothing expires and a day is used.
+func TestThePeriodIsTheCoarsestTheLifetimeAffords(t *testing.T) {
+	for lifetime, want := range map[time.Duration]time.Duration{
+		0:                  24 * time.Hour,
+		-time.Hour:         24 * time.Hour,
+		8 * 24 * time.Hour: 24 * time.Hour,
+		8*24*time.Hour - 1: time.Hour,
+		8 * time.Hour:      time.Hour,
+		8 * time.Minute:    time.Minute,
+	} {
+		if got := periodFor(lifetime); got != want {
+			t.Errorf("periodFor(%s) = %s, want %s", lifetime, got, want)
+		}
+	}
+}
+
 func TestARoundedCredentialIsNeverBornExpiredAndNeverOutlivesItsLifetime(t *testing.T) {
 	lifetimes := []time.Duration{
 		time.Minute, 8 * time.Minute, 10 * time.Minute, time.Hour,

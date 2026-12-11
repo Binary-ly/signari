@@ -60,9 +60,9 @@
       "evidence": [
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (second run, with coverage)" },
-        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (race detector)" }
-      ],
-      "needs": ["a standing mutation-testing score over the security packages"]
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (race detector)" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "mutation", "step": "Mutation score of the security packages" }
+      ]
     },
     {
       "id": "G2.4",

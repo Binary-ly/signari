@@ -55,6 +55,43 @@ func TestAMappedClaimCannotOverwriteAProtocolClaim(t *testing.T) {
 	}
 }
 
+// An access token's protocol claims are all closed to a mapped claim, including the
+// ones this token leaves out: a bearer token omits `cnf` and `act`, and a mapped one
+// would make it look bound to a key or held by a delegate. A claim of the operator's
+// own is still carried.
+func TestAMappedClaimCannotBindOrDelegateAnAccessToken(t *testing.T) {
+	raw, err := json.Marshal(AccessTokenClaims{
+		Issuer: "https://id.example.test", Subject: "real-user", Audience: []string{"api"},
+		Expiry: 200, IssuedAt: 100, JTI: "t1", ClientID: "app",
+		Extra: map[string]any{
+			"sub":        "somebody-else",
+			"cnf":        map[string]any{"jkt": "attacker-key"},
+			"act":        map[string]any{"sub": "agent"},
+			"sid":        "another-session",
+			"scope":      "admin",
+			"department": "Engineering",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["sub"] != "real-user" {
+		t.Errorf("sub = %v, overwritten", got["sub"])
+	}
+	for _, name := range []string{"cnf", "act", "sid", "scope"} {
+		if v, present := got[name]; present {
+			t.Errorf("a mapped %s = %v reached a token that has none", name, v)
+		}
+	}
+	if got["department"] != "Engineering" {
+		t.Errorf("department = %v, want Engineering", got["department"])
+	}
+}
+
 // A token with no mapped claims serialises exactly as before.
 func TestNoExtraClaimsLeavesTheTokenUnchanged(t *testing.T) {
 	base := IDTokenClaims{

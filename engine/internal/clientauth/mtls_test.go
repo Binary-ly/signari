@@ -115,6 +115,25 @@ func TestPKIRequiresATrustedChain(t *testing.T) {
 	}
 }
 
+// A client certificate issued by an intermediate, with only the root trusted, chains
+// through the intermediate the client sends with it, and not without it.
+func TestAChainThroughAnIntermediateIsFollowed(t *testing.T) {
+	root, rootKey := issue(t, "Test Root", nil, nil, nil, nil, true)
+	intermediate, intermediateKey := issue(t, "Test Intermediate", nil, nil, root, rootKey, true)
+	leaf, _ := issue(t, "payments", []string{"payments.example.test"}, nil, intermediate, intermediateKey, false)
+
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
+	exp := TLSExpectation{SANDNS: "payments.example.test"}
+
+	if err := VerifyClientCertificate(stateWith(leaf, intermediate), exp, roots); err != nil {
+		t.Errorf("a leaf sent with its intermediate was refused: %v", err)
+	}
+	if err := VerifyClientCertificate(stateWith(leaf), exp, roots); err == nil {
+		t.Error("a leaf sent without the intermediate it needs was accepted")
+	}
+}
+
 func TestSubjectAndURIMatching(t *testing.T) {
 	ca, caKey := issue(t, "Test CA", nil, nil, nil, nil, true)
 	cert, _ := issue(t, "payments-service", []string{"a.test"},

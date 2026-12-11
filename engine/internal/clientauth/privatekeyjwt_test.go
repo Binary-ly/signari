@@ -294,15 +294,60 @@ func TestAudienceArrayIsHandled(t *testing.T) {
 
 	c := goodClaims()
 	c["aud"] = []string{"https://elsewhere.example", testTokenURL}
-	if _, err := VerifyPrivateKeyJWT(k.sign(t, c), testClientID, k.jwks(t),
-		testAudiences, time.Now()); err != nil {
+	a, err := VerifyPrivateKeyJWT(k.sign(t, c), testClientID, k.jwks(t), testAudiences, time.Now())
+	if err != nil {
 		t.Errorf("an array containing our audience was refused: %v", err)
+	} else if a.Audience != "" {
+		// FAPI 2.0 accepts only the issuer as one string; a list must not read as one.
+		t.Errorf("an array's Audience is %q, want empty", a.Audience)
 	}
 
 	c["aud"] = []string{"https://elsewhere.example", "https://third.example"}
 	if _, err := VerifyPrivateKeyJWT(k.sign(t, c), testClientID, k.jwks(t),
 		testAudiences, time.Now()); err == nil {
 		t.Error("an array NOT containing our audience was accepted")
+	}
+
+	c["aud"] = testIssuer
+	if a, err := VerifyPrivateKeyJWT(k.sign(t, c), testClientID, k.jwks(t), testAudiences, time.Now()); err != nil || a.Audience != testIssuer {
+		t.Errorf("one string's Audience is %v (%v), want %q", a, err, testIssuer)
+	}
+}
+
+// Each limit is the most allowed, not the first refused: an assertion that lives
+// exactly MaxAssertionLifetime, or was issued exactly that long ago, is good, and one
+// second more is not. The size limit is the same.
+func TestTheAssertionLimitsAreInclusive(t *testing.T) {
+	k := newKey(t, "k1")
+	now := time.Unix(1_800_000_000, 0)
+	verify := func(change func(map[string]any)) error {
+		t.Helper()
+		c := goodClaims()
+		c["iat"], c["exp"] = now.Unix(), now.Add(time.Minute).Unix()
+		change(c)
+		_, err := VerifyPrivateKeyJWT(k.sign(t, c), testClientID, k.jwks(t), testAudiences, now)
+		return err
+	}
+	limit := int64(MaxAssertionLifetime / time.Second)
+	if err := verify(func(c map[string]any) { c["exp"] = now.Unix() + limit }); err != nil {
+		t.Errorf("an assertion good for exactly the limit: %v", err)
+	}
+	if err := verify(func(c map[string]any) { c["exp"] = now.Unix() + limit + 1 }); err == nil {
+		t.Error("an assertion good for a second over the limit was accepted")
+	}
+	if err := verify(func(c map[string]any) { c["iat"] = now.Unix() - limit }); err != nil {
+		t.Errorf("an assertion issued exactly the limit ago: %v", err)
+	}
+	if err := verify(func(c map[string]any) { c["iat"] = now.Unix() - limit - 1 }); err == nil {
+		t.Error("an assertion issued a second over the limit ago was accepted")
+	}
+	_, err := VerifyPrivateKeyJWT(strings.Repeat("x", maxAssertionBytes), testClientID, k.jwks(t), testAudiences, now)
+	if err == nil || strings.Contains(err.Error(), "over the limit") {
+		t.Errorf("an assertion of exactly the size limit was refused for its size: %v", err)
+	}
+	_, err = VerifyPrivateKeyJWT(strings.Repeat("x", maxAssertionBytes+1), testClientID, k.jwks(t), testAudiences, now)
+	if err == nil || !strings.Contains(err.Error(), "over the limit") {
+		t.Errorf("an assertion a byte over the size limit: %v", err)
 	}
 }
 

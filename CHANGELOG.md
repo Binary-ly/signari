@@ -4,6 +4,18 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## Unreleased
+
+- **The security packages' tests are held to a mutation score.** For eight packages,
+  including client authentication, DPoP, tokens, MFA and outbound requests, CI changes
+  one operator at a time and runs the package's tests against each change. It fails when
+  a package's tests catch fewer of these changes, or run less of the package, than
+  [tools/mutate/baseline.json](tools/mutate/baseline.json) records. The first run found
+  checks that no test in their package covered, and tests for them came with it. They
+  cover a request object made for another server, a DPoP header with two proofs, a
+  `cnf` or `act` claim mapped onto an access token, and a CA bundle, which must add to
+  the system's roots rather than replace them. Each check already worked.
+
 ## v0.5.0 — 2026-12-11
 
 v0.5.0 is about running Signari. CI now follows the backup runbook to a second

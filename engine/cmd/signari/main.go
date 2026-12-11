@@ -503,7 +503,7 @@ env:
 help:
   signari help <command>    what one command does and the flags it takes
   signari completion bash   a completion script (or zsh)
-  every command takes -dsn (or SIGNARI_DSN) and -timeout; docs/cli.md describes them all
+  every command takes -dsn (or SIGNARI_DSN) and -timeout; https://signari.dev/docs/cli describes them all
 `
 
 func run(args []string) (err error) {

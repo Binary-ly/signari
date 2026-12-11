@@ -1,0 +1,53 @@
+# Signari's public deployment, probed from GitHub's runners every five minutes
+# (tools/uptime), and every probe kept on the uptime branch with a summary of the uptime
+# and the incidents it shows. G4.4 in release/v1.json reads that summary.
+#
+# GitHub runs scheduled workflows from the default branch only, and can run them late or
+# skip one when it is busy: the summary lists any stretch of more than 30 minutes without
+# a probe, and counts it neither as up nor as down.
+name: uptime
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The record. Its credentials stay, to push the probe back.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: uptime
+          path: record
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - name: Probe the public deployment
+        run: go -C tools/uptime run . -issuer https://conformance.signari.dev -record "$GITHUB_WORKSPACE/record"
+      - name: Keep the probe on the uptime branch
+        working-directory: record
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Probe of $(date -u +%Y-%m-%dT%H:%MZ)."
+          for i in 1 2 3; do
+            git push -q origin HEAD:uptime && exit 0
+            git pull -q --rebase origin uptime
+          done
+          exit 1

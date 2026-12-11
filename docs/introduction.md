@@ -52,7 +52,7 @@ applications' own data, and it does not replace the permissions inside each
 application. The wiki still decides who may edit which page.
 
 > [!NOTE]
-> Signari is at v0.4.0, its sixth release. It is tested, but not yet certified or
+> Signari is at v0.5.0, its seventh release. It is tested, but not yet certified or
 > independently audited. Read the [security review](security-review-asvs.md)
 > before you trust it with anything that matters.
 

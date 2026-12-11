@@ -12,7 +12,9 @@ register an application of your own, ready for one of the framework guides.
 
 > [!NOTE]
 > You need Docker, with `docker compose`, and git. Ports 8091 to 8095, 8097 and
-> 8099 on your computer must be free.
+> 8099 on your computer must be free. If you installed Signari on a server with the
+> installer instead, sign in to the [Go quickstart](quickstart-go.md), which needs
+> only Go.
 
 ## 1. Start Signari and the example applications
 

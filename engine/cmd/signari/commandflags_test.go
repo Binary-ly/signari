@@ -223,6 +223,35 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 	return <-done, ferr
 }
 
+// Help never prints the database password. -dsn's default is SIGNARI_DSN, and with
+// the environment file loaded `client create -h` printed it whole, the engine's
+// password included: help output is what people paste into an issue.
+func TestHelpHidesTheDatabasePassword(t *testing.T) {
+	for _, tc := range []struct{ dsn, password, kept string }{
+		{"postgres://signari_engine:s3cret-Pa55@127.0.0.1:5432/signari?sslmode=disable", "s3cret-Pa55", "signari_engine:xxxxx@127.0.0.1:5432/signari"},
+		{"host=db user=signari_engine password=s3cret-Pa55 dbname=signari", "s3cret-Pa55", "user=signari_engine password=xxxxx dbname=signari"},
+		{"host=db password='s3 cret' dbname=signari", "s3 cret", "password=xxxxx dbname=signari"},
+	} {
+		t.Setenv("SIGNARI_DSN", tc.dsn)
+		for _, args := range [][]string{{"client", "create", "-h"}, {"help", "serve"}, {"migrate", "up", "-h"}} {
+			out, err := captureStdout(t, func() error { return run(args) })
+			if err != nil {
+				t.Fatalf("%v: %v", args, err)
+			}
+			if strings.Contains(out, tc.password) {
+				t.Errorf("%v printed the password of %q:\n%s", args, tc.dsn, out)
+			}
+			if !strings.Contains(out, tc.kept) {
+				t.Errorf("%v does not show the rest of %q as %q:\n%s", args, tc.dsn, tc.kept, out)
+			}
+		}
+	}
+	// A default with no password is shown as it is.
+	if got := shownDefault("postgres://signari_engine@/signari?host=/run/postgresql"); got != "postgres://signari_engine@/signari?host=/run/postgresql" {
+		t.Errorf("a DSN without a password became %q", got)
+	}
+}
+
 // A command refuses a flag it does not read, help shows its own flags and no
 // others, and what went wrong is told apart by the exit code.
 func TestACommandTakesOnlyItsOwnFlags(t *testing.T) {

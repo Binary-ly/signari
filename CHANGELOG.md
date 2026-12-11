@@ -4,6 +4,48 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## v0.5.0 — 2026-12-11
+
+v0.5.0 is about running Signari. CI now follows the backup runbook to a second
+PostgreSQL server, and kills one of three copies while people sign in. The public
+deployment's uptime is published every five minutes. Someone who had never seen
+Signari installed it from signari.dev alone, and this release fixes what they ran
+into, including help that printed the database password. It has no migrations, so
+you can replace the binary in place.
+
+- **Help no longer prints the database password.** Every command's `-h` showed the
+  `-dsn` default, which is `SIGNARI_DSN`, so with the environment file loaded it
+  printed the engine's database password in clear, ready to be pasted into an issue.
+  Help now shows it as `xxxxx`, in a URL and in a `password=` setting alike.
+- **`signari setup` names the organisation.** Its summary has an `Organisation` line
+  with the id `signari client create -org` takes. Once the organisation had an owner,
+  nothing printed it.
+- **Installing on a server, as someone new to Signari found it.** The installation page
+  says to install PostgreSQL first and how, and that a proxy on another machine needs
+  `-addr` as well as `-trusted-proxies`. The [Go quickstart](docs/quickstart-go.md)
+  clones the repository, names its Go version, says where `<org-id>` comes from, and
+  listens on port 8090, clear of the 8080 setup gives Signari.
+- **`signari keys list` with the wrong root key says so.** It failed with "unwrapping
+  key …: cipher: message authentication failed", and the
+  [backup runbook](docs/runbook-backup-restore.md#verifying-a-restore-worked) told you to
+  look for "unwrapping subject key (is the root key correct?)", so a dump restored with
+  another backup's key did not match the warning written for it. It now fails with
+  "unwrapping signing key … (is the root key correct?)", and the runbook quotes that.
+- **CI follows the backup runbook on every change.** It signs a person in, backs the
+  database up with the root key, signs them out everywhere, destroys the deployment,
+  restores it on a second PostgreSQL server and checks that the ended session is refused
+  after `restore finalize` while a new sign-in works.
+- **CI kills a copy of Signari while people sign in.** It runs three copies on one
+  database behind a load balancer, has six people sign in through it again and again,
+  kills one with `SIGKILL`, and fails if any sign-in fails without a request in flight
+  on that copy. [Running several copies](docs/high-availability.md#when-a-copy-dies)
+  now says what a copy's death costs and what the load balancer must do.
+- **The public deployment's uptime is published.** Every five minutes a workflow asks
+  https://conformance.signari.dev for discovery, its signing keys and its sign-in page,
+  and has its token endpoint refuse an unknown application, which needs the database.
+  Every probe, the uptime they show and every incident are kept on the repository's
+  [`uptime` branch](https://github.com/Binary-ly/signari/tree/uptime).
+
 ## v0.4.0 — 2026-12-11
 
 v0.4.0 is about staying stable from one release to the next. It writes down what

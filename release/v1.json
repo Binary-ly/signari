@@ -119,28 +119,36 @@
       "gate": "Operable",
       "claim": "Someone who has never seen Signari can install and use it",
       "proof": "A person or an agent follows only signari.dev from an empty Linux server to a signed-in application, recorded",
-      "needs": ["the recorded run"]
+      "evidence": [
+        {"kind": "document", "path": "release/evidence/g4.1-stranger-run-2026-12-11.md", "sha256": "8fffa198d1e703876abc3088ce2db890f4c546e74a838787d99933bb9c04ebf8"}
+      ]
     },
     {
       "id": "G4.2",
       "gate": "Operable",
       "claim": "Backup and restore work",
       "proof": "A scripted drill backs up, destroys, restores on a new host, refuses an old session and accepts a new one",
-      "needs": ["the drill as a CI job"]
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "backup", "step": "Back up, destroy, restore on a second server and sign in again"}
+      ]
     },
     {
       "id": "G4.3",
       "gate": "Operable",
       "claim": "Signari stays available when a node fails",
       "proof": "Three nodes behind a load balancer, one killed under load, and no failed sign-in beyond those in flight",
-      "needs": ["the kill test, recorded"]
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "failover", "step": "Kill one of three copies while people sign in"}
+      ]
     },
     {
       "id": "G4.4",
       "gate": "Operable",
       "claim": "Signari runs in public",
       "proof": "A public sign-in runs on Signari for 90 days with its uptime and incidents published",
-      "needs": ["a public deployment", "90 days of published uptime"]
+      "evidence": [
+        {"kind": "page", "url": "https://raw.githubusercontent.com/Binary-ly/signari/uptime/summary.json", "contains": "\"ninety_days\": true"}
+      ]
     },
     {
       "id": "G5.1",

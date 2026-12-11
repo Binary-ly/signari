@@ -21,27 +21,34 @@ explain what the example does at each step, and why.
 ## 1. Register the application
 
 Register the example as a confidential client, with the address it listens on as
-its redirect URI:
+its redirect URI. Run this where Signari runs, with its environment file loaded:
 
 ```sh
 signari client create -org <org-id> -client-id quickstart -name Quickstart \
-  -redirect http://127.0.0.1:8080/callback
+  -redirect http://127.0.0.1:8090/callback
 ```
+
+In this example, `<org-id>` is your organisation's id, which the summary of
+`signari setup` gives on its `Organisation` line. Port 8090 keeps clear of 8080,
+where setup has Signari listen by default.
 
 It prints the client secret once. Keep it. A redirect URI is matched exactly:
 scheme, host, port and path.
 
 ## 2. Run it
 
-Run the example with Signari's address and the values from step 1:
+The example is in Signari's repository, and needs Go 1.22 or later. Run it with
+Signari's address and the values from step 1:
 
 ```sh
-cd examples/go-quickstart
+git clone --depth 1 https://github.com/Binary-ly/signari.git
+cd signari/examples/go-quickstart
 SIGNARI_ISSUER=https://id.example.com CLIENT_ID=quickstart CLIENT_SECRET=<the secret> \
-  REDIRECT_URI=http://127.0.0.1:8080/callback go run .
+  REDIRECT_URI=http://127.0.0.1:8090/callback go run .
 ```
 
-Open `http://127.0.0.1:8080/login`, sign in, and the page says who signed in.
+The example listens on the redirect URI's host and port. Open
+`http://127.0.0.1:8090/login`, sign in, and the page says who signed in.
 
 ## In compose
 

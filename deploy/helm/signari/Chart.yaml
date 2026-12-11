@@ -5,11 +5,11 @@ type: application
 # The chart is versioned independently of the engine. appVersion tracks the
 # container image the chart deploys by default; bumping the image is a chart
 # change, so this and values.image.tag move together.
-version: 0.4.0
+version: 0.5.0
 # Pinned, not "latest": a tag that moves deploys a different engine on every
 # pull, so two pods of one release could run two versions. This is the image
 # .github/workflows/release.yml publishes for the release of the same number.
-appVersion: "0.4.0"
+appVersion: "0.5.0"
 home: https://signari.dev
 sources:
   - https://github.com/binary-ly/signari

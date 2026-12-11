@@ -48,6 +48,24 @@ A sweep that fails stops only itself. At 45 seconds a pass stops starting
 batches, and logs what it left. The next pass carries on, so a backlog after an
 outage is worked through and no request waits on it.
 
+## When a copy dies
+
+A copy that dies takes with it only the requests it was answering at that moment.
+A sign-in it had started is finished by the others, because everything the sign-in
+had done is in the database. Two things are asked of the load balancer:
+
+- It checks each copy's `/readyz` and sends nothing to a copy that does not answer
+  200.
+- It sends a request a copy refused to connect to on to another copy. nginx does
+  this by default; with HAProxy, it is `option redispatch` with `retries`.
+
+Signari's CI shows this on every change. It runs three copies on one database behind
+a balancer that does those two things, has six people sign in through it again and
+again, and kills one copy with `SIGKILL`. A sign-in fails only if it had a request
+in flight on that copy. In one run, 1,746 sign-ins finished before the kill and 2,277
+after it, 4 that had begun before it finished after it, and 2 failed, both in flight.
+The drill is `tools/drills/cmd/failoverdrill` in the repository.
+
 ## Sign-in limits, shared by every copy
 
 The sign-in limits are counters in the database, so every copy reads and charges

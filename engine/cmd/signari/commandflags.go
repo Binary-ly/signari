@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
@@ -133,7 +134,22 @@ func printCommandHelp(w io.Writer, cmd string, fs *flag.FlagSet) {
 	}
 	fmt.Fprintf(w, "\nflags:\n")
 	printFlags(w, fs)
-	fmt.Fprintf(w, "\ndocs/cli.md describes every command.\n")
+	fmt.Fprintf(w, "\nhttps://signari.dev/docs/cli describes every command.\n")
+}
+
+// keywordPassword is the password in a key=value connection string.
+var keywordPassword = regexp.MustCompile(`(?i)(\bpassword\s*=\s*)('(?:[^'\\]|\\.)*'|\S+)`)
+
+// shownDefault is a flag's default as help prints it, with any password hidden.
+// The -dsn default is SIGNARI_DSN, which carries the engine's database password, and
+// help output is what people paste into an issue.
+func shownDefault(v string) string {
+	if u, err := url.Parse(v); err == nil && u.User != nil {
+		if _, ok := u.User.Password(); ok {
+			v = u.Redacted()
+		}
+	}
+	return keywordPassword.ReplaceAllString(v, "${1}xxxxx")
 }
 
 // printFlags is PrintDefaults without its reading of a backquoted word as the
@@ -154,7 +170,7 @@ func printFlags(w io.Writer, fs *flag.FlagSet) {
 		case "", "0", "false", "0s":
 		default:
 			if kind == "string" {
-				fmt.Fprintf(w, " (default %q)", f.DefValue)
+				fmt.Fprintf(w, " (default %q)", shownDefault(f.DefValue))
 			} else {
 				fmt.Fprintf(w, " (default %s)", f.DefValue)
 			}

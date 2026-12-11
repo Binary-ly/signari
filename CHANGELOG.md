@@ -6,6 +6,14 @@ and its entry says how.
 
 ## Unreleased
 
+- **A back-channel logout notice goes where the application takes notices when it is
+  sent.** A notice was sent to the address the application had when the notice was
+  queued, and it is retried for minutes, so an application that changed its
+  `backchannel_logout_uri` in that time kept being sent logout tokens at the address it
+  gave up. Now each attempt reads the application's address. A notice for an
+  application that has removed its address, or been deleted, is closed at once with
+  that reason in Logout delivery, where it was retried until it parked. Notices queued
+  by v0.3.0 are delivered the same way after the upgrade.
 - The console's Guzzle HTTP client is past the two advisories published against
   `guzzlehttp/guzzle` 8.6.0: response header lines that could be read as separate
   headers, and proxy credentials the stream handler could send to a tunnelled origin.

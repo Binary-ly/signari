@@ -328,9 +328,10 @@ func TestMassLogoutRate(t *testing.T) {
 	}))
 	defer srv.Close()
 	const notices = 5000
+	_, rp := instanceWithClient(t, pool, srv.URL)
 	if _, err := pool.Exec(context.Background(), `INSERT INTO core.outbox (topic, payload)
-		SELECT 'backchannel_logout', jsonb_build_object('client_id', 'rp', 'endpoint', $1::text,
-		       'sid', 'sid-' || g, 'reason', 'test') FROM generate_series(1, $2::int) g`, srv.URL, notices); err != nil {
+		SELECT 'backchannel_logout', jsonb_build_object('client_id', $3::text, 'endpoint', $1::text,
+		       'sid', 'sid-' || g, 'reason', 'test') FROM generate_series(1, $2::int) g`, srv.URL, notices, rp); err != nil {
 		t.Fatal(err)
 	}
 	w := drainWorker(t, pool, 100)

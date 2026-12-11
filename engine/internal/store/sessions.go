@@ -46,12 +46,32 @@ const (
 )
 
 // LogoutNotice is one queued back-channel logout delivery.
+//
+// Endpoint is where the client took notices when this one was queued. Delivery does not
+// use it: it reads the client's address when it sends (BackchannelLogoutURIOf), so an
+// application that changed or removed its address is told at the new one or not at all.
+// It is still written because a node of the release before posts to it, and during a
+// rolling upgrade that node may deliver a notice this release queued.
 type LogoutNotice struct {
 	ClientID  string `json:"client_id"`
 	Endpoint  string `json:"endpoint"`
 	SessionID string `json:"sid,omitempty"`
 	Subject   string `json:"sub,omitempty"`
 	Reason    string `json:"reason"`
+}
+
+// BackchannelLogoutURIOf is where a client takes back-channel logout notices now, empty
+// when it no longer takes them. pgx.ErrNoRows is a client since deleted.
+func BackchannelLogoutURIOf(ctx context.Context, q rowQuerier, clientID string) (string, error) {
+	var uri *string
+	if err := q.QueryRow(ctx,
+		`SELECT backchannel_logout_uri FROM core.clients WHERE client_id = $1`, clientID).Scan(&uri); err != nil {
+		return "", err
+	}
+	if uri == nil {
+		return "", nil
+	}
+	return *uri, nil
 }
 
 // Terminated reports what one termination did.

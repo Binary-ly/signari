@@ -3,6 +3,7 @@ package outbox
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -91,13 +92,34 @@ func drainWorker(t *testing.T, pool *pgxpool.Pool, batch int) *Worker {
 	}
 }
 
-// enqueue puts notices in the outbox pointing at endpoint.
+// logoutClients makes n clients, in an organisation of their own, that take back-channel
+// logout at endpoint. Delivery reads the address from the client, so a notice needs one.
+func logoutClients(t *testing.T, pool *pgxpool.Pool, endpoint string, n int) []string {
+	t.Helper()
+	ctx := context.Background()
+	_, first := instanceWithClient(t, pool, endpoint)
+	ids := []string{first}
+	for i := 1; i < n; i++ {
+		id := fmt.Sprintf("%s-%d", first, i)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO core.clients (client_id, org_id, display_name, client_type, client_secret_hash,
+			                          grant_types, scopes, require_pkce, backchannel_logout_uri)
+			SELECT $1, org_id, 'T', 'public', '', ARRAY['authorization_code'], ARRAY['openid'], true, $3
+			  FROM core.clients WHERE client_id = $2`, id, first, endpoint); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// enqueue puts notices in the outbox for clients that take them at endpoint.
 func enqueue(t *testing.T, pool *pgxpool.Pool, endpoint string, n int) {
 	t.Helper()
 	ctx := context.Background()
-	for i := 0; i < n; i++ {
+	for _, clientID := range logoutClients(t, pool, endpoint, n) {
 		payload, err := json.Marshal(store.LogoutNotice{
-			ClientID:  "rp-" + time.Now().Format("150405.000000000"),
+			ClientID:  clientID,
 			Endpoint:  endpoint,
 			SessionID: "sid-test",
 			Reason:    "test",

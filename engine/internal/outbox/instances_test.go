@@ -38,8 +38,9 @@ func signingSet(t *testing.T) *keys.Set {
 	return set
 }
 
-// instanceWithClient is a fresh instance holding one organisation and client.
-func instanceWithClient(t *testing.T, pool *pgxpool.Pool) (instanceID, clientID string) {
+// instanceWithClient is a fresh instance holding one organisation and client, which takes
+// back-channel logout at logoutURI (none when it is empty).
+func instanceWithClient(t *testing.T, pool *pgxpool.Pool, logoutURI string) (instanceID, clientID string) {
 	t.Helper()
 	ctx := context.Background()
 	clientID = "inst-" + time.Now().Format("150405.000000000")
@@ -52,9 +53,9 @@ func instanceWithClient(t *testing.T, pool *pgxpool.Pool) (instanceID, clientID 
 			SELECT id, 'o' || substr(gen_random_uuid()::text, 1, 8), 'Org' FROM i RETURNING id, instance_id
 		)
 		INSERT INTO core.clients (client_id, org_id, display_name, client_type, client_secret_hash,
-		                          grant_types, scopes, require_pkce)
-		SELECT $1, id, 'T', 'public', '', ARRAY['authorization_code'], ARRAY['openid'], true FROM o
-		RETURNING (SELECT instance_id::text FROM o)`, clientID).Scan(&instanceID); err != nil {
+		                          grant_types, scopes, require_pkce, backchannel_logout_uri)
+		SELECT $1, id, 'T', 'public', '', ARRAY['authorization_code'], ARRAY['openid'], true, NULLIF($2, '') FROM o
+		RETURNING (SELECT instance_id::text FROM o)`, clientID, logoutURI).Scan(&instanceID); err != nil {
 		t.Fatal(err)
 	}
 	var org string
@@ -69,10 +70,6 @@ func TestALogoutTokenIsSignedAsItsClientsInstance(t *testing.T) {
 	pool := drainTestPool(t)
 	t.Setenv(AllowPrivateDelivery, "1")
 	ctx := context.Background()
-	instA, _ := instanceWithClient(t, pool)
-	instB, clientB := instanceWithClient(t, pool)
-	setA, setB := signingSet(t), signingSet(t)
-
 	var received atomic.Value
 	var calls atomic.Int32
 	rp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +77,9 @@ func TestALogoutTokenIsSignedAsItsClientsInstance(t *testing.T) {
 		received.Store(r.FormValue("logout_token"))
 	}))
 	t.Cleanup(rp.Close)
+	instA, _ := instanceWithClient(t, pool, "")
+	instB, clientB := instanceWithClient(t, pool, rp.URL)
+	setA, setB := signingSet(t), signingSet(t)
 
 	worker := func(served ...string) *Worker {
 		w := &Worker{db: pool, keys: setA, issuer: "https://a.test",

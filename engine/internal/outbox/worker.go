@@ -17,6 +17,7 @@ import (
 	cryptorand "crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"signari.dev/engine/internal/keys"
@@ -233,10 +235,27 @@ func (w *Worker) drainOnce(ctx context.Context) (int, error) {
 }
 
 // deliver POSTs a signed logout token to one relying party.
+//
+// The address is the client's now, not the one the notice was queued with. A notice is
+// retried for minutes, and an application that changed its address in that time would
+// otherwise keep being sent tokens at one it gave up, which may no longer be its own; one
+// that removed its address, or was deleted, has nobody left to tell, so the notice is
+// closed with that reason instead of retried until it parks. SAML logout reads its
+// target at delivery for the same reason.
 func (w *Worker) deliver(ctx context.Context, n store.LogoutNotice) error {
 	as, err := w.signerFor(ctx, n.ClientID)
 	if err != nil {
 		return err
+	}
+	endpoint, err := store.BackchannelLogoutURIOf(ctx, w.db, n.ClientID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &droppedError{reason: fmt.Sprintf("client %q no longer exists", n.ClientID)}
+	}
+	if err != nil {
+		return fmt.Errorf("reading where client %q takes back-channel logout: %w", n.ClientID, err)
+	}
+	if endpoint == "" {
+		return &droppedError{reason: fmt.Sprintf("client %q no longer takes back-channel logout", n.ClientID)}
 	}
 	token, err := signLogoutToken(as, n)
 	if err != nil {
@@ -244,7 +263,7 @@ func (w *Worker) deliver(ctx context.Context, n store.LogoutNotice) error {
 	}
 
 	form := url.Values{"logout_token": {token}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.Endpoint,
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint,
 		bytes.NewBufferString(form.Encode()))
 	if err != nil {
 		return err

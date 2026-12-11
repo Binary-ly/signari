@@ -97,6 +97,10 @@ fragment, and an empty value clears it. `-backchannel-sid` (on by default) puts 
 session's `sid` in the token. Each is left alone when the command does not name
 it, because dynamic registration sets them too.
 
+Each delivery attempt reads the address at that moment, so a change reaches
+notices still waiting to be delivered. A notice for an application that has since
+cleared its address, or been deleted, is closed with that reason instead of retried.
+
 You can set the same three settings in other places too, as
 `post_logout_redirect_uris`, `frontchannel_logout_uri` and
 `frontchannel_logout_session_required`:

@@ -17,6 +17,17 @@ and its entry says how.
 - **A `one_of` branch with no condition can be written as its bare name**, `- password`,
   as a stage can. It was refused with "expected a stage name or a mapping", and the
   flow in [external factors](docs/external-factors.md) was written that way.
+- **What stays stable from one release to the next is written down.**
+  [Deprecations](docs/deprecations.md) lists what holds from one release to the next,
+  what does not, how a part is retired and what is retired today, which is nothing.
+- **CI holds each change to the last release.** On every push it compares the Admin
+  API's OpenAPI document, and `config.schema.json`, with the last release's, and fails
+  on a change that would refuse a request or a configuration file the release took, or
+  drop something it returned. It reads every configuration, flow and policy file the
+  docs show, and those of the last release's docs. It also installs every earlier
+  release from its published binary, writes a person, an application, a group, an
+  admin token and a sign-in with it, upgrades to the change, and checks that each
+  still works.
 - The console's Guzzle HTTP client is past the two advisories published against
   `guzzlehttp/guzzle` 8.6.0: response header lines that could be read as separate
   headers, and proxy credentials the stream handler could send to a tunnelled origin.

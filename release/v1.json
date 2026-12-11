@@ -5,36 +5,45 @@
       "id": "G1.1",
       "gate": "Stable",
       "claim": "The Admin API is frozen as v1",
-      "proof": "admin-openapi.json is compared in CI with the 1.0 snapshot, and a removed or narrowed field fails the build",
-      "needs": ["a CI step that diffs admin-openapi.json against the 1.0 snapshot"]
+      "proof": "admin-openapi.json is compared in CI with the last release's, read from its tag, and a change that would refuse a request it took or drop something it returned fails the build",
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "The Admin API keeps what the last release promised"}
+      ]
     },
     {
       "id": "G1.2",
       "gate": "Stable",
       "claim": "Configuration files keep working within 1.x",
-      "proof": "Every example in examples/ and every configuration in the docs is applied by each 1.x release in CI",
-      "needs": ["a CI job that applies the examples and the docs' configurations with each 1.x release"]
+      "proof": "config.schema.json, generated from the types signari plan reads, is compared in CI with the last release's, and a change that would refuse a file it accepted fails the build; and every configuration, flow and policy file the last release's docs show is read by the change",
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Configuration files the last release accepted are accepted"},
+        {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Files the last release documented are read"}
+      ]
     },
     {
       "id": "G1.3",
       "gate": "Stable",
       "claim": "A deployment upgrades from every 0.x release",
-      "proof": "CI installs v0.1.0, v0.2.0 and v0.2.1, writes data, upgrades to the release and reads the data back",
-      "needs": ["a CI job that upgrades from each 0.x release and reads the data back"]
+      "proof": "CI installs every earlier release from its published binary, writes data with it, upgrades to the release and reads the data back: signing keys, refresh tokens, passwords, application secrets and admin tokens",
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "upgrade", "step": "Upgrade from every earlier release and read the data back"}
+      ]
     },
     {
       "id": "G1.4",
       "gate": "Stable",
       "claim": "Deprecations follow a published policy",
-      "proof": "A docs page lists what is deprecated, the warning it prints and the earliest release that removes it",
-      "needs": ["the deprecation policy page"]
+      "proof": "A docs page lists what stays stable, what is deprecated, the warning it prints and the earliest release that removes it",
+      "evidence": [
+        {"kind": "document", "path": "docs/deprecations.md", "sha256": "6fafe1e0c4837bcf280afdb4e608016fa1f65ee1ad12e869fb55502931f63aa9"}
+      ]
     },
     {
       "id": "G2.1",
       "gate": "Correct",
       "claim": "Signari is OpenID certified for every profile it implements",
       "proof": "The OpenID Foundation lists Signari for Basic, Hybrid, Config, Dynamic, Form Post, RP-Initiated, Front- and Back-Channel Logout, FAPI 2.0 and OID4VCI",
-      "needs": ["a public deployment the certification runs against", "the OpenID Foundation's listing of each profile"]
+      "needs": ["the OpenID Foundation's listing of each profile"]
     },
     {
       "id": "G2.2",
@@ -100,7 +109,10 @@
       "gate": "Safe",
       "claim": "A vulnerability has been handled in the open",
       "proof": "One report taken through SECURITY.md to a fixed release and a published advisory",
-      "needs": ["a published security advisory with its fixed release"]
+      "evidence": [
+        {"kind": "page", "url": "https://github.com/Binary-ly/signari/security/advisories/GHSA-mh56-m9wc-3xgc", "contains": "Organisation-scoped Admin API tokens could erase people and read settings in other organisations"},
+        {"kind": "page", "url": "https://github.com/Binary-ly/signari/releases/tag/v0.2.2", "contains": "GHSA-mh56-m9wc-3xgc"}
+      ]
     },
     {
       "id": "G4.1",

@@ -322,7 +322,7 @@ jobs:
           SIGNARI_DOCS_DIR="$RUNNER_TEMP/base/docs" go -C engine test -count=1 -run '^TestEveryFileTheDocsShowIsRead$' ./internal/docsync/
 
   # Every earlier release upgraded to this change, and what it wrote read back
-  # (tools/upgradecheck): its signing keys still published, a refresh token it issued
+  # (tools/drills/cmd/upgradecheck): its signing keys still published, a refresh token it issued
   # still refreshing, its person signing in with the same password, its application's
   # secret and its admin token still accepted. Each release's binary is downloaded and
   # checked against that release's SHA256SUMS.
@@ -346,8 +346,8 @@ jobs:
         with:
           go-version-file: engine/go.mod
           cache-dependency-path: engine/go.sum
-      - name: Vet the checker
-        working-directory: tools/upgradecheck
+      - name: Vet the drills
+        working-directory: tools/drills
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
@@ -355,8 +355,60 @@ jobs:
         working-directory: engine
         run: go build -o "$RUNNER_TEMP/signari" ./cmd/signari
       - name: Upgrade from every earlier release and read the data back
-        working-directory: tools/upgradecheck
-        run: go run . -head "$RUNNER_TEMP/signari" -pg postgres://postgres@localhost:5432
+        working-directory: tools/drills
+        run: go run ./cmd/upgradecheck -head "$RUNNER_TEMP/signari" -pg postgres://postgres@localhost:5432
+
+  # The backup and restore runbook followed against this change
+  # (tools/drills/cmd/backupdrill): a person signs in, the database is dumped as a
+  # superuser with the root key beside it, the person is signed out everywhere, and the
+  # database and the original key are destroyed. The dump is restored on a second
+  # PostgreSQL server with nothing of Signari's on it, roles first, and the runbook's three
+  # checks pass, the key check failing with another root key. Before restore finalize the
+  # ended session is back; after it the old cookie goes to the sign-in page and the old
+  # refresh token is refused, while a new sign-in, the application's secret and the admin
+  # token from before the backup work.
+  backup:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      restored:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      # The runner's own pg_dump is older than the servers, and refuses them.
+      - name: PostgreSQL 17's pg_dump and pg_restore
+        run: |
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-17
+      - name: Build this change's binary
+        working-directory: engine
+        run: go build -o "$RUNNER_TEMP/signari" ./cmd/signari
+      - name: Back up, destroy, restore on a second server and sign in again
+        working-directory: tools/drills
+        run: >-
+          go run ./cmd/backupdrill -head "$RUNNER_TEMP/signari"
+          -pg postgres://postgres@localhost:5432 -restore-pg postgres://postgres@localhost:5433
+          -pgbin /usr/lib/postgresql/17/bin
 
   # The alert rules' PromQL, run. docsync's TestTheMonitoringNamesOnlyExportedSeries
   # holds their names and structure to what the engine exports; this evaluates every

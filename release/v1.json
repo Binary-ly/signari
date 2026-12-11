@@ -126,7 +126,9 @@
       "gate": "Operable",
       "claim": "Backup and restore work",
       "proof": "A scripted drill backs up, destroys, restores on a new host, refuses an old session and accepts a new one",
-      "needs": ["the drill as a CI job"]
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "backup", "step": "Back up, destroy, restore on a second server and sign in again"}
+      ]
     },
     {
       "id": "G4.3",

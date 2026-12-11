@@ -274,7 +274,7 @@ func LoadSetFor(ctx context.Context, conn Querier, instanceID, purpose string, r
 		}
 		der, err := wrapper.openOwn(wrapped)
 		if err != nil {
-			return nil, fmt.Errorf("unwrapping key %s: %w", kid, err)
+			return nil, fmt.Errorf("unwrapping signing key %s (is the root key correct?): %w", kid, err)
 		}
 		priv, err := x509.ParsePKCS8PrivateKey(der)
 		if err != nil {

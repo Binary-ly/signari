@@ -250,7 +250,7 @@ signari audit verify
 ```
 
 > [!WARNING]
-> If step 2 fails with *"unwrapping subject key (is the root key correct?)"*, the
+> If step 2 fails with *"unwrapping signing key … (is the root key correct?)"*, the
 > dump and the key file are from different backups. Stop and find the matching
 > key: the data cannot be recovered without it.
 
@@ -290,6 +290,19 @@ old cookie is signed in again. Run `restore finalize`, and it is not:
 | signed out everywhere, after the dump | 303 to `/login` |
 | the dump restored | **200**: the ended session is back |
 | `restore finalize` (10 sessions of 2 people ended) | 303 to `/login` |
+
+Signari's CI runs this drill on every change, following this page from the backup to
+`restore finalize` with the restore on a second PostgreSQL server. It is
+`tools/drills/cmd/backupdrill` in the repository, and you can run it against your own
+binary and two PostgreSQL servers you can sign in to as a superuser:
+
+```sh
+go -C tools/drills run ./cmd/backupdrill -head /usr/local/bin/signari \
+  -pg postgres://postgres@db-a:5432 -restore-pg postgres://postgres@db-b:5432
+```
+
+It makes its own databases, `drill_source` and `drill_restore`, and drops them when it
+ends.
 
 ## What a restore does not bring back
 

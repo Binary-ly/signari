@@ -4,6 +4,19 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## Unreleased
+
+- **`signari keys list` with the wrong root key says so.** It failed with "unwrapping
+  key …: cipher: message authentication failed", and the
+  [backup runbook](docs/runbook-backup-restore.md#verifying-a-restore-worked) told you to
+  look for "unwrapping subject key (is the root key correct?)", so a dump restored with
+  another backup's key did not match the warning written for it. It now fails with
+  "unwrapping signing key … (is the root key correct?)", and the runbook quotes that.
+- **CI follows the backup runbook on every change.** It signs a person in, backs the
+  database up with the root key, signs them out everywhere, destroys the deployment,
+  restores it on a second PostgreSQL server and checks that the ended session is refused
+  after `restore finalize` while a new sign-in works.
+
 ## v0.4.0 — 2026-12-11
 
 v0.4.0 is about staying stable from one release to the next. It writes down what

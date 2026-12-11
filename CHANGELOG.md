@@ -28,6 +28,14 @@ and its entry says how.
   release from its published binary, writes a person, an application, a group, an
   admin token and a sign-in with it, upgrades to the change, and checks that each
   still works.
+- **Built with Go 1.26.12 and `golang.org/x/net` v0.65.0**, past five Go advisories
+  reachable from Signari's HTTP client and server: GO-2026-7037, GO-2026-7039,
+  GO-2026-7051 and GO-2026-7052, CPU and memory exhaustion through media types,
+  multipart headers, IDNA processing and HTTP/2 trailers; and GO-2026-7049, an HTTP/2
+  connection made through an HTTPS proxy pooled under the target's name. Go 1.26.12 is
+  now the floor for building from source.
+- The console's `league/commonmark` is 2.10.12, past three advisories of denial of
+  service through regular expressions in Markdown parsing.
 - The console's Guzzle HTTP client is past the two advisories published against
   `guzzlehttp/guzzle` 8.6.0: response header lines that could be read as separate
   headers, and proxy credentials the stream handler could send to a tunnelled origin.

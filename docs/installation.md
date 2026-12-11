@@ -346,7 +346,7 @@ the file is where `docker compose` finds it.
 
 ## From source
 
-You can build `signari` yourself on Linux or macOS. You need Go 1.26.11 or later,
+You can build `signari` yourself on Linux or macOS. You need Go 1.26.12 or later,
 and git.
 
 Build the program from the repository:

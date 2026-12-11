@@ -12,10 +12,14 @@ module signari.dev/engine
 // attestation; fixed in 1.26.10, and the release script refused to build until it
 // moved. On 1.26.10 it found GO-2026-6859, an HTTP/1 server crash through a header
 // race in MaxBytesReader, which bounds request bodies on 24 paths here; fixed in
-// 1.26.11, and again the release script refused to build. Building with an older
-// toolchain reintroduces all of them, and nothing else in this repository would say
-// so -- which is why CI runs govulncheck. See docs/security-scanning.md.
-go 1.26.11
+// 1.26.11, and again the release script refused to build. On 1.26.11 it found five
+// reachable from the HTTP client and server (GO-2026-7037, 7039, 7049, 7051 and 7052:
+// CPU and memory exhaustion through media types, multipart headers, IDNA and HTTP/2
+// trailers, and an HTTP/2 connection through a proxy pooled under the target's name),
+// fixed in 1.26.12. Building with an older toolchain reintroduces all of them, and
+// nothing else in this repository would say so -- which is why CI runs govulncheck.
+// See docs/security-scanning.md.
+go 1.26.12
 
 require (
 	github.com/beevik/etree v1.8.1
@@ -37,10 +41,10 @@ require (
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.61.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/term v0.48.0
-	golang.org/x/text v0.44.0
+	golang.org/x/term v0.49.0
+	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -72,6 +76,6 @@ require (
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )

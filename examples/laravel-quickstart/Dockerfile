@@ -3,7 +3,7 @@
 # hand, a fresh laravel/laravel 13.11.0 with jumbojett/openid-connect-php 1.0.2 and
 # this directory's files laid over it. Both bases pinned by digest, as every image here
 # is (TestEveryBaseImageIsPinnedByDigest); the runtime's PHP is the composer image's.
-FROM composer:2.11.2@sha256:5bcb28b8d0edc4091125f8218f9d088f998bdfc843f8fbb9a4beb4dcd8625684 AS vendor
+FROM composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 AS vendor
 WORKDIR /app
 # No scripts: a fresh project's would write an .env with an APP_KEY in it, which an image
 # must not carry, and make a database this application never uses.
@@ -13,7 +13,7 @@ COPY app ./app
 COPY config ./config
 COPY routes ./routes
 
-FROM php:8.5.12-cli-alpine3.24@sha256:1ff5b45922ab30f418447c6089dbe2eba5f01e0b2742863d0327ac349305d70f
+FROM php:8.6.0-cli-alpine3.24@sha256:19c9ad299d11db9b15a2198c1e5aa8345b1907f0ac48731f50cf024d2b64221e
 WORKDIR /app
 COPY --from=vendor /app /app
 RUN php artisan package:discover --ansi && chown -R 82:82 storage bootstrap/cache

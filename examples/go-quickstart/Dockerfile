@@ -1,7 +1,7 @@
 # The quickstart as the demo application of deploy/docker-compose.yml's `demo` profile.
 # Standard library only, so a build fetches nothing but the two images, which are
 # the engine's and pinned by digest as its are (TestEveryBaseImageIsPinnedByDigest).
-FROM golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f AS build
+FROM golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
 WORKDIR /src
 COPY go.mod main.go ./
 RUN CGO_ENABLED=0 go build -trimpath -o /out/quickstart .

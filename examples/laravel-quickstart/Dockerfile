@@ -13,7 +13,7 @@ COPY app ./app
 COPY config ./config
 COPY routes ./routes
 
-FROM php:8.5.12-cli-alpine3.24@sha256:1ff5b45922ab30f418447c6089dbe2eba5f01e0b2742863d0327ac349305d70f
+FROM php:8.6.0-cli-alpine3.24@sha256:19c9ad299d11db9b15a2198c1e5aa8345b1907f0ac48731f50cf024d2b64221e
 WORKDIR /app
 COPY --from=vendor /app /app
 RUN php artisan package:discover --ansi && chown -R 82:82 storage bootstrap/cache

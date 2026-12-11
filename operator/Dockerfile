@@ -1,6 +1,6 @@
 # The operator: a static binary, run as nobody, nothing else in the image. The build
 # image pinned to a digest as engine/Dockerfile's are, and for its reason.
-FROM golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f AS build
+FROM golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

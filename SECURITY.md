@@ -67,21 +67,21 @@ attestation store and beside the binary as `.intoto.jsonl`. The signatures and t
 provenance are in Sigstore's public transparency log. To check a download:
 
 ```sh
-cosign verify-blob signari-v0.5.0-linux-amd64 \
-  --bundle signari-v0.5.0-linux-amd64.sigstore.json \
+cosign verify-blob signari-v0.5.1-linux-amd64 \
+  --bundle signari-v0.5.1-linux-amd64.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/Binary-ly/signari/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$'
-gh attestation verify signari-v0.5.0-linux-amd64 -R Binary-ly/signari
+gh attestation verify signari-v0.5.1-linux-amd64 -R Binary-ly/signari
 # or against the provenance file attached to the release, without GitHub's API:
-gh attestation verify signari-v0.5.0-linux-amd64 -R Binary-ly/signari \
-  --bundle signari-v0.5.0-linux-amd64.intoto.jsonl
+gh attestation verify signari-v0.5.1-linux-amd64 -R Binary-ly/signari \
+  --bundle signari-v0.5.1-linux-amd64.intoto.jsonl
 ```
 
 The provenance names the workflow run that rebuilt the binary, not the machine
 that first built it. v0.1.0 was built on a throwaway Linux machine and signed
 after its release, once the workflow had rebuilt it to the same bytes.
 
-Releases after v0.5.0 also carry SLSA Build Level 3 provenance for the binary and
+From v0.5.1, releases also carry SLSA Build Level 3 provenance for the binary and
 its SBOM. The SLSA framework's
 [generic generator](https://github.com/slsa-framework/slsa-github-generator) makes it
 in jobs of its own, which sign it under an identity the rebuild's steps cannot use,
@@ -89,9 +89,9 @@ and the workflow attaches it to the release as `signari-<tag>.slsa.intoto.jsonl`
 check a download with the framework's verifier:
 
 ```sh
-slsa-verifier verify-artifact signari-<tag>-linux-amd64 \
-  --provenance-path signari-<tag>.slsa.intoto.jsonl \
-  --source-uri github.com/Binary-ly/signari --source-tag <tag>
+slsa-verifier verify-artifact signari-v0.5.1-linux-amd64 \
+  --provenance-path signari-v0.5.1.slsa.intoto.jsonl \
+  --source-uri github.com/Binary-ly/signari --source-tag v0.5.1
 ```
 
 The same workflow then publishes the engine's container image, the one the Helm
@@ -103,10 +103,10 @@ anything. It signs the image by digest, under the same identity, and attests the
 binary's SBOM and SLSA build provenance to that digest. To check an image:
 
 ```sh
-cosign verify ghcr.io/binary-ly/signari:0.5.0 \
+cosign verify ghcr.io/binary-ly/signari:0.5.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/Binary-ly/signari/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$'
-gh attestation verify oci://ghcr.io/binary-ly/signari:0.5.0 -R Binary-ly/signari
+gh attestation verify oci://ghcr.io/binary-ly/signari:0.5.1 -R Binary-ly/signari
 ```
 
 v0.1.0 has no image. v0.2.0's was published after its release, by starting the

@@ -4,7 +4,12 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
-## Unreleased
+## v0.5.1 — 2026-12-11
+
+v0.5.1 fixes when a sign-out that an application starts asks the person first, which
+the OpenID Foundation's certification review found wrong. It is also the first release
+with SLSA Build Level 3 provenance. It has no migrations, so you can replace the binary
+in place.
 
 - **A sign-out asks first unless its `id_token_hint` is for this browser's session.**
   Any `id_token_hint` that Signari had signed let an application's sign-out skip the

@@ -87,14 +87,14 @@ binary's SBOM and its build provenance attested to the same digest. Check it bef
 you deploy it:
 
 ```sh
-cosign verify ghcr.io/binary-ly/signari:0.5.0 \
+cosign verify ghcr.io/binary-ly/signari:0.5.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/Binary-ly/signari/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$'
-gh attestation verify oci://ghcr.io/binary-ly/signari:0.5.0 -R Binary-ly/signari
+gh attestation verify oci://ghcr.io/binary-ly/signari:0.5.1 -R Binary-ly/signari
 ```
 
 A tag can be pointed at another image after you checked it, so in production
-deploy the digest that `cosign verify` printed: `--set image.tag=0.5.0@sha256:<digest>`.
+deploy the digest that `cosign verify` printed: `--set image.tag=0.5.1@sha256:<digest>`.
 Releases before v0.2.0 published no image.
 
 ## Migrations

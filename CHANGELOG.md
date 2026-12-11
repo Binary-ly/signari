@@ -21,6 +21,11 @@ and its entry says how.
   kills one with `SIGKILL`, and fails if any sign-in fails without a request in flight
   on that copy. [Running several copies](docs/high-availability.md#when-a-copy-dies)
   now says what a copy's death costs and what the load balancer must do.
+- **The public deployment's uptime is published.** Every five minutes a workflow asks
+  https://conformance.signari.dev for discovery, its signing keys and its sign-in page,
+  and has its token endpoint refuse an unknown application, which needs the database.
+  Every probe, the uptime they show and every incident are kept on the repository's
+  [`uptime` branch](https://github.com/Binary-ly/signari/tree/uptime).
 
 ## v0.4.0 — 2026-12-11
 

@@ -144,7 +144,9 @@
       "gate": "Operable",
       "claim": "Signari runs in public",
       "proof": "A public sign-in runs on Signari for 90 days with its uptime and incidents published",
-      "needs": ["a public deployment", "90 days of published uptime"]
+      "evidence": [
+        {"kind": "page", "url": "https://raw.githubusercontent.com/Binary-ly/signari/uptime/summary.json", "contains": "\"ninety_days\": true"}
+      ]
     },
     {
       "id": "G5.1",

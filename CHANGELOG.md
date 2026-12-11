@@ -15,6 +15,11 @@ and its entry says how.
   cover a request object made for another server, a DPoP header with two proofs, a
   `cnf` or `act` claim mapped onto an access token, and a CA bundle, which must add to
   the system's roots rather than replace them. Each check already worked.
+- **Releases carry SLSA Build Level 3 provenance.** The release workflow has the SLSA
+  framework's generic generator make provenance for the binary and its SBOM, in jobs of
+  its own that sign it under an identity the rebuild's steps cannot use, and attaches it
+  as `signari-<tag>.slsa.intoto.jsonl`. [SECURITY.md](SECURITY.md) says how to check it
+  with `slsa-verifier`, and CI checks the newest release's the same way.
 
 ## v0.5.0 — 2026-12-11
 

@@ -459,6 +459,45 @@ jobs:
         working-directory: tools/mutate
         run: go run . -module ../../engine -baseline baseline.json -j 4
 
+  # release.yml has the SLSA framework's generator make SLSA Build Level 3 provenance for
+  # each release. This checks the newest release's with the framework's own verifier:
+  # that it names this repository and the release's tag, and the binary attached. A
+  # release without one leaves the check skipped, which the 1.0 claims do not count.
+  provenance:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - name: Find the newest release's provenance
+        id: find
+        run: |
+          tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
+            grep -qxF "signari-$tag.slsa.intoto.jsonl"; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          else
+            echo "$tag has no SLSA Build Level 3 provenance"
+          fi
+      - name: The newest release's SLSA level 3 provenance verifies
+        if: steps.find.outputs.tag != ''
+        env:
+          TAG: ${{ steps.find.outputs.tag }}
+        run: |
+          go install github.com/slsa-framework/slsa-verifier/v2/cli/slsa-verifier@v2.7.1
+          cd "$RUNNER_TEMP"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
+            -p "signari-$TAG-linux-amd64" -p "signari-$TAG.slsa.intoto.jsonl"
+          slsa-verifier verify-artifact "signari-$TAG-linux-amd64" \
+            --provenance-path "signari-$TAG.slsa.intoto.jsonl" \
+            --source-uri "github.com/$GITHUB_REPOSITORY" --source-tag "$TAG"
+
   # The alert rules' PromQL, run. docsync's TestTheMonitoringNamesOnlyExportedSeries
   # holds their names and structure to what the engine exports; this evaluates every
   # alert against series that should fire it, and a healthy deployment's, which should

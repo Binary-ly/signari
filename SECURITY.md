@@ -81,6 +81,19 @@ The provenance names the workflow run that rebuilt the binary, not the machine
 that first built it. v0.1.0 was built on a throwaway Linux machine and signed
 after its release, once the workflow had rebuilt it to the same bytes.
 
+Releases after v0.5.0 also carry SLSA Build Level 3 provenance for the binary and
+its SBOM. The SLSA framework's
+[generic generator](https://github.com/slsa-framework/slsa-github-generator) makes it
+in jobs of its own, which sign it under an identity the rebuild's steps cannot use,
+and the workflow attaches it to the release as `signari-<tag>.slsa.intoto.jsonl`. To
+check a download with the framework's verifier:
+
+```sh
+slsa-verifier verify-artifact signari-<tag>-linux-amd64 \
+  --provenance-path signari-<tag>.slsa.intoto.jsonl \
+  --source-uri github.com/Binary-ly/signari --source-tag <tag>
+```
+
 The same workflow then publishes the engine's container image, the one the Helm
 chart deploys, as `ghcr.io/binary-ly/signari:<version>`, the release's number
 without its `v`. It is not a second build: the binary the workflow has just

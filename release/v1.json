@@ -93,7 +93,10 @@
       "gate": "Safe",
       "claim": "Releases can be verified and rebuilt by anyone",
       "proof": "Releases are signed and reproducible, carry SLSA level 3 provenance, and a second party has rebuilt one and got the same bytes",
-      "needs": ["SLSA level 3 provenance", "a second party's rebuild of a release, byte for byte"]
+      "evidence": [
+        { "kind": "workflow", "workflow": "ci.yml", "job": "provenance", "step": "The newest release's SLSA level 3 provenance verifies" }
+      ],
+      "needs": ["a second party's rebuild of a release, byte for byte"]
     },
     {
       "id": "G3.4",

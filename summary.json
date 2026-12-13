@@ -1,12 +1,12 @@
 {
   "issuer": "https://conformance.signari.dev",
   "since": "2026-12-11T15:48:36Z",
-  "last": "2026-12-12T23:42:47Z",
+  "last": "2026-12-13T10:20:16Z",
   "days": 1,
   "ninety_days": false,
-  "probes": 3,
+  "probes": 4,
   "failed": 1,
-  "uptime_percent": 66.666,
+  "uptime_percent": 75,
   "incidents": [
     {
       "start": "2026-12-12T07:54:20Z",
@@ -25,6 +25,10 @@
     {
       "from": "2026-12-12T07:54:20Z",
       "to": "2026-12-12T23:42:47Z"
+    },
+    {
+      "from": "2026-12-12T23:42:47Z",
+      "to": "2026-12-13T10:20:16Z"
     }
   ]
 }

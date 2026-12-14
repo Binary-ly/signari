@@ -10,7 +10,7 @@
 # and can be pointed somewhere else after the release was checked. The tag stays
 # beside it to say what the digest is. docs/deployment-artefacts.md has how to
 # move a pin; TestEveryBaseImageIsPinnedByDigest fails on a FROM without one.
-FROM golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f AS build
+FROM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 
 WORKDIR /src
 
@@ -60,7 +60,7 @@ RUN CGO_ENABLED=0 GOFIPS140=${GOFIPS140} \
 # none of (docs/signing-keys-in-a-module.md). Built on bookworm to match the
 # runtime's: a binary linked against a newer glibc than its image carries does
 # not start.
-FROM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build-pkcs11
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build-pkcs11
 
 WORKDIR /src
 COPY go.mod go.sum ./

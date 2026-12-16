@@ -8,17 +8,17 @@ application, which needs its database. Each month's probes are in its CSV file.
 | | |
 |---|---|
 | Probed since | 11 December 2026 15:48 UTC |
-| Last probe | 16 December 2026 06:43 UTC |
-| Days | 4 |
-| Probes | 8, 5 failed |
-| Uptime | 37.500% of probes |
+| Last probe | 16 December 2026 17:38 UTC |
+| Days | 5 |
+| Probes | 9, 5 failed |
+| Uptime | 44.444% of probes |
 | Incidents | 2 |
 
 ## Incidents
 
 | Began | Ended | Minutes | Failed probes | First failure |
 |---|---|---|---|---|
-| 2026-12-14 02:03 | not yet | 3160 | 4 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-14 02:03 | 2026-12-16 17:38 | 3816 | 4 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
 | 2026-12-12 07:54 | 2026-12-12 23:42 | 948 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
 
 ## Not probed
@@ -33,3 +33,4 @@ count neither as up nor as down.
 - 2026-12-14 02:03 to 2026-12-14 17:15
 - 2026-12-14 17:15 to 2026-12-15 13:22
 - 2026-12-15 13:22 to 2026-12-16 06:43
+- 2026-12-16 06:43 to 2026-12-16 17:38

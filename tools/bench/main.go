@@ -36,6 +36,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -138,8 +139,13 @@ type config struct {
 }
 
 func runCommand(args []string) error {
+	return runBench(args, os.Stdout)
+}
+
+func runBench(args []string, output io.Writer) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	var c config
+	repeat := fs.Int("repeat", 1, "number of rounds, each with new workers and its own warm-up")
 	fs.StringVar(&c.Issuer, "issuer", "", "the provider's issuer URL; endpoints come from its discovery document")
 	fs.StringVar(&c.ClientID, "client-id", "", "OAuth client")
 	fs.StringVar(&c.ClientSecret, "client-secret", "", "its secret (client_secret_basic); empty for a public client")
@@ -213,21 +219,30 @@ func runCommand(args []string) error {
 	if c.PDPURL == "" {
 		c.PDPURL = c.Issuer
 	}
+	if *repeat < 1 || c.Duration <= 0 || c.Warmup < 0 {
+		return fmt.Errorf("-repeat and -d must be positive and -warmup nonnegative")
+	}
+	for _, name := range fs.Args() {
+		if _, ok := scenarios[name]; !ok {
+			return fmt.Errorf("no scenario %q; `bench scenarios` lists them", name)
+		}
+	}
 	if c.PersonCounter != "" {
 		defer resumeTurns(c.PersonCounter)()
 	}
-	enc := json.NewEncoder(os.Stdout)
-	for _, name := range fs.Args() {
-		sc, ok := scenarios[name]
-		if !ok {
-			return fmt.Errorf("no scenario %q; `bench scenarios` lists them", name)
-		}
-		res, err := measure(context.Background(), &c, name, sc)
-		if err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-		if err := enc.Encode(res); err != nil {
-			return err
+	enc := json.NewEncoder(output)
+	for round := range *repeat {
+		for _, name := range fs.Args() {
+			res, err := measure(context.Background(), &c, name, scenarios[name])
+			if err != nil {
+				return fmt.Errorf("round %d, %s: %w", round+1, name, err)
+			}
+			if *repeat > 1 {
+				res.Round = round + 1
+			}
+			if err := enc.Encode(res); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -248,20 +263,27 @@ func resumeTurns(path string) (save func()) {
 	}
 }
 
+type deviceAnswers struct {
+	Pending  int `json:"authorization_pending"`
+	SlowDown int `json:"slow_down"`
+}
+
 // result is one scenario's line of output.
 type result struct {
-	Scenario    string  `json:"scenario"`
-	Target      string  `json:"target"`
-	Concurrency int     `json:"concurrency"`
-	Seconds     float64 `json:"seconds"`
-	Ops         int     `json:"ops"`
-	Errors      int     `json:"errors"`
-	PerSecond   float64 `json:"per_second"`
-	P50ms       float64 `json:"p50_ms"`
-	P95ms       float64 `json:"p95_ms"`
-	P99ms       float64 `json:"p99_ms"`
-	MaxMs       float64 `json:"max_ms"`
-	FirstError  string  `json:"first_error,omitempty"`
+	Round       int            `json:"round,omitempty"`
+	Device      *deviceAnswers `json:"device_answers,omitempty"`
+	Scenario    string         `json:"scenario"`
+	Target      string         `json:"target"`
+	Concurrency int            `json:"concurrency"`
+	Seconds     float64        `json:"seconds"`
+	Ops         int            `json:"ops"`
+	Errors      int            `json:"errors"`
+	PerSecond   float64        `json:"per_second"`
+	P50ms       float64        `json:"p50_ms"`
+	P95ms       float64        `json:"p95_ms"`
+	P99ms       float64        `json:"p99_ms"`
+	MaxMs       float64        `json:"max_ms"`
+	FirstError  string         `json:"first_error,omitempty"`
 
 	// Shed counts 429s: load the server refused on purpose, not failures.
 	Shed      int    `json:"shed"`
@@ -302,8 +324,15 @@ func measure(ctx context.Context, c *config, name string, sc scenario) (result, 
 	if c.Warmup > 0 {
 		run(ctx, ops, c.Warmup)
 	}
+	// All warm-up workers have joined. Only measured answers belong in the result.
+	env.slowDown.Store(0)
 	t := run(ctx, ops, c.Duration)
-	return summarise(name, c, t), nil
+	res := summarise(name, c, t)
+	if name == "device-poll" {
+		slow := int(env.slowDown.Load())
+		res.Device = &deviceAnswers{Pending: res.Ops - slow, SlowDown: slow}
+	}
+	return res, nil
 }
 
 // tally is one measured window.

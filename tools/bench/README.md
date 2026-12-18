@@ -1,11 +1,10 @@
 # bench
 
 A load driver for an identity provider. It measures throughput and latency
-per operation and prints one JSON object per scenario. Every scenario except
-`signin` and `admin-list` speaks a published protocol and finds its endpoints in
-the provider's discovery document. So a comparison between two deployments is the
-same command run twice with a different `-issuer`, at the same concurrency, from
-the same machine.
+per operation and prints one JSON object per scenario per round. For scenarios
+that find their endpoints in the provider's discovery document, change
+`-issuer` to measure another deployment. Use the same machine, concurrency
+and measurement windows for both deployments.
 
 ```sh
 cd tools/bench && go build .
@@ -31,7 +30,7 @@ cd tools/bench && go build .
 | `par` | a pushed authorization request (RFC 9126), which nothing redeems. Signari paces these at 6,000 a minute per client, so a longer window measures the pacing and `shed` says so |
 | `admin-list` | a page of the Admin API's people, with `-admin` and `-admin-token` |
 | `device-start` | a device authorization started (RFC 8628), which nobody approves |
-| `device-poll` | one poll of a device nobody has approved, which is what a waiting fleet does |
+| `device-poll` | one poll of a pending code, at full speed |
 | `token-exchange` | a person's access token exchanged for another (RFC 8693), after one `signin` per worker |
 | `ciba-start` | a person's approval asked for over the back channel (CIBA), taking turns through `-people`, as a provider limits the prompts in front of one person |
 | `end-session` | a sign-out (RP-Initiated Logout). The sign-in before each is kept out of the latency, so read the latency and not `per_second` |
@@ -51,6 +50,24 @@ as a failure would hide whether anything is actually broken. A worker that canno
 be set up, for example because a sign-in for a refresh chain was refused, fails
 the scenario instead of reporting a number from fewer workers than were asked
 for.
+
+## Repeating a device measurement
+
+Use a dedicated test deployment with a public client registered for device
+authorization. Build the tool as above. Record both revisions, hardware,
+network latency and rate limits with the output. This example runs five
+rounds with a fresh code per worker in each round.
+
+```sh
+./bench run -issuer "$TEST_ISSUER" -client-id bench -repeat 5 -c 8 -warmup 5s -d 20s device-poll > polls.jsonl
+```
+
+Each line contains one measured window. For repeated runs, `round` starts
+at one. Compare the median and range across all rounds. Inspect `errors`
+and `shed` before comparing rates. The two counts in `device_answers`
+add up to `ops` and exclude warm-up traffic. A high rate dominated by
+`slow_down` measures how quickly requests are refused. This workload
+does not measure how quickly an approved device signs in.
 
 ## A directory of realistic size
 

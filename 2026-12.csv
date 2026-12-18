@@ -14,3 +14,4 @@ time,result,ms,step,detail
 2026-12-17T16:52:37Z,down,15009,discovery,"Get ""https://conformance.signari.dev/.well-known/openid-configuration"": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
 2026-12-17T20:53:54Z,up,770,,
 2026-12-18T00:12:33Z,down,15000,discovery,"Get ""https://conformance.signari.dev/.well-known/openid-configuration"": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+2026-12-18T05:29:45Z,up,824,,

@@ -368,9 +368,9 @@ expires:
 signari idp apple-secret -slug apple \
   -apple-team ABCDE12345 -apple-key-id KEY1234567 -apple-key ./AuthKey.p8
 
-minted Apple client secret for apple
-  services id : com.example.service
-  expires     : 2027-02-13 (in 180 days)
+# minted Apple client secret for apple
+#   services id : com.example.service
+#   expires     : 2027-02-13 (in 180 days)
 ```
 
 Run it again before it expires.

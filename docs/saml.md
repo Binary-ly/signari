@@ -74,8 +74,8 @@ this without being asked:
 
 ```sh
 signari saml add-sp -org <uuid> -metadata https://app.example.com/saml/metadata -metadata-unsigned
-Another organisation holds this entity id at the deployment's endpoints, so this
-one answers at its own: give the provider the metadata from /saml/org/<slug>/metadata.
+# Another organisation holds this entity id at the deployment's endpoints, so this
+# one answers at its own: give the provider the metadata from /saml/org/<slug>/metadata.
 ```
 
 Nothing moves for the organisation that held the entity ID first. A request at a

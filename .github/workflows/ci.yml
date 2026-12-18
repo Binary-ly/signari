@@ -271,6 +271,20 @@ jobs:
           go vet ./...
           go test -count=1 ./...
 
+      - name: Check public health probes and gap accounting
+        working-directory: tools/uptime
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Check benchmark measurements and repeated rounds
+        working-directory: tools/bench
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 ./...
+
   # The Admin API keeps what the last release promised (tools/apicompat): nothing a client
   # sent is refused and nothing it read is gone. The older document is the last release
   # tag's, read from git, so no file in a change can move what it is compared with.
@@ -306,6 +320,11 @@ jobs:
           echo "compared with $base"
           git show "$base:docs/config.schema.json" > "$RUNNER_TEMP/config-base.json"
           go -C tools/apicompat run . -input -base "$RUNNER_TEMP/config-base.json" -head ../../docs/config.schema.json
+      - name: Check examples and execute the documented flow and policy tests
+        working-directory: engine
+        run: |
+          go build -o "$RUNNER_TEMP/signari-examples" ./cmd/signari
+          go test -count=1 -v -run '^TestDocumentedExamples$' ./internal/docsync -args -example-binary="$RUNNER_TEMP/signari-examples"
       # The configuration, flow and policy files the last release's docs show, each read
       # by this change as signari plan, flow test and policy test read them.
       - name: Files the last release documented are read

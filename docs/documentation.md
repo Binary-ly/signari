@@ -136,6 +136,7 @@
     - [Helm chart](../deploy/helm/signari/README.md)
     - [Kubernetes operator](../operator/README.md)
     - [Performance under load](performance.md)
+    - [Interoperability](interoperability.md)
     - [Benchmarks](../tools/bench/README.md)
     - [Benchmarks at scale](../tools/bench/scale/README.md)
     - [Tracing](tracing.md)

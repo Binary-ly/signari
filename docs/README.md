@@ -52,9 +52,10 @@ and not on its page.
 | [Backup and restore](runbook-backup-restore.md) | Backing up the database together with its root key |
 | [Running the conformance suite](runbook-public-conformance.md) | Exposing a deployment to the OIDF conformance suite |
 | [Performance](performance.md) | What one instance does under load |
+| [Interoperability](interoperability.md) | Which clients and servers have been tried together |
 | [Tracing](tracing.md) | OpenTelemetry spans to a collector, and what no span carries |
 | [Static analysis](security-scanning.md) | `govulncheck`, `gosec`, and the findings left visible on purpose |
-| [Fuzzing](fuzzing.md) | The fuzz target of every parser that reads a stranger's input, and how they are run continuously |
+| [Fuzzing](fuzzing.md) | Which parsers have fuzz tests and how to run them |
 | [Third-party dependencies](dependencies.md) | Third-party inventory (ASVS V15.1.2) |
 
 ## The sign-in experience

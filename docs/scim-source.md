@@ -43,7 +43,7 @@ Signari accepts all of these, and each is a shape an upstream sends:
 {"op":"replace","value":{"active":false}}                 // Entra: no path
 {"op":"Replace","path":"active","value":false}            // Entra: capitalised
 {"op":"replace","path":"active","value":"False"}          // Entra: a STRING
-{"op":"replace","path":"urn:ietf:params:scim:schemas:core:2.0:User:active", ...}
+{"op":"replace","path":"urn:ietf:params:scim:schemas:core:2.0:User:active","value":false}
 ```
 
 The fourth is the dangerous one. In many languages, a non-empty string counts as

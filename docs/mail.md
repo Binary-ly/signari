@@ -49,13 +49,13 @@ Domain Name System (DNS) records say:
 ```sh
 signari instance mail-sender -org <id> -mail-from id@acme.example -mail-from-name "Acme Identity"
 
-this organisation's mail comes from id@acme.example
+# this organisation's mail comes from id@acme.example
 
-  What the DNS of acme.example says:
-  pass  SPF   v=spf1 include:_spf.provider.example -all
-  warn  DKIM  no selector configured, so DKIM cannot be checked. ...
-  pass  DMARC v=DMARC1; p=quarantine; rua=mailto:dmarc@acme.example
-  pass  MX    2 mail exchanger(s)
+#   What the DNS of acme.example says:
+#   pass  SPF   v=spf1 include:_spf.provider.example -all
+#   warn  DKIM  no selector configured, so DKIM cannot be checked. ...
+#   pass  DMARC v=DMARC1; p=quarantine; rua=mailto:dmarc@acme.example
+#   pass  MX    2 mail exchanger(s)
 ```
 
 In this example, the command checks four records:

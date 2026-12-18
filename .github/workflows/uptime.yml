@@ -1,4 +1,4 @@
-# Signari's public deployment, probed from GitHub's runners every five minutes
+# Signari's public deployment, scheduled for a probe every five minutes
 # (tools/uptime), and every probe kept on the uptime branch with a summary of the uptime
 # and the incidents it shows. G4.4 in release/v1.json reads that summary.
 #
@@ -9,7 +9,7 @@ name: uptime
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "2-59/5 * * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -44,10 +44,24 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add -- README.md summary.json ./*.csv
           git commit -q -m "Probe of $(date -u +%Y-%m-%dT%H:%MZ)."
           for i in 1 2 3; do
             git push -q origin HEAD:uptime && exit 0
             git pull -q --rebase origin uptime
           done
           exit 1
+
+      # Fail only after the sample is durable. The workflow status must distinguish
+      # a successful write from a healthy deployment.
+      - name: Check the recorded result
+        working-directory: record
+        run: |
+          jq '{last, last_ok, observed_seconds, probes, failed, gaps: (.not_probed | length)}' summary.json >> "$GITHUB_STEP_SUMMARY"
+          if jq -e '.not_probed[-1].to == .last' summary.json >/dev/null; then
+            echo "::warning::No probe in over 30 minutes. Check the external timer."
+          fi
+          if ! jq -e '.last_ok == true' summary.json >/dev/null; then
+            echo "::error::Deployment probe failed. See the uptime branch for the failed step."
+            exit 1
+          fi

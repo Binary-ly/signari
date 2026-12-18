@@ -27,7 +27,11 @@ func fake(t *testing.T, broken string) *httptest.Server {
 			if broken == "issuer" {
 				iss = "https://elsewhere.example"
 			}
-			fmt.Fprintf(w, `{"issuer":%q,"jwks_uri":%q,"token_endpoint":%q}`, iss, srv.URL+"/oauth2/jwks", srv.URL+"/oauth2/token")
+			token := srv.URL + "/oauth2/token"
+			if broken == "malformed" {
+				token = "://invalid"
+			}
+			fmt.Fprintf(w, `{"issuer":%q,"jwks_uri":%q,"token_endpoint":%q}`, iss, srv.URL+"/oauth2/jwks", token)
 		case "/oauth2/jwks":
 			if broken == "keys" {
 				fmt.Fprint(w, `{"keys":[]}`)
@@ -35,10 +39,16 @@ func fake(t *testing.T, broken string) *httptest.Server {
 			}
 			fmt.Fprint(w, `{"keys":[{"kid":"a","kty":"EC"}]}`)
 		case "/login":
+			if broken == "redirect" {
+				http.Redirect(w, r, "/alternate", http.StatusFound)
+				return
+			}
 			if broken == "login" {
 				fmt.Fprint(w, `<html><title>Something went wrong</title></html>`)
 				return
 			}
+			fallthrough
+		case "/alternate":
 			fmt.Fprint(w, `<form method="post"><input type="password" name="password"></form>`)
 		case "/oauth2/token":
 			if broken == "database" {
@@ -73,10 +83,12 @@ func TestEachStepThatFailsIsNamed(t *testing.T) {
 		"issuer":    "discovery",
 		"keys":      "signing keys",
 		"login":     "sign-in page",
+		"redirect":  "sign-in page",
+		"malformed": "token endpoint",
 		"database":  "token endpoint",
 	} {
 		srv := fake(t, broken)
-		p := probe(srv.Client(), srv.URL, time.Now())
+		p := probe(probeClient(), srv.URL, time.Now())
 		if p.OK || p.Step != step {
 			t.Errorf("%s broken: ok %v at %q (%s), want a failure at %q", broken, p.OK, p.Step, p.Detail, step)
 		}
@@ -120,10 +132,19 @@ func TestTheSummaryGroupsIncidentsAndGaps(t *testing.T) {
 		t.Error("an hour of probes counted as ninety days")
 	}
 	long := summarise("https://id.example", []Probe{{At: t0, OK: true}, {At: t0.Add(90 * 24 * time.Hour), OK: true}})
-	if !long.NinetyDays || long.Days != 90 {
+	if long.NinetyDays || long.Days != 90 || long.ObservedSeconds != 0 {
 		t.Errorf("ninety days of probes: %+v", long)
 	}
-	short := summarise("https://id.example", []Probe{{At: t0, OK: true}, {At: t0.Add(90*24*time.Hour - time.Minute), OK: true}})
+	var regular []Probe
+	for at := t0; !at.After(t0.Add(ninetyDays)); at = at.Add(30 * time.Minute) {
+		regular = append(regular, Probe{At: at, OK: true})
+	}
+	if !summarise("https://id.example", regular).NinetyDays {
+		t.Fatal("90 observed days did not qualify")
+	}
+	last := &regular[len(regular)-1]
+	last.At = last.At.Add(-time.Minute)
+	short := summarise("https://id.example", regular)
 	if short.NinetyDays {
 		t.Error("a minute short of ninety days counted as ninety")
 	}
@@ -155,11 +176,30 @@ func TestTheRecordKeepsEveryProbe(t *testing.T) {
 	}
 	var s Summary
 	b, _ := os.ReadFile(filepath.Join(dir, "summary.json"))
-	if err := json.Unmarshal(b, &s); err != nil || s.Probes != 2 || s.Failed != 1 || len(s.Incidents) != 1 {
+	if err := json.Unmarshal(b, &s); err != nil || s.LastOK || s.Probes != 2 || s.Failed != 1 || len(s.Incidents) != 1 {
 		t.Errorf("summary.json: %s (%v)", b, err)
 	}
 	readme, _ := os.ReadFile(filepath.Join(dir, "README.md"))
 	if !strings.Contains(string(readme), "| Probes | 2, 1 failed |") || !strings.Contains(string(readme), "said \"no\", then, / more") {
 		t.Errorf("README.md:\n%s", readme)
+	}
+}
+
+func TestGapSplitsAnIncident(t *testing.T) {
+	start := time.Unix(0, 0)
+	s := summarise("https://id.example", []Probe{{At: start}, {At: start.Add(time.Hour)}, {At: start.Add(65 * time.Minute), OK: true}})
+	if !s.LastOK || len(s.Incidents) != 2 || !s.Incidents[0].Interrupted || s.Incidents[0].Minutes != 0 || s.Incidents[1].Minutes != 5 || s.ObservedSeconds != 300 || !strings.Contains(readme(s), "unknown (gap)") {
+		t.Fatalf("unobserved time counted as downtime: %+v", s)
+	}
+}
+
+func TestDiscoveryTimeoutReportsThePhase(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	defer s.Close()
+	client := s.Client()
+	client.Timeout = 500 * time.Millisecond
+	p := probe(client, s.URL, time.Now())
+	if p.OK || !strings.Contains(p.Detail, "waiting for response") {
+		t.Fatalf("%+v", p)
 	}
 }

@@ -3,9 +3,29 @@ package tokens
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"signari.dev/engine/internal/keys"
 )
+
+// The OSS-Fuzz compiler extracts just this file. Keep the fixtures shared
+// with the verification tests here so the signed seed builds in both runners.
+const testIssuer = "https://id.example.test"
+
+func validClaims() AccessTokenClaims {
+	now := time.Now()
+	return AccessTokenClaims{
+		Issuer:    testIssuer,
+		Subject:   "11111111-1111-1111-1111-111111111111",
+		Audience:  []string{"webapp"},
+		Expiry:    now.Add(5 * time.Minute).Unix(),
+		IssuedAt:  now.Unix(),
+		JTI:       "jti-1",
+		ClientID:  "webapp",
+		Scope:     "openid email",
+		SessionID: "sid-1",
+	}
+}
 
 // The token verifier is reachable, unauthenticated, from the internet. A panic
 // here is a remote denial of service: one malformed Authorization header takes

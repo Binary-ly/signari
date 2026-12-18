@@ -18,7 +18,7 @@ compile_native_go_fuzzer signari.dev/engine/internal/oid4vp FuzzReadDCAPIAnswer 
 compile_native_go_fuzzer signari.dev/engine/internal/oid4vp FuzzVerifyMdoc oid4vp_verify_mdoc
 compile_native_go_fuzzer signari.dev/engine/internal/oidfed FuzzParseStatement oidfed_parse_statement
 compile_native_go_fuzzer signari.dev/engine/internal/proxyproto FuzzRead proxyproto_read
-compile_native_go_fuzzer signari.dev/engine/internal/radius FuzzDecode radius_decode
+compile_native_go_fuzzer signari.dev/engine/internal/radius FuzzDecodePacket radius_decode
 compile_native_go_fuzzer signari.dev/engine/internal/radius FuzzDecodeEAP radius_decode_eap
 compile_native_go_fuzzer signari.dev/engine/internal/rar FuzzParse rar_parse
 compile_native_go_fuzzer signari.dev/engine/internal/saml FuzzUnmarshal saml_unmarshal

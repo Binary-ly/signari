@@ -21,6 +21,17 @@ in place.
   that Signari signed for a session this browser holds, whose application matches any
   `client_id`, returning only to an address that application registered.
   [Signing out](docs/logout.md#when-signari-asks-first) lists the conditions.
+- **Dependency updates.** The PHP console and Django quickstart use updated
+  dependencies. Install from the new lock file and hashed requirements when
+  upgrading those components.
+- **Uptime reporting.** The probe records failures before the workflow reports
+  them. Gaps over 30 minutes interrupt incidents and no longer count toward the
+  90 days of observation.
+- **Test coverage.** CI checks [documentation examples](docs/README.md) and
+  runs the offline flow and policy examples. A separate [Linux startup
+  check](docs/fuzzing.md#checking-the-linux-build) builds each fuzz target.
+  The [benchmark tool](tools/bench/README.md) can repeat measurements and
+  counts device polling slowdowns separately.
 - **The security packages' tests are held to a mutation score.** For eight packages,
   including client authentication, DPoP, tokens, MFA and outbound requests, CI changes
   one operator at a time and runs the package's tests against each change. It fails when

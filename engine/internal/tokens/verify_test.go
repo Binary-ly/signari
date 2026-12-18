@@ -37,23 +37,6 @@ func testSet(t *testing.T) (*keys.Set, keys.Key) {
 	return set, active
 }
 
-const testIssuer = "https://id.example.test"
-
-func validClaims() AccessTokenClaims {
-	now := time.Now()
-	return AccessTokenClaims{
-		Issuer:    testIssuer,
-		Subject:   "11111111-1111-1111-1111-111111111111",
-		Audience:  []string{"webapp"},
-		Expiry:    now.Add(5 * time.Minute).Unix(),
-		IssuedAt:  now.Unix(),
-		JTI:       "jti-1",
-		ClientID:  "webapp",
-		Scope:     "openid email",
-		SessionID: "sid-1",
-	}
-}
-
 // forge builds a JWT from an arbitrary header and payload with an attacker-chosen
 // signature. This is what an attacker actually sends, and it is the only way to
 // test header-level defences -- a legitimate signer will never produce these.

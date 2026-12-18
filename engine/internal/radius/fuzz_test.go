@@ -9,7 +9,7 @@ import (
 // before its Message-Authenticator is checked. Decoding ends in a packet or an error,
 // a decoded packet's attributes and EAP message can be read, and checking its
 // authenticator answers rather than panics.
-func FuzzDecode(f *testing.F) {
+func FuzzDecodePacket(f *testing.F) {
 	f.Add([]byte{1, 1, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
 	f.Add([]byte{1, 7, 0, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 6, 'a', 'd', 'a', '1'})
 	f.Add([]byte{1, 7, 0, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 79, 2})

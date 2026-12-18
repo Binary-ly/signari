@@ -1,0 +1,65 @@
+name: Linux fuzz target startup
+
+# Run on the push introducing this workflow. Subsequent checks are opt-in.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/fuzz-startup.yml
+
+permissions:
+  contents: read
+
+jobs:
+  startup:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-fuzz]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BUILDER: gcr.io/oss-fuzz-base/base-builder-go@sha256:4f1b29681a20534bf9f387417a754f1e35958e0a73e2873fbeb7cd289e0519d4
+      FUZZ_VERSION: v0.0.0-20250520111509-a70c2aa677fa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - name: Check the manifest against the Go tests
+        run: |
+          test "$(uname -m)" = x86_64
+          go -C engine test -count=1 -run '^TestEveryFuzzTargetIsBuiltForOSSFuzz$' ./internal/docsync
+      - name: Prepare verified dependencies in a disposable copy
+        run: |
+          docker pull "$BUILDER"
+          cp -R engine "$RUNNER_TEMP/engine"
+          mkdir "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/engine"
+          # The compiler rewrites testing imports during the offline build.
+          # Keep its matching test shim out of the production Go module.
+          go get "github.com/AdamKorcz/go-118-fuzz-build/testing@$FUZZ_VERSION"
+          printf 'package fuzzdeps\nimport _ "github.com/AdamKorcz/go-118-fuzz-build/testing"\n' > fuzz/deps.go
+          go mod vendor
+          go mod verify
+          rm fuzz/deps.go
+      - name: Build the checked-out revision offline with OSS-Fuzz
+        run: |
+          docker run --rm --network none --security-opt no-new-privileges \
+            -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 \
+            -e FUZZING_LANGUAGE=go -e GOFLAGS=-mod=vendor -e GOPROXY=off -e FUZZ_VERSION \
+            -v "$RUNNER_TEMP/engine:/src/signari/engine" -v "$RUNNER_TEMP/out:/out" \
+            -v "$GITHUB_WORKSPACE/engine/fuzz/oss-fuzz-build.sh:/src/build.sh:ro" \
+            -w /src/signari/engine "$BUILDER" bash -euo pipefail -c '
+              go version
+              go version -m "$(command -v go-118-fuzz-build)" | grep -F "$FUZZ_VERSION"
+              compile
+            '
+      - name: Start every executable once with no network access
+        run: |
+          printf 'Linux x86-64 startup checks for `%s`\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" --memory 1g --pids-limit 128 --tmpfs /tmp -w /tmp -e HOME=/tmp \
+            -v "$RUNNER_TEMP/out:/out:ro" -v "$GITHUB_WORKSPACE/engine/fuzz:/checks:ro" \
+            "$BUILDER" bash /checks/startup.sh /out | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

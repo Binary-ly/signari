@@ -4,11 +4,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"testing"
 	"time"
-
-	"signari.dev/engine/internal/oid4vp/mdoctest"
 )
 
 // A wallet's answer is posted by anybody holding a live request's state. An mdoc
@@ -22,7 +21,9 @@ func FuzzVerifyMdoc(f *testing.F) {
 	f.Add([]byte{0x84, 0x43, 0xa1, 0x01, 0x26, 0xa0, 0xf6, 0x40})
 	f.Add([]byte{0xbf, 0xff})
 	f.Add([]byte{})
-	roots := mdoctest.NewIssuer(f, mdoctest.IssuerOptions{Country: "UT"}).RootPool()
+	// A nil pool would return before decoding. An empty one exercises the
+	// parser and chain checks without trusting any issuer or minting keys.
+	roots := x509.NewCertPool()
 	e := Expect{ClientID: "x509_san_dns:verifier.example", Nonce: "n", ResponseURI: "https://verifier.example/r",
 		Ask: Ask{ID: "credential", Format: FormatMdoc, DocType: MdocDocType}, MdocRoots: roots, Now: time.Now()}
 	f.Fuzz(func(t *testing.T, raw []byte) {

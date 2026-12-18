@@ -11,9 +11,8 @@ known, has a native Go fuzz target. A panic in any of them would be an
 unauthenticated crash of a listener.
 
 This page lists the targets, shows how to run one, and records what fuzzing has
-found. It also gives the files that will run the targets continuously, once the
-repository is public. It is for a contributor adding a parser, and for a reviewer
-checking how hostile input is tested.
+found. It also explains how to check that every target builds and starts on
+Linux before submitting the project for continuous fuzzing.
 
 ## The targets
 
@@ -28,7 +27,7 @@ property as well:
 | Package | What it reads | Targets |
 |---|---|---|
 | `internal/ldapd` | an LDAP search filter, from anybody who reaches the port | `FuzzDecodeFilter`, decoding and then evaluating against an entry |
-| `internal/radius` | a RADIUS datagram, and the EAP and EAP-TLS framing inside it | `FuzzDecode` (every attribute read is bytes of the packet), `FuzzDecodeEAP` |
+| `internal/radius` | a RADIUS datagram, and the EAP and EAP-TLS framing inside it | `FuzzDecodePacket` (every attribute read is bytes of the packet), `FuzzDecodeEAP` |
 | `internal/proxyproto` | a PROXY v2 header, the first bytes on the listener | `FuzzRead`: never reads past the header it reports |
 | `internal/clientip` | `X-Forwarded-For` and `Forwarded` | `FuzzClientIP`: answers an address, or nothing for unknown, never text a client wrote |
 | `internal/jsonstrict` | every JSON body, first | `FuzzNoDuplicateKeys`: a member named twice is always seen |
@@ -83,6 +82,18 @@ The fuzzer found it three ways: through AuthZEN, through `jsonstrict` itself, an
 through `authorization_details`. Those inputs are kept under `testdata/fuzz/`, and
 `TestMalformedJSONEndsTheWalk` holds the fix with a time limit.
 
+## Checking the Linux build
+
+The [startup workflow](../.github/workflows/fuzz-startup.yml) builds the
+checked-out revision on a Linux x86-64 runner. It prepares dependencies in a
+temporary copy, then builds and starts the targets without network access.
+Each executable gets one short startup check. The run summary lists every
+target, including missing executables and failures. A timeout fails the check.
+
+Once the workflow is on the default branch, you can run it from the Actions
+tab. A successful run tells you the executables start. It gives no assurance
+about how a long run will end.
+
 ## Continuous fuzzing
 
 `engine/fuzz/oss-fuzz-build.sh` builds every target with
@@ -91,43 +102,16 @@ image provides.
 
 `TestEveryFuzzTargetIsBuiltForOSSFuzz` (`internal/docsync`) fails when a target is
 missing from the script, or when the script names one that no longer exists. It
-also fails when a package in the table above loses its last target.
+also fails when a package in the table above loses its last target, two
+targets write the same executable, or one function name starts with another
+in the same package. The helper uses a prefix search for the function.
 
-OSS-Fuzz takes open-source projects, so the project is submitted once the
-repository is public. Its `projects/signari/` directory holds three files. The
-homepage, the repository address and the contact are left for whoever submits it.
-The first file, `project.yaml`, describes the project:
+The [OSS-Fuzz guide for Go](https://google.github.io/oss-fuzz/getting-started/new-project-guide/go-lang/)
+describes the compiler and testing package that the builder needs.
+Install both before the offline build. Run the script from a checkout of
+the [public repository](https://github.com/Binary-ly/signari) under `$SRC/signari`.
+Check that each named target exists in `$OUT` and run its seeds.
 
-```yaml
-# project.yaml
-homepage: "<the project's homepage>"
-language: go
-primary_contact: "<security contact>"
-main_repo: "<the repository's public address>"
-fuzzing_engines:
-  - libfuzzer
-sanitizers:
-  - address
-```
-
-The `Dockerfile` clones the repository and copies the build script in:
-
-```dockerfile
-# Dockerfile
-FROM gcr.io/oss-fuzz-base/base-builder-go
-RUN git clone --depth 1 <the repository's public address> signari
-WORKDIR $SRC/signari
-COPY build.sh $SRC/
-```
-
-The `build.sh` runs the repository's own build script:
-
-```sh
-# build.sh
-#!/bin/bash -eu
-exec "$SRC/signari/engine/fuzz/oss-fuzz-build.sh"
-```
-
-Until then, the same script runs under ClusterFuzzLite, which fuzzes a private
-repository from its own CI. That would spend the repository's CI minutes on every
-run, so it is not switched on here.
+A build script alone does not establish continuous coverage. The
+[project guide](https://google.github.io/oss-fuzz/getting-started/new-project-guide/)
+explains how to submit a project and who can see its crash reports.

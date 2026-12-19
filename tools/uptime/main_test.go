@@ -185,6 +185,23 @@ func TestTheRecordKeepsEveryProbe(t *testing.T) {
 	}
 }
 
+func TestLastFailureIsIndependentOfIncidentStart(t *testing.T) {
+	t0 := time.Date(2026, 12, 19, 15, 20, 0, 0, time.UTC)
+	probes := []Probe{
+		{At: t0, Step: "sign-in page", Detail: "503"},
+		{At: t0.Add(5 * time.Minute), Step: "discovery", Detail: "TCP connect: timeout"},
+	}
+	s := summarise("https://id.example", probes)
+	if s.LastOK || s.LastStep != probes[1].Step || s.LastDetail != probes[1].Detail ||
+		s.Failed != 2 || len(s.Incidents) != 1 || s.Incidents[0].Step != probes[0].Step {
+		t.Fatalf("wrong failure or incident: %+v", s)
+	}
+	s = summarise("https://id.example", append(probes, Probe{At: t0.Add(10 * time.Minute), OK: true}))
+	if !s.LastOK || s.LastStep != "" || s.LastDetail != "" || s.Failed != 2 {
+		t.Fatalf("recovery lost history or kept a stale error: %+v", s)
+	}
+}
+
 func TestGapSplitsAnIncident(t *testing.T) {
 	start := time.Unix(0, 0)
 	s := summarise("https://id.example", []Probe{{At: start}, {At: start.Add(time.Hour)}, {At: start.Add(65 * time.Minute), OK: true}})

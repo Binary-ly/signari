@@ -650,7 +650,7 @@ func Download(cache, tag string) (string, error) {
 	name := "signari-" + tag + "-linux-amd64"
 	path := filepath.Join(cache, name)
 	base := "https://github.com/" + Repo + "/releases/download/" + tag + "/"
-	sums, err := Fetch(base + "SHA256SUMS")
+	sums, err := fetchRelease(base + "SHA256SUMS")
 	if err != nil {
 		return "", err
 	}
@@ -667,7 +667,7 @@ func Download(cache, tag string) (string, error) {
 	if b, err := os.ReadFile(path); err == nil && Sha(b) == want {
 		return path, nil
 	}
-	b, err := Fetch(base + name)
+	b, err := fetchRelease(base + name)
 	if err != nil {
 		return "", err
 	}

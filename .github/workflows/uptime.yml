@@ -6,6 +6,7 @@
 # skip one when it is busy: the summary lists any stretch of more than 30 minutes without
 # a probe, and counts it neither as up nor as down.
 name: uptime
+run-name: Public sign-in monitor · conformance.signari.dev
 
 on:
   schedule:
@@ -57,11 +58,21 @@ jobs:
       - name: Check the recorded result
         working-directory: record
         run: |
-          jq '{last, last_ok, observed_seconds, probes, failed, gaps: (.not_probed | length)}' summary.json >> "$GITHUB_STEP_SUMMARY"
+          jq '{last, last_ok, last_step, last_detail, observed_seconds, probes, failed, gaps: (.not_probed | length)}' summary.json |
+            sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
           if jq -e '.not_probed[-1].to == .last' summary.json >/dev/null; then
             echo "::warning::No probe in over 30 minutes. Check the external timer."
           fi
           if ! jq -e '.last_ok == true' summary.json >/dev/null; then
-            echo "::error::Deployment probe failed. See the uptime branch for the failed step."
+            if jq -e '.last_step == "discovery" and (.last_detail | startswith("TCP connect:"))' summary.json >/dev/null; then
+              echo "::error title=Public sign-in connectivity::The runner could not establish a TCP connection to conformance.signari.dev. Check runner region and network reachability."
+              # A second HTTP client on this runner helps distinguish a persistent
+              # connection failure from a transient one. Never replace the sample.
+              curl --silent --show-error --max-time 15 --output /dev/null \
+                --write-out 'Diagnostic GET: HTTP %{http_code}, DNS %{time_namelookup}s, TCP %{time_connect}s, TLS %{time_appconnect}s, first byte %{time_starttransfer}s\n' \
+                https://conformance.signari.dev/.well-known/openid-configuration >> "$GITHUB_STEP_SUMMARY" || true
+            else
+              echo "::error title=Public sign-in monitor::The public sign-in probe failed. See the job summary for the failing step."
+            fi
             exit 1
           fi

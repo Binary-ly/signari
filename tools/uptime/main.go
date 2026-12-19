@@ -283,6 +283,8 @@ type Summary struct {
 	Since           time.Time  `json:"since"`
 	Last            time.Time  `json:"last"`
 	LastOK          bool       `json:"last_ok"`
+	LastStep        string     `json:"last_step,omitempty"`
+	LastDetail      string     `json:"last_detail,omitempty"`
 	Days            int        `json:"days"`
 	ObservedSeconds int64      `json:"observed_seconds"`
 	NinetyDays      bool       `json:"ninety_days"`
@@ -315,8 +317,13 @@ func summarise(issuer string, probes []Probe) Summary {
 	if len(probes) == 0 {
 		return s
 	}
-	s.Since, s.Last = probes[0].At, probes[len(probes)-1].At
-	s.LastOK = probes[len(probes)-1].OK
+	last := probes[len(probes)-1]
+	s.Since, s.Last, s.LastOK = probes[0].At, last.At, last.OK
+	// An incident describes its first failure. The runner needs this sample's
+	// failure even when the sequence began at a different step.
+	if !last.OK {
+		s.LastStep, s.LastDetail = last.Step, last.Detail
+	}
 	span := s.Last.Sub(s.Since)
 	s.Days = int(span / (24 * time.Hour))
 	var observed time.Duration

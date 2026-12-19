@@ -6,16 +6,28 @@ Use the [changelog](../CHANGELOG.md) to check what you can use today.
 The plans below cover December 2026 to December 2027. Priorities can
 change as testing and deployment experience reveal what people need.
 
+## Published OpenID certifications
+
+The OpenID Foundation lists two Signari releases. Each certification
+applies to the version shown.
+
+- **Signari v0.5.1** has [six OpenID Connect profiles](https://openid.net/certification/certified-openid-connect-implementations/).
+  The [provider record](https://openid.net/certification/certified-openid-providers-profiles/)
+  covers Basic, Config and Form Post. The [sign-out record](https://openid.net/certification/certified-openid-providers-for-logout-profiles/)
+  covers RP-Initiated Logout, Front-Channel Logout and Back-Channel Logout.
+- **Signari v0.3.0** has [four Financial-grade API (FAPI) 2.0 profiles](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/).
+  Two cover the Security Profile and two cover Message Signing.
+
+[See what each profile covers](https://signari.dev/certifications).
+
 ## What Signari intends to do
 
 ### Certification and outside checks
 
-- **OpenID Foundation certification.** The Foundation lists
-  [six OpenID Connect profiles for Signari v0.5.1](https://openid.net/certification/certified-openid-connect-implementations/)
-  and [four FAPI 2.0 profiles for Signari v0.3.0](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/).
-  The [v1 release criteria](../release/v1.json)
-  also call for Hybrid, Dynamic and OpenID for Verifiable Credential Issuance
-  (OID4VCI).
+- **Remaining OpenID profiles.** The [v1 release criteria](../release/v1.json)
+  still call for Hybrid, Dynamic and OpenID for Verifiable Credential Issuance
+  (OID4VCI). The certification requirement stays open until the Foundation
+  lists all the required profiles.
 - **OSS-Fuzz.** The [submission](https://github.com/google/oss-fuzz/pull/16843) is open for review.
   The aim is to run the engine's [fuzz targets](fuzzing.md) continuously on Google's infrastructure.
 - **The Open Source Security Foundation (OpenSSF) Best Practices gold

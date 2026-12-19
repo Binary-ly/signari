@@ -43,7 +43,17 @@
       "gate": "Correct",
       "claim": "Signari is OpenID certified for every profile it implements",
       "proof": "The OpenID Foundation lists Signari for Basic, Hybrid, Config, Dynamic, Form Post, RP-Initiated, Front- and Back-Channel Logout, FAPI 2.0 and OID4VCI",
-      "needs": ["the OpenID Foundation's listing of each profile"]
+      "evidence": [
+        {"kind": "page", "url": "https://openid.net/certification/certified-openid-providers-profiles/", "contains": "Signari v0.5.1"},
+        {"kind": "page", "url": "https://openid.net/certification/certified-openid-providers-for-logout-profiles/", "contains": "Signari v0.5.1"},
+        {"kind": "page", "url": "https://openid.net/certification/certified-openid-connect-implementations/", "contains": "Signari v0.5.1"},
+        {"kind": "page", "url": "https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/", "contains": "Signari v0.3.0"}
+      ],
+      "needs": [
+        "OpenID Foundation listing for Hybrid",
+        "OpenID Foundation listing for Dynamic",
+        "OpenID Foundation listing for OID4VCI"
+      ]
     },
     {
       "id": "G2.2",

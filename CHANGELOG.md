@@ -4,12 +4,12 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
-## v0.5.1 — 2026-12-11
+## v0.5.1 — 2026-12-19
 
-v0.5.1 fixes when a sign-out that an application starts asks the person first, which
-the OpenID Foundation's certification review found wrong. It is also the first release
-with SLSA Build Level 3 provenance. It has no migrations, so you can replace the binary
-in place.
+Signari now asks for confirmation when an application starts a sign-out with
+an ID token from another session or an unregistered return address. The OpenID
+Foundation flagged this during certification review. There are no database
+migrations. You can replace the v0.5.0 binary in place.
 
 - **A sign-out asks first unless its `id_token_hint` is for this browser's session.**
   Any `id_token_hint` that Signari had signed let an application's sign-out skip the
@@ -21,15 +21,20 @@ in place.
   that Signari signed for a session this browser holds, whose application matches any
   `client_id`, returning only to an address that application registered.
   [Signing out](docs/logout.md#when-signari-asks-first) lists the conditions.
-- **Dependency updates.** The PHP console and Django quickstart use updated
-  dependencies. Install from the new lock file and hashed requirements when
-  upgrading those components.
+- **Dependency updates.** The PHP console updates Guzzle to 8.8.1, its PSR-7
+  library to 3.7.0 and several Symfony components to 8.2.2. The Django
+  quickstart moves to 6.1.4. Install from the updated Composer lock file and
+  hashed Python requirements when upgrading those components.
+- **Go console preview.** The preview now uses Laravel Go v0.4.0 and needs
+  Go 1.27.5 or newer. The PHP console remains the default. The engine still
+  builds with Go 1.26.12.
 - **Uptime reporting.** The probe records failures before the workflow reports
   them. Gaps over 30 minutes interrupt incidents and no longer count toward the
   90 days of observation.
 - **Test coverage.** CI checks [documentation examples](docs/README.md) and
   runs the offline flow and policy examples. A separate [Linux startup
-  check](docs/fuzzing.md#checking-the-linux-build) builds each fuzz target.
+  check](docs/fuzzing.md#checking-the-linux-build) builds and starts all 22
+  fuzz targets on x86-64.
   The [benchmark tool](tools/bench/README.md) can repeat measurements and
   counts device polling slowdowns separately.
 - **The security packages' tests are held to a mutation score.** For eight packages,

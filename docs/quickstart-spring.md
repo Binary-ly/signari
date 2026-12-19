@@ -67,7 +67,7 @@ SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-spring CLIENT_SECRET="$secret" \
 )
 ```
 
-Open `http://127.0.0.1:8096/`, follow the link, sign in, and `/me` says who signed in.
+Open [`http://127.0.0.1:8096/`](http://127.0.0.1:8096/), follow the link, sign in, and `/me` says who signed in.
 For a certificate your machine does not trust, import it into a
 truststore with `keytool -importcert` and start Java with
 `-Djavax.net.ssl.trustStore=<file> -Djavax.net.ssl.trustStorePassword=<password>`.
@@ -77,12 +77,12 @@ truststore with `keytool -importcert` and start Java with
 The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 [Dockerfile](../examples/spring-quickstart/Dockerfile) as `demo-spring`, the public client
 `demo-spring` of [deploy/demo/client.yaml](../deploy/demo/client.yaml), with
-`CLIENT_AUTH=none`, at `http://localhost:8094/`. With the settings that [Your
+`CLIENT_AUTH=none`, at [`http://localhost:8094/`](http://localhost:8094/). With the settings that [Your
 first application](first-application.md#1-start-signari-and-the-example-applications)
 writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
-cd deploy && docker compose --profile first-run --profile demo up -d
+cd deploy && docker compose --profile first-run --profile demo up -d demo-spring
 ```
 
 Given `SIGNARI_CA_FILE`, the image imports that certificate into a truststore of its

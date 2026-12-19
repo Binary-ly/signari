@@ -122,16 +122,20 @@ as `signari_engine`, with a password setup generates, and never as a superuser.
 
 ### With Docker
 
-For one example, follow [Your first application](docs/first-application.md).
+For a first sign-in, follow [Your first application](docs/first-application.md).
+You can then [add Express](docs/first-application.md#try-express) to try single sign-on.
+
 To start all six, use Git, Bash and Docker Compose. On Docker Desktop 4.34 or
-later, enable host networking first. Use a fresh folder and replace
-`you@example.com` with your email address:
+later, enable host networking first. Use a new folder under your home directory
+so Docker can read the files. You can keep `you@example.com` for this example.
+The invitation appears in the terminal, so you do not need an inbox.
+Run these commands to start the examples:
 
 ```sh
 (
 set -e
-git clone https://github.com/Binary-ly/signari
-cd signari/deploy
+git clone https://github.com/Binary-ly/signari "$HOME/signari"
+cd "$HOME/signari/deploy"
 umask 077
 set -C
 cat > .env <<EOF
@@ -145,8 +149,10 @@ docker compose logs bootstrap     # the one-time link
 )
 ```
 
-Keep `.env`: every later start needs the same root key. Open the link, set a
-password, and sign in at `http://localhost:8097/login`. The same profile runs the
+Keep `.env`. Every later start needs the same root key.
+[Check that Signari is ready](docs/first-application.md#2-accept-the-development-certificate).
+Open the invitation, set a password and skip the **Sign in** link on the confirmation page.
+Start from [`http://localhost:8097/login`](http://localhost:8097/login). The same profile runs the
 Express, Next.js, Django, Spring Boot and Laravel quickstarts on ports 8091 to 8095;
 each guide's "In compose" section gives the address. The development keys
 are public. Keep this example on a private machine and never install its

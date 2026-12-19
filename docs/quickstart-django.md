@@ -66,7 +66,7 @@ SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-django CLIENT_SECRET="$secret" \
 )
 ```
 
-Open `http://127.0.0.1:8000/login/`, sign in, and the page says who signed in. The
+Open [`http://127.0.0.1:8000/login/`](http://127.0.0.1:8000/login/), sign in, and the page says who signed in. The
 versions are pinned in `requirements.in`, and `requirements.txt`, compiled from it, pins
 everything under them with their hashes. `runserver` is Django's development server;
 serve it as you serve any Django application. For a certificate your machine does not
@@ -77,12 +77,12 @@ trust, give requests the certificate with `REQUESTS_CA_BUNDLE=<file.pem>`.
 The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 [Dockerfile](../examples/django-quickstart/Dockerfile) as `demo-django`, the public client
 `demo-django` of [deploy/demo/client.yaml](../deploy/demo/client.yaml), at
-`http://localhost:8093/login/`. With the settings that [Your first
+[`http://localhost:8093/login/`](http://localhost:8093/login/). With the settings that [Your first
 application](first-application.md#1-start-signari-and-the-example-applications)
 writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
-cd deploy && docker compose --profile first-run --profile demo up -d
+cd deploy && docker compose --profile first-run --profile demo up -d demo-django
 ```
 
 The image makes a `DJANGO_SECRET_KEY` each time it starts unless it is given one, so

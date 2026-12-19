@@ -7,6 +7,7 @@ search this page for it. Keep passwords, tokens and invitation links out of
 screenshots and support requests.
 
 - [Signari will not start](#signari-will-not-start)
+- [Docker cannot find the demo files](#docker-cannot-find-the-demo-files)
 - [An application cannot sign in](#when-an-application-cannot-sign-in)
 - [One person cannot sign in](#a-person-cannot-sign-in)
 - [An administration request failed](#the-admin-api-refuses-a-request)
@@ -160,6 +161,50 @@ are not. See [the configuration reference](configuration.md), which also covers
 The Admin API carries bearer tokens, so plaintext has to be asked for by name.
 Pass a certificate, or `-admin-insecure` / `SIGNARI_ADMIN_INSECURE=1` when it
 is bound to loopback behind a terminator you control.
+
+### Docker cannot find the demo files
+
+**Symptom.** During [your first sign-in](first-application.md), `demo-client`
+exits with code 1. The engine may report `password authentication failed for
+user "signari_engine"`. In `deploy`, check both logs:
+
+```sh
+docker compose logs demo-client
+docker compose logs engine
+```
+
+Look for `open /demo/client.yaml: no such file or directory` in the first log.
+Check whether the files exist on your computer:
+
+```sh
+ls demo/client.yaml postgres-init/20-engine-role.sh
+```
+
+**Why.** If both files exist, Docker may be unable to read the folder
+where you downloaded Signari. The demo needs the first file to register
+the applications. PostgreSQL needs the second file to set the engine's
+password when it creates the database.
+
+**Fix.** Stop the tutorial with [step 7](first-application.md#7-stop-when-you-are-done).
+Keep the database and the original `.env`. Move the whole repository to
+a folder Docker can read. With Colima on a Mac, use a folder under your
+home directory. Open a terminal in the new `deploy` folder.
+
+If the first attempt created an empty demo database without the password,
+moving the folder alone will not run the setup scripts again.
+For a fresh tutorial, add the line `COMPOSE_PROJECT_NAME=signari-tutorial`
+to `deploy/.env`. Choose a name you have never used before. This starts a
+separate database and leaves the old one intact.
+
+> [!WARNING]
+> If you already have accounts, keep your original project name and settings.
+> Check the database credentials with your administrator. Never delete the volume to fix a password error.
+
+**How to confirm.** Repeat the start and status commands in
+[step 1](first-application.md#1-start-signari-and-the-example-applications).
+The `demo-client` service should exit with code 0. The
+[readiness check](first-application.md#2-accept-the-development-certificate)
+should show `{"status":"ready"}`.
 
 ## An application cannot sign anyone in
 

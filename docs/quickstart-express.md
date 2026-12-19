@@ -63,7 +63,7 @@ SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-express CLIENT_SECRET="$secret" \
 )
 ```
 
-Open `http://127.0.0.1:3000/login`, sign in, and the page says who signed in. The
+Open [`http://127.0.0.1:3000/login`](http://127.0.0.1:3000/login), sign in, and the page says who signed in. The
 versions are pinned in `package.json`, and everything under them in
 `package-lock.json`, which `npm ci` installs exactly.
 
@@ -76,12 +76,12 @@ checking off.
 The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 [Dockerfile](../examples/express-quickstart/Dockerfile) as `demo-express`, the public
 client `demo-express` of [deploy/demo/client.yaml](../deploy/demo/client.yaml), at
-`http://localhost:8091/login`. With the settings that [Your first
+[`http://localhost:8091/login`](http://localhost:8091/login). With the settings that [Your first
 application](first-application.md#1-start-signari-and-the-example-applications)
 writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
-cd deploy && docker compose --profile first-run --profile demo up -d
+cd deploy && docker compose --profile first-run --profile demo up -d demo-express
 ```
 
 It trusts the development CA under `deploy/tls` through `NODE_EXTRA_CA_CERTS`.

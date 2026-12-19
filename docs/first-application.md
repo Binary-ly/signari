@@ -24,15 +24,22 @@ select **Apply and restart**.
 If you have done this before, open your existing `signari/deploy` folder.
 Keep the original `.env` file and skip to the start command below.
 
-For a first run, download the repository and enter its `deploy` folder:
+Docker needs to read files from the folder where you download Signari.
+On a Mac with Colima, use your home folder, which Colima shares by default.
+A temporary folder such as `/private/tmp` may be invisible to Docker.
+
+For a first run, download Signari into your home folder and enter `deploy`:
 
 ```sh
-git clone --depth 1 https://github.com/Binary-ly/signari.git && cd signari/deploy
+git clone --depth 1 https://github.com/Binary-ly/signari.git "$HOME/signari" &&
+  cd "$HOME/signari/deploy"
 ```
 
-In that folder, copy the following block into your terminal.
-Replace `you@example.com` with your email address before running it.
-This creates a private settings file and refuses to overwrite an existing one:
+For this local example, keep `you@example.com` or use another test address.
+You do not need an inbox. Signari prints the invitation in your terminal.
+Use the same address when you sign in.
+
+Run this in `deploy` to create a private settings file. It stops if the file already exists:
 
 ```sh
 (umask 077; set -C; cat > .env <<EOF
@@ -44,7 +51,7 @@ EOF
 )
 ```
 
-In this example, the file sets four settings:
+The file contains four settings:
 
 - `SIGNARI_ROOT_KEY` is a new random "root key", the secret Signari encrypts its
   own keys with;
@@ -69,16 +76,22 @@ docker compose --profile first-run --profile demo ps -a
 
 Look for `postgres`, `engine` and `demo` running. The setup jobs
 `migrate`, `bootstrap` and `demo-client` finish with exit code 0.
-Once the engine is ready, open `https://localhost:8099` on this computer.
+If a service exits with code 1, [check the Docker logs](#if-something-goes-wrong)
+before continuing.
 
 ## 2. Accept the development certificate
+
+On the computer running Docker, open the readiness check in your browser.
+Keep this guide open in another tab.
+
+[`https://localhost:8099/readyz`](https://localhost:8099/readyz)
 
 Your browser may warn that the connection is not private. The local example
 uses a development certificate, which lets it serve HTTPS on your computer.
 Your browser does not know who issued it.
 
 Check that you started the example yourself and that the address is exactly
-`https://localhost:8099`. If your browser offers a temporary exception,
+`https://localhost:8099/readyz`. If your browser offers a temporary exception,
 limit it to that address. If it blocks the connection, leave the protection
 in place. Use the [server installation](installation.md) with a trusted
 certificate instead.
@@ -86,6 +99,13 @@ certificate instead.
 > [!WARNING]
 > The development keys are public. Never trust the example certificate authority
 > system-wide or use these keys for a real deployment.
+
+When you see `{"status":"ready"}`, Signari can reach the database and is
+ready for sign-in. Continue to step 3. If you see `not_ready`, wait a few
+seconds and refresh the page.
+
+If you see `404 page not found`, check that the address ends in `/readyz`.
+Signari has no home page at `/`.
 
 ## 3. Create your account
 
@@ -110,17 +130,17 @@ The first person, you@example.com, finishes setting up here, once, within 72h0m0
 
 Open the link in your browser. The page is called **Create your account**. Choose
 a password of at least 15 characters, such as four unrelated words, and press
-**Create account**. The next page says that your address can now sign in.
+**Create account**. When you see **Account created**, skip the **Sign in**
+link on that page. Start from the example in step 4 so Signari knows
+which application to send you back to.
 
 ## 4. Sign in to the example application
 
-Open the example application:
+In the same browser, open the Go example.
 
-```text
-http://localhost:8097/login
-```
+[`http://localhost:8097/login`](http://localhost:8097/login)
 
-Your browser goes to Signari's **Sign in** page, at `https://localhost:8099`.
+Your browser takes you to Signari's **Sign in** page on port 8099.
 Under **Username or email**, enter your email address. Enter the password you
 chose, and press **Sign in**.
 
@@ -140,8 +160,8 @@ token was meant for it, and that it had not expired.
 
 ## What happens when you click Sign in
 
-You have completed your first sign-in. You can [stop the demo](#7-stop-when-you-are-done)
-or follow the exchange below.
+You have completed your first sign-in. You can [try single sign-on](#6-sign-in-to-the-others),
+[stop the demo](#7-stop-when-you-are-done) or follow the exchange below.
 
 The example uses OpenID Connect, a protocol that lets an application check
 who signed in. The browser carries a short-lived code back to the application.
@@ -246,27 +266,49 @@ Each framework guide registers its own example with its own client ID.
 
 ## 6. Sign in to the others
 
-To see single sign-on, keep the same browser open. Check that ports 8091
-to 8095 are free. In `deploy`, start all six examples:
+Keep the browser from step 4 open and leave the Go example running.
+You only need one more application to try "single sign-on".
+This means you can sign in to a second application without entering your password again.
+
+### Try Express
+
+Check that port 8091 is free. In `deploy`, start the Express example:
+
+```sh
+docker compose --profile first-run --profile demo up -d demo-express
+```
+
+Open Express in the same browser, using the same profile.
+
+[`http://localhost:8091/login`](http://localhost:8091/login)
+
+When Signari asks for permission, select **Allow**. Express shows the
+same email address as the Go example. If you had to enter your password
+again, sign in to the Go example and try Express without closing the browser.
+
+### Try all six examples
+
+This is optional. To run the other frameworks too, make sure nothing else
+is using ports 8091 to 8095. The first build downloads each framework and can take
+several minutes. Run this in `deploy`:
 
 ```sh
 docker compose --profile first-run --profile demo up -d
 ```
 
-The first build downloads the other frameworks. Once it finishes,
-open another application in the same browser:
+Once the build finishes, choose an address to open in the same browser.
+The framework names link to the guides for building your own application.
 
-| Framework | Open | Guide |
-|---|---|---|
-| Express | `http://localhost:8091/login` | [Express](quickstart-express.md) |
-| Next.js | `http://localhost:8092/login` | [Next.js](quickstart-nextjs.md) |
-| Django | `http://localhost:8093/login/` | [Django](quickstart-django.md) |
-| Spring Boot | `http://localhost:8094/`, then **Sign in with Signari** | [Spring Boot](quickstart-spring.md) |
-| Laravel | `http://localhost:8095/login` | [Laravel](quickstart-laravel.md) |
+| Framework guide | Open on this computer |
+|---|---|
+| [Go](quickstart-go.md) | [`http://localhost:8097/login`](http://localhost:8097/login) |
+| [Express](quickstart-express.md) | [`http://localhost:8091/login`](http://localhost:8091/login) |
+| [Next.js](quickstart-nextjs.md) | [`http://localhost:8092/login`](http://localhost:8092/login) |
+| [Django](quickstart-django.md) | [`http://localhost:8093/login/`](http://localhost:8093/login/) |
+| [Spring Boot](quickstart-spring.md) | [`http://localhost:8094/`](http://localhost:8094/) |
+| [Laravel](quickstart-laravel.md) | [`http://localhost:8095/login`](http://localhost:8095/login) |
 
-While the session from step 4 is active, Signari can ask you to approve
-the new application without asking for your password again. That is
-"single sign-on".
+In the Spring Boot example, select **Sign in with Signari** to begin.
 
 ## 7. Stop when you are done
 
@@ -286,14 +328,18 @@ command from step 1 and sign in with your existing account.
 
 ## If something goes wrong
 
-- **The browser cannot connect.** Check the running services in step 1.
-  Run `docker compose logs engine` and check the startup messages.
-  Try the sign-in address again once the engine is listening.
+- **Docker reports exit code 1.** In `deploy`, run `docker compose logs demo-client`
+  and `docker compose logs engine`. If Docker cannot find `/demo/client.yaml`,
+  [check which folders Docker can read](troubleshooting.md#docker-cannot-find-the-demo-files).
+  The same problem can cause a database password error.
+- **The browser cannot connect or keeps showing `not_ready`.** Check the services in step 1
+  and run `docker compose logs engine`. Return to [the readiness check](#2-accept-the-development-certificate)
+  once the engine is listening.
 - **The invitation is missing.** If you already used it, use the account
   you created. Restarting with the same database keeps your account.
 - **The application shows a sign-in error.** Find the message in
   [Troubleshooting](troubleshooting.md#when-an-application-cannot-sign-in).
-  Start a fresh sign-in at `http://localhost:8097/login` after the fix.
+  Start again from [the Go example](#4-sign-in-to-the-example-application) after the fix.
 
 ## Next steps
 

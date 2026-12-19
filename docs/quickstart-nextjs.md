@@ -64,7 +64,7 @@ SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-nextjs CLIENT_SECRET="$secret" \
 )
 ```
 
-Open `http://127.0.0.1:3000/login`, sign in, and the page says who signed in. The
+Open [`http://127.0.0.1:3000/login`](http://127.0.0.1:3000/login), sign in, and the page says who signed in. The
 versions are pinned in `package.json`, and everything under them in
 `package-lock.json`, which `npm ci` installs exactly. For a certificate your machine does not trust,
 give Node the certificate with `NODE_EXTRA_CA_CERTS=<file.pem>`.
@@ -74,12 +74,12 @@ give Node the certificate with `NODE_EXTRA_CA_CERTS=<file.pem>`.
 The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 [Dockerfile](../examples/nextjs-quickstart/Dockerfile) as `demo-nextjs`, the public client
 `demo-nextjs` of [deploy/demo/client.yaml](../deploy/demo/client.yaml), at
-`http://localhost:8092/login`. With the settings that [Your first
+[`http://localhost:8092/login`](http://localhost:8092/login). With the settings that [Your first
 application](first-application.md#1-start-signari-and-the-example-applications)
 writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
-cd deploy && docker compose --profile first-run --profile demo up -d
+cd deploy && docker compose --profile first-run --profile demo up -d demo-nextjs
 ```
 
 The image runs `next build` once; the settings are read when the container starts,

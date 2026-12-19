@@ -82,7 +82,7 @@ SIGNARI_CLIENT_SECRET="<client-secret>"
 SIGNARI_REDIRECT_URI=http://127.0.0.1:8000/callback
 ```
 
-From the repository root, run `cd ../myapp` and then `php artisan serve`. Open `http://127.0.0.1:8000/login`, sign in, and the page
+From the repository root, run `cd ../myapp` and then `php artisan serve`. Open [`http://127.0.0.1:8000/login`](http://127.0.0.1:8000/login), sign in, and the page
 says who signed in. For a certificate your machine does not trust, set
 `SIGNARI_CA_FILE=<file.pem>`. Never turn certificate checking off.
 
@@ -90,12 +90,12 @@ says who signed in. For a certificate your machine does not trust, set
 
 The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 [Dockerfile](../examples/laravel-quickstart/Dockerfile) as `demo-laravel`, at
-`http://localhost:8095/login`. With the settings that [Your first
+[`http://localhost:8095/login`](http://localhost:8095/login). With the settings that [Your first
 application](first-application.md#1-start-signari-and-the-example-applications)
 writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
-cd deploy && docker compose --profile first-run --profile demo up -d
+cd deploy && docker compose --profile first-run --profile demo up -d demo-laravel
 ```
 
 The image does what step 2 does, with the settings taken from the container's

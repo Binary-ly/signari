@@ -318,13 +318,15 @@ PostgreSQL beside it.
 
 For a complete walk-through with an application, follow
 [Your first application](first-application.md). To run the engine alone,
-use a fresh checkout and replace `you@example.com` with your email address.
+use a fresh checkout under your home directory so Docker can read the files.
+You can keep `you@example.com` for this local example. The invitation appears
+in the terminal, so you do not need an inbox.
 If you already have `deploy/.env`, keep it and skip to the start command.
 
 Create the settings in a new checkout:
 
 ```sh
-git clone https://github.com/Binary-ly/signari.git && cd signari/deploy &&
+git clone https://github.com/Binary-ly/signari.git "$HOME/signari" && cd "$HOME/signari/deploy" &&
 (umask 077; set -C; cat > .env <<EOF
 SIGNARI_ROOT_KEY=$(head -c 32 /dev/urandom | base64)
 SIGNARI_FIRST_EMAIL=you@example.com
@@ -351,10 +353,10 @@ The compose file groups its services into "profiles", which you turn on with
 
 | Profile | Starts | Address |
 |---|---|---|
-| none | PostgreSQL, the migrations, and the engine. On a database with no instance yet, the engine stops at once, so the first start needs `first-run` | `https://localhost:8099`, with `SIGNARI_TLS_CERT` and `SIGNARI_TLS_KEY` set |
+| none | PostgreSQL, the migrations, and the engine. On a database with no instance yet, the engine stops at once, so the first start needs `first-run` | [`https://localhost:8099/readyz`](https://localhost:8099/readyz), with `SIGNARI_TLS_CERT` and `SIGNARI_TLS_KEY` set |
 | `first-run` | A first run: the instance, the organisation and the one-time link | |
 | `console` | The web console for administrators | `http://localhost:8098/admin` |
-| `demo` | Six example applications to sign in to, registered from `deploy/demo/client.yaml`. Give `first-run` with it, since their registration waits for the first run | `http://localhost:8097`, and ports 8091 to 8095 |
+| `demo` | Six example applications to sign in to, registered from `deploy/demo/client.yaml`. Give `first-run` with it, since their registration waits for the first run | [`http://localhost:8097/login`](http://localhost:8097/login) for Go. See [the other examples](first-application.md#6-sign-in-to-the-others). |
 
 The `console` profile needs an Admin API token and an administrator account
 first. [Deployment artefacts](deployment-artefacts.md) gives the commands.

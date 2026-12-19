@@ -65,13 +65,13 @@ SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-go CLIENT_SECRET="$secret" \
 )
 ```
 
-Open `http://127.0.0.1:8090/login`, sign in, and the page says who signed in.
+Open [`http://127.0.0.1:8090/login`](http://127.0.0.1:8090/login), sign in, and the page says who signed in.
 
 ## In compose
 
 The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 [Dockerfile](../examples/go-quickstart/Dockerfile) as `demo`, the public client `demo` of
-[deploy/demo/client.yaml](../deploy/demo/client.yaml), at `http://localhost:8097/login`.
+[deploy/demo/client.yaml](../deploy/demo/client.yaml), at [`http://localhost:8097/login`](http://localhost:8097/login).
 [Your first application](first-application.md) gives the commands. It trusts the development CA
 under `deploy/tls` through `SSL_CERT_FILE`. To run the other examples too, follow [Sign in to the others](first-application.md#6-sign-in-to-the-others).
 

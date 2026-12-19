@@ -8,10 +8,10 @@ application, which needs its database. Each month's probes are in its CSV file.
 | | |
 |---|---|
 | Probed since | 11 December 2026 15:48 UTC |
-| Last probe | 19 December 2026 00:13 UTC |
+| Last probe | 19 December 2026 05:24 UTC |
 | Days | 7 |
-| Probes | 20, 10 failed |
-| Uptime | 50.000% of probes |
+| Probes | 21, 10 failed |
+| Uptime | 52.380% of probes |
 | Incidents | 5 |
 
 ## Incidents
@@ -48,3 +48,4 @@ count neither as up nor as down.
 - 2026-12-18 11:34 to 2026-12-18 16:55
 - 2026-12-18 16:55 to 2026-12-18 20:57
 - 2026-12-18 20:57 to 2026-12-19 00:13
+- 2026-12-19 00:13 to 2026-12-19 05:24

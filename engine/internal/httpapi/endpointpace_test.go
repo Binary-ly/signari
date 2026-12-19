@@ -191,7 +191,18 @@ func TestUnauthenticatedCallersCannotSpendTheRegistrationBucket(t *testing.T) {
 func TestRegistrationIsPacedPerAddress(t *testing.T) {
 	f := newTokenFixture(t)
 	clearOfWindowEdge(t, registrationAddressWindow)
-	addr := freshAddress()
+	// This test deliberately exhausts a whole hour's budget. Keep it out of
+	// freshAddress's pool, where a later registration could inherit the 429.
+	const addr = "198.18.0.23"
+	clear := func() {
+		t.Helper()
+		if _, err := f.pool.Exec(context.Background(), `DELETE FROM core.rate_limits WHERE bucket_key = $1`,
+			"register:ip:"+budgetIP(addr)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clear()
+	t.Cleanup(clear)
 	register := func() int {
 		req := httptest.NewRequest(http.MethodPost, "/oauth2/register",
 			strings.NewReader(`{"redirect_uris":["https://rp.test/cb"]}`))
@@ -202,7 +213,9 @@ func TestRegistrationIsPacedPerAddress(t *testing.T) {
 		return rec.Code
 	}
 	for i := 0; i < registrationsPerAddress; i++ {
-		register()
+		if code := register(); code != http.StatusUnauthorized {
+			t.Fatalf("registration attempt %d gave %d, want 401 before the limit", i+1, code)
+		}
 	}
 	if code := register(); code != http.StatusTooManyRequests {
 		t.Fatalf("registration attempt %d from one address gave %d, want 429",

@@ -58,10 +58,10 @@ jobs:
       # KDC's packages would start its services, which policy-rc.d stops.
       - name: Tools the tests call
         run: |
-          sudo apt-get update -q
+          sudo apt-get -o Acquire::Retries=3 update -q
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod +x /usr/sbin/policy-rc.d
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq xmlsec1 libxml2-utils ldap-utils krb5-kdc krb5-admin-server
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils krb5-kdc krb5-admin-server
           sudo rm /usr/sbin/policy-rc.d
       # jose, which interop/verify.mjs checks the engine's tokens with: a JOSE
       # implementation sharing no code, language or author with the engine's. Its
@@ -93,11 +93,15 @@ jobs:
             go run ./cmd/signari instance create -issuer https://ci.signari.test
           PGOPTIONS='-c role=signari_maintenance' psql -q -h localhost -U postgres signari_ci -c \
             "INSERT INTO core.organizations (instance_id, slug, display_name) SELECT id, 'ci', 'CI' FROM core.instances LIMIT 1"
+      # A fresh organisation does not isolate deployment-wide state such as
+      # config_version. Seed once, then give each package its own copy.
+      - name: Isolate PostgreSQL fixtures by Go package
+        run: ../scripts/ci-package-db.sh --prepare
       # Twice, back to back: shared-test-state failures show up on the second
       # run, and they have reached main before. Thirty minutes, not go test's
       # default ten: httpapi alone takes eleven on a four-core machine.
       - name: Test (first run)
-        run: go test -timeout 30m ./...
+        run: go test -exec "$GITHUB_WORKSPACE/scripts/ci-package-db.sh" -timeout 30m -count=1 ./...
       # The second run also measures statement coverage across packages, since most
       # of the engine is exercised by tests in other packages (httpapi's reach the
       # store), and writes the total to the job's summary. What is measured is the
@@ -106,7 +110,7 @@ jobs:
       - name: Test (second run, with coverage)
         run: |
           pkgs=$(go list ./... | grep -v -e '/storetest$' -e '/ldaptest$' -e '/mdoctest$' -e '/rac/harness$' | paste -sd, -)
-          go test -timeout 45m -count=1 -coverpkg="$pkgs" -coverprofile="$RUNNER_TEMP/engine-cover.out" ./...
+          go test -exec "$GITHUB_WORKSPACE/scripts/ci-package-db.sh" -timeout 45m -count=1 -coverpkg="$pkgs" -coverprofile="$RUNNER_TEMP/engine-cover.out" ./...
       - name: Coverage
         run: |
           total=$(go tool cover -func="$RUNNER_TEMP/engine-cover.out" | awk '/^total:/ {print $NF}')
@@ -123,7 +127,7 @@ jobs:
       # first run over everything found two races, both tests racing with their
       # own fixtures.
       - name: Test (race detector)
-        run: go test -race -timeout 30m -count=1 ./internal/store/... ./internal/safedial/ ./internal/federation/ ./internal/rac/ ./internal/ratelimit/ ./internal/directory/
+        run: go test -exec "$GITHUB_WORKSPACE/scripts/ci-package-db.sh" -race -timeout 30m -count=1 ./internal/store/... ./internal/safedial/ ./internal/federation/ ./internal/rac/ ./internal/ratelimit/ ./internal/directory/
 
   provider:
     runs-on: ubuntu-24.04
@@ -178,11 +182,15 @@ jobs:
       # Installed from the committed composer.lock, then audited: a published
       # advisory against a locked package fails the build, as govulncheck does
       # for the engine.
-      - name: Console dependencies
+      - name: Install locked console dependencies
+        working-directory: admin
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Audit locked console dependencies
+        working-directory: admin
+        run: composer audit --locked
+      - name: Configure the test console
         working-directory: admin
         run: |
-          composer install --no-interaction --no-progress --prefer-dist
-          composer audit --locked
           cp .env.example .env
           php artisan key:generate
       # As signari_admin, so the console owns its own tables -- DatabaseRoleTest
@@ -365,11 +373,12 @@ jobs:
         with:
           go-version-file: engine/go.mod
           cache-dependency-path: engine/go.sum
-      - name: Vet the drills
+      - name: Vet and test the drills
         working-directory: tools/drills
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
+          go test -count=1 ./...
       - name: Build this change's binary
         working-directory: engine
         run: go build -o "$RUNNER_TEMP/signari" ./cmd/signari
@@ -416,9 +425,9 @@ jobs:
       # The runner's own pg_dump is older than the servers, and refuses them.
       - name: PostgreSQL 17's pg_dump and pg_restore
         run: |
-          sudo apt-get install -y -q postgresql-common
+          sudo apt-get -o Acquire::Retries=3 install -y -q postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y -q postgresql-client-17
+          sudo apt-get -o Acquire::Retries=3 install -y -q postgresql-client-17
       - name: Build this change's binary
         working-directory: engine
         run: go build -o "$RUNNER_TEMP/signari" ./cmd/signari

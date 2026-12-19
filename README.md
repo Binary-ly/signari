@@ -1,28 +1,34 @@
 # Uptime of https://conformance.signari.dev
 
-Every probe of Signari's public deployment, made from GitHub's runners every five
-minutes by the `uptime` workflow on `main` (`tools/uptime`). A probe asks for discovery,
+The workflow requests a probe of Signari's public deployment every five
+minutes (`tools/uptime`). Actual intervals vary. A probe asks for discovery,
 the signing keys and the sign-in page, and has the token endpoint refuse an unknown
 application, which needs its database. Each month's probes are in its CSV file.
 
 | | |
 |---|---|
 | Probed since | 11 December 2026 15:48 UTC |
-| Last probe | 19 December 2026 05:24 UTC |
-| Days | 7 |
-| Probes | 21, 10 failed |
-| Uptime | 52.380% of probes |
-| Incidents | 5 |
+| Last probe | 19 December 2026 10:33 UTC |
+| Calendar days | 7 |
+| Observed hours (gaps excluded) | 0.00 |
+| Probes | 22, 10 failed |
+| Success rate | 54.545% of probes |
+| Incidents | 10 |
 
 ## Incidents
 
 | Began | Ended | Minutes | Failed probes | First failure |
 |---|---|---|---|---|
-| 2026-12-18 16:55 | 2026-12-19 00:13 | 439 | 2 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
-| 2026-12-18 00:12 | 2026-12-18 05:29 | 317 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
-| 2026-12-17 10:28 | 2026-12-17 20:53 | 625 | 2 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
-| 2026-12-14 02:03 | 2026-12-16 17:38 | 3816 | 4 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
-| 2026-12-12 07:54 | 2026-12-12 23:42 | 948 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-18 20:57 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-18 16:55 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-18 00:12 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-17 16:52 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-17 10:28 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-16 06:43 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-15 13:22 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-14 17:15 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-14 02:03 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
+| 2026-12-12 07:54 | unknown (gap) | 0 | 1 | discovery: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
 
 ## Not probed
 
@@ -49,3 +55,4 @@ count neither as up nor as down.
 - 2026-12-18 16:55 to 2026-12-18 20:57
 - 2026-12-18 20:57 to 2026-12-19 00:13
 - 2026-12-19 00:13 to 2026-12-19 05:24
+- 2026-12-19 05:24 to 2026-12-19 10:33

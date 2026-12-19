@@ -1,50 +1,102 @@
 {
   "issuer": "https://conformance.signari.dev",
   "since": "2026-12-11T15:48:36Z",
-  "last": "2026-12-19T05:24:59Z",
+  "last": "2026-12-19T10:33:05Z",
+  "last_ok": true,
   "days": 7,
+  "observed_seconds": 0,
   "ninety_days": false,
-  "probes": 21,
+  "probes": 22,
   "failed": 10,
-  "uptime_percent": 52.38,
+  "uptime_percent": 54.545,
   "incidents": [
     {
       "start": "2026-12-12T07:54:20Z",
-      "end": "2026-12-12T23:42:47Z",
-      "minutes": 948,
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
       "probes": 1,
       "step": "discovery",
       "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
     },
     {
       "start": "2026-12-14T02:03:11Z",
-      "end": "2026-12-16T17:38:45Z",
-      "minutes": 3816,
-      "probes": 4,
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
+      "probes": 1,
+      "step": "discovery",
+      "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    },
+    {
+      "start": "2026-12-14T17:15:55Z",
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
+      "probes": 1,
+      "step": "discovery",
+      "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    },
+    {
+      "start": "2026-12-15T13:22:03Z",
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
+      "probes": 1,
+      "step": "discovery",
+      "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    },
+    {
+      "start": "2026-12-16T06:43:04Z",
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
+      "probes": 1,
       "step": "discovery",
       "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
     },
     {
       "start": "2026-12-17T10:28:35Z",
-      "end": "2026-12-17T20:53:54Z",
-      "minutes": 625,
-      "probes": 2,
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
+      "probes": 1,
+      "step": "discovery",
+      "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    },
+    {
+      "start": "2026-12-17T16:52:37Z",
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
+      "probes": 1,
       "step": "discovery",
       "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
     },
     {
       "start": "2026-12-18T00:12:33Z",
-      "end": "2026-12-18T05:29:45Z",
-      "minutes": 317,
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
       "probes": 1,
       "step": "discovery",
       "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
     },
     {
       "start": "2026-12-18T16:55:15Z",
-      "end": "2026-12-19T00:13:46Z",
-      "minutes": 439,
-      "probes": 2,
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
+      "probes": 1,
+      "step": "discovery",
+      "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    },
+    {
+      "start": "2026-12-18T20:57:11Z",
+      "end": null,
+      "minutes": 0,
+      "interrupted": true,
+      "probes": 1,
       "step": "discovery",
       "detail": "Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
     }
@@ -129,6 +181,10 @@
     {
       "from": "2026-12-19T00:13:46Z",
       "to": "2026-12-19T05:24:59Z"
+    },
+    {
+      "from": "2026-12-19T05:24:59Z",
+      "to": "2026-12-19T10:33:05Z"
     }
   ]
 }

@@ -47,9 +47,10 @@ applications' own data, and it does not replace the permissions inside each
 application. The wiki still decides who may edit which page.
 
 > [!NOTE]
-> The OpenID Foundation lists Signari v0.5.1 for six OpenID Connect profiles
-> covering sign-in, configuration and sign-out. Its four Financial-grade API
-> (FAPI) 2.0 profiles cover Signari v0.3.0. You can
+> The OpenID Foundation lists [six OpenID Connect profiles for Signari v0.5.1](https://openid.net/certification/certified-openid-connect-implementations/)
+> covering sign-in, configuration and sign-out. The
+> [Financial-grade API (FAPI) 2.0 record](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
+> covers four profiles for Signari v0.3.0. You can
 > [check what each profile covers](https://signari.dev/certifications).
 > Signari has not had an independent audit. Read the maintainer's
 > [security review](security-review-asvs.md) before deploying it.

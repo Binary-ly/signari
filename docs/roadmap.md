@@ -10,9 +10,11 @@ change as testing and deployment experience reveal what people need.
 
 ### Certification and outside checks
 
-- **OpenID Foundation certification.** The [Foundation's FAPI listing](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
-  covers four FAPI 2.0 provider profiles for Signari v0.3.0.
-  Seek certification for further OpenID Connect profiles and newer releases.
+- **OpenID Foundation certification.** The [published records](https://signari.dev/certifications)
+  cover six OpenID Connect profiles for Signari v0.5.1 and four FAPI 2.0
+  profiles for Signari v0.3.0. The [v1 release criteria](../release/v1.json)
+  also call for Hybrid, Dynamic and OpenID for Verifiable Credential Issuance
+  (OID4VCI).
 - **OSS-Fuzz.** The [submission](https://github.com/google/oss-fuzz/pull/16843) is open for review.
   The aim is to run the engine's [fuzz targets](fuzzing.md) continuously on Google's infrastructure.
 - **The Open Source Security Foundation (OpenSSF) Best Practices gold

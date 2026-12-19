@@ -12,7 +12,7 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16996/badge)](https://www.bestpractices.dev/projects/16996)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Binary-ly/signari/badge)](https://scorecard.dev/viewer/?uri=github.com/Binary-ly/signari)
 
-<a href="https://openid.net/certification/"><img src="https://openid.net/wordpress-content/uploads/2016/05/oid-l-certification-mark-l-cmyk-150dpi-90mm.jpg" width="126" alt="OpenID Certified by Binary for Signari v0.3.0, FAPI 2.0"></a>
+<a href="https://openid.net/certification/"><img src="https://openid.net/wordpress-content/uploads/2016/05/oid-l-certification-mark-l-cmyk-150dpi-90mm.jpg" width="126" alt="OpenID Certified by Binary for Signari v0.5.1 (OpenID Connect) and v0.3.0 (FAPI 2.0)"></a>
 
 Signari is an identity provider you run yourself. It checks who is signing in
 so your applications can share one account per person. You run one program
@@ -21,18 +21,27 @@ and a PostgreSQL database. The web console is optional.
 [Try your first sign-in](https://signari.dev/docs/first-application) on your
 computer or [install Signari on a server](https://signari.dev/docs/installation).
 
-Binary self-certified **Signari v0.3.0** for four FAPI 2.0 provider profiles
-covering the Security Profile and Message Signing.
-[View the Foundation’s record](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/).
-OpenID® and the OpenID® Certified™ mark belong to the OpenID Foundation.
-
 **Current release v0.5.1**
 
-The listing covers only the named version.
+## OpenID certification
+
+Binary self-certified two Signari releases. Each profile covers a specific
+set of behaviours in the version listed by the OpenID Foundation.
+
+- **Signari v0.5.1** covers six OpenID Connect profiles.
+  The [provider record](https://openid.net/certification/certified-openid-providers-profiles/)
+  lists Basic, Config and Form Post. The [logout record](https://openid.net/certification/certified-openid-providers-for-logout-profiles/)
+  lists RP-Initiated, Front-Channel and Back-Channel Logout.
+- **Signari v0.3.0** covers four [FAPI 2.0 provider profiles](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
+  for the Security Profile and Message Signing.
+
+[See what each profile covers](https://signari.dev/certifications).
 [Weekly conformance tests](deploy/conformance/README.md) check the current code.
 Signari has not had an independent security audit. Read the maintainer’s
 [OWASP ASVS 5.0 review](docs/security-review-asvs.md) and the
 [FIPS 140-3 notes](docs/fips.md) before you run it in production.
+
+OpenID® and the OpenID® Certified™ mark belong to the OpenID Foundation.
 
 ## Two pieces, one database
 

@@ -7,8 +7,10 @@ to Signari and checks the replies against the specifications. A test plan
 groups the checks for one profile or feature.
 
 The [weekly runs](https://github.com/Binary-ly/signari/actions/workflows/conformance.yml)
-show the results for each commit tested. Check [the certification record](https://signari.dev/certifications)
-separately when you need evidence for a particular release.
+show the results for each commit tested. The OpenID Foundation lists
+[six OpenID Connect profiles for Signari v0.5.1](https://openid.net/certification/certified-openid-connect-implementations/)
+and [four FAPI 2.0 profiles for Signari v0.3.0](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/).
+Check the [scope of each profile](https://signari.dev/certifications) against your release.
 
 ## Current state, measured 10 December 2026 on a GitHub runner
 

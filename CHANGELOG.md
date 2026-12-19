@@ -11,6 +11,10 @@ an ID token from another session or an unregistered return address. The OpenID
 Foundation flagged this during certification review. There are no database
 migrations. You can replace the v0.5.0 binary in place.
 
+- **OpenID Connect certification.** The OpenID Foundation
+  [lists Signari v0.5.1](https://openid.net/certification/certified-openid-connect-implementations/)
+  for Basic, Config, Form Post, RP-Initiated Logout, Front-Channel Logout
+  and Back-Channel Logout. [See what each profile covers](https://signari.dev/certifications#oidc).
 - **A sign-out asks first unless its `id_token_hint` is for this browser's session.**
   Any `id_token_hint` that Signari had signed let an application's sign-out skip the
   "Sign out?" question, whichever session it came from. Sent with a

@@ -26,6 +26,10 @@ Applications that speak OpenID Connect (OIDC) are told on two channels (see the
 Signari's server straight to the application's server. A message on the "front
 channel" travels through the person's browser.
 
+The OpenID Foundation [lists three logout profiles for Signari v0.5.1](https://openid.net/certification/certified-openid-providers-for-logout-profiles/).
+RP-Initiated Logout lets an application start sign-out. Front-Channel Logout
+and Back-Channel Logout describe how Signari tells other applications.
+
 Signing out of Signari runs each of these mechanisms, because no one of them
 reaches everything:
 

@@ -13,12 +13,16 @@ whether the person is signed in.
 You create an outpost of the `desktop` kind with `signari outpost create`, and the
 program sends that outpost's token with every request.
 
+> [!NOTE]
+> To reach another computer from a web browser, see [remote
+> access](remote-access.md).
+
 ## Check a person at a desktop
 
 Create an outpost of the `desktop` kind:
 
 ```sh
-signari outpost create -org <uuid> -name workstations -kind-outpost desktop
+signari outpost create -org '<uuid>' -name workstations -kind-outpost desktop
 ```
 
 The program then posts what the person typed, with the outpost's token:

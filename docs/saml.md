@@ -2,10 +2,9 @@
 
 ## Introduction
 
-Many business applications sign people in with Security Assertion Markup
-Language ([SAML](glossary.md#saml)) 2.0, and some offer nothing newer. Grafana,
-Jira, Zendesk, Salesforce and most other enterprise software speak it. So does
-Acme's chat application.
+Acme's chat application uses Security Assertion Markup Language
+([SAML](glossary.md#saml)) 2.0 to sign people in. Use this guide if
+your application asks for a SAML identity provider.
 
 Signari is a SAML identity provider. When Ada opens the chat application, it
 sends her browser to Signari. Signari checks who she is, then sends her back with
@@ -16,6 +15,11 @@ need?](protocols-explained.md#saml-20) explains SAML in plain words.
 You register each SAML application with the command line, the Admin API or a
 configuration file. Then you give the application Signari's metadata.
 
+> [!NOTE]
+> If Signari
+> sends people to a different identity provider, follow [Signing in through a SAML
+> provider](saml-source.md).
+
 ## Register an application
 
 A SAML application has an "entity ID", the name it calls itself, which is usually
@@ -25,7 +29,7 @@ both:
 
 ```sh
 signari saml add-sp \
-  -org        <org-uuid> \
+  -org        '<org-uuid>' \
   -entity-id  https://grafana.example.com/metadata \
   -name       Grafana \
   -acs        https://grafana.example.com/login/saml/acs
@@ -73,7 +77,7 @@ organisation's endpoints. `saml add-sp`, the Admin API and `signari apply` all d
 this without being asked:
 
 ```sh
-signari saml add-sp -org <uuid> -metadata https://app.example.com/saml/metadata -metadata-unsigned
+signari saml add-sp -org '<uuid>' -metadata https://app.example.com/saml/metadata -metadata-unsigned
 # Another organisation holds this entity id at the deployment's endpoints, so this
 # one answers at its own: give the provider the metadata from /saml/org/<slug>/metadata.
 ```
@@ -280,7 +284,9 @@ HTTP-Redirect binding. To allow that, register the application's sign-out URL an
 its certificate:
 
 ```sh
-signari saml add-sp ... -slo https://sp.example.com/slo -sp-cert ./sp.crt
+signari saml add-sp -org '<org-id>' -name Wiki \
+  -entity-id https://sp.example.com/metadata -acs https://sp.example.com/acs \
+  -slo https://sp.example.com/slo -sp-cert ./sp.crt
 ```
 
 **A LogoutRequest is acted on only when signed.** gosaml2 accepted unsigned ones
@@ -413,7 +419,7 @@ and set per provider. To require it, register the provider's certificate with
 `-want-signed-requests`:
 
 ```sh
-signari saml add-sp -org <uuid> -entity-id https://sp.test/md \
+signari saml add-sp -org '<uuid>' -entity-id https://sp.test/md \
   -acs https://sp.test/acs -sp-cert sp.crt -want-signed-requests
 ```
 
@@ -550,7 +556,9 @@ A `LogoutResponse` goes back on the binding the provider's sign-out endpoint was
 registered with. To register a sign-out endpoint on the POST binding:
 
 ```sh
-signari saml add-sp ... -slo https://sp.test/slo -slo-binding HTTP-POST
+signari saml add-sp -org '<org-id>' -name Wiki \
+  -entity-id https://sp.example.com/metadata -acs https://sp.example.com/acs \
+  -slo https://sp.example.com/slo -slo-binding HTTP-POST
 ```
 
 `HTTP-Artifact` is the third binding; see [sign-out by
@@ -571,7 +579,9 @@ Signari can also encrypt the assertion. This is opt-in per provider, and needs a
 **separate certificate** from the signing one. To register both certificates:
 
 ```sh
-signari saml add-sp ... -sp-cert sp-signing.crt -sp-encryption-cert sp-encryption.crt
+signari saml add-sp -org '<org-id>' -name Wiki \
+  -entity-id https://sp.example.com/metadata -acs https://sp.example.com/acs \
+  -sp-cert sp-signing.crt -sp-encryption-cert sp-encryption.crt
 ```
 
 Applications sign with one key and decrypt with another. In SAML metadata,
@@ -692,7 +702,7 @@ sign-in page of their own to send anybody from, and some people start from the
 [portal](app-portal.md). For them, you can opt an application in to a sign-in
 that starts at Signari:
 
-```
+```sh
 signari saml idp-initiated -entity-id https://app.example.com -relay-state /dashboard
 ```
 
@@ -728,7 +738,7 @@ crosses the browser. Register the URL that takes artifacts, and the provider's
 signing certificate:
 
 ```sh
-signari saml add-sp -org <org-uuid> -entity-id https://sp.example.com/shibboleth \
+signari saml add-sp -org '<org-uuid>' -entity-id https://sp.example.com/shibboleth \
   -acs https://sp.example.com/Shibboleth.sso/SAML2/POST \
   -artifact-acs https://sp.example.com/Shibboleth.sso/SAML2/Artifact \
   -sp-cert sp-signing.pem
@@ -769,7 +779,9 @@ lists the sign-on service on the HTTP-Artifact binding for it. Register where th
 provider resolves its artifacts, by the index an artifact names:
 
 ```sh
-signari saml add-sp ... -artifact-resolution 1=https://sp.example.com/Shibboleth.sso/Artifact/SOAP
+signari saml add-sp -org '<org-id>' -name Wiki \
+  -entity-id https://sp.example.com/metadata -acs https://sp.example.com/acs \
+  -artifact-resolution 1=https://sp.example.com/Shibboleth.sso/Artifact/SOAP
 ```
 
 A provider can also give it as an `ArtifactResolutionService` in its metadata, as
@@ -816,7 +828,9 @@ its own. The message waits here, and the provider fetches it from
 response. To register such a sign-out endpoint:
 
 ```sh
-signari saml add-sp ... -slo https://sp.example.com/Shibboleth.sso/SLO/Artifact -slo-binding HTTP-Artifact
+signari saml add-sp -org '<org-id>' -name Wiki \
+  -entity-id https://sp.example.com/metadata -acs https://sp.example.com/acs \
+  -slo https://sp.example.com/Shibboleth.sso/SLO/Artifact -slo-binding HTTP-Artifact
 ```
 
 The metadata lists the sign-out service on the HTTP-Artifact binding as well.
@@ -846,7 +860,9 @@ A provider takes part by registering a PAOS endpoint, and one without one is
 refused. To register it:
 
 ```sh
-signari saml add-sp ... -ecp-acs https://sp.example.com/Shibboleth.sso/SAML2/ECP
+signari saml add-sp -org '<org-id>' -name Wiki \
+  -entity-id https://sp.example.com/metadata -acs https://sp.example.com/acs \
+  -ecp-acs https://sp.example.com/Shibboleth.sso/SAML2/ECP
 ```
 
 A provider can also give it as a PAOS `AssertionConsumerService` in its metadata,

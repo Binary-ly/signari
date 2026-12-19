@@ -1,10 +1,19 @@
 # bench
 
-A load driver for an identity provider. It measures throughput and latency
-per operation and prints one JSON object per scenario per round. For scenarios
-that find their endpoints in the provider's discovery document, change
-`-issuer` to measure another deployment. Use the same machine, concurrency
-and measurement windows for both deployments.
+## Introduction
+
+Use `bench` to measure how many requests a test deployment can serve
+per second and how long they take. These measurements are called
+"throughput" and "latency". Each scenario produces one JSON result per round.
+
+Use a separate test instance with test accounts. Keep the machine,
+concurrency and measurement windows the same when comparing deployments.
+
+## Choose a scenario
+
+Build the tool at the repository root and list the scenarios. Before running
+the last command, set the test issuer, client secret (`SECRET`) and test
+account password (`PW`) for your deployment:
 
 ```sh
 cd tools/bench && go build .
@@ -72,9 +81,9 @@ does not measure how quickly an approved device signs in.
 ## A directory of realistic size
 
 ```sh
-./bench seed -dsn postgres://signari_engine@localhost/signari -org <uuid> \
+./bench seed -dsn postgres://signari_engine@localhost/signari -org '<uuid>' \
   -template alice@example.com -users 100000
-./bench seed -dsn ... -org <uuid> -remove
+./bench seed -dsn ... -org '<uuid>' -remove
 ```
 
 This adds `bench-1@bench.invalid` and upwards, each with the template account's
@@ -104,18 +113,18 @@ The key must be a PKCS#8 P-256 key, which also signs ID tokens, and is what
 reach the address, with `SIGNARI_CA_BUNDLE` and `SIGNARI_OUTBOUND_ALLOW_PRIVATE`:
 
 ```sh
-signari idp add -org <uuid> -slug up -name Up -kind oidc -issuer https://127.0.0.1:18991 \
+signari idp add -org '<uuid>' -slug up -name Up -kind oidc -issuer https://127.0.0.1:18991 \
   -client-id-ext ext -client-secret s -trust-email-verification
 ./bench run -issuer https://id.example.com -insecure -client-id bench -client-secret "$SECRET" \
   -scope openid -via up federated
 
-signari scim add -org <uuid> -slug sink -name Sink -base-url https://127.0.0.1:18991/scim/v2 -token t
+signari scim add -org '<uuid>' -slug sink -name Sink -base-url https://127.0.0.1:18991/scim/v2 -token t
 time signari scim sync -slug sink -apply
 
-signari dir add -org <uuid> -kind ldap -slug corp -name Corp -ldap-url ldaps://127.0.0.1:18992 \
+signari dir add -org '<uuid>' -kind ldap -slug corp -name Corp -ldap-url ldaps://127.0.0.1:18992 \
   -ldap-ca cert.pem -ldap-bind-dn cn=reader,dc=load,dc=test -ldap-password x \
   -ldap-base-dn dc=load,dc=test -ldap-flavour openldap
-signari dir set -org <uuid> -slug corp -dry-run=false
+signari dir set -org '<uuid>' -slug corp -dry-run=false
 time signari dir sync -slug corp -apply
 ```
 

@@ -2,9 +2,9 @@
 
 ## Introduction
 
-When you move from Auth0 to Signari, people should be able to sign in on the first
-day without choosing a new password. Auth0's export holds no passwords, so each
-person has to come across with some other way to sign in.
+An Auth0 export contains account details without passwords. Before you import
+people, decide how they will sign in on their first visit. Try that route with
+a test account before switching everyone over.
 
 `signari import auth0` reads Auth0's JSON export of the people in it, and creates
 each person in one Signari organisation. Their password can be checked with Auth0 at
@@ -16,18 +16,24 @@ source](password-migration.md) or a provider.
 
 ## Export and import the people
 
-Export the people from Auth0 as JSON, set up a migration source, then preview the
-import before you run it:
+In the Auth0 dashboard, use `Import/Export Users` to export the accounts
+as JSON. You can also call `POST /jobs/users-exports` with `"format": "json"`.
+Save the result as `tenant.json` and set up a [migration source](password-migration.md).
+
+The export contains private data. Keep it in a restricted folder on the Signari host.
+[Load your settings](cli.md#before-you-run-a-command) and open that folder.
+Replace `<uuid>` with the destination organisation ID from Signari.
+Use `-dry-run` to preview the import without saving changes:
 
 ```sh
-# Export the users from Auth0 as JSON: Import/Export Users in its dashboard,
-# or its Management API's POST /jobs/users-exports with "format": "json".
+signari import auth0 -file tenant.json -org '<uuid>' -dry-run
+```
 
-# Here: a migration source that checks each person's password with Auth0 at
-# their first sign-in (see password-migration.md). Then preview first, it
-# writes nothing:
-signari import auth0 -file tenant.json -org <uuid> -dry-run
-signari import auth0 -file tenant.json -org <uuid>
+Check the destination and the accounts in the report. Resolve any unexpected
+omissions before you continue. When you are ready to save the changes, run:
+
+```sh
+signari import auth0 -file tenant.json -org '<uuid>'
 ```
 
 A dry run is the import itself, run in a transaction that is rolled back. So its

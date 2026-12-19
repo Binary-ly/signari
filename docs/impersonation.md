@@ -15,6 +15,10 @@ An administrator starts support access from their own signed-in session. They
 can do so only if they are in a group that holds the capability, and by default
 no group does.
 
+> [!NOTE]
+> Before granting support access, decide who may use it and how you will review [the
+> audit trail](glossary.md#audit-trail).
+
 ## Starting and stopping
 
 These two requests start support access as a person, with the reason for it, and

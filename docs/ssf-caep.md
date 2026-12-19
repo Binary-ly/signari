@@ -2,9 +2,9 @@
 
 ## Introduction
 
-An access token stays valid until it expires, even after the session behind it ends.
-An application that trusts the token keeps letting the person in for the rest of
-the token's lifetime.
+An application that checks a signed access token locally may keep accepting
+it after a person signs out. Without an update from Signari, it may only
+notice when the token expires.
 
 Continuous access evaluation closes that gap. Applications subscribe to a stream of
 security events about people they have seen, and react as the events arrive. The
@@ -15,6 +15,10 @@ as "this session was revoked".
 Signari is the "transmitter" that sends the events, and each application runs a
 "receiver" that takes them. You register a stream for an application with
 `signari ssf add-stream`, or through the Admin API.
+
+> [!NOTE]
+> Here Signari sends the events. To act on events from another system, see
+> [Receiving security events](shared-signals-receiver.md).
 
 ## Why it is needed
 
@@ -35,12 +39,12 @@ endpoint or polled by the receiver, then list the streams:
 
 ```sh
 # Push (RFC 8935): we POST each event to the receiver's endpoint.
-signari ssf add-stream -org <org-uuid> -client-id <client> \
+signari ssf add-stream -org '<org-uuid>' -client-id '<client>' \
   -endpoint https://receiver.example.com/events \
   -receiver-token "<bearer token the receiver issued us>"
 
 # Poll (RFC 8936): the receiver pulls from us instead. No endpoint.
-signari ssf add-stream -org <org-uuid> -client-id <client> -poll
+signari ssf add-stream -org '<org-uuid>' -client-id '<client>' -poll
 
 signari ssf list
 ```
@@ -58,9 +62,9 @@ The Admin API registers streams and changes their status the same way, at
 Pause a stream with a reason, enable it again, or disable it:
 
 ```sh
-signari ssf set-status -org <org-uuid> -client-id <client> -status paused -reason "receiver maintenance"
-signari ssf set-status -org <org-uuid> -client-id <client> -status enabled
-signari ssf set-status -org <org-uuid> -client-id <client> -status disabled
+signari ssf set-status -org '<org-uuid>' -client-id '<client>' -status paused -reason "receiver maintenance"
+signari ssf set-status -org '<org-uuid>' -client-id '<client>' -status enabled
+signari ssf set-status -org '<org-uuid>' -client-id '<client>' -status disabled
 ```
 
 The three statuses are SSF 1.0 §8.1.2.1's, and each does what it says there:

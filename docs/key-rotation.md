@@ -13,6 +13,8 @@ key once nothing it signed can still be valid. Applications can learn the new
 key before any token is signed with it.
 
 Read this page before you rotate a key on a schedule, or after a key is exposed.
+Before rotating a key, identify its job. [Signing keys and the root
+key](how-signari-works.md#signing-keys-and-the-root-key) protect different things.
 
 > [!NOTE]
 > With a hardware security module (HSM) configured, each of these keys is made in

@@ -17,6 +17,10 @@ Client-Initiated Backchannel Authentication Flow, Core 1.0,
 An application can use CIBA only once you give it the grant with
 `signari client set-grants`. The grant is off by default.
 
+> [!NOTE]
+> If the person instead sees a code on a television and types it into their phone,
+> use the [device flow](device-flow.md).
+
 ## How a request travels
 
 The application starts a request, then polls the token endpoint for the answer:

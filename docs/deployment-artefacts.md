@@ -11,6 +11,9 @@ Each is configured where its platform expects. The Helm chart takes Helm values,
 the Kubernetes operator in `operator/` takes a resource, and the Docker Compose
 stack takes environment variables and profiles.
 
+For a single Linux server, start with [Installation](installation.md). For a
+Kubernetes cluster, see [the Helm chart](../deploy/helm/signari/README.md).
+
 ## Helm chart
 
 `deploy/helm/signari` deploys the engine on Kubernetes. It holds:
@@ -31,7 +34,7 @@ November 2026. That run found that no pod could start, because the image named
 its `USER`. It also found that the engine never became ready, because nothing made
 its instance. Both are fixed. Continuous integration (CI) now installs and
 upgrades the chart on kind whenever the chart or the engine changes
-(`.github/workflows/helm.yml`). See `deploy/helm/signari/README.md`.
+(`.github/workflows/helm.yml`). See [the Helm chart](../deploy/helm/signari/README.md).
 
 The chart deploys the image each release publishes, `ghcr.io/binary-ly/signari`
 at the chart's `appVersion`. That image holds the release binary itself, and it is
@@ -61,10 +64,10 @@ again with that token, and make a break-glass account:
 CONSOLE_APP_KEY=base64:$(head -c 32 /dev/urandom | base64) \
 SIGNARI_ADMIN_ADDR=:8081 SIGNARI_ADMIN_INSECURE=1 \
   docker compose --profile console up -d
-docker compose exec engine /signari admin-token create -name console -org <org-uuid> \
+docker compose exec engine /signari admin-token create -name console -org '<org-uuid>' \
   -scopes users:write,clients:write,groups:write,organizations:write,subjects:erase,subjects:export,config:read
 # set SIGNARI_ADMIN_TOKEN to what it printed, and run the up again
-docker compose exec console php artisan signari:operator-create you@example.com --break-glass --org <org-uuid>
+docker compose exec console php artisan signari:operator-create you@example.com --break-glass --org '<org-uuid>'
 ```
 
 It is at `http://localhost:8098/admin`. It connects as `signari_admin`.

@@ -11,6 +11,10 @@ Set an application to "pairwise" subjects, and it is told an identifier of its o
 instead, which means nothing anywhere else. You set it for each application with
 `signari client set-subject-type`.
 
+Ada still has one account. The wiki and chat can receive different identifiers for
+her. See [claims](how-signari-works.md#scopes-claims-and-consent) for how an
+application receives an identifier.
+
 ## Turning it on
 
 To give an application identifiers of its own, run:

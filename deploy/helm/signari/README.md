@@ -1,20 +1,25 @@
 # Signari Helm chart
 
-Deploys the Signari OIDC engine on Kubernetes: the engine Deployment, a
-pre-upgrade migration Job, a Service, and optional Ingress, HPA and
-PodDisruptionBudget.
+## Introduction
+
+Use this chart to run Signari in a Kubernetes cluster. For a single Linux
+server, see [Installation](../../../docs/installation.md).
+
+Helm creates the engine Deployment and Service and runs a migration Job
+before an upgrade. You can also enable Ingress, automatic scaling and a
+PodDisruptionBudget to limit planned disruptions.
 
 ## What you must provide
 
-You bring the PostgreSQL database; this chart deploys the engine, not the
-database (a production identity provider's database wants backup, HA and
-tuning decisions that belong to your data platform, not to an app chart).
+Prepare PostgreSQL and [a backup plan](../../../docs/runbook-backup-restore.md)
+before you install the chart. You manage the database separately.
 
 Three things are required, and the chart refuses to render without any of them,
 since each would otherwise fail later and less clearly:
 
-- `issuer`: the public https URL clients reach the engine at. It is the `iss`
-  claim in every token; changing it later breaks every relying party.
+- `issuer`: the public HTTPS address that applications use to reach Signari.
+  Applications compare this [issuer](../../../docs/glossary.md#issuer) with the
+  `iss` field in ID tokens. Keep it stable.
 - `secret.dsn`: the engine's PostgreSQL DSN, as `signari_engine`. The engine
   refuses to start as a superuser, a `BYPASSRLS` role or one that may `SET ROLE`
   to either, which would hand a compromised engine powers over the database
@@ -67,7 +72,7 @@ with its password first, as above, then:
 
 ```sh
 kubectl create secret generic signari-secrets \
-  --from-literal=SIGNARI_DSN=postgres://signari_engine:<that password>@db:5432/signari \
+  --from-literal=SIGNARI_DSN='postgres://signari_engine:<that password>@db:5432/signari' \
   --from-literal=BOOTSTRAP_DSN=postgres://postgres:...@db:5432/signari \
   --from-literal=SIGNARI_ROOT_KEY=... \
   --from-literal=SIGNARI_ROOT_KEY_REF=k8s
@@ -200,5 +205,5 @@ The console is not in that job, because building its images would double the
 job's time. It was installed on kind by hand in November 2026: its pod came up
 2/2, and `signari:verify-boundary` and `signari:read-model-smoke` passed inside it.
 
-See `docs/configuration.md` for every environment variable; put optional ones
+See [Configuration](../../../docs/configuration.md) for every environment variable; put optional ones
 (SMTP, SMS, GeoIP, audit streaming) under `extraEnv`.

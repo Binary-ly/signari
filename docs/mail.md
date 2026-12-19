@@ -15,6 +15,10 @@ Mail goes out through one relay for the whole deployment, `SIGNARI_SMTP_HOST`.
 It comes from `SIGNARI_MAIL_FROM`, unless an organisation has
 [a sender of its own](#the-sender).
 
+> [!NOTE]
+> For a message that never arrives, check the [mail settings](configuration.md)
+> first. For a code that arrives but fails, see [email codes](email-otp.md).
+
 ## The page is fixed, and has no buttons
 
 An administrator cannot supply a mail template, and the page has no button and
@@ -47,7 +51,7 @@ organisation has its own. To give an organisation its own sender, name it with
 Domain Name System (DNS) records say:
 
 ```sh
-signari instance mail-sender -org <id> -mail-from id@acme.example -mail-from-name "Acme Identity"
+signari instance mail-sender -org '<id>' -mail-from id@acme.example -mail-from-name "Acme Identity"
 
 # this organisation's mail comes from id@acme.example
 

@@ -21,17 +21,26 @@ that each acts with a role of their own instead of a shared token.
 
 This creates a token for the console, with the scopes each of its actions needs
 (see [the break-glass account](#signing-in-to-the-console-through-signari)), for
-90 days. It then lists the tokens, and revokes one by its ID:
+90 days:
 
 ```sh
 signari admin-token create \
   -name "laravel console (prod)" \
-  -org  <org-uuid> \
+  -org  '<org-uuid>' \
   -scopes users:write,clients:write,groups:write,organizations:write,subjects:erase,subjects:export,config:read \
   -expires-in 2160h            # 90 days
+```
 
+Keep the new token private. To find a token by name and check its ID, run:
+
+```sh
 signari admin-token list
-signari admin-token revoke -token-id <uuid>
+```
+
+To stop a program using its old token, replace `<uuid>` with that token's ID:
+
+```sh
+signari admin-token revoke -token-id '<uuid>'
 ```
 
 ## Why each program has its own token
@@ -54,7 +63,7 @@ Each scope opens these endpoints:
 
 | scope | endpoints |
 | --- | --- |
-| `users:read` | `GET /admin/users`, `GET /admin/users/{id}`, and a user's sessions |
+| `users:read` | `GET /admin/users`, `GET /admin/users/{id}`, and a person's sessions |
 | `users:write` | `POST /admin/users`, `PATCH /admin/users/{id}`, `DELETE /admin/users/{id}`, removing second factors, and ending sessions |
 | `clients:read` | `GET /admin/clients`, `GET /admin/clients/{id}` |
 | `clients:write` | `POST /admin/clients`, `PATCH /admin/clients/{id}`, rotate-secret |
@@ -65,7 +74,7 @@ Each scope opens these endpoints:
 | `subjects:export` | `GET /admin/subjects/{id}/export`: everything kept about one person. **Not implied by any other scope** (see below) |
 | `organizations:write` | `POST /admin/organizations`. Grants nothing to an organisation-scoped token (see below) |
 | `audit:read` | `GET /admin/audit-events`. **Not implied by any write scope** (see below) |
-| `privileged-users:write` | Needed as well as the route's own scope to write on a user who may impersonate, or on a group that confers it (including its membership). See [groups in the Admin API](admin-api.md#groups) |
+| `privileged-users:write` | Needed as well as the route's own scope to make changes to a person who may impersonate others, or on a group that confers it (including its membership). See [groups in the Admin API](admin-api.md#groups) |
 | `relations:read` | `GET /admin/organizations/{orgID}/relations` |
 | `relations:write` | Grant and revoke relations, and nothing else about the organisation, for an application that keeps its own. `organizations:write` satisfies both |
 | `tokens:read` | `GET /admin/tokens` |
@@ -139,7 +148,7 @@ Three fields narrow a token:
 |---|---|
 | `client_ids` | Clients this token may act on, for reads and writes alike. `GET /admin/clients` lists only these, and the token cannot create a client |
 | `group_ids` | Groups it may act on, including their membership. `GET /admin/groups` lists only these, and the token cannot create a group |
-| `attribute_names` | User attributes, by declared name, whose values it may read, set, clear or release (`-attributes` on `signari admin-token create`). `GET /admin/users/{id}/attributes` gives only these, and says nothing of the others, not even that the person has them. A name the organisation does not declare is refused when the token is made |
+| `attribute_names` | A person's attributes, by declared name, whose values it may read, set, clear or release (`-attributes` on `signari admin-token create`). `GET /admin/users/{id}/attributes` gives only these, and says nothing of the others, not even that the person has them. A name the organisation does not declare is refused when the token is made |
 
 **Field-level access** (Application Security Verification Standard,
 [ASVS](security-review-asvs.md) 5.0.0 V8.2.3). Narrowing to attributes keeps a help
@@ -305,7 +314,7 @@ rather than matching its own environment variable. Create a token, and
 put its value in the console's setting:
 
 ```sh
-signari admin-token create -name "laravel console (prod)" -org <org-uuid> \
+signari admin-token create -name "laravel console (prod)" -org '<org-uuid>' \
   -scopes users:write,clients:write,groups:write,organizations:write,subjects:erase,subjects:export,config:read \
   -expires-in 2160h
 # put the printed value in the console's SIGNARI_ADMIN_TOKEN, and unset the
@@ -317,7 +326,7 @@ engine names is shown to the administrator:
 
 | engine answers | administrator sees |
 | --- | --- |
-| `403 insufficient_scope` | "this token does not hold users:write" |
+| `403 insufficient_scope` | `this token does not hold users:write` |
 | `403 outside_token_organisation` | "this token may only act on organisation …" |
 | `403 outside_token_objects` | "this token is restricted to named clients and … is not one of them", or groups, or attributes |
 | `401` | "…may have been revoked or expired — run `signari admin-token list`" |
@@ -335,17 +344,17 @@ environment:
 ```sh
 # the console's own client, designated for the Admin API; it prints the
 # client's secret once, for SIGNARI_CONSOLE_CLIENT_SECRET below
-signari client create -org <org-uuid> -client-id console -name Console \
+signari client create -org '<org-uuid>' -client-id console -name Console \
   -redirect https://console.example.com/signari/callback
 signari client set-grants -client-id console -grant-types authorization_code,refresh_token
 signari client set-admin-api -client-id console
 # it is yours, so administrators are not asked to consent to it
 signari client set-first-party -client-id console
 # the people who administer, and what each may do
-signari role grant -org <org-uuid> -email owner@example.com -role org-owner
+signari role grant -org '<org-uuid>' -email owner@example.com -role org-owner
 # the account that works when Signari is down, in the same organisation;
 # it prints the account's password once
-php artisan signari:operator-create glass@example.com --break-glass --org <org-uuid>
+php artisan signari:operator-create glass@example.com --break-glass --org '<org-uuid>'
 ```
 
 The console reads these settings:

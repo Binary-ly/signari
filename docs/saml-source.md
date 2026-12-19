@@ -15,8 +15,8 @@ You add an upstream with `signari idp add -kind saml`, or
 [from its metadata](saml-metadata.md).
 
 > [!NOTE]
-> This page is the **inbound** half. `/saml/sso` serves applications consuming
-> assertions this engine issues, and is covered in [SAML 2.0](saml.md).
+> Here another provider signs Ada in. To let Signari sign her in to
+> an application through `/saml/sso`, see [SAML 2.0](saml.md).
 
 ## Add a SAML provider
 
@@ -24,7 +24,7 @@ To add an upstream, give its entity ID, its sign-in address and its signing
 certificate:
 
 ```sh
-signari idp add -org <uuid> -kind saml -slug corp \
+signari idp add -org '<uuid>' -kind saml -slug corp \
   -entity-id https://adfs.corp.example/adfs/services/trust \
   -sso-url https://adfs.corp.example/adfs/ls/ \
   -sp-cert /etc/signari/adfs-signing.pem \

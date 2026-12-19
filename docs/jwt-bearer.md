@@ -18,13 +18,18 @@ putting a client secret in the pipeline.
 You turn it on with a handful of `signari idp` and `signari client` commands,
 shown in [Setting it up](#setting-it-up).
 
+> [!NOTE]
+> A signed assertion is a statement a program can check with a public key. If your
+> program already has its own Signari credentials, compare [client
+> credentials](glossary.md#client-credentials).
+
 ## Setting it up
 
 These commands register GitHub Actions as an issuer, allow it to sign assertions,
 and pair an application called `ci-deploy` with it:
 
 ```sh
-signari idp add-issuer -org <uuid> -slug github-actions \
+signari idp add-issuer -org '<uuid>' -slug github-actions \
     -issuer https://token.actions.githubusercontent.com \
     -jwks-url https://token.actions.githubusercontent.com/.well-known/jwks
 

@@ -11,7 +11,7 @@ In Signari, device trust is a condition in the policy file. Signari reads
 posture from evidence the request already carries, and an
 [access policy](policy.md) rule can require it.
 
-You require a device in the access policy. The evidence comes from a device
+The evidence comes from a device
 certificate, a header from a trusted proxy, or
 [Chrome Enterprise device trust](chrome-device-trust.md). Each is set with
 `SIGNARI_DEVICE_*` or `SIGNARI_CHROME_*` environment variables.

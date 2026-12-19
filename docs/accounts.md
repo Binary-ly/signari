@@ -10,7 +10,8 @@ Signari keeps both signed in, and lets the person choose between them. Signing
 in as one does not sign the other out.
 
 An application asks the person to choose by sending `prompt=select_account`,
-as described under [Choosing](#choosing).
+as described under [Choosing](#choosing). To end a session, see
+[Signing out](logout.md).
 
 ## What the browser holds
 

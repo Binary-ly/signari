@@ -6,8 +6,8 @@ Federal Information Processing Standard (FIPS) 140-3 is the United States
 government's standard for cryptographic modules. Some organisations accept only
 software whose cryptography runs through a module validated against it.
 
-Signari builds and runs against Go's FIPS 140-3 cryptographic module. Not every
-feature works against it. This page says which features work and which cannot.
+Signari builds and runs against Go's FIPS 140-3 cryptographic module. Check the
+mode and the features you use before choosing a build.
 
 Read it if you have been asked for FIPS compliance, or if you review such a
 claim. Start with [the two modes](#the-two-modes-are-not-the-same-thing), because
@@ -260,7 +260,9 @@ that and xmlenc11 `rsa-oaep` with SHA-256. To select SHA-256 for an
 application, which SAML calls a "service provider":
 
 ```sh
-signari saml add-sp … -sp-encryption-cert sp.pem -sp-key-transport rsa-oaep-sha256
+signari saml add-sp -org '<org-id>' -name Wiki \
+  -entity-id https://sp.example.com/metadata -acs https://sp.example.com/acs \
+  -sp-encryption-cert sp.pem -sp-key-transport rsa-oaep-sha256
 ```
 
 The default is `rsa-oaep-mgf1p`, because every SAML application implements it.

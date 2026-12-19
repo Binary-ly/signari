@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 382" width="520" height="382" role="img" aria-labelledby="title desc">
+  <title id="title">From sign-in to a verified identity</title>
+  <desc id="desc">The browser follows the first two steps. The application talks directly to Signari for the last two.</desc>
+  <rect width="520" height="382" fill="#fafafa"/>
+  <g font-family="system-ui, sans-serif" fill="#0e1013">
+    <text x="22" y="36" font-size="21" font-weight="600">From sign-in to a verified identity</text>
+    <g transform="translate(0 56)">
+      <path d="M20 0H500" stroke="#d8dadd"/>
+      <circle cx="35" cy="36" r="15" fill="#a90e27"/>
+      <text x="35" y="42" text-anchor="middle" font-size="17" fill="#fff">1</text>
+      <text x="67" y="30" font-size="19" font-weight="600">Application</text>
+      <path d="M226 24h56m-8-8 8 8-8 8" fill="none" stroke="#a90e27" stroke-width="2"/>
+      <text x="306" y="30" font-size="19" font-weight="600">Signari</text>
+      <text x="67" y="56" font-size="17" fill="#41464e">Your browser opens the sign-in page.</text>
+    </g>
+    <g transform="translate(0 132)">
+      <path d="M20 0H500" stroke="#d8dadd"/>
+      <circle cx="35" cy="36" r="15" fill="#a90e27"/>
+      <text x="35" y="42" text-anchor="middle" font-size="17" fill="#fff">2</text>
+      <text x="67" y="30" font-size="19" font-weight="600">Signari</text>
+      <path d="M226 24h56m-8-8 8 8-8 8" fill="none" stroke="#a90e27" stroke-width="2"/>
+      <text x="306" y="30" font-size="19" font-weight="600">Application</text>
+      <text x="67" y="56" font-size="17" fill="#41464e">Your browser returns with a one-time code.</text>
+    </g>
+    <g transform="translate(0 208)">
+      <path d="M20 0H500" stroke="#d8dadd"/>
+      <circle cx="35" cy="36" r="15" fill="#a90e27"/>
+      <text x="35" y="42" text-anchor="middle" font-size="17" fill="#fff">3</text>
+      <text x="67" y="30" font-size="19" font-weight="600">Application</text>
+      <path d="M226 24h56m-8-8 8 8-8 8" fill="none" stroke="#a90e27" stroke-width="2"/>
+      <text x="306" y="30" font-size="19" font-weight="600">Signari</text>
+      <text x="67" y="56" font-size="17" fill="#41464e">The application sends the code and its verifier.</text>
+    </g>
+    <g transform="translate(0 284)">
+      <path d="M20 0H500" stroke="#d8dadd"/>
+      <circle cx="35" cy="36" r="15" fill="#a90e27"/>
+      <text x="35" y="42" text-anchor="middle" font-size="17" fill="#fff">4</text>
+      <text x="67" y="30" font-size="19" font-weight="600">Signari</text>
+      <path d="M226 24h56m-8-8 8 8-8 8" fill="none" stroke="#a90e27" stroke-width="2"/>
+      <text x="306" y="30" font-size="19" font-weight="600">Application</text>
+      <text x="67" y="56" font-size="17" fill="#41464e">The application checks the signed ID token.</text>
+    </g>
+  </g>
+</svg>

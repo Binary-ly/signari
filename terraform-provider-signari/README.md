@@ -1,9 +1,20 @@
 # Terraform provider for Signari
 
-Manages a Signari deployment through its Admin API.
+## Introduction
 
-It is not published to the Terraform Registry yet, so build it from this directory
-and point Terraform at the build:
+The Terraform provider lets you describe Signari resources in Terraform
+and apply changes through the [Admin API](../docs/admin-api.md). Start with
+[the available resources](#resources-and-data-sources) to see which settings
+you can manage.
+
+## Build the provider
+
+You need Go, Terraform and access to Signari's Admin API. Use a
+[dedicated token](../docs/admin-tokens.md) for Terraform.
+
+Build the provider in `terraform-provider-signari` and tell Terraform where to
+find it. If you already have a `provider_installation` block in
+`~/.terraformrc`, merge the override into that block instead of adding another:
 
 ```sh
 go build -o ~/.terraform.d/signari-provider/terraform-provider-signari .
@@ -279,14 +290,16 @@ The token needs the read and write scopes of what the configuration manages:
 users, and `config:read` and `organizations:write`, on a token scoped to no
 organisation, for organisations:
 
-```
+```sh
 signari admin-token create -name terraform \
   -scopes clients:read,clients:write,groups:read,groups:write,users:read,users:write
 ```
 
 ## Tests
 
-```
+Run the unit tests in the provider directory:
+
+```sh
 go test ./...
 ```
 
@@ -298,7 +311,9 @@ assumption about the contract, such as an `ETag` the real server never sends on
 reads. That mistake would make every write unconditional, and every unit test
 would still pass.
 
-```
+To run the integration tests, use a separate test deployment and its token:
+
+```sh
 SIGNARI_E2E_ENDPOINT=http://127.0.0.1:18081 \
 SIGNARI_E2E_TOKEN=sgnadm_... \
 SIGNARI_E2E_CLIENT_ID=web-app \

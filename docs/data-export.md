@@ -25,8 +25,8 @@ same document however it is asked for:
 | Who | How |
 |---|---|
 | The person | `/account/export`, linked from their account page: a recent sign-in, never an impersonation, and every channel the account has is told when a copy is downloaded |
-| An operator | `signari export subject -subject-id <uuid> -out <file>`, which needs `SIGNARI_ROOT_KEY` and writes the file readable by its owner only |
-| An operator in the console | "Export their data" on the person's row, after a confirmation, offered only when the operator's sign-in carries `subjects:export`. The file is the engine's document as it came, named by the person's id rather than their address, and the engine's record names the console's token and the operator |
+| An administrator | `signari export subject -subject-id <uuid> -out <file>`, which needs `SIGNARI_ROOT_KEY` and writes the file readable by its owner only |
+| An administrator in the console | "Export their data" on the person's row, after a confirmation, offered only when the administrator's sign-in carries `subjects:export`. The file is the engine's document as it came, named by the person's id rather than their address, and the engine's record names the console's token and the administrator |
 | Automation | `GET /admin/subjects/{subjectID}/export` with a `subjects:export` token ([Admin API access](admin-tokens.md)) |
 
 Each export is recorded before the document leaves. It is recorded as

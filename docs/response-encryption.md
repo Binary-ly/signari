@@ -14,6 +14,12 @@ Each one is the application's choice, and with none set nothing changes. You tur
 encryption on with `signari client set-encryption`, and choose a signing algorithm
 with `signari client set-alg`.
 
+> [!NOTE]
+> Signing lets the recipient check who sent a response and whether it changed.
+> Encryption limits who can read it. Start with [signing
+> keys](how-signari-works.md#signing-keys-and-the-root-key) if these roles are new
+> to you.
+
 ## What can be signed and encrypted
 
 Each kind of response has its own settings:

@@ -2,22 +2,17 @@
 
 ## Introduction
 
-Imagine a company called Acme. Acme has a wiki, a chat application and a VPN. Each
-of them needs to know who you are before it lets you in.
+Ada signs in to Acme's wiki, chat application and private network. With three
+separate accounts, she has three passwords to remember. When she leaves Acme,
+someone has to close all three accounts.
 
-Without help, each application keeps its own list of people and passwords. Ada,
-who works at Acme, has three passwords to remember. When she leaves the company,
-someone has to remember to remove her from three places. If they forget one, Ada
-can still read the wiki months after her last day.
+An "identity provider" is a service that checks who someone is for other
+applications. Signari is an identity provider you run yourself. When Ada opens
+the wiki, it sends her to Signari to sign in. The wiki checks Signari's answer
+before showing Ada her pages.
 
-An "identity provider" solves this. It is one service that keeps the list of
-people and checks who they are. The wiki, the chat application and the VPN stop
-asking for passwords. They send Ada to the identity provider instead, and believe
-its answer. Ada signs in once and reaches all three. When she leaves, one change
-stops the identity provider vouching for her anywhere.
-
-Signari is an identity provider that you run yourself. It is one program and one
-PostgreSQL database.
+[Try a sign-in on your computer](first-application.md) with a sample
+application, or [install Signari on a server](installation.md) for your team.
 
 ## What Signari does
 
@@ -53,7 +48,7 @@ application. The wiki still decides who may edit which page.
 
 > [!NOTE]
 > Signari is at v0.5.1. The OpenID Foundation's
-> [FAPI listing](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
+> [Financial-grade API (FAPI) record](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
 > covers Signari v0.3.0. Check the version and profiles before relying on it.
 > Signari has not had an independent audit. Read the maintainer's
 > [security review](security-review-asvs.md) before deploying it.
@@ -80,18 +75,19 @@ for each kind of application.
 
 ## What you need
 
-To run Signari, you need:
+For the [local tutorial](first-application.md), you need Git, Docker with
+Compose, and a terminal. Docker starts PostgreSQL, the database that holds your
+accounts and settings. You can try the example without a domain name.
 
-- a Linux server, or a computer with Docker, to run it on;
-- PostgreSQL 16 or later, for its database;
-- a web address for people to sign in at, such as `https://login.example.com`;
-- a Transport Layer Security (TLS) certificate for that address, for Signari or
-  for a proxy in front of it. Signari's address must start with `https://`,
-  except on `localhost`.
+For a [server installation](installation.md), plan for:
 
-To try it on your own computer first, you need Docker and a copy of the Signari
-repository. [Your first application](first-application.md) starts everything for
-you.
+- a Linux server and PostgreSQL 16 or later,
+- a sign-in address such as `https://login.example.com`,
+- a Transport Layer Security (TLS) certificate for that address, on Signari or
+  the proxy in front of it.
+
+The certificate lets a browser check which service it reached. TLS protects
+the connection while the person enters a password.
 
 ## Next steps
 

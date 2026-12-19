@@ -2,18 +2,17 @@
 
 ## Introduction
 
-Acme may want payroll reached only from laptops it manages. A managed Chrome
-installation can prove which device it is running on. The browser signs a
-challenge with a key attested by Google. Google's Verified Access API then turns
-the signed response into facts. They say which device it is, and whether it is
-managed by *this* customer. They also say whether disk encryption and screen lock
-are on.
+Acme wants people to open payroll only on laptops it manages.
+A managed Chrome browser can prove which device it is running on.
+It signs a request with a key that Google has verified.
 
-Signari reads those facts as one more source of [device posture](device-posture.md),
-so an access policy can require a managed, compliant device.
+Signari asks Google's Verified Access API which organisation manages the device
+and whether disk encryption and screen lock are on. These details are part of
+the device's [posture](device-posture.md). An [access policy](policy.md)
+can use them when deciding who can open payroll.
 
-It is configured with the `SIGNARI_CHROME_*` environment variables, listed in
-[configuration](configuration.md#chrome-enterprise-device-trust). It is off until
+Use the `SIGNARI_CHROME_*` environment variables listed in
+[configuration](configuration.md#chrome-enterprise-device-trust). Device trust is off until
 `SIGNARI_CHROME_CREDENTIALS` is set.
 
 ## A posture source

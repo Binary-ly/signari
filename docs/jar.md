@@ -14,6 +14,10 @@ You register the application's public key with `signari client set-keys`. You ca
 require every request from it to be signed with
 `signari client set-signed-requests`.
 
+> [!NOTE]
+> For the return journey, see how the application checks [Signari's signed
+> response](jarm.md).
+
 ## Sending a signed request
 
 The application puts the whole request in one `request` parameter:

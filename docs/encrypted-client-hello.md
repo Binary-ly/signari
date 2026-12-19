@@ -13,6 +13,11 @@ is requirement V12.1.5 of the Application Security Verification Standard (ASVS)
 
 You make keys with `signari ech new`, and load them with `SIGNARI_TLS_ECH_KEYS`.
 
+> [!NOTE]
+> For the certificate that authenticates your sign-in address, see [TLS
+> setup](installation.md#who-ends-tls). This feature concerns which name an observer
+> can see while the connection starts.
+
 ## Turning it on
 
 The public listener takes ECH when it has keys. Make a key, then start the engine

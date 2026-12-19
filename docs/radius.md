@@ -30,7 +30,7 @@ secret. Then start the listener on port 1812:
 
 ```sh
 # Register the devices allowed to ask.
-signari radius add-client -org <org-uuid> \
+signari radius add-client -org '<org-uuid>' \
   -name "office wifi controller" \
   -network 10.0.0.0/24 \
   -secret "<shared secret configured on the device>"
@@ -39,7 +39,7 @@ signari radius list
 
 # Then start the listener.
 SIGNARI_RADIUS_ADDR=0.0.0.0:1812 \
-SIGNARI_RADIUS_ORG_ID=<org-uuid> \
+SIGNARI_RADIUS_ORG_ID='<org-uuid>' \
   signari serve
 ```
 
@@ -56,7 +56,7 @@ person arrived with a password or a certificate. This command gives the
 attribute:
 
 ```sh
-signari radius authorize --org=<org-uuid> --group=network-admins --vlan=20 \
+signari radius authorize --org='<org-uuid>' --group=network-admins --vlan=20 \
   --filter-id=staff --session-timeout=28800 --radius-class=staff \
   --vendor-attributes=9:1=shell:priv-lvl=15
 ```

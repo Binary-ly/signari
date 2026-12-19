@@ -6,11 +6,9 @@ Acme keeps its people in Active Directory, and does not want to enter them all
 again in Signari. Signari can read that directory instead, and keep its own list
 of people in step with it.
 
-This is the **inbound** direction. `internal/ldapd` lets applications bind to
-Signari over the Lightweight Directory Access Protocol
-([LDAP](glossary.md#ldap)). A source works the other way round: it lets Signari
-read an organisation's existing directory. So a company with Active Directory can
-adopt Signari without re-entering everybody.
+Signari connects to the directory with the Lightweight Directory Access
+Protocol ([LDAP](glossary.md#ldap)). The directory supplies the records.
+Signari updates the accounts in your organisation.
 
 You add an LDAP source with `signari dir add -kind ldap`. It uses the same sync,
 dry run and safety limits as every [directory sync](directory-sync.md).
@@ -22,10 +20,10 @@ dry run and safety limits as every [directory sync](directory-sync.md).
 ## Add a source and test it
 
 These commands add an Active Directory source, check that Signari can read it,
-and then preview a sync and apply it:
+and preview the changes:
 
 ```sh
-signari dir add -org <uuid> -kind ldap -slug corp \
+signari dir add -org '<uuid>' -kind ldap -slug corp \
   -ldap-url ldaps://dc01.corp.example:636 \
   -ldap-bind-dn "cn=signari,ou=service,dc=corp,dc=example" \
   -ldap-password "$BIND_PW" \
@@ -35,6 +33,11 @@ signari dir add -org <uuid> -kind ldap -slug corp \
 
 signari dir test -slug corp            # connect, bind, read a few people
 signari dir sync -slug corp            # preview, writes nothing
+```
+
+Check the preview. When the changes match what you expect, apply them:
+
+```sh
 signari dir sync -slug corp -apply
 ```
 
@@ -60,7 +63,7 @@ setting for one organisation's administrator. See [the Admin API](admin-api.md).
 `-ldap-url` can name replicas, separated by spaces, tried in order:
 
 ```sh
-signari dir add -org <uuid> -kind ldap -slug corp \
+signari dir add -org '<uuid>' -kind ldap -slug corp \
   -ldap-url "ldaps://dc01.corp.example:636 ldaps://dc02.corp.example:636" \
   ...
 ```

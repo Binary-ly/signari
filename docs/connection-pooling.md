@@ -12,6 +12,9 @@ which hands each transaction whichever server connection is free. It needs one
 setting in `SIGNARI_DSN`. `signari migrate` and every other command connect to
 PostgreSQL directly instead.
 
+Start with [the database settings](configuration.md#database-connections) and
+count the connections across all copies of Signari.
+
 ## Pointing the engine at a pooler
 
 Give `serve` the pooler's address with `default_query_exec_mode=cache_describe`,

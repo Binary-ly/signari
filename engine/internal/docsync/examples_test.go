@@ -29,8 +29,24 @@ func TestDocumentedExamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The website also publishes project pages and the component guides
+	// linked from the sidebar. Include their examples in the same checks.
+	for _, name := range []string{"README.md", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md",
+		"GOVERNANCE.md", "NOTICE.md", "CLA.md", "CODE_OF_CONDUCT.md"} {
+		pages = append(pages, filepath.Join(root, name))
+	}
+	sidebar := readRaw(t, filepath.Join(root, styleSidebar))
+	for _, m := range styleSidebarLink.FindAllStringSubmatch(sidebar, -1) {
+		if strings.HasPrefix(m[1], "../") && strings.HasSuffix(m[1], "/README.md") {
+			name := filepath.Join("docs", m[1])
+			if !filepath.IsLocal(name) {
+				t.Fatalf("guide outside the repository: %s", m[1])
+			}
+			pages = append(pages, filepath.Join(root, name))
+		}
+	}
 	counts := map[string]int{}
-	fence := regexp.MustCompile("(?ms)^```(sh|json|go|yaml|yml) *\\n(.*?)^```[ \\t]*$")
+	fence := regexp.MustCompile("(?ms)^[ \\t]*```(sh|bash|shell|json|go|yaml|yml) *\\n(.*?)^[ \\t]*```[ \\t]*$")
 	bin := *exampleBinary
 	for _, page := range pages {
 		data, err := os.ReadFile(page)
@@ -40,7 +56,10 @@ func TestDocumentedExamples(t *testing.T) {
 		for _, m := range fence.FindAllSubmatchIndex(data, -1) {
 			name := filepath.Base(page)
 			kind, block := string(data[m[2]:m[3]]), string(data[m[4]:m[5]])
-			where := fmt.Sprintf("%s:%d", name, 1+bytes.Count(data[:m[4]], []byte("\n")))
+			where := fmt.Sprintf("%s:%d", strings.TrimPrefix(page, root+string(filepath.Separator)), 1+bytes.Count(data[:m[4]], []byte("\n")))
+			if kind == "bash" || kind == "shell" {
+				kind = "sh"
+			}
 			counts[kind]++
 			if err := checkExample(name, kind, block); err != nil {
 				t.Errorf("%s: %v", where, err)
@@ -69,7 +88,7 @@ func TestDocumentedExamples(t *testing.T) {
 			counts[command]++
 		}
 	}
-	minimum := map[string]int{"sh": 300, "go": 5, "json": 40, "yaml": 40}
+	minimum := map[string]int{"sh": 400, "go": 5, "json": 40, "yaml": 40}
 	if bin != "" {
 		minimum["policy"] = 1
 		minimum["flow"] = 2
@@ -82,14 +101,13 @@ func TestDocumentedExamples(t *testing.T) {
 	t.Logf("examples checked: %v", counts)
 }
 
-var docSlot = regexp.MustCompile(`<[a-zA-Z0-9_.-]+(?: [a-zA-Z0-9_.-]+)*>`)
-
 func checkExample(page, kind, block string) error {
 	switch kind {
 	case "sh":
 		cmd := exec.Command("bash", "--noprofile", "--norc", "-n")
 		cmd.Env = []string{"LC_ALL=C"}
-		cmd.Stdin = strings.NewReader(docSlot.ReplaceAllString(block, "placeholder"))
+		// Check the exact text readers copy. An unquoted <id> is shell redirection.
+		cmd.Stdin = strings.NewReader(block)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("%w: %s", err, out)
 		}
@@ -164,5 +182,14 @@ func TestBrokenExamplesAreRejected(t *testing.T) {
 		if checkExample("sample.md", kind, block) == nil {
 			t.Errorf("accepted broken %s", kind)
 		}
+	}
+}
+
+func TestShellExamplePlaceholders(t *testing.T) {
+	if err := checkExample("sample.md", "sh", "signari client create -org <org-id>\n"); err == nil {
+		t.Error("accepted a placeholder parsed as an incomplete redirection")
+	}
+	if err := checkExample("sample.md", "sh", "signari client create -org '<org-id>'\n"); err != nil {
+		t.Fatal(err)
 	}
 }

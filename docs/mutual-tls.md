@@ -17,6 +17,10 @@ You register how an application's certificate is matched with
 `signari client set-tls`. The certificate authority Signari trusts is set with
 `SIGNARI_TLS_CLIENT_CA`.
 
+> [!NOTE]
+> For an application that proves possession with a signed request rather than a
+> client certificate, see [tokens tied to a key](dpop.md).
+
 ## Registering a client
 
 There are two ways to register one. With a "public key infrastructure" (PKI), an

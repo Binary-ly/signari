@@ -11,6 +11,9 @@ Management ([SCIM](glossary.md#scim)) targets.
 Each screen leads with what is wrong, such as the half-configurations that
 `signari doctor` reports.
 
+To install the console, follow [console setup](../admin/README.md). To give it
+permission to make changes, see [Admin API access](admin-tokens.md).
+
 > [!NOTE]
 > The screens are views. The few actions on them, like every other change, go
 > through the engine's [Admin API](admin-api.md).
@@ -139,13 +142,9 @@ Group releases match on the group's name, so the groups screen shows
 `released_to_clients` and `released_to_saml`. Renaming a group removes it from
 every allow-list that mentioned it, and nothing reports an error.
 
-## Tested with rows in them
+## Check which records you can see
 
-The console's screens are built with Filament. In Filament, an empty list
-evaluates no "column closures" at all: the functions that fill each column only
-run when there is a row. So a screen that fails with a 500 error on real data can
-still pass a test against an empty list.
-
-The tests therefore assert that a real provider's entity ID is visible, not only
-that the page returns 200. Separately, they assert that an administrator in another
-organisation, or in none, cannot see it.
+Select the organisation you want to manage. Open a list that should contain
+a record you know, such as a provider. Look for its entity ID.
+If the list is empty, check the organisation and your access before
+creating a second record.

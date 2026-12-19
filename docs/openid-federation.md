@@ -16,6 +16,8 @@ registration step. Specification: OpenID Federation 1.0, **Final, 17 February
 
 You turn federation on with the command line or the Admin API, and restart
 Signari.
+To connect a single application by hand, start with [application
+registration](first-application.md#5-register-an-application-of-your-own).
 
 > [!NOTE]
 > Trust Marks, which say that a member has passed an assessment, have a page of
@@ -307,7 +309,7 @@ remove one:
 
 ```sh
 signari federation add-anchor -entity-id https://anchor.example \
-  -org <org-uuid> -jwks-file anchor-keys.json \
+  -org '<org-uuid>' -jwks-file anchor-keys.json \
   -trust-marks https://marks.example/accredited     # optional
 signari federation anchors
 signari federation remove-anchor -entity-id https://anchor.example

@@ -2,24 +2,58 @@
 
 ## Introduction
 
-This page lists every command the `signari` binary dispatches, with the flags
-each one takes. A test (`TestEveryCommandIsDocumented`) keeps it complete, so a
-new command cannot ship without an entry here.
+Run `signari` in a terminal. A command names the action to take. Flags supply
+details such as the organisation or application to change. For example,
+`signari doctor` checks the deployment and reports what needs attention.
 
-Most commands need `SIGNARI_DSN`. Anything touching sealed material also needs
-`SIGNARI_ROOT_KEY`. See [every environment variable](configuration.md).
+Start with [first run](#first-run) to set up Signari, or
+[clients](#clients) to register an application.
+Most commands need a database address in `SIGNARI_DSN`.
+Commands that open encrypted data also need the root key.
+See [every environment variable](configuration.md).
+
+## Before you run a command
+
+Use a terminal on the machine where you ran [setup](installation.md#what-you-have-now).
+Open a new terminal if the first one is running Signari.
+For a system installation, load the settings as root:
+
+```sh
+set -a
+. /etc/signari/signari.env
+set +a
+```
+
+If you ran setup as your own account, use its settings file instead:
+
+```sh
+set -a
+. ~/.config/signari/signari.env
+set +a
+```
+
+The dot loads the file into the current shell. Close this terminal when you
+finish. The settings include secrets, so keep the file private.
+
+In an example, replace the text between angle brackets and the brackets
+themselves. Keep the quotes. For `-org '<org-id>'` or `-org '<uuid>'`, use
+the value next to `Organisation` in the [setup summary](installation.md#what-you-have-now).
 
 ## How every command behaves
 
-A command that edits configuration is cancelled after 60 seconds, so one stuck
-behind a lock fails instead of hanging a deploy script. A command whose work
-grows with the data has no limit: `serve`, `setup`, the three `migrate` commands that
-apply, `export audit`, `audit checkpoint`, `audit verify`, `audit archive`, both `import` commands, `dir sync`,
-`scim sync`, `kerberos sync`, `keys rewrap-root`, `janitor once` and `restore
-finalize`. `proxy
-check` has five minutes, and `scim authorize`, which waits for somebody to sign in,
-eleven. `-timeout` replaces any of these, and `-timeout 0`
-removes the limit.
+Most commands stop after 60 seconds. `proxy check` allows five minutes.
+`scim authorize` allows eleven minutes so you can sign in.
+
+The following commands run without a time limit by default:
+
+- `serve`, `setup` and `uninstall`
+- `migrate bootstrap`, `migrate up` and `migrate all`
+- `export audit`, `audit checkpoint`, `audit verify` and `audit archive`
+- `import authentik`, `import keycloak` and `import zitadel`
+- `dir sync`, `scim sync` and `kerberos sync`
+- `keys rewrap-root`, `janitor once` and `restore finalize`
+
+Use `-timeout` to change the limit for a command. `-timeout 0` removes it.
 
 A command that names something by a slug, a name or an address also takes
 `-org`. Those are unique within one organisation at most. Without `-org`, the

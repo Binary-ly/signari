@@ -2,9 +2,14 @@
 
 ## Introduction
 
-Identity has a lot of vocabulary, and much of it is abbreviations. This page
-explains every term these pages use, in one or two plain sentences, and links to
-where it is explained in full.
+If you are connecting your first application, start with
+[issuer](#issuer), [client ID](#client-id) and [redirect URI](#redirect-uri).
+These are the values you match on both sides of a sign-in.
+
+To follow what the application receives, compare an [ID token](#id-token)
+with an [access token](#access-token).
+
+## How to read an entry
 
 Each entry is marked in one of two ways:
 
@@ -127,6 +132,16 @@ nothing. See [the audit chain](audit-chain-fork.md#living-with-a-chain-that-is-a
 the one before it, so a removed or edited entry shows. See [audit
 export](audit-export.md).
 
+### Authentication
+
+**General term.** Checking who someone is. Ada proves her identity to
+Signari when she signs in to Acme's wiki.
+
+### Authorisation
+
+**General term.** Deciding what someone may do. The wiki can let Ada
+read a page but refuse to let her edit it. See [access decisions](authorization.md).
+
 ### Authorization code
 
 **General term.** A one-time code Signari gives the browser at the end of a
@@ -220,6 +235,11 @@ their own device. See [backchannel authentication](ciba.md).
 
 **General term.** Classless Inter-Domain Routing: a way of writing a range of IP
 addresses, such as `10.0.0.0/8`. See [impossible travel](impossible-travel.md).
+
+### Callback
+
+**General term.** The part of an application that receives the browser
+after sign-in. The address of this page is its [redirect URI](#redirect-uri).
 
 ### Claim
 

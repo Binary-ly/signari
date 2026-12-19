@@ -2,16 +2,15 @@
 
 ## Introduction
 
-The rest of these pages use a small number of ideas over and over. This page
-explains each one in plain words, using the same example company throughout.
+Ada works at Acme. When she opens the wiki, it sends her to
+`https://login.example.com` to sign in. That address belongs to Signari.
+The wiki checks Signari's answer before it shows Ada her pages.
 
-Acme has a wiki, a chat application and a VPN. Ada works at Acme. Acme runs
-Signari at `https://login.example.com`, and all three applications send Ada there
-to sign in.
+"Authentication" checks who Ada is. Deciding whether she can edit
+a page is called "authorisation". Ada can be signed in and still have
+read-only access.
 
-You do not need to read this page before your [first
-application](first-application.md). Come back to it when a word on another page
-is new to you, or look the word up in the [glossary](glossary.md).
+Follow [Ada's sign-in](#signing-in) or look up a term in the [glossary](glossary.md).
 
 ## Instance and issuer
 
@@ -56,8 +55,10 @@ Each application has:
 An application that runs on a server, such as the wiki, can keep a secret.
 It is a "confidential client". An application that runs on a person's own device
 cannot keep a secret from that person. A mobile application is one, and so is a
-page of JavaScript. It is a "public client", and it proves itself another way, with
-Proof Key for Code Exchange ([PKCE](glossary.md#pkce)).
+page of JavaScript. It is a "public client".
+Proof Key for Code Exchange ([PKCE](glossary.md#pkce)) ties the code exchange
+to the application that started this sign-in. It does not establish the
+application’s identity.
 
 Signari matches a redirect URI exactly: the scheme, host, port and path must all
 be the same. This stops anyone from having Ada sent to an address the wiki does
@@ -87,6 +88,8 @@ browser to Signari. Signari checks who she is, then sends her back to the wiki
 with proof. [What happens when you click Sign
 in](first-application.md#what-happens-when-you-click-sign-in) follows this one
 step at a time.
+
+![Ada signs in once. The wiki and chat each start their own session after checking Signari’s answer.](img/single-sign-on.svg)
 
 A "sign-in flow" sets what Signari asks Ada for. It is an ordered list of steps,
 such as a password and then a code from her authenticator app. A flow is a file

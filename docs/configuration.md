@@ -8,9 +8,10 @@ Signari reads its settings from environment variables whose names start with
 when the database holds more than one instance, the issuer (`SIGNARI_ISSUER`).
 Everything else has a default, and you set it only when you need what it changes.
 
-This page lists every one, grouped by what it is for. If you are starting out,
-read the "Required" table below, and look up the rest when another page sends you
-here.
+An environment variable is a named setting the engine reads when it starts.
+If you used the [installer](installation.md), check the file it wrote
+before changing anything. Start with [the required settings](#required).
+Keep the file private because it can contain passwords and keys.
 
 A test enforces this list. `TestEveryEnvVarIsDocumented` fails when the code
 reads a `SIGNARI_` variable this page does not mention, so the page stays
@@ -70,12 +71,18 @@ add-client`, with the old key during step 3.
 | `SIGNARI_NEW_ROOT_KEY_FILE` | The replacement from a file, on the same terms as `SIGNARI_ROOT_KEY_FILE` |
 | `SIGNARI_NEW_ROOT_KEY_REF` | A name for the new key, and it **must differ from the current ref**. Stored rows record which key wrapped them, so two keys sharing a ref are indistinguishable: a later rotation could not tell which rows it had already done, and a failed one could not be diagnosed. The command refuses rather than proceeding |
 
-These commands make a new key, try the rotation, and then make it:
+Generate a replacement key and preview the rotation:
 
 ```sh
 export SIGNARI_NEW_ROOT_KEY="$(head -c 32 /dev/urandom | base64)"
 export SIGNARI_NEW_ROOT_KEY_REF=v2
 signari keys rewrap-root -dry-run   # does the whole job, then rolls back
+```
+
+Save the replacement key and its reference securely before continuing.
+If the preview succeeds, apply the rotation in the same terminal:
+
+```sh
 signari keys rewrap-root
 ```
 

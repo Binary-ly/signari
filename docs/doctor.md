@@ -7,7 +7,12 @@ over plain HTTP, an unset root key, or password-reset email that only ever
 reaches a log file. `signari doctor` checks the whole deployment at once. For each
 problem it finds, it says what is wrong, why it matters and what to do.
 
-It exits with a non-zero status when it finds anything critical, so a deploy
+If a person sees a specific error while signing in, find the message in
+[Troubleshooting](troubleshooting.md) first.
+
+## Run the check
+
+The command exits with a non-zero status when it finds anything critical, so a deploy
 script or a scheduled job can stop on it. Run it with the same settings the
 engine uses:
 

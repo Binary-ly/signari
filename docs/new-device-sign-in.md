@@ -2,8 +2,8 @@
 
 ## Introduction
 
-A person whose password someone else has learned may not know until it is used.
-A sign-in from a device they have never used is often the first sign.
+Ada signs in from her laptop most days. An unexpected sign-in from a phone
+could be the first sign that someone else knows her password.
 
 When somebody signs in to an account from a device none of its recent sessions
 came from, Signari tells the person. It tells them by mail, and by text message
@@ -12,6 +12,10 @@ the sign-in goes ahead either way.
 
 The notice is on by default. You can turn it off for an organisation with
 `signari instance new-device-notice`.
+
+> [!NOTE]
+> If Ada receives an unexpected notice, she can compare it with the activity
+> described below. For delivery settings, see [Mail](mail.md).
 
 ## What the notice says
 
@@ -53,7 +57,7 @@ transaction, so a sign-in that does not complete tells nobody.
 To turn the notice off for an organisation:
 
 ```sh
-signari instance new-device-notice -org <uuid> -notice off
+signari instance new-device-notice -org '<uuid>' -notice off
 ```
 
 The notice is on by default. An organisation whose people sign in from many

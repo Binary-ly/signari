@@ -13,6 +13,10 @@ attempts.
 You turn it on with the `SIGNARI_CAPTCHA_` environment variables on this page.
 [Every environment variable](configuration.md) lists them all.
 
+> [!NOTE]
+> A completed challenge lets the sign-in continue. The person still has to prove who
+> they are through the [sign-in flow](flows.md).
+
 ## Turning it on
 
 These settings turn on adaptive challenges from a hosted provider:
@@ -142,11 +146,9 @@ SIGNARI_CAPTCHA_MODE=adaptive, no keys
 Without this check, a typo in the mode would turn the CAPTCHA off while you
 believe it is on.
 
-## Verified
+## What to expect
 
-Each of these cases was checked:
-
-| | |
+| Situation | Result |
 |---|---|
 | default (off) | page renders, no widget, `script-src 'self'` |
 | `always` | Turnstile widget with the site key, CSP widened to Cloudflare only |

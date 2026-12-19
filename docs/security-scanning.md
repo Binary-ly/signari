@@ -8,9 +8,10 @@ looks for known vulnerabilities that the code can reach. The second, gosec, look
 for risky patterns in Go, one function at a time. The third, CodeQL, follows a
 value across functions and packages.
 
-This page records how each tool is run, every finding that remains and why, and
-the real defects the findings led to. It also records the hand-run "sweeps" for
-code that is built but unreachable, and which of them became tests.
+The results below distinguish open findings from issues that have been
+fixed. A clean scan only covers the checks that tool performs.
+See [the security model](security-model.md) for the assumptions behind
+a deployment.
 
 It is for a security reviewer who wants the evidence behind a clean result, and
 for a contributor whose change moves a count. When a run fails on a finding, the
@@ -270,7 +271,7 @@ supplies reaches the markup.
 
 A test asserts this: `TestSVGContainsNothingButGeneratedMarkup` pushes
 `</svg><script>alert(1)</script>` through the encoder. It requires exactly four
-opening and four closing brackets in the result. See `docs/totp-qr.md`.
+opening and four closing brackets in the result. See [Authenticator codes](totp-qr.md).
 
 ## Sweeping for "built but unreachable"
 

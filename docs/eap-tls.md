@@ -9,7 +9,7 @@ Extensible Authentication Protocol (EAP) carrying a Transport Layer Security
 (TLS) handshake. It suits company laptops on Acme's office wifi.
 
 Signari answers EAP-TLS on its Remote Authentication Dial-In User Service
-([RADIUS](radius.md)) listener. It checks the certificate against
+(RADIUS) listener. It checks the certificate against
 the authority that issued it. Then it checks that the person the certificate names
 still has an active account. For people with no certificate, Signari can also
 check a password inside an encrypted tunnel.
@@ -18,8 +18,7 @@ You turn it on with environment variables, and register each access point as a
 RADIUS client.
 
 > [!NOTE]
-> EAP-TLS runs over RADIUS, so read [RADIUS](radius.md) first. It explains the
-> listener, and the devices that may ask it.
+> First [set up RADIUS](radius.md) so your access points can reach Signari.
 
 ## Turn on EAP-TLS
 
@@ -40,7 +39,7 @@ Then register each wifi access point as a RADIUS client, with a random shared
 secret:
 
 ```sh
-signari radius add-client -org <uuid> -name "office-ap" \
+signari radius add-client -org '<uuid>' -name "office-ap" \
   -network 10.0.0.0/24 -secret "$(head -c 24 /dev/urandom | base64)"
 ```
 

@@ -15,13 +15,17 @@ allow.
 You make invitations with `signari invite create`, and you allow self-signup
 with `signari signup enable`. The [Admin API](admin-api.md) can do both.
 
+> [!NOTE]
+> For a new colleague whose address you know, [send an invitation](#invitations).
+> For a whole company domain, start with [self-signup rules](#self-signup-rules).
+
 ## Invitations
 
 To invite a person, create an invitation bound to their email address. This one
 also adds them to two groups, and expires after 48 hours:
 
 ```sh
-signari invite create -org <uuid> \
+signari invite create -org '<uuid>' \
   -email newhire@acme.com \
   -groups engineering,staff \
   -expires 48h
@@ -95,7 +99,7 @@ one accepts addresses at two domains, and adds each new account to the `staff`
 group:
 
 ```sh
-signari signup enable -org <uuid> -domains acme.com,acme.co.uk -groups staff
+signari signup enable -org '<uuid>' -domains acme.com,acme.co.uk -groups staff
 ```
 
 An organisation with no rule does not accept self-signup at all. That is the
@@ -168,7 +172,7 @@ domain.
 You can turn the check off with `-verify-email=false`:
 
 ```sh
-signari signup enable -org <uuid> -domains acme.com -verify-email=false
+signari signup enable -org '<uuid>' -domains acme.com -verify-email=false
 ```
 
 New accounts then sign straight in on an unproved address, and their tokens say

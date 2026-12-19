@@ -13,12 +13,16 @@ You erase a person with `signari erase subject`, or through the Admin API. A
 person can also erase their own account, unless the organisation has closed
 that.
 
+> [!NOTE]
+> If the person needs a copy of their records, arrange [the export](data-export.md)
+> before erasing the account.
+
 ## Erase a person
 
 This command erases one person, and ends their account in the same transaction:
 
 ```sh
-signari erase subject -subject-id <uuid> -confirm <uuid> -deactivate
+signari erase subject -subject-id '<uuid>' -confirm '<uuid>' -deactivate
 ```
 
 In this example, `<uuid>` is the person's subject ID, the identifier their
@@ -73,7 +77,7 @@ using. The command refuses an active account unless you say so:
 
 ```sh
 # either: end the account and erase in one transaction
-signari erase subject -subject-id <uuid> -confirm <uuid> -deactivate
+signari erase subject -subject-id '<uuid>' -confirm '<uuid>' -deactivate
 
 # or: deactivate first, then erase — the same thing in two deliberate steps
 ```

@@ -16,6 +16,11 @@ put an access token in the browser.
 Hybrid is off for each application until you turn it on with
 `signari client set-hybrid`.
 
+> [!NOTE]
+> Start with the [code
+> exchange](first-application.md#what-happens-when-you-click-sign-in) to see what
+> the browser carries back to an application.
+
 ## The modes and types
 
 Each mode and type does this:

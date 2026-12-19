@@ -2,8 +2,9 @@
 
 ## Introduction
 
-This page says which parts of Signari you can build on without them changing under
-you, how a part is retired when it has to be, and what is retired today.
+A deprecated feature still works, but a future release may remove it.
+Before [upgrading](upgrading.md), check whether you need to change
+an application or a setting.
 
 Versions are `vMAJOR.MINOR.PATCH`. From 1.0, a release in the same major version
 does not break the parts listed below: what worked with 1.0 keeps working with every

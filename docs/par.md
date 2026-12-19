@@ -14,6 +14,10 @@ carries only that handle.
 Any application can push its requests. You can require it for one application with
 `signari client set-par`, described under [Decisions](#decisions).
 
+> [!NOTE]
+> To check that a request came from the expected application and has not changed,
+> see [signed requests](jar.md).
+
 ## How it works
 
 The application posts its authorization request to `/oauth2/par`, authenticated,

@@ -11,6 +11,8 @@ Signari checks the colours' contrast before it accepts them, so the text stays
 readable. To change more than this, such as the layout of the page, see
 [theming](theming.md).
 
+## Check and apply a brand
+
 Check a set of colours first. `signari brand check` prints the contrast of each
 pair:
 
@@ -80,12 +82,17 @@ can make a page unreadable, so the four colours are set and checked together.
 
 ## An organisation's own
 
-Set an organisation's name and logo, show what it has, or remove it:
+Set an organisation's name and logo and check the result:
 
 ```sh
-signari brand set -org <uuid> -brand-name "Bravo" -brand-logo https://bravo.example/logo.svg
-signari brand show -org <uuid>
-signari brand remove -org <uuid>
+signari brand set -org '<uuid>' -brand-name "Bravo" -brand-logo https://bravo.example/logo.svg
+signari brand show -org '<uuid>'
+```
+
+To remove this organisation's custom branding, run:
+
+```sh
+signari brand remove -org '<uuid>'
 ```
 
 The same through `PUT /admin/organizations/{orgID}/brand`, which a token of that
@@ -114,13 +121,17 @@ this changes what a page looks like, not whose address it is at.
 
 ## An organisation's words
 
-Reword one message for an organisation, list the messages it has reworded, or
-remove one:
+Change one message for an organisation and list its custom messages:
 
 ```sh
-signari message set -org <uuid> -locale en -message-key login.heading -message-text "Sign in to Bravo"
-signari message list -org <uuid>
-signari message remove -org <uuid> -locale en -message-key login.heading
+signari message set -org '<uuid>' -locale en -message-key login.heading -message-text "Sign in to Bravo"
+signari message list -org '<uuid>'
+```
+
+To restore the default message, run:
+
+```sh
+signari message remove -org '<uuid>' -locale en -message-key login.heading
 ```
 
 `signari i18n keys` prints every key. The same through

@@ -3,58 +3,86 @@
 ## Introduction
 
 This guide connects a [Laravel](https://laravel.com) application to Signari, so
-that people sign in to it with their Signari account. The example,
-[examples/laravel-quickstart](../examples/laravel-quickstart/routes/web.php), uses
+that people sign in to it with their Signari account. The [example](../examples/laravel-quickstart/routes/web.php) uses
 [jumbojett/openid-connect-php](https://github.com/jumbojett/OpenID-Connect-PHP) for
-the protocol. It is a few files to lay over a fresh Laravel application, not an
-application of its own.
+the protocol. You copy its routes and settings into a new Laravel project.
 
-You register the application, run the example, and sign in. The last sections
-explain what the example does at each step, and why.
+You need a Signari account on a running installation. On your computer, use Git,
+PHP 8.4 and Composer.
+Run the commands in Bash. Use port 8000 on the computer where you open your browser.
 
 > [!NOTE]
-> New to Signari? [Your first application](first-application.md) runs this
-> example and five others on your own computer, with nothing to register by hand.
+> To try the example without registering an application yourself, use
+> [the local Docker tutorial](first-application.md) instead.
 
 ## 1. Register the application
 
-Register the example as a confidential client, and set it to the signature
-algorithm its library can check:
+On the Signari host, [load your settings](cli.md#before-you-run-a-command).
+Copy the `Organisation` value from the [setup summary](installation.md#what-you-have-now)
+when prompted. The [redirect URI](glossary.md#redirect-uri) is where
+Signari sends your browser back after sign-in.
+
+Register a [confidential client](glossary.md#confidential-client), an application
+that can keep a secret on its own server:
 
 ```sh
-signari client create -org <org-id> -client-id quickstart -name Quickstart \
+(
+set -e
+read -r -p 'Organisation ID: ' org_id
+signari client create -org "$org_id" -client-id quickstart-laravel -name Quickstart \
   -redirect http://127.0.0.1:8000/callback
-signari client set-alg -client-id quickstart -alg RS256
+)
 ```
 
-It prints the client secret once. Keep it. The second line matters: this library
-verifies RSA signatures (RS256, RS384, RS512, PS256, PS512) and not the ES256 Signari
-signs with by default. Without it every sign-in is refused with "No support for
+Copy the `client_secret` into a password manager now. Signari shows it once.
+Keep it out of source control. The return address must match exactly,
+including the port and any final slash.
+
+The PHP library expects an RSA signature. Select RS256 for this application
+before signing in:
+
+```sh
+signari client set-alg -client-id quickstart-laravel -alg RS256
+```
+
+With the default ES256 algorithm the library reports "No support for
 signature type: ES256".
 
 ## 2. Run it
 
-Make a fresh Laravel application, add the library, and copy the example's files
-over it:
+On your development computer, open a Bash terminal. If you already have the
+repository, go to its root folder. Otherwise, download a copy and enter it:
 
 ```sh
-composer create-project laravel/laravel:13.11.0 myapp && cd myapp
-composer require jumbojett/openid-connect-php:1.0.2
-cp -R <signari>/examples/laravel-quickstart/app <signari>/examples/laravel-quickstart/config \
-  <signari>/examples/laravel-quickstart/routes .
+git clone --depth 1 https://github.com/Binary-ly/signari.git && cd signari
 ```
 
-That adds `app/Support/SignariClient.php`, `app/Support/RedirectTo.php` and
-`config/signari.php`, and replaces `routes/web.php`. Then set, in `.env`:
+Create a new Laravel project alongside the repository and copy the example
+files into it. Use an empty destination because this replaces its routes:
 
 ```sh
-SIGNARI_ISSUER=https://id.example.com
-SIGNARI_CLIENT_ID=quickstart
-SIGNARI_CLIENT_SECRET=<the secret>
+(
+set -e
+example="$PWD/examples/laravel-quickstart"
+cd ..
+composer create-project laravel/laravel:13.11.0 myapp
+cd myapp
+composer require jumbojett/openid-connect-php:1.0.2
+cp -R "$example/app" "$example/config" "$example/routes" .
+)
+```
+
+Back at the repository root, edit `../myapp/.env`. Replace the example issuer with your Signari address
+and `<client-secret>` with the secret from step 1:
+
+```text
+SIGNARI_ISSUER=https://login.example.com
+SIGNARI_CLIENT_ID=quickstart-laravel
+SIGNARI_CLIENT_SECRET="<client-secret>"
 SIGNARI_REDIRECT_URI=http://127.0.0.1:8000/callback
 ```
 
-and run `php artisan serve`. Open `http://127.0.0.1:8000/login`, sign in, and the page
+From the repository root, run `cd ../myapp` and then `php artisan serve`. Open `http://127.0.0.1:8000/login`, sign in, and the page
 says who signed in. For a certificate your machine does not trust, set
 `SIGNARI_CA_FILE=<file.pem>`. Never turn certificate checking off.
 
@@ -64,7 +92,7 @@ The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 [Dockerfile](../examples/laravel-quickstart/Dockerfile) as `demo-laravel`, at
 `http://localhost:8095/login`. With the settings that [Your first
 application](first-application.md#1-start-signari-and-the-example-applications)
-writes to `deploy/.env`, start it:
+writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
 cd deploy && docker compose --profile first-run --profile demo up -d
@@ -96,22 +124,14 @@ development CA under
    the ID token's signature against `jwks_uri`, then its issuer, audience, expiry and
    nonce.
 
-A public client has no secret: leave `SIGNARI_CLIENT_SECRET` empty and register it with
-`-public`. The messages a refusal shows are Signari's own; see
-[Troubleshooting](troubleshooting.md).
+A [public client](glossary.md#public-client) has no secret: leave `SIGNARI_CLIENT_SECRET` empty and register it with
+`-public`.
 
-## Verified
+## Next steps
 
-On 14 November 2026, with PHP 8.4, Laravel 13.11.0 (framework 13.42.0) and
-jumbojett/openid-connect-php 1.0.2, served by `php artisan serve` against a running
-engine over Transport Layer Security (TLS). With the client at ES256 the library refused the ID token, as above.
-With `client set-alg ... RS256`, Ada signed in through the engine's pages and the
-application said "Signed in as ada@staff.test". The engine's access log showed
-`/oauth2/jwks` fetched for the signature. A callback this browser never began was
-refused before any code was exchanged.
-
-Since 29 November 2026, continuous integration (CI) runs this example in the compose
-stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
-A new person signs in to it in Chrome, with a password and then by single sign-on,
-and the run fails unless the application says "Signed in as" them. The job is
-`.github/workflows/quickstarts.yml`.
+- Check that the page shows the email address you signed in with. Stop the
+  example with **Ctrl+C** in its terminal when you finish.
+- If the sign-in fails, compare the callback address and client ID with
+  the registration in step 1. See [Troubleshooting](troubleshooting.md).
+- Follow [the code exchange](first-application.md#what-happens-when-you-click-sign-in)
+  to see what the application checks.

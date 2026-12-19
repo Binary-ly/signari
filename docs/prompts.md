@@ -13,6 +13,10 @@ answered. The steps that come before a prompt are set by a
 
 You write a prompt as a YAML file, and install it with `signari prompt set`.
 
+> [!NOTE]
+> A prompt collects a reply, such as agreement to terms. For an extra identity check
+> during sign-in, see [external factors](external-factors.md).
+
 ## Define a prompt
 
 This prompt asks the person to accept new terms of service, and to say which
@@ -41,8 +45,8 @@ fields:
 Install it in an organisation, then list the organisation's prompts:
 
 ```sh
-signari prompt set -org <uuid> -prompt-file terms.yaml
-signari prompt list -org <uuid>
+signari prompt set -org '<uuid>' -prompt-file terms.yaml
+signari prompt list -org '<uuid>'
 ```
 
 A prompt is a block of YAML. A change to it shows up in a pull request, and it

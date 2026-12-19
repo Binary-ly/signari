@@ -17,6 +17,10 @@ You give Signari a "keytab", the file that holds the service's Kerberos keys. Yo
 can set one for the whole deployment with environment variables, or one for each
 organisation with the command line or the Admin API.
 
+> [!NOTE]
+> To copy people from an existing directory without changing how they sign in, start
+> with [directory sync](directory-sync.md).
+
 ## Configuration
 
 A Kerberos "realm" is the domain that issues the tickets, such as `EXAMPLE.COM`.
@@ -25,7 +29,7 @@ A "principal" is a name the Kerberos realm knows, for a person or a service. The
 accept tickets for the whole deployment, set the keytab, the Kerberos realm and
 the SPN:
 
-```
+```sh
 SIGNARI_KERBEROS_KEYTAB=/etc/signari/http.keytab
 SIGNARI_KERBEROS_REALM=EXAMPLE.COM
 SIGNARI_KERBEROS_SPN=HTTP/auth.example.com
@@ -67,7 +71,7 @@ Several organisations may each have a domain of their own. Each then registers i
 own Kerberos realm:
 
 ```sh
-signari kerberos add-realm -org <uuid> -realm CORP.EXAMPLE.COM \
+signari kerberos add-realm -org '<uuid>' -realm CORP.EXAMPLE.COM \
   -host sso.corp.example.com -spn HTTP/sso.corp.example.com \
   -keytab /tmp/corp.keytab
 ```
@@ -213,9 +217,9 @@ directory being migrated from is. To add it, test it with one person, and turn i
 on:
 
 ```sh
-signari migration-source add -org <uuid> -kind kerberos -name "Corp" -realm EXAMPLE.COM
-signari migration-source test -org <uuid> -username alice
-signari migration-source enable -org <uuid>
+signari migration-source add -org '<uuid>' -kind kerberos -name "Corp" -realm EXAMPLE.COM
+signari migration-source test -org '<uuid>' -username alice
+signari migration-source enable -org '<uuid>'
 ```
 
 It applies to a person with no password here who is marked pending, which is what
@@ -274,7 +278,7 @@ To list a Kerberos realm's principals, then create accounts from them:
 signari kerberos principals -realm EXAMPLE.COM \
   -admin-principal signari/admin@EXAMPLE.COM -keytab admin.keytab
 
-signari kerberos sync -org <uuid> -realm EXAMPLE.COM \
+signari kerberos sync -org '<uuid>' -realm EXAMPLE.COM \
   -admin-principal signari/admin@EXAMPLE.COM -keytab admin.keytab -apply
 ```
 

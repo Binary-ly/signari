@@ -15,10 +15,6 @@ Specification: OpenID Federation 1.0, **Final, 17 February 2026**, §7 and
 
 You manage Trust Marks with the command line or the Admin API.
 
-> [!NOTE]
-> Trust Marks travel inside OpenID Federation documents. Read [OpenID
-> Federation](openid-federation.md) first if the federation words here are new.
-
 ## What it answers that a Trust Chain does not
 
 A "Trust Chain" is the chain of signed statements from an entity up to an
@@ -130,11 +126,16 @@ reason and the second timestamp, so the first revocation would leave no trace.
 
 ## Holding a mark somebody else issued
 
-To hold a mark another issuer gave you, or to stop holding one:
+To hold a mark another issuer gave you, run:
 
 ```sh
 signari trust-mark accept -trust-mark-file ./mark.jwt
-signari trust-mark drop   -trust-mark-type ... -trust-mark-issuer ...
+```
+
+To stop holding a mark, give its type and issuer:
+
+```sh
+signari trust-mark drop   -trust-mark-type '<type-url>' -trust-mark-issuer '<issuer-url>'
 ```
 
 `accept` records a mark for republication in the `trust_marks` claim of Signari's

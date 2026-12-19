@@ -15,6 +15,10 @@ An application must be registered for this grant before it can use it. You do
 that with `signari client set-grants`, as shown in [The client must be registered
 for the grant](#the-client-must-be-registered-for-the-grant).
 
+> [!NOTE]
+> For an approval sent directly to a person's device, see [approving on
+> another device](ciba.md).
+
 ## The three steps
 
 The flow uses three addresses, one for each step:
@@ -147,15 +151,13 @@ To register the device grant for an application, alongside the authorization cod
 grant, run:
 
 ```sh
-signari client set-grants -client-id <id> \
+signari client set-grants -client-id '<id>' \
   -grant-types authorization_code,urn:ietf:params:oauth:grant-type:device_code
 ```
 
-## Verified end to end
+## Answers to a device waiting for approval
 
-Against a running Signari, each of these requests gets the answer shown:
-
-| | |
+| Request | Result |
 |---|---|
 | poll before approval | `authorization_pending` |
 | poll again immediately | `slow_down` |

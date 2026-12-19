@@ -8,8 +8,8 @@ the application wants. Every request needs a few of them, such as the client ID 
 the redirect URI. OpenID Connect (OIDC) defines several more that an application
 can add (see the [glossary](glossary.md#oidc)).
 
-This page says what Signari does with those optional parameters, so that you know
-whether a parameter your application sends has any effect.
+The [client ID](glossary.md#client-id) names the application. The [redirect
+URI](glossary.md#redirect-uri) tells Signari where to return the browser.
 
 ## What happens to each parameter
 
@@ -18,13 +18,10 @@ Signari treats each optional parameter like this:
 | Parameter | What happens |
 |---|---|
 | `login_hint` | Fills in the sign-in box, and sends the person to the provider that signs in its domain when there is one ([sending people to their own provider](social-login.md#sending-people-to-their-own-provider)). A suggestion: it can be typed over, and it proves nothing |
-| `id_token_hint` | An ID token this server issued to this client, naming who is expected. See below |
+| `id_token_hint` | An ID token Signari issued to this application, naming who is expected. See below |
 | `claims` | A request for claims, read as a request for the scopes that release them. See below |
 | `display` | Not read. There is one page, and it suits `page`, `popup` and `touch`, which is what discovery lists as `display_values_supported` |
 | `prompt`, `max_age`, `acr_values` | Held to the session on every request; see [sign-in flows](flows.md) and [several accounts](accounts.md) |
-
-In this table, "this server" is Signari, and "this client" is the application
-sending the request.
 
 ## `id_token_hint`
 

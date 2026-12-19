@@ -15,6 +15,10 @@ draft from 2023. It is for confidential clients: a public one naming an action i
 refused. Nothing needs turning on, and an application that never asks is treated
 as it always was.
 
+> [!NOTE]
+> An [access token](glossary.md#access-token) lets the application make a request. A
+> grant records what the person allowed the application to do.
+
 ## Making and changing a grant
 
 These happen in an authorization request, because they almost always need the

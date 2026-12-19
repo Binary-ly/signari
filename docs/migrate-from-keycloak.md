@@ -16,16 +16,26 @@ You export on the Keycloak host, then run the import from the command line.
 
 ## Export and import an organisation
 
-Export the organisation on the Keycloak host, then preview the import with
-`-dry-run` before you run it:
+On the Keycloak host, replace `your-realm` with the name of your organisation in Keycloak and export it:
 
 ```sh
-# On the Keycloak host:
 kc.sh export --realm your-realm --file realm.json
+```
 
-# Here — preview first, it writes nothing:
-signari import keycloak -file realm.json -org <uuid> -dry-run
-signari import keycloak -file realm.json -org <uuid>
+The export contains private data. Keep it in a restricted folder on the Signari host.
+[Load your settings](cli.md#before-you-run-a-command) and open that folder.
+Replace `<uuid>` with the destination organisation ID from Signari.
+Use `-dry-run` to preview the import without saving changes:
+
+```sh
+signari import keycloak -file realm.json -org '<uuid>' -dry-run
+```
+
+Check the destination and the accounts in the report. Resolve any unexpected
+omissions before you continue. When you are ready to save the changes, run:
+
+```sh
+signari import keycloak -file realm.json -org '<uuid>'
 ```
 
 A dry run is the import itself, run in a transaction that is rolled back. Its
@@ -47,15 +57,15 @@ The export's other contents also come across. In this table, one-time passwords
 or a counter-based one (HOTP). Security Assertion Markup Language
 ([SAML](saml.md)) is an older way for business software to sign people in.
 
-| In the realm | Here |
+| In the export | In Signari |
 |---|---|
 | Groups, by path, and who is in them | Groups. A path becomes a name such as `/Engineering Team/Backend` → `Engineering-Team.Backend` (segments joined by `.`, other characters `-`), and each rename is listed |
-| Realm roles a person holds | A group per role, `role.<name>`, so a policy can name who held it. Keycloak's own (`offline_access`, `uma_authorization`, `default-roles-*`) are left behind and listed apart |
+| Organisation roles a person holds | A group per role, `role.<name>`, so a policy can name who held it. Keycloak's own (`offline_access`, `uma_authorization`, `default-roles-*`) are left behind and listed apart |
 | OTP (TOTP and HOTP) | The same seed, algorithm, digits and period, sealed under the person's key. A counter-based token's counter is carried as the last one used. Needs `SIGNARI_ROOT_KEY` |
-| Passkeys | Saved under the relying party ID the realm states (`webAuthnPolicyRpId`, `webAuthnPolicyPasswordlessRpId`), each key checked as a COSE key, and the account takes the user handle Keycloak registered them under (see below). They work only if this deployment serves that same ID. A realm stating none used its host name, which the export does not record, so the passkeys are left behind |
-| Links to an upstream provider | Kept, where a provider with the same slug as the realm's alias is registered here first. A person whose only way in is such a link is imported with no password |
+| Passkeys | Saved under the relying party ID the export specifies (`webAuthnPolicyRpId`, `webAuthnPolicyPasswordlessRpId`), each key checked as a COSE key, and the account keeps the `userHandle` Keycloak registered them under (see below). They work only if this deployment serves that same ID. An organisation with no explicit value used its host name, which the export does not record, so the passkeys are left behind |
+| Links to an upstream provider | Kept, where a provider with the same slug as the alias in the export is registered here first. A person whose only way in is such a link is imported with no password |
 | Attributes | Written where the organisation declares an attribute of that name |
-| SAML clients | Service providers, with the HTTPS ACS URLs and the NameID format (`email`, `persistent`, `transient`), and each person's persistent NameID (see below) |
+| SAML clients | Applications, with the HTTPS ACS URLs and the NameID format (`email`, `persistent`, `transient`), and each person's persistent NameID (see below) |
 
 Everything else is named in the report under `not carried`, with the reason.
 The report names:
@@ -132,7 +142,7 @@ applies to.
 Check each one before you switch DNS, and opt out any that cannot send a challenge:
 
 ```sh
-signari client set-pkce -client-id <id> -require-pkce=false
+signari client set-pkce -client-id '<id>' -require-pkce=false
 ```
 
 You can also send `PATCH /admin/clients/{id}` with `{"require_pkce": false}`. A

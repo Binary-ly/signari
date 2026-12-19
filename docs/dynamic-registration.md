@@ -16,14 +16,19 @@ anybody create applications. You turn it on for one organisation at a time with
 `signari registration enable`. You then hand out "initial access tokens", which
 let a caller register, with `signari registration token`.
 
+> [!NOTE]
+> For one application you control, you can [register it
+> yourself](first-application.md#5-register-an-application-of-your-own). Use dynamic
+> registration when software needs to do this for you.
+
 ## Turning it on
 
 To turn registration on for an organisation, with a ceiling of 100 applications,
 and to make a token that can register three of them, run:
 
 ```sh
-signari registration enable -org <uuid> -max-clients 100
-signari registration token  -org <uuid> -name "ci pipeline" -uses 3
+signari registration enable -org '<uuid>' -max-clients 100
+signari registration token  -org '<uuid>' -name "ci pipeline" -uses 3
 ```
 
 An application then registers and manages itself at these addresses:

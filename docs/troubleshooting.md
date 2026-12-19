@@ -2,13 +2,14 @@
 
 ## Introduction
 
-When something goes wrong, Signari says so in words, and those words are the
-quickest way to the cause. Each entry on this page starts from what you see,
-quoted exactly as Signari writes it, then gives the cause and the fix.
+Start with the message you see. If you have a code such as `invalid_client`,
+search this page for it. Keep passwords, tokens and invitation links out of
+screenshots and support requests.
 
-Search this page for the message you have. If it is not here, search for it in
-Signari's source. Every refusal is a literal string there, and most sit next to a
-comment that says why the refusal exists.
+- [Signari will not start](#signari-will-not-start)
+- [An application cannot sign in](#when-an-application-cannot-sign-in)
+- [One person cannot sign in](#a-person-cannot-sign-in)
+- [An administration request failed](#the-admin-api-refuses-a-request)
 
 ## When an application cannot sign in
 
@@ -28,9 +29,9 @@ the host, the port and the path. It never sends anyone to an address it does not
 know, so it stops on its own page instead. The usual causes are `http` against
 `https`, `localhost` against `127.0.0.1`, a different port, or a slash at the end.
 
-**Fix.** Register the exact address the application sends. The browser's address
-bar shows the request Signari refused, and its `redirect_uri` parameter is the
-address to register. For a new application, give it to `-redirect` in
+**Fix.** Compare `redirect_uri` with the callback address in your application's
+settings. Confirm the address belongs to your application before registering
+it. Correct the application if it requested the wrong address. For a new application, give it to `-redirect` in
 `signari client create`. For one already registered, use `signari apply` and a
 file that lists it under `redirect_uris` ([configuration as
 code](config-as-code.md)), or the Admin API's `PATCH /admin/clients/{id}`. Both
@@ -240,3 +241,9 @@ under. See [what applications know people by](migrate-from-keycloak.md#what-appl
 | `403 insufficient_scope` | The token lacks the scope the operation names in the [Admin API reference](admin-api-reference.md), or is scoped to another organisation |
 | `403 privileged_target` | The target may impersonate others, or is in a group that may; the token also needs `privileged-users:write` |
 | `401` | No usable bearer token: missing, revoked or expired |
+
+## Next steps
+
+Retry the action from the beginning. If it still fails, run
+[the deployment checks](doctor.md) and compare the result with
+[your settings](configuration.md).

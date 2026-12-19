@@ -17,6 +17,10 @@ then on. A test fails until the clients are made again. The same document is
 rendered as the [Admin API reference](admin-api-reference.md): every operation,
 the scope it needs, and the fields it takes and answers.
 
+> [!NOTE]
+> Create [a token for your program](admin-tokens.md#making-a-token) before running
+> the examples. Grant only the permissions that program needs.
+
 ## Where they are
 
 Each library lives in the repository, and needs only this:

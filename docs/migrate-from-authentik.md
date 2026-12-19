@@ -16,22 +16,36 @@ previews by default, and writes only with `-apply`.
 
 ## Export and import an installation
 
-Export authentik's models with `dumpdata`, read its installation ID from its
-database, then preview the import before you apply it:
+On the authentik host, export the accounts, groups and applications:
 
 ```sh
-# On the authentik host:
 ak dumpdata authentik_core.user authentik_core.group authentik_core.usergroup \
   authentik_core.groupparentagenode authentik_core.source authentik_core.usersourceconnection \
   authentik_core.provider authentik_core.application authentik_providers_oauth2.oauth2provider \
   authentik_providers_saml.samlprovider authentik_stages_authenticator_totp.totpdevice \
   authentik_stages_authenticator_webauthn.webauthndevice > authentik.json
-# and, in authentik's database, its installation ID:
-#   SELECT id FROM authentik_install_id ORDER BY id LIMIT 1;
+```
 
-# Here — preview first, it writes nothing:
-signari import authentik -file authentik.json -org <org-uuid> -install-id <id>
-signari import authentik -file authentik.json -org <org-uuid> -install-id <id> -apply
+Run this query in the authentik database. Use its result for `<id>` in both commands below:
+
+```sql
+SELECT id FROM authentik_install_id ORDER BY id LIMIT 1;
+```
+
+The export contains private data. Keep it in a restricted folder on the Signari host.
+[Load your settings](cli.md#before-you-run-a-command) and open that folder.
+Replace `<org-uuid>` with the destination organisation ID from Signari.
+Preview the import. It saves no changes:
+
+```sh
+signari import authentik -file authentik.json -org '<org-uuid>' -install-id '<id>'
+```
+
+Check the destination and the accounts in the report. Resolve any unexpected
+omissions before you continue. When you are ready to save the changes, run:
+
+```sh
+signari import authentik -file authentik.json -org '<org-uuid>' -install-id '<id>' -apply
 ```
 
 People sign in with the password they already had, without a reset.
@@ -57,14 +71,14 @@ provider registered here:
 
 | In authentik | Here |
 |---|---|
-| Users | People, with their password hash, display name and UUID (see below). Inactive users are skipped. Service accounts are skipped, since they sign in with tokens, and outpost accounts are left behind as authentik's own |
+| Accounts | People, with their password hash, display name and UUID (see below). Inactive people are skipped. Service accounts are skipped, since they sign in with tokens, and outpost accounts are left behind as authentik's own |
 | Groups and who is in them | Groups. A name becomes a name such as `Domain Admins` → `Domain-Admins`, and each rename is listed. Groups here do not nest, so the members of a group are also made members of every group above it, as authentik counts them |
 | TOTP devices | The same seed, digits and period, HMAC-SHA1 as authentik uses, with the last step used, sealed under the person's key. One per person; an unconfirmed device is left behind. Needs `SIGNARI_ROOT_KEY` |
 | WebAuthn devices | Saved under the relying party ID each was registered with, each key checked as a COSE key. Needs `-install-id` (see below) and a deployment that serves the same relying party ID |
 | Links to a source | Kept, where a provider with the same slug as the source is registered here first. A person whose only way in is such a link is imported with no password |
 | Attributes | Written where the organisation declares an attribute of that name, when the value is text |
-| OAuth2 providers | Clients with the client ID and secret they hold, named after their application, with the grants Signari implements, the strict redirect URIs and the post-logout ones |
-| SAML providers | Service providers, keyed by the audience, with the HTTPS ACS URL, the NameID format and each person's persistent NameID (see below) |
+| OAuth2 providers | Clients with the client ID and secret they hold, named after their application, with the grants Signari implements, the strict redirect URIs and the return addresses after sign-out |
+| SAML providers | Applications, keyed by the audience, with the HTTPS ACS URL, the NameID format and each person's persistent NameID (see below) |
 
 **Everything else is named in the report** under `not carried`, with the reason.
 That includes:
@@ -184,9 +198,8 @@ sign-in will spend is skipped and named, with the parameter that is too high:
   allows for all verifications together.
 - An imported scrypt hash needing more than 256 MiB.
 
-Sign-in refuses the same hash, before doing any work, through the same check. The
-importer used to ask only whether the format was known. So such an account was
-imported, and then refused at every attempt.
+Signari applies the same check at sign-in. Review the skipped accounts
+before switching people to Signari.
 
 ## What is deliberately not imported
 
@@ -253,7 +266,7 @@ reaches the token path is one this deployment has registered.
 Register the old issuer as an alias, pin the application's client to it, list the
 aliases, and retire one when the move is done:
 
-```
+```sh
 signari instance add-alias -alias https://auth.example.com/application/o/wiki -retire-after 2026-12-31
 signari client set-issuer-alias -client-id wiki -alias https://auth.example.com/application/o/wiki
 signari instance aliases

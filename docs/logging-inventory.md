@@ -7,6 +7,9 @@ is kept, who can read it, and for how long. It is for an auditor checking the
 OWASP Application Security Verification Standard (ASVS), and for an administrator
 deciding where Signari's logs should go.
 
+For a record of changes you can verify later, see [exporting the audit
+trail](audit-export.md).
+
 OWASP ASVS 5.0.0 **V16.1.1** requires this document to exist:
 
 > "Verify that an inventory exists documenting the logging performed at each

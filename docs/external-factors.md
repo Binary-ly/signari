@@ -15,6 +15,11 @@ because one of them signed it.
 You register the service with `signari external-factor add`, then name it in a
 sign-in flow.
 
+> [!NOTE]
+> A "factor" is evidence of who is signing in. For example, Ada can confirm a
+> sign-in on a phone she has already registered. For codes generated on the phone
+> itself, see [authenticator apps](totp-qr.md).
+
 ## Using it in a flow
 
 This flow asks for a passkey or a password, then sends the person to the service

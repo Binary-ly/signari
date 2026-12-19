@@ -3,41 +3,67 @@
 ## Introduction
 
 This guide connects a [Django](https://www.djangoproject.com) application to
-Signari, so that people sign in to it with their Signari account. The example,
-[examples/django-quickstart](../examples/django-quickstart/quickstart/views.py),
+Signari, so that people sign in to it with their Signari account. The [example](../examples/django-quickstart/quickstart/views.py)
 uses [Authlib](https://authlib.org)'s Django client for the protocol.
 
-You register the application, run the example, and sign in. The last sections
-explain what the example does at each step, and why.
+You need a Signari account on a running installation. On your computer, use Git,
+Python 3.14, `venv` and pip.
+Run the commands in Bash. Use port 8000 on the computer where you open your browser.
 
 > [!NOTE]
-> New to Signari? [Your first application](first-application.md) runs this
-> example and five others on your own computer, with nothing to register by hand.
+> To try the example without registering an application yourself, use
+> [the local Docker tutorial](first-application.md) instead.
 
 ## 1. Register the application
 
-Register the example as a confidential client, with the address it listens on as
-its redirect URI:
+On the Signari host, [load your settings](cli.md#before-you-run-a-command).
+Copy the `Organisation` value from the [setup summary](installation.md#what-you-have-now)
+when prompted. The [redirect URI](glossary.md#redirect-uri) is where
+Signari sends your browser back after sign-in.
+
+Register a [confidential client](glossary.md#confidential-client), an application
+that can keep a secret on its own server:
 
 ```sh
-signari client create -org <org-id> -client-id quickstart -name Quickstart \
+(
+set -e
+read -r -p 'Organisation ID: ' org_id
+signari client create -org "$org_id" -client-id quickstart-django -name Quickstart \
   -redirect http://127.0.0.1:8000/callback/
+)
 ```
 
-It prints the client secret once. Keep it. A redirect URI is matched exactly, the
-trailing slash Django's URLs end in included.
+Copy the `client_secret` into a password manager now. Signari shows it once.
+Keep it out of source control. The return address must match exactly,
+including the port and any final slash.
 
 ## 2. Run it
 
-Install the example's dependencies, then run it with Signari's address and the
-values from step 1:
+On your development computer, open a Bash terminal. If you already have the
+repository, go to its root folder. Otherwise, download a copy and enter it:
 
 ```sh
+git clone --depth 1 https://github.com/Binary-ly/signari.git && cd signari
+```
+
+Run the example from the repository root. At the first prompt, enter
+the exact [issuer](glossary.md#issuer) from setup, such as `https://login.example.com`.
+At the second, paste the secret from step 1 and press Enter. Bash hides the secret as you type.
+Copy the whole block so the prompts run together:
+
+```sh
+(
+set -e
 cd examples/django-quickstart
-python3 -m venv venv && ./venv/bin/pip install --require-hashes -r requirements.txt
-DJANGO_SECRET_KEY=<a long random value> SIGNARI_ISSUER=https://id.example.com \
-  CLIENT_ID=quickstart CLIENT_SECRET=<the secret> REDIRECT_URI=http://127.0.0.1:8000/callback/ \
+python3 -m venv venv
+./venv/bin/pip install --require-hashes -r requirements.txt
+read -r -p 'Signari issuer: ' issuer
+read -r -s -p 'Client secret: ' secret; printf '\n'
+SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-django CLIENT_SECRET="$secret" \
+  DJANGO_SECRET_KEY="$(./venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')" \
+  REDIRECT_URI=http://127.0.0.1:8000/callback/ \
   ./venv/bin/python manage.py runserver 127.0.0.1:8000
+)
 ```
 
 Open `http://127.0.0.1:8000/login/`, sign in, and the page says who signed in. The
@@ -53,7 +79,7 @@ The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 `demo-django` of [deploy/demo/client.yaml](../deploy/demo/client.yaml), at
 `http://localhost:8093/login/`. With the settings that [Your first
 application](first-application.md#1-start-signari-and-the-example-applications)
-writes to `deploy/.env`, start it:
+writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
 cd deploy && docker compose --profile first-run --profile demo up -d
@@ -84,20 +110,14 @@ cRLSign` from the same key keeps every certificate it signed valid.
    `client_secret_basic`. It checks the ID token's signature against `jwks_uri`, then
    its issuer, audience, expiry and nonce.
 
-A public client has no secret: leave `CLIENT_SECRET` unset, register it with `-public`,
-and it authenticates with `none`, PKCE its only proof. The messages a refusal shows are
-Signari's own; see [Troubleshooting](troubleshooting.md).
+A [public client](glossary.md#public-client) has no secret: leave `CLIENT_SECRET` unset, register it with `-public`,
+and it authenticates with `none`, and uses PKCE to tie the exchange to the original request.
 
-## Verified
+## Next steps
 
-On 14 November 2026, with Python 3.14, Django 6.1.3, Authlib 1.9.5 and requests 2.34.2,
-against a running engine over Transport Layer Security (TLS). Ada signed in through the engine's pages and the
-application said "Signed in as ada@staff.test". The engine's access log showed
-`/oauth2/jwks` fetched for the signature. A callback this browser never began was
-refused with Authlib's state check.
-
-Since 29 November 2026, continuous integration (CI) runs this example in the compose
-stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
-A new person signs in to it in Chrome, with a password and then by single sign-on,
-and the run fails unless the application says "Signed in as" them. The job is
-`.github/workflows/quickstarts.yml`.
+- Check that the page shows the email address you signed in with. Stop the
+  example with **Ctrl+C** in its terminal when you finish.
+- If the sign-in fails, compare the callback address and client ID with
+  the registration in step 1. See [Troubleshooting](troubleshooting.md).
+- Follow [the code exchange](first-application.md#what-happens-when-you-click-sign-in)
+  to see what the application checks.

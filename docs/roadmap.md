@@ -2,12 +2,9 @@
 
 ## Introduction
 
-This page says what Signari intends to do between December 2026 and December 2027,
-and what it has decided not to do. It helps you judge whether Signari will suit you
-next year, and where a contribution would help most.
-
-A plan is not a promise. Items move when evidence changes them, and this page is
-updated when they do. The [changelog](../CHANGELOG.md) records what has shipped.
+Use the [changelog](../CHANGELOG.md) to check what you can use today.
+The plans below cover December 2026 to December 2027. Priorities can
+change as testing and deployment experience reveal what people need.
 
 ## What Signari intends to do
 

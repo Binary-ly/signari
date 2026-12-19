@@ -2,21 +2,18 @@
 
 ## Introduction
 
-By default, Signari keeps its private signing keys in the database, sealed under
-the root key. Some security policies require that a signing key never exists
-outside dedicated hardware or a dedicated key service. This page is for the
-administrator who has to meet such a policy.
+A [signing key](glossary.md#signing-key) lets Signari sign an answer so an
+application can check who sent it. By default, Signari stores private
+signing keys in the database, encrypted with the root key.
 
-Signari can make its signing keys in a hardware security module (HSM), and keep
-them there. These are the keys that sign tokens, Security Assertion Markup
-Language (SAML) assertions and the federation's statements. It reaches
-the module through PKCS#11, one of the Public-Key Cryptography Standards. It can
-use the "transit engine" of Vault or OpenBao instead, a key service that signs
-when asked.
+If your organisation requires private keys to stay in dedicated hardware,
+Signari can use a hardware security module (HSM). It talks to the module
+through PKCS#11, one of the Public-Key Cryptography Standards. You can also
+use a signing service, called a "transit engine", in Vault or OpenBao.
 
-Either way, the module makes each key, will not hand out its private half, and
-signs with it when asked. The private half is never in this process, in the
-database or in a backup of either.
+The module or service creates the key and signs each request for Signari.
+Only the signature comes back. This works for tokens, Security Assertion
+Markup Language (SAML) assertions and federation statements.
 
 > [!NOTE]
 > Every setting on this page is listed in the [configuration

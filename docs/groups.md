@@ -14,15 +14,19 @@ and its members then belong to both.
 You manage groups with the `signari group` commands, through the
 [Admin API](admin-api.md#groups), or in a [configuration file](config-as-code.md).
 
+> [!NOTE]
+> A group says who belongs together. An [access policy](policy.md) can use that
+> membership to decide who may open an application.
+
 ## Create a group and release it
 
 These three commands create a group, add a person to it, and release groups to
 an application:
 
 ```sh
-signari group create -org <uuid> -group engineering
-signari group member -org <uuid> -group engineering -email-member alice@example.com
-signari group release -org <uuid> -client-id my-app          # or -only engineering
+signari group create -org '<uuid>' -group engineering
+signari group member -org '<uuid>' -group engineering -email-member alice@example.com
+signari group release -org '<uuid>' -client-id my-app          # or -only engineering
 ```
 
 In this example, `<uuid>` is the organisation's ID, and `my-app` is the
@@ -105,9 +109,9 @@ put `oncall-eu` inside `oncall`, put `oncall` inside `engineering`, and then tak
 `oncall-eu` out again:
 
 ```sh
-signari group nest -org <uuid> -group oncall-eu -in oncall
-signari group nest -org <uuid> -group oncall -in engineering
-signari group nest -org <uuid> -group oncall-eu -in oncall -remove
+signari group nest -org '<uuid>' -group oncall-eu -in oncall
+signari group nest -org '<uuid>' -group oncall -in engineering
+signari group nest -org '<uuid>' -group oncall-eu -in oncall -remove
 ```
 
 A group can be a member of another. Whoever is in `oncall-eu` is then in

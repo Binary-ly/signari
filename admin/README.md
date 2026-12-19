@@ -1,14 +1,15 @@
 # The Signari console
 
-The console is the web application administrators use to see and change what
-Signari holds: people, groups, applications and their sign-in settings. It is a
-Laravel and Filament application.
+## Introduction
 
-It reads the engine's data through the versioned `core_v1` views, signed in to
-PostgreSQL as the `signari_admin` role, and it makes every change through the
-engine's Admin API. The database enforces that split: `signari_admin` has no
-privilege on the engine's own tables at all, and the views return only the rows of
-the organisation a request is scoped to.
+The console is the web application administrators use to manage people,
+groups and applications. If you already have a running console, start with
+[the configuration screens](../docs/console-configuration.md).
+
+This guide covers the Laravel and Filament console. It reads through
+`core_v1`, a set of PostgreSQL views that show only records for the selected
+organisation. The `signari_admin` database role cannot write the engine's
+tables. The console sends changes to [the Admin API](../docs/admin-api.md).
 
 ## Run it with Docker Compose
 
@@ -19,10 +20,10 @@ cd deploy
 CONSOLE_APP_KEY=base64:$(head -c 32 /dev/urandom | base64) \
 SIGNARI_ADMIN_ADDR=:8081 SIGNARI_ADMIN_INSECURE=1 \
   docker compose --profile console up -d
-docker compose exec engine /signari admin-token create -name console -org <org-uuid> \
+docker compose exec engine /signari admin-token create -name console -org '<org-uuid>' \
   -scopes users:write,clients:write,groups:write,organizations:write,subjects:erase,subjects:export,config:read
 # set SIGNARI_ADMIN_TOKEN to the token it printed, and run the first command again
-docker compose exec console php artisan signari:operator-create you@example.com --break-glass --org <org-uuid>
+docker compose exec console php artisan signari:operator-create you@example.com --break-glass --org '<org-uuid>'
 ```
 
 It is then at `http://localhost:8098/admin`. The last command makes the
@@ -42,7 +43,7 @@ cp .env.example .env && php artisan key:generate
 # in .env: DB_* as signari_admin, never a superuser, and SIGNARI_ADMIN_URL and
 # SIGNARI_ADMIN_TOKEN for the engine's Admin API
 php artisan migrate                 # the console's own tables, in the admin schema
-php artisan signari:operator-create you@example.com --break-glass --org <org-uuid>
+php artisan signari:operator-create you@example.com --break-glass --org '<org-uuid>'
 composer dev                        # the server, the queue, the logs and Vite together
 ```
 
@@ -84,6 +85,8 @@ what each screen shows.
 
 ## Tests
 
+Run the console tests from the `admin` directory:
+
 ```sh
 composer test
 ```
@@ -95,8 +98,8 @@ likely to be wrong, and none of them exist on SQLite or bind a superuser.
 side, against a real database:
 
 ```sh
-php artisan signari:verify-boundary --org=<uuid>    # signari_admin, core denied, core_v1 scoped
-php artisan signari:read-model-smoke --org=<uuid>   # every write path refused before it reaches the database
+php artisan signari:verify-boundary --org='<uuid>'    # signari_admin, core denied, core_v1 scoped
+php artisan signari:read-model-smoke --org='<uuid>'   # every write path refused before it reaches the database
 ```
 
 ## What every response carries

@@ -15,6 +15,10 @@ server. No span carries anything that identifies a person.
 Tracing is off unless a collector is named. When it is off, nothing is installed:
 no middleware, and no span is started.
 
+> [!NOTE]
+> Start with [monitoring](../deploy/monitoring/README.md) to see whether requests
+> are slow across the deployment. Use a trace to follow one request.
+
 ## Turning it on
 
 Three settings turn tracing on and shape it:
@@ -48,7 +52,7 @@ The engine makes three kinds of span:
 
 | Span | Kind | Named | Covers |
 |---|---|---|---|
-| A request to the public listener or the admin API | server | `POST /oauth2/token`: the method and the route | from arrival to the last byte of the response, every middleware included |
+| A request to the public listener or the Admin API | server | `POST /oauth2/token`: the method and the route | from arrival to the last byte of the response, every middleware included |
 | A query run while a traced request is being served, or a batch | client | `SELECT store.PeekCode`: the statement's first keyword and the Go function that ran it | the query, as the pool ran it |
 | A call to another server | client | `POST`: the method | until the response headers arrive |
 

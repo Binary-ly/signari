@@ -13,6 +13,10 @@ also be the whole sign-in, with no password.
 
 People enrol and remove the factor themselves, from their account.
 
+> [!NOTE]
+> Before enabling this factor, check that [Signari can send mail](mail.md). A person
+> needs access to that mailbox during sign-in.
+
 ## Turning it on and off
 
 A person enrols at one address, and removes the factor at another:
@@ -215,11 +219,9 @@ Like the second factor, it is only as secure as the mailbox. Offer
 it where the people signing in would otherwise reuse a weak password, and not as
 a step up from one.
 
-## Verified end to end
+## What happens to each code
 
-These cases were checked against the running engine:
-
-| | |
+| Action | Result |
 |---|---|
 | enrol, wrong confirmation code | refused |
 | enrol, correct code | enrolled, code consumed |
@@ -228,7 +230,5 @@ These cases were checked against the running engine:
 | five wrong codes | `attempts` 1, 2, 3, 4, 5 |
 | the **correct** code after those five | refused: the budget is gone until a new code is requested |
 
-Codes are generated with `rand.Int` over the full range, not modulo over a
-random byte. A six-digit code has only a million values, so the distribution
-*is* the entropy. A test asserts that leading zeros survive. Otherwise one
-person in ten would be handed a five-digit code.
+Enter all six digits, including any zeros at the beginning. Signari uses
+`rand.Int` to choose each code uniformly from the full range.

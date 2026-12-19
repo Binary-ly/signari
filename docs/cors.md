@@ -9,11 +9,14 @@ the browser needs it to collect tokens from Signari. Such an application is ofte
 called a "single-page application" (SPA).
 
 Signari answers cross-origin requests at the endpoints a browser application
-needs, and never at the authorization endpoint. An "origin" is the scheme, host
-and port of an address, such as `https://app.example`.
+needs, and never at the authorization endpoint.
 
 There is no setting to configure. The allowed origins come from each
 application's registered redirect URIs.
+
+> [!NOTE]
+> An [origin](glossary.md#origin) consists of the scheme, host and port. A [redirect
+> URI](glossary.md#redirect-uri) also includes the path the browser returns to.
 
 ## The policy
 

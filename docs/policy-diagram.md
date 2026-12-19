@@ -9,7 +9,8 @@ glance.
 Signari draws the policy as a diagram, from the same parsed structure the engine
 evaluates. So the picture cannot drift from what the policy does.
 
-You draw it with `signari policy graph`, from the same file you test and apply.
+Run `signari policy graph` on the [first example](policy.md#a-first-policy) or
+on the file you use for your own policy.
 
 ## Draw a policy
 

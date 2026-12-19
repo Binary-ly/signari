@@ -11,6 +11,9 @@ You can set an application to "opaque" tokens instead. It then gets a "handle",
 which says nothing to anybody. You choose the format for each application with
 `signari client set-token-format`.
 
+Check how your API validates a token before switching. With an opaque token, the
+API needs to [ask Signari about it](glossary.md#introspection).
+
 ## Turning it on
 
 To give an application opaque access tokens, run:

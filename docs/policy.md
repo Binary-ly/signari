@@ -12,7 +12,7 @@ into version control, review it in a pull request, and test it in continuous
 integration (CI). The file carries its own tests, and Signari refuses a file
 whose rules do not do what its tests say.
 
-You test a policy with `signari policy test`, and install it with
+Try [the first policy](#a-first-policy) with `signari policy test`. Install it with
 `signari policy apply` or through the Admin API.
 
 > [!NOTE]
@@ -26,8 +26,8 @@ show the policy that is installed:
 
 ```sh
 signari policy test  -policy-file access.yaml      # no database needed
-signari policy apply -org <uuid> -policy-file access.yaml
-signari policy show  -org <uuid>
+signari policy apply -org '<uuid>' -policy-file access.yaml
+signari policy show  -org '<uuid>'
 ```
 
 The Admin API reads and applies the same file at

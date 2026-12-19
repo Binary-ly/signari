@@ -17,6 +17,10 @@ sign in. Each credential Signari issues is built on a signed JSON Web Token
 You define what Signari issues, and make offers, with the command line or the
 Admin API.
 
+> [!NOTE]
+> Use this guide to give Ada a credential she can keep. To accept a credential from
+> her phone, use [Signing in with a wallet](wallet-sign-in.md).
+
 ## The two roles, and which Signari plays
 
 OID4VCI separates two roles:
@@ -123,7 +127,7 @@ To mint an offer of a credential for one person, with a transaction code:
 
 ```sh
 signari credential offer \
-  -org <uuid> \
+  -org '<uuid>' \
   -email holder@example.com \
   -client-id wallet \
   -credential-configuration UniversityDegree_JWT \
@@ -332,7 +336,7 @@ defines one, with the subject always shown and three claims the holder can choos
 to reveal:
 
 ```sh
-signari credential define -org <uuid> \
+signari credential define -org '<uuid>' \
   -credential-configuration IdentityCredential \
   -vct https://example.com/identity \
   -always sub \
@@ -405,8 +409,8 @@ credential define -deferred`, `"deferred": true` on the Admin API, or
 An administrator lists the requests waiting, and decides each one:
 
 ```sh
-signari credential requests -org <uuid>
-signari credential decide -org <uuid> -request <id> -decision approve
+signari credential requests -org '<uuid>'
+signari credential decide -org '<uuid>' -request '<id>' -decision approve
 ```
 
 The wallet's proofs are checked when it asks. It is answered `202`, with a
@@ -450,7 +454,7 @@ GET /oauth2/authorize?response_type=code&client_id=wallet&code_challenge=...
 token comes back. The client has to be allowed the type, as for any other detail:
 
 ```sh
-signari rar register -org <uuid> -type openid_credential -fields locations
+signari rar register -org '<uuid>' -type openid_credential -fields locations
 signari rar allow -client-id wallet -type openid_credential
 ```
 
@@ -459,7 +463,9 @@ coming from the person's own record does not make holding the credential theirs 
 decide. So a configuration is closed until it says otherwise. To open one:
 
 ```sh
-signari credential define -org <uuid> -credential-configuration Employee ... -wallet-initiated
+signari credential define -org '<uuid>' \
+  -credential-configuration Employee -vct https://example.com/employee \
+  -always sub -selective email -valid-for 720h -wallet-initiated
 ```
 
 That opens it to anybody who can sign in here. Asking for one that is closed
@@ -513,7 +519,7 @@ Some verifiers read W3C Verifiable Credentials, not SD-JWT VCs. For them, define
 configuration in the `jwt_vc_json` format:
 
 ```sh
-signari credential define -org <uuid> \
+signari credential define -org '<uuid>' \
   -credential-configuration DegreeCredential -credential-format jwt_vc_json \
   -vct UniversityDegreeCredential -always email,given_name -valid-for 8760h
 ```
@@ -597,7 +603,9 @@ A credential is signed and handed over, and after that the holder has it. To be
 able to take one back, ask for that when you define it:
 
 ```sh
-signari credential define -org <uuid> -credential-configuration Employee ... -revocable
+signari credential define -org '<uuid>' \
+  -credential-configuration Employee -vct https://example.com/employee \
+  -always sub -selective email -valid-for 720h -revocable
 ```
 
 Each credential then carries a place in a [Token Status
@@ -607,15 +615,25 @@ which configuration, when, and where its bit is. Without `-revocable`, nothing
 about a credential is kept and it can only expire. So turning it on covers
 credentials issued from then on.
 
-To list what a person holds, and revoke one credential or everything they hold:
+List the credentials issued to Ada and find the one you need:
 
 ```sh
-signari credential issued -org <uuid> -email ada@example.com
-signari credential revoke -org <uuid> -credential <id>     # one
-signari credential revoke -org <uuid> -email ada@example.com   # everything they hold
+signari credential issued -org '<uuid>' -email ada@example.com
 ```
 
-A revocation cannot be undone. There is no suspended state. The draft warns
+Revocation is permanent. To revoke one credential, use its ID:
+
+```sh
+signari credential revoke -org '<uuid>' -credential '<id>'     # one
+```
+
+Only use the email address if you want to revoke **all** of Ada's credentials:
+
+```sh
+signari credential revoke -org '<uuid>' -email ada@example.com   # everything they hold
+```
+
+There is no suspended state. The draft warns
 (§12.8) that any status besides valid and invalid tells whoever reads the list more
 than it needs to. Revoking and issuing a new one comes to the same. A new
 credential gets a new place.
@@ -704,9 +722,9 @@ authority (CA) the organisation registered. These commands register a root, list
 the roots, and remove one:
 
 ```sh
-signari credential trust-root -org <id> -name wallet-provider -root-cert ./ca.pem
+signari credential trust-root -org '<id>' -name wallet-provider -root-cert ./ca.pem
 signari credential roots
-signari credential untrust-root -org <id> -name wallet-provider
+signari credential untrust-root -org '<id>' -name wallet-provider
 ```
 
 With none registered, every `x5c` proof is refused. It is never accepted on its own
@@ -739,7 +757,7 @@ An attestation is accepted when it is offered. To *require* one for a credential
 define it with `-require-key-attestation`:
 
 ```sh
-signari credential define -org <uuid> -credential-configuration IdentityCredential \
+signari credential define -org '<uuid>' -credential-configuration IdentityCredential \
   -vct https://example.com/identity -selective email -require-key-attestation
 ```
 

@@ -2,9 +2,9 @@
 
 ## Introduction
 
-Every application has to ask an identity provider the same question: who is this
-person? The way it asks is its "protocol". Different kinds of software grew up
-with different protocols, so an identity provider has to speak several.
+A "protocol" is a set of rules two programs follow to exchange information.
+Some protocols let people sign in. Others let an application call a service,
+or keep accounts up to date.
 
 You rarely choose the protocol yourself. The application has usually chosen
 already, and its settings page tells you which one it speaks. Your job is to

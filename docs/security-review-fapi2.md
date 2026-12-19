@@ -7,14 +7,14 @@ high-security applications. It takes its name from the "Financial-grade API" it
 was first written for, and it now applies to any API that exposes high-value
 data. See [FAPI 2.0](fapi2.md) for how a client is held to it.
 
-This review reads FAPI 2.0 Security Profile, **Final, 22 February 2025**. The
+This review covers FAPI 2.0 Security Profile, **Final, 22 February 2025**. The
 profile calls itself a general-purpose high-security profile of OAuth 2.0 that has
 "been proved by formal analysis to meet the stated attacker model".
 
 It checks Signari against the profile requirement by requirement, and records the
 defects that the check found. It is for a security reviewer, or for an
 administrator deciding whether a deployment can meet the profile. Most of the
-profile's restrictions are a mode a client is held to, not Signari's default.
+profile's restrictions are settings you enable for each application.
 Those rows say **per client** or **profile mode**.
 
 ## §5.3.2.1, requirement by requirement

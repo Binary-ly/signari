@@ -14,9 +14,12 @@
 
 <a href="https://openid.net/certification/"><img src="https://openid.net/wordpress-content/uploads/2016/05/oid-l-certification-mark-l-cmyk-150dpi-90mm.jpg" width="126" alt="OpenID Certified by Binary for Signari v0.3.0, FAPI 2.0"></a>
 
-A self-hosted identity provider. One binary and one PostgreSQL database serve
-OpenID Connect, OAuth 2.0, SAML 2.0, LDAP, RADIUS and SCIM, with a web console
-beside it.
+Signari is an identity provider you run yourself. It checks who is signing in
+so your applications can share one account per person. You run one program
+and a PostgreSQL database. The web console is optional.
+
+[Try your first sign-in](https://signari.dev/docs/first-application) on your
+computer or [install Signari on a server](https://signari.dev/docs/installation).
 
 Binary self-certified **Signari v0.3.0** for four FAPI 2.0 provider profiles
 covering the Security Profile and Message Signing.
@@ -119,12 +122,18 @@ as `signari_engine`, with a password setup generates, and never as a superuser.
 
 ### With Docker
 
-Each release ships a binary for Linux on amd64 alone. Elsewhere, or with Docker to
-hand, the compose stack runs the engine, its database and an application to sign
-in to:
+For one example, follow [Your first application](docs/first-application.md).
+To start all six, use Git, Bash and Docker Compose. On Docker Desktop 4.34 or
+later, enable host networking first. Use a fresh folder and replace
+`you@example.com` with your email address:
 
 ```sh
-git clone https://github.com/Binary-ly/signari && cd signari/deploy
+(
+set -e
+git clone https://github.com/Binary-ly/signari
+cd signari/deploy
+umask 077
+set -C
 cat > .env <<EOF
 SIGNARI_ROOT_KEY=$(head -c 32 /dev/urandom | base64)
 SIGNARI_FIRST_EMAIL=you@example.com
@@ -133,21 +142,22 @@ SIGNARI_TLS_KEY=/tls/engine.key
 EOF
 docker compose --profile first-run --profile demo up -d
 docker compose logs bootstrap     # the one-time link
+)
 ```
 
 Keep `.env`: every later start needs the same root key. Open the link, set a
 password, and sign in at `http://localhost:8097/login`. The same profile runs the
 Express, Next.js, Django, Spring Boot and Laravel quickstarts on ports 8091 to 8095;
-each guide's "In compose" section says which. The demo applications use host
-networking, which Docker Desktop has from version 4.34 once "Enable host
-networking" is turned on under Settings, Resources, Network. The certificate under
-`deploy/tls` is for development, so your browser warns about it once: accept it
-for `localhost`, and do not add its CA to your system's trusted authorities.
+each guide's "In compose" section gives the address. The development keys
+are public. Keep this example on a private machine and never install its
+certificate authority system-wide.
 [Your first application](docs/first-application.md) walks through all of it. A data volume
 made before the engine served as `signari_engine` needs that role's password set once,
 as the [script that makes the role](deploy/postgres-init/20-engine-role.sh) says.
 
 ### From source
+
+With Go 1.26.12 or later and PostgreSQL available, build and run setup:
 
 ```sh
 git clone https://github.com/Binary-ly/signari && cd signari/engine

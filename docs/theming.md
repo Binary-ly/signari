@@ -6,9 +6,8 @@ People see Signari's pages more than any other part of it: the sign-in form, the
 consent screen, the two-factor challenge, the error pages. Most organisations
 want those pages to look like the rest of their own sites.
 
-Every one of them is an HTML file you can replace, without a compiler. You can
-replace the shared frame around every page, which is enough for most
-organisations, or a single page. Signari checks each replacement when it starts,
+You can replace the HTML for any of these pages without compiling Signari. Change
+the shared layout to update all pages, or replace one page at a time. Signari checks each replacement when it starts,
 and keeps serving its own version of any page whose replacement would break
 sign-in.
 

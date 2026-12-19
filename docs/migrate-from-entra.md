@@ -2,9 +2,9 @@
 
 ## Introduction
 
-When you move from Microsoft Entra ID to Signari, people should be able to sign in
-on the first day without choosing a new password. Entra ID exports no passwords,
-so each person has to come across with some other way to sign in.
+Microsoft Entra ID exports account details without passwords. Before you import
+people, decide how they will sign in on their first day. Try that route with
+a test account before switching everyone over.
 
 `signari import entra` reads a list of the people in Entra ID, and creates them in
 one Signari organisation. Each account keeps the person's object ID as its own ID, so an
@@ -16,30 +16,33 @@ or setting up a [migration source](password-migration.md).
 
 ## Download the people and import them
 
-Download the list of people from Entra ID, register Entra ID as a provider, then
-preview the import before you run it:
+In the `Microsoft Entra admin center`, choose `Users → All users → Download users`.
+Save the file as `users.csv`. If you use Microsoft Graph instead, request
+`accountEnabled` in `$select` and use the name of your JSON file below.
+
+[Register Entra ID](social-login.md) as an OpenID Connect (OIDC) provider.
+Choose `entra` as its short name and turn off sign-up. This is the provider
+that `-via entra` selects.
+
+The export contains private data. Keep it in a restricted folder on the Signari host.
+[Load your settings](cli.md#before-you-run-a-command) and open that folder.
+Replace `<uuid>` with the destination organisation ID from Signari.
+Use `-dry-run` to preview the import without saving changes:
 
 ```sh
-# Either: Users > All users > Download users in the Microsoft Entra admin
-# center, which gives a CSV.
-# Or: list the users with Microsoft Graph, naming accountEnabled in $select,
-# and save the JSON.
-
-# Here: register Entra ID as an OIDC provider (see social-login.md), with
-# sign-up off, under a slug of your choosing, say "entra", or set up a
-# migration source (see password-migration.md). Then preview first, it writes
-# nothing:
-signari import entra -file users.csv -org <uuid> -via entra -dry-run
-signari import entra -file users.csv -org <uuid> -via entra
+signari import entra -file users.csv -org '<uuid>' -via entra -dry-run
 ```
 
-In this example, Entra ID is registered as an [OpenID Connect
-(OIDC)](glossary.md#oidc) provider, as [federated sign-in
-providers](social-login.md) describes.
+Check the destination and the accounts in the report. Resolve any unexpected
+omissions before you continue. When you are ready to save the changes, run:
+
+```sh
+signari import entra -file users.csv -org '<uuid>' -via entra
+```
 
 Two files are read:
 
-- the comma-separated values (CSV) file that the first comment above downloads,
+- the comma-separated values (CSV) file that you downloaded from the portal,
   whose columns include `userPrincipalName`, `objectId` and `accountEnabled`;
 - Graph's `user` resources as JSON, either a list of them or an object holding the
   list under `value`.

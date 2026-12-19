@@ -11,6 +11,9 @@ An application can ask for a token meant for one API instead, by sending RFC
 application's organisation has registered it. You register one with
 `signari resource add`.
 
+For Acme's wiki, the resource identifies the API the token should reach. The
+[scope](glossary.md#scope) describes what the application wants to do there.
+
 ## Asking for a resource
 
 An application can send `resource` at `/oauth2/authorize`, at `/oauth2/par`, at
@@ -20,13 +23,18 @@ what a resource server checks before it serves the request. With no `resource`,
 the audience is the application's own client ID.
 
 Because the audience is what makes a token acceptable to an API, an application
-can only name a resource server **its organisation has registered**. You add,
-list and remove the registered resource servers like this:
+can only name a resource server **its organisation has registered**. Register the billing API
+and check that it appears in the list:
 
 ```sh
-signari resource add -org <uuid> -resource https://api.example.com -name "Billing API"
-signari resource list -org <uuid>
-signari resource remove -org <uuid> -resource https://api.example.com
+signari resource add -org '<uuid>' -resource https://api.example.com -name "Billing API"
+signari resource list -org '<uuid>'
+```
+
+To remove this registration, run:
+
+```sh
+signari resource remove -org '<uuid>' -resource https://api.example.com
 ```
 
 With nothing registered, `signari resource list` says so. An application that

@@ -15,6 +15,12 @@ can sign in without a password.
 Signals need passkeys to be configured for the instance, with an `rp_id`. The
 authenticators an organisation accepts are set for each organisation.
 
+> [!NOTE]
+> To let people use a passkey instead of a password, start with [Signing in without
+> a password](#signing-in-without-a-password). To troubleshoot a passkey that still
+> appears after deletion, see [why it is still
+> offered](#why-a-deleted-passkey-is-still-offered).
+
 ## The two addresses
 
 Two addresses serve the signals:

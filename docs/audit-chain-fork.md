@@ -6,7 +6,7 @@ Signari's [audit trail](glossary.md#audit-trail) is a "hash chain": each entry
 carries a hash of the one before it. So removing or editing an entry breaks the
 chain at every entry after it, and verification names where.
 
-This page says how Signari keeps the chain one line while many requests write to
+The sections below explain how Signari keeps the chain one line while many requests write to
 it at once. It also says what you can do with a chain that is already broken. You
 check the chain with `signari audit verify`, and declare a restart point in a
 broken one with `signari audit checkpoint`.

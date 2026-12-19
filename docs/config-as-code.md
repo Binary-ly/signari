@@ -15,6 +15,11 @@ it.
 You run both commands on the command line, or send the same file to the
 [Admin API](admin-api.md).
 
+> [!NOTE]
+> For a single application, start with [manual
+> registration](first-application.md#5-register-an-application-of-your-own). A
+> configuration file helps when you need to repeat or review changes.
+
 ## Planning and applying
 
 Run `signari plan` to see what a file would change, then `signari apply` to make

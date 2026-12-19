@@ -15,6 +15,11 @@ This follows the Client ID Metadata Document draft
 ([draft-ietf-oauth-client-id-metadata-document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/)).
 It is off until you add a rule with `signari client-metadata allow`.
 
+> [!NOTE]
+> A metadata document describes the application at a web address. For applications
+> that ask Signari to create a registration instead, see [dynamic
+> registration](dynamic-registration.md).
+
 ## Allowing documents
 
 With no rule, no document is ever fetched. A URL for a `client_id` is then an
@@ -24,7 +29,7 @@ A rule says whose URLs to believe, which organisation they land in, and the most
 they may be given. You add a rule, list the rules, and remove one like this:
 
 ```sh
-signari client-metadata allow -url-prefix https://mcp.example.com/ -org <uuid> -scopes openid,profile,tools
+signari client-metadata allow -url-prefix https://mcp.example.com/ -org '<uuid>' -scopes openid,profile,tools
 signari client-metadata rules
 signari client-metadata forget -url-prefix https://mcp.example.com/
 ```

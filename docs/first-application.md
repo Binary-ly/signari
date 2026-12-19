@@ -2,48 +2,46 @@
 
 ## Introduction
 
-The quickest way to understand an identity provider is to watch one work. In this
-tutorial you start Signari on your own computer, with an example application
-beside it, and sign in to that application through Signari.
+Sign in to a local example with a Signari account. You will see your email
+address in the example without giving the application your password.
 
-You will not install anything except what Docker downloads, and you will not
-make any choices. At the end, the application says who you are. Then you
-register an application of your own, ready for one of the framework guides.
+You need Git, Docker with Compose, and a Bash terminal. The example uses
+ports 8097 and 8099. Docker runs the database, Signari and the example for
+you. Use a private development machine and a password you do not use elsewhere.
 
 > [!NOTE]
-> You need Docker, with `docker compose`, and git. Ports 8091 to 8095, 8097 and
-> 8099 on your computer must be free. If you installed Signari on a server with the
-> installer instead, sign in to the [Go quickstart](quickstart-go.md), which needs
-> only Go.
+> Already installed Signari on a server? Connect the
+> [Go example](quickstart-go.md) to it instead of starting a second copy.
 
 ## 1. Start Signari and the example applications
 
-Download the Signari repository and go to its `deploy` folder:
+The example uses Docker's host networking so that it can reach the same
+sign-in address as your browser. On Linux with Docker Engine, this works
+without a settings change. On Docker Desktop 4.34 or later, sign in and open
+**Settings → Resources → Network**. Turn on **Enable host networking** and
+select **Apply and restart**.
+
+If you have done this before, open your existing `signari/deploy` folder.
+Keep the original `.env` file and skip to the start command below.
+
+For a first run, download the repository and enter its `deploy` folder:
 
 ```sh
-git clone https://github.com/Binary-ly/signari.git
-cd signari/deploy
+git clone --depth 1 https://github.com/Binary-ly/signari.git && cd signari/deploy
 ```
 
-> [!NOTE]
-> The example applications use Docker's host networking, so they reach Signari at
-> the same address your browser does. Docker Desktop supports it from version
-> 4.34, once you turn it on. Sign in to your Docker account in Docker Desktop
-> first. Then turn on **Enable host networking** under **Settings**,
-> **Resources**, **Network**, and press **Apply and restart**. Docker Engine on
-> Linux needs no setting.
-
-Write Signari's settings to a file called `.env` in this folder, where
-`docker compose` reads them. Use your own email address in place of
-`you@example.com`:
+In that folder, copy the following block into your terminal.
+Replace `you@example.com` with your email address before running it.
+This creates a private settings file and refuses to overwrite an existing one:
 
 ```sh
-cat > .env <<EOF
+(umask 077; set -C; cat > .env <<EOF
 SIGNARI_ROOT_KEY=$(head -c 32 /dev/urandom | base64)
 SIGNARI_FIRST_EMAIL=you@example.com
 SIGNARI_TLS_CERT=/tls/engine.crt
 SIGNARI_TLS_KEY=/tls/engine.key
 EOF
+)
 ```
 
 In this example, the file sets four settings:
@@ -57,53 +55,45 @@ In this example, the file sets four settings:
 Keep the file. Signari cannot read its own keys under a different root key, so
 every later start needs this one.
 
-Start Signari, its database and the example applications:
+Start the Go example, called `demo`, and the services it needs:
 
 ```sh
-docker compose --profile first-run --profile demo up -d
+docker compose --profile first-run --profile demo up -d demo
 ```
 
-The first time, Docker builds Signari and six example applications from source.
-That can take several minutes.
+The first build can take several minutes. Check which services are running:
 
-Signari runs at `https://localhost:8099`. The example applications run at
-`http://localhost:8097` and on ports 8091 to 8095.
+```sh
+docker compose --profile first-run --profile demo ps -a
+```
+
+Look for `postgres`, `engine` and `demo` running. The setup jobs
+`migrate`, `bootstrap` and `demo-client` finish with exit code 0.
+Once the engine is ready, open `https://localhost:8099` on this computer.
 
 ## 2. Accept the development certificate
 
-Signari serves HTTPS with a certificate made for development, signed by a
-certificate authority in `deploy/tls/ca.crt`. Your browser does not know that
-authority, so the first time you open `https://localhost:8099` it warns you that
-the connection is not private.
+Your browser may warn that the connection is not private. The local example
+uses a development certificate, which lets it serve HTTPS on your computer.
+Your browser does not know who issued it.
 
-For this tutorial it is safe to go on, because `localhost` is your own computer.
-Each browser words it differently:
-
-- in Chrome, press **Advanced**, then **Proceed to localhost (unsafe)**;
-- in Edge, press **Advanced**, then **Continue to localhost (unsafe)**;
-- in Firefox, press **Advanced**, then **Accept the Risk and Continue**;
-- in Safari, press **Show Details**, then **visit this website**.
-
-Your browser makes an exception for this one certificate at this one address.
-The example applications need no exception, because each is given
-`tls/ca.crt` to trust.
-
-If your browser offers no way to go on, another project has left it a rule to
-accept only trusted certificates for `localhost`. In Chrome, delete that rule:
-open `chrome://net-internals/#hsts` and enter `localhost` under **Delete domain
-security policies**.
+Check that you started the example yourself and that the address is exactly
+`https://localhost:8099`. If your browser offers a temporary exception,
+limit it to that address. If it blocks the connection, leave the protection
+in place. Use the [server installation](installation.md) with a trusted
+certificate instead.
 
 > [!WARNING]
-> Do not add `tls/ca.crt` to your computer's trusted authorities. Its private key
-> was made on another computer, so whoever holds that key could then pose as any
-> website to yours. The development certificate's own key is in the repository,
-> so use it only for this tutorial. A real server needs a certificate of its own,
-> as [Installation](installation.md) describes.
+> The development keys are public. Never trust the example certificate authority
+> system-wide or use these keys for a real deployment.
 
 ## 3. Create your account
 
-Signari has made an organisation with nobody in it, and a one-time link for the
-first person. Show the link:
+An "organisation" holds the people and applications that belong together.
+On the first run, Signari creates one for you and prints a private invitation.
+If you already created your account, [go to step 4](#4-sign-in-to-the-example-application).
+
+Find your invitation in the setup log:
 
 ```sh
 docker compose logs bootstrap
@@ -150,52 +140,68 @@ token was meant for it, and that it had not expired.
 
 ## What happens when you click Sign in
 
-Every application that signs people in with OpenID Connect does it the same way.
-In short, the application sends you to Signari, and you prove who you are. Signari
-sends you back with a code, and the application swaps the code for tokens.
+You have completed your first sign-in. You can [stop the demo](#7-stop-when-you-are-done)
+or follow the exchange below.
 
-Here is each step, as it happened in the example application:
+The example uses OpenID Connect, a protocol that lets an application check
+who signed in. The browser carries a short-lived code back to the application.
+The application exchanges it directly with Signari for tokens.
 
-1. You opened `http://localhost:8097/login`. The application made up three
-   random values for this one sign-in: a "state", a "nonce" and a "verifier". It
-   kept all three, and put the state in a cookie in your browser as well.
-2. The application sent your browser to Signari's address for sign-in,
-   `https://localhost:8099/oauth2/authorize`. With it went the application's
-   client ID, `demo`, and its redirect URI, `http://localhost:8097/callback`. The
-   state, the nonce and a hash of the verifier went too.
-3. Signari checked that it knew the client ID `demo`, and that the redirect URI
-   was exactly one registered for it. Had either been wrong, Signari would have
-   stopped here and shown an error, without sending your browser anywhere.
-4. Signari asked who you are, and you gave your password. Signari started a
-   "session", so that it need not ask you again for a while.
-5. Signari asked whether to allow the Demo application, and you allowed it.
-6. Signari sent your browser back to the redirect URI, with the state and a
-   one-time "authorization code". The code works once, for 60 seconds.
-7. The application checked that the state was the one it made in step 1, and
-   that your browser's cookie held it. So a link to the callback that someone
-   else began cannot sign you in as them. Then,
-   from its own server and not through your browser, it sent the code and the
-   verifier to Signari's token address, `https://localhost:8099/oauth2/token`.
-8. Signari checked that the code was issued to `demo` and not used before, and
-   that the verifier matched the hash from step 2. It answered with tokens,
-   among them the ID token.
-9. The application checked the ID token's signature against the keys Signari
-   publishes. It checked the token's issuer, that it was issued to `demo`, its
-   expiry, and the nonce from step 1. Then it showed your email address, which
-   the token carries as a "claim".
+![Your browser takes you to Signari and back. The application exchanges the code and checks the ID token.](img/first-sign-in.svg)
 
-The verifier is what makes this safe for an application that has no secret. An
-attacker who sees the code in step 6 cannot use it, because only the application
-holds the verifier. This check is called Proof Key for Code Exchange (PKCE).
-Signari requires it of every application by default.
+The four arrows in the diagram show who sends each message.
+
+1. **The application sends your browser to Signari.** You opened
+   `http://localhost:8097/login`. The example sent you to
+   `https://localhost:8099/oauth2/authorize`. It gave Signari its
+   [client ID](glossary.md#client-id), `demo`, and the address for your
+   return, `http://localhost:8097/callback`. This address is the
+   [redirect URI](glossary.md#redirect-uri).
+
+   Signari checked that the application and return address matched its
+   records. A mistake here would have stopped the sign-in before the browser
+   could go to the wrong address.
+
+2. **Signari sends you back with a code.** You entered your password on
+   Signari's page and allowed the example to see your details. Signari
+   started a [session](glossary.md#session) so you could sign in again
+   without entering your password. Your browser returned to the application
+   with an [authorization code](glossary.md#authorization-code).
+   The code works once and expires after 60 seconds.
+
+3. **The application exchanges the code.** Before sending you to Signari,
+   the application made a random value called a "verifier". It kept the
+   verifier and sent Signari a fingerprint of it. The application now sends
+   the code and the verifier directly to `https://localhost:8099/oauth2/token`.
+
+   Signari checks that the code belongs to `demo` and that the verifier
+   matches the fingerprint. Someone who copies the code alone cannot use it.
+   This check is called [Proof Key for Code Exchange (PKCE)](glossary.md#pkce).
+   Signari requires it by default.
+
+4. **Signari returns a signed answer.** One part of the answer is an
+   [ID token](glossary.md#id-token). The application checks its signature
+   using Signari's published keys. It checks who issued the token, which
+   application it names and when it expires. It then shows your email address.
+   A detail like your email address in a token is called a [claim](glossary.md#claim).
+
+The application also checks that this answer belongs to the sign-in you started.
+It creates two fresh values each time you open `/login`:
+
+- The [state](glossary.md#state) ties the returning browser to the one
+  that started signing in. The application compares it with a cookie before
+  exchanging the code.
+- The [nonce](glossary.md#nonce) ties the ID token to this request.
+  The application compares it with the value it saved before showing your details.
 
 [How Signari works](how-signari-works.md) explains sessions, tokens and claims in
 more detail.
 
 ## 5. Register an application of your own
 
-The example applications were registered for you, from the file
-`deploy/demo/client.yaml`. The first entry looks like this:
+This step is optional. It creates a registration, without starting another application.
+
+Signari registered the examples from `deploy/demo/client.yaml`. The first entry looks like this:
 
 ```yaml
 version: 1
@@ -207,8 +213,7 @@ clients:
 ```
 
 You can also register an application with one command. Signari's commands call
-an application a "client", which is the protocols' word for it. Register one
-called `my-first-app`:
+an application a "client", which is the protocols' word for it. To register a new one, run this once in `deploy`:
 
 ```sh
 docker compose exec engine /signari client create -client-id my-first-app \
@@ -231,18 +236,25 @@ client my-first-app (confidential)
   (shown once)
 ```
 
-The application must send that secret to prove it is itself. It is shown only
-once, so copy it now. An application that runs in a browser or on a phone cannot
+The application uses this secret to identify itself to Signari. Save it in a
+password manager now. Signari shows it only once. An application that runs in a browser or on a phone cannot
 keep a secret. Register that kind with `-public`, and it relies on PKCE alone.
 
-The client ID, the secret and the redirect URI are the three values every
-framework guide asks you for. Signari's address, `https://localhost:8099`, is the
-fourth.
+This registration reserves `http://localhost:8090/callback` for your application.
+Opening that address only works when you run an application there.
+Each framework guide registers its own example with its own client ID.
 
 ## 6. Sign in to the others
 
-The same command started five more example applications, one for each framework
-guide. Each one signs you in the way you have seen:
+To see single sign-on, keep the same browser open. Check that ports 8091
+to 8095 are free. In `deploy`, start all six examples:
+
+```sh
+docker compose --profile first-run --profile demo up -d
+```
+
+The first build downloads the other frameworks. Once it finishes,
+open another application in the same browser:
 
 | Framework | Open | Guide |
 |---|---|---|
@@ -252,9 +264,9 @@ guide. Each one signs you in the way you have seen:
 | Spring Boot | `http://localhost:8094/`, then **Sign in with Signari** | [Spring Boot](quickstart-spring.md) |
 | Laravel | `http://localhost:8095/login` | [Laravel](quickstart-laravel.md) |
 
-This time Signari does not ask for your password. You still have a session with
-Signari from step 4, so it only asks you to allow each new application. That is
-single sign-on.
+While the session from step 4 is active, Signari can ask you to approve
+the new application without asking for your password again. That is
+"single sign-on".
 
 ## 7. Stop when you are done
 
@@ -264,25 +276,24 @@ Stop everything you started:
 docker compose --profile first-run --profile demo down
 ```
 
-The database is kept for next time, and the root key is kept in `.env`. Start
-everything again, in the `deploy` folder, with the command from step 1:
+This keeps the database. Keep `.env` too. Without its root key, Signari
+cannot open the keys in the database. To return later, run the start
+command from step 1 and sign in with your existing account.
 
-```sh
-docker compose --profile first-run --profile demo up -d
-```
-
-Signari reads the same root key from `.env`, so it can read its own keys. Your
-account is still there, so the bootstrap service prints no new link.
-
-To delete the database as well, add `-v` to the `down` command. Then delete
-`.env` too, since its root key has nothing left to open.
+> [!WARNING]
+> Adding `-v` to `down` deletes the database volume and your account.
+> Use it only when you want to discard this example.
 
 ## If something goes wrong
 
-The message on the screen comes from Signari or from the application, word for
-word. [When an application cannot sign
-in](troubleshooting.md#when-an-application-cannot-sign-in) explains the messages
-you are most likely to meet, and what to do about each.
+- **The browser cannot connect.** Check the running services in step 1.
+  Run `docker compose logs engine` and check the startup messages.
+  Try the sign-in address again once the engine is listening.
+- **The invitation is missing.** If you already used it, use the account
+  you created. Restarting with the same database keeps your account.
+- **The application shows a sign-in error.** Find the message in
+  [Troubleshooting](troubleshooting.md#when-an-application-cannot-sign-in).
+  Start a fresh sign-in at `http://localhost:8097/login` after the fix.
 
 ## Next steps
 

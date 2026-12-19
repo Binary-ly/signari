@@ -4,44 +4,71 @@
 
 This guide connects a [Spring Boot](https://spring.io/projects/spring-boot)
 application to Signari, so that people sign in to it with their Signari account.
-The example,
-[examples/spring-quickstart](../examples/spring-quickstart/src/main/java/dev/signari/quickstart/SecurityConfig.java),
+The [example](../examples/spring-quickstart/src/main/java/dev/signari/quickstart/SecurityConfig.java)
 uses Spring Security's OAuth 2.0 client for the protocol.
 
-You register the application, run the example, and sign in. The last sections
-explain what the example does, and the two settings Signari needs that Spring
-does not assume.
+You need a Signari account on a running installation. On your computer, use Git,
+Java 17 and Maven.
+Run the commands in Bash. Use port 8096 on the computer where you open your browser.
 
 > [!NOTE]
-> New to Signari? [Your first application](first-application.md) runs this
-> example and five others on your own computer, with nothing to register by hand.
+> To try the example without registering an application yourself, use
+> [the local Docker tutorial](first-application.md) instead.
 
 ## 1. Register the application
 
-Register the example as a confidential client, with Spring's callback address as
-its redirect URI:
+On the Signari host, [load your settings](cli.md#before-you-run-a-command).
+Copy the `Organisation` value from the [setup summary](installation.md#what-you-have-now)
+when prompted. The [redirect URI](glossary.md#redirect-uri) is where
+Signari sends your browser back after sign-in.
+
+Register a [confidential client](glossary.md#confidential-client), an application
+that can keep a secret on its own server:
 
 ```sh
-signari client create -org <org-id> -client-id quickstart -name Quickstart \
-  -redirect http://127.0.0.1:8080/login/oauth2/code/signari
+(
+set -e
+read -r -p 'Organisation ID: ' org_id
+signari client create -org "$org_id" -client-id quickstart-spring -name Quickstart \
+  -redirect http://127.0.0.1:8096/login/oauth2/code/signari
+)
 ```
 
-It prints the client secret once. Keep it. The redirect URI is Spring's own pattern,
-`/login/oauth2/code/<registration>`, matched exactly.
+Copy the `client_secret` into a password manager now. Signari shows it once.
+Keep it out of source control. The return address must match exactly,
+including the port and any final slash.
+
+Spring builds its callback from the address you open and the registration
+name `signari`. Port 8096 leaves port 8080 free for Signari.
 
 ## 2. Run it
 
-Build the example, then run it with Signari's address and the values from step 1:
+On your development computer, open a Bash terminal. If you already have the
+repository, go to its root folder. Otherwise, download a copy and enter it:
 
 ```sh
-cd examples/spring-quickstart
-mvn package
-SIGNARI_ISSUER=https://id.example.com CLIENT_ID=quickstart CLIENT_SECRET=<the secret> \
-  java -jar target/spring-quickstart-1.0.0.jar
+git clone --depth 1 https://github.com/Binary-ly/signari.git && cd signari
 ```
 
-Open `http://127.0.0.1:8080/`, follow the link, sign in, and `/me` says who signed in.
-Java 17 or later. For a certificate your machine does not trust, import it into a
+Run the example from the repository root. At the first prompt, enter
+the exact [issuer](glossary.md#issuer) from setup, such as `https://login.example.com`.
+At the second, paste the secret from step 1 and press Enter. Bash hides the secret as you type.
+Copy the whole block so the prompts run together:
+
+```sh
+(
+set -e
+cd examples/spring-quickstart
+mvn package
+read -r -p 'Signari issuer: ' issuer
+read -r -s -p 'Client secret: ' secret; printf '\n'
+SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-spring CLIENT_SECRET="$secret" \
+  PORT=8096 java -jar target/spring-quickstart-1.0.0.jar
+)
+```
+
+Open `http://127.0.0.1:8096/`, follow the link, sign in, and `/me` says who signed in.
+For a certificate your machine does not trust, import it into a
 truststore with `keytool -importcert` and start Java with
 `-Djavax.net.ssl.trustStore=<file> -Djavax.net.ssl.trustStorePassword=<password>`.
 
@@ -52,7 +79,7 @@ The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 `demo-spring` of [deploy/demo/client.yaml](../deploy/demo/client.yaml), with
 `CLIENT_AUTH=none`, at `http://localhost:8094/`. With the settings that [Your
 first application](first-application.md#1-start-signari-and-the-example-applications)
-writes to `deploy/.env`, start it:
+writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
 cd deploy && docker compose --profile first-run --profile demo up -d
@@ -81,23 +108,16 @@ document at start and refuses one naming another issuer. The registration uses
    `OidcIdTokenDecoderFactory` bean names ES256. A client set to another algorithm
    with `signari client set-alg` names that one there instead.
 
-A public client has no secret: leave `CLIENT_SECRET` unset, set `CLIENT_AUTH=none`, and
+A [public client](glossary.md#public-client) has no secret: leave `CLIENT_SECRET` unset, set `CLIENT_AUTH=none`, and
 register it with `-public`. A refused sign-in sends the browser to Spring's
 `/login?error`; the engine's own message is in its log and in
 [Troubleshooting](troubleshooting.md).
 
-## Verified
+## Next steps
 
-On 14 November 2026, with Java 17, Maven 3.9.16, Spring Boot 4.1.2 and Spring Security
-7.1.2, against a running engine over Transport Layer Security (TLS). Ada signed in
-through the engine's pages and `/me` said "Signed in as ada@staff.test". The engine's
-access log showed `/oauth2/jwks` fetched for the signature. With the ES256 line taken
-out, the same sign-in was refused and the browser was sent back to Spring's sign-in
-page. A callback this browser never
-began went to `/login?error`, and `/me` signed out sent the browser to sign in.
-
-Since 29 November 2026, continuous integration (CI) runs this example in the compose
-stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
-A new person signs in to it in Chrome, with a password and then by single sign-on,
-and the run fails unless the application says "Signed in as" them. The job is
-`.github/workflows/quickstarts.yml`.
+- Check that the page shows the email address you signed in with. Stop the
+  example with **Ctrl+C** in its terminal when you finish.
+- If the sign-in fails, compare the callback address and client ID with
+  the registration in step 1. See [Troubleshooting](troubleshooting.md).
+- Follow [the code exchange](first-application.md#what-happens-when-you-click-sign-in)
+  to see what the application checks.

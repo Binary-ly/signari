@@ -3,40 +3,65 @@
 ## Introduction
 
 This guide connects a [Next.js](https://nextjs.org) application, using the App
-Router, to Signari, so that people sign in to it with their Signari account. The
-example, [examples/nextjs-quickstart](../examples/nextjs-quickstart/lib/signari.js),
+Router, to Signari, so that people sign in to it with their Signari account. The [example](../examples/nextjs-quickstart/lib/signari.js)
 uses [openid-client](https://github.com/panva/openid-client) in two route
 handlers: `/login` and `/callback`.
 
-You register the application, run the example, and sign in. The last sections
-explain what the example does at each step, and why.
+You need a Signari account on a running installation. On your computer, use Git,
+Node.js 24 and npm.
+Run the commands in Bash. Use port 3000 on the computer where you open your browser.
 
 > [!NOTE]
-> New to Signari? [Your first application](first-application.md) runs this
-> example and five others on your own computer, with nothing to register by hand.
+> To try the example without registering an application yourself, use
+> [the local Docker tutorial](first-application.md) instead.
 
 ## 1. Register the application
 
-Register the example as a confidential client, with the address it listens on as
-its redirect URI:
+On the Signari host, [load your settings](cli.md#before-you-run-a-command).
+Copy the `Organisation` value from the [setup summary](installation.md#what-you-have-now)
+when prompted. The [redirect URI](glossary.md#redirect-uri) is where
+Signari sends your browser back after sign-in.
+
+Register a [confidential client](glossary.md#confidential-client), an application
+that can keep a secret on its own server:
 
 ```sh
-signari client create -org <org-id> -client-id quickstart -name Quickstart \
+(
+set -e
+read -r -p 'Organisation ID: ' org_id
+signari client create -org "$org_id" -client-id quickstart-nextjs -name Quickstart \
   -redirect http://127.0.0.1:3000/callback
+)
 ```
 
-It prints the client secret once. Keep it. A redirect URI is matched exactly.
+Copy the `client_secret` into a password manager now. Signari shows it once.
+Keep it out of source control. The return address must match exactly,
+including the port and any final slash.
 
 ## 2. Run it
 
-Install and build the example, then run it with Signari's address and the values
-from step 1:
+On your development computer, open a Bash terminal. If you already have the
+repository, go to its root folder. Otherwise, download a copy and enter it:
 
 ```sh
+git clone --depth 1 https://github.com/Binary-ly/signari.git && cd signari
+```
+
+Run the example from the repository root. At the first prompt, enter
+the exact [issuer](glossary.md#issuer) from setup, such as `https://login.example.com`.
+At the second, paste the secret from step 1 and press Enter. Bash hides the secret as you type.
+Copy the whole block so the prompts run together:
+
+```sh
+(
+set -e
 cd examples/nextjs-quickstart
 npm ci && npm run build
-SIGNARI_ISSUER=https://id.example.com CLIENT_ID=quickstart CLIENT_SECRET=<the secret> \
+read -r -p 'Signari issuer: ' issuer
+read -r -s -p 'Client secret: ' secret; printf '\n'
+SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-nextjs CLIENT_SECRET="$secret" \
   REDIRECT_URI=http://127.0.0.1:3000/callback npm start
+)
 ```
 
 Open `http://127.0.0.1:3000/login`, sign in, and the page says who signed in. The
@@ -51,7 +76,7 @@ The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 `demo-nextjs` of [deploy/demo/client.yaml](../deploy/demo/client.yaml), at
 `http://localhost:8092/login`. With the settings that [Your first
 application](first-application.md#1-start-signari-and-the-example-applications)
-writes to `deploy/.env`, start it:
+writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
 cd deploy && docker compose --profile first-run --profile demo up -d
@@ -79,20 +104,14 @@ development CA under `deploy/tls` through `NODE_EXTRA_CA_CERTS`.
    since OpenID Connect lets a client trust the Transport Layer Security (TLS)
    connection instead.
 
-A public client has no secret: leave `CLIENT_SECRET` unset and register it with
-`-public`. The messages a refusal shows are Signari's own; see
-[Troubleshooting](troubleshooting.md).
+A [public client](glossary.md#public-client) has no secret: leave `CLIENT_SECRET` unset and register it with
+`-public`.
 
-## Verified
+## Next steps
 
-On 14 November 2026, with Node 24, Next.js 16.4.6, React 19.3.1 and openid-client
-6.9.0, built with `next build` (both routes dynamic) and run with `next start` against a
-running engine over TLS. Ada signed in through the engine's pages and the application
-said "Signed in as ada@staff.test". The engine's access log showed `/oauth2/jwks` fetched
-after the token call. A callback this browser never began was refused.
-
-Since 29 November 2026, continuous integration (CI) runs this example in the compose
-stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
-A new person signs in to it in Chrome, with a password and then by single sign-on,
-and the run fails unless the application says "Signed in as" them. The job is
-`.github/workflows/quickstarts.yml`.
+- Check that the page shows the email address you signed in with. Stop the
+  example with **Ctrl+C** in its terminal when you finish.
+- If the sign-in fails, compare the callback address and client ID with
+  the registration in step 1. See [Troubleshooting](troubleshooting.md).
+- Follow [the code exchange](first-application.md#what-happens-when-you-click-sign-in)
+  to see what the application checks.

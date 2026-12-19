@@ -6,6 +6,9 @@ Before you depend on Signari, you want to know how much one server can do, and
 what changes as the number of people grows. This page answers that with
 measurements, not estimates.
 
+For your own deployment, [measure a workload](../tools/bench/README.md) that
+resembles the way your applications sign people in.
+
 > [!NOTE]
 > These numbers are a floor and a shape, not a benchmark. Read [what this is
 > not](#what-this-is-not) before you quote one, and [reproducing](#reproducing) to
@@ -257,7 +260,7 @@ any:
 |---|---|---|
 | one statement, 20,000 people, new deployment | 103 s | 1.3 s |
 | the same, into an organisation of 100 | 243 s | 1.1 s |
-| a realm import of 16,000 people, new deployment | 267 s | 17 s |
+| an organisation import of 16,000 people, new deployment | 267 s | 17 s |
 
 There were three causes, and none of them shows on a database that already has
 statistics in it:
@@ -517,7 +520,7 @@ device polls, the control                     3,899     3,863    level
 The [benchmark](../tools/bench/README.md) gives each worker one device code.
 The worker polls that code repeatedly while it waits for approval.
 Both `authorization_pending` and `slow_down` count as answers.
-The rate measures how many requests the server can handle, including requests
+The rate measures how many requests Signari can handle, including requests
 it tells the device to slow down.
 
 A device following [the device flow](device-flow.md) waits between polls.

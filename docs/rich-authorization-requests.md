@@ -18,6 +18,10 @@ You register the types of detail your APIs understand with
 `signari rar register`, and allow each application its types with
 `signari rar allow`.
 
+> [!NOTE]
+> A payment request might need an amount and a recipient as well as a
+> [scope](glossary.md#scope). Start with [an example request](#an-example-request).
+
 ## An example request
 
 An application asking to initiate a payment from one account, and check its
@@ -76,7 +80,7 @@ These commands register the `payment_initiation` type, allow the `wallet`
 application to request it, and list the types:
 
 ```sh
-signari rar register -org <uuid> -type payment_initiation \
+signari rar register -org '<uuid>' -type payment_initiation \
   -fields actions,identifier -required actions,identifier \
   -describe "Initiate and check a payment"
 

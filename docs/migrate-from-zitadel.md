@@ -16,18 +16,29 @@ You export from Zitadel's Admin API, then run the import from the command line.
 
 ## Export and import an organisation
 
-Export one organisation through Zitadel's Admin API, then preview the import with
-`-dry-run` before you run it:
+Set `TOKEN` to your Zitadel access token. Replace `<org id>` with the
+organisation ID from Zitadel and use your own Zitadel address:
 
 ```sh
-# Export one organisation through Zitadel's Admin API, with an IAM token:
 curl -X POST https://zitadel.example.com/admin/v1/export \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"org_ids": ["<org id>"], "with_passwords": true, "with_otp": true}' > zitadel.json
+```
 
-# Here — preview first, it writes nothing:
-signari import zitadel -file zitadel.json -org <uuid> -dry-run
-signari import zitadel -file zitadel.json -org <uuid>
+The export contains private data. Keep it in a restricted folder on the Signari host.
+[Load your settings](cli.md#before-you-run-a-command) and open that folder.
+Replace `<uuid>` with the destination organisation ID from Signari.
+Use `-dry-run` to preview the import without saving changes:
+
+```sh
+signari import zitadel -file zitadel.json -org '<uuid>' -dry-run
+```
+
+Check the destination and the accounts in the report. Resolve any unexpected
+omissions before you continue. When you are ready to save the changes, run:
+
+```sh
+signari import zitadel -file zitadel.json -org '<uuid>'
 ```
 
 One Zitadel organisation goes into one organisation here. An export holding
@@ -46,11 +57,11 @@ Each kind of record in the export becomes this in Signari:
 
 | In Zitadel | Here |
 |---|---|
-| Human users | People, with their username, address and whether it was verified, first name, last name and display name. Active users and those still in their initial state come across. Inactive, locked, suspended and deleted ones are skipped and named |
+| Personal accounts | People, with their username, address and whether it was verified, first name, last name and display name. Active accounts and those still in their initial state come across. Inactive, locked, suspended and deleted ones are skipped and named |
 | Password hashes | Kept, and verified as they are at the first sign-in, then replaced with Argon2id. A format that cannot be verified here is counted in the census, and the person is skipped and named |
 | TOTP | The same secret, SHA-1, six digits every thirty seconds, as Zitadel enrols one. Needs `SIGNARI_ROOT_KEY` |
 | Project roles | Groups named after the project and the role, such as `Billing App` / `admin` → `Billing-App.admin`, with the grants of each role as members |
-| IdP links | Kept, where a provider is registered here under the slug that the IdP's name makes: lower case, with other characters as hyphens (`Corporate SSO` → `corporate-sso`) |
+| Identity provider links | Kept, where a provider is registered here under the slug that the provider's name makes: lower case, with other characters as hyphens (`Corporate SSO` → `corporate-sso`) |
 | Metadata | Written where the organisation declares an attribute of that name, when the value is text |
 
 An identity provider (IdP) link joins a person to their account at another

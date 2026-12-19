@@ -12,6 +12,8 @@ should hold, and fixes the difference.
 
 You register a target with `signari scim add`, or through the
 [Admin API](admin-api.md).
+Here Signari sends changes to another application. If a directory sends changes to
+Signari, see [Receiving accounts](scim-source.md).
 
 > [!NOTE]
 > To provision into Google Workspace or Microsoft Entra ID, which do not accept
@@ -19,16 +21,21 @@ You register a target with `signari scim add`, or through the
 
 ## Register a target and sync it
 
-These commands register a target, preview a sync, apply it, and read the target
-back:
+Register the target and preview which accounts would change:
 
 ```sh
-signari scim add -org <uuid> -slug slack \
-  -base-url https://api.slack.com/scim/v2 -token <bearer>
+signari scim add -org '<uuid>' -slug slack \
+  -base-url https://api.slack.com/scim/v2 -token '<bearer>'
 
-signari scim sync            # preview: shows what would change, sends nothing
-signari scim sync -apply     # converge the target on this directory
-signari scim verify          # read the target back and check it agrees
+signari scim sync -org '<uuid>' -slug slack
+```
+
+Check the planned changes, especially any accounts due to lose access.
+Apply the changes to this target and check the result:
+
+```sh
+signari scim sync -org '<uuid>' -slug slack -apply
+signari scim verify -org '<uuid>' -slug slack
 ```
 
 In this example, `-base-url` is the target application's SCIM base URL, and
@@ -154,7 +161,7 @@ Both need more than provisioning people does:
 | Target | Needs | Created as |
 |---|---|---|
 | Entra | `Group.ReadWrite.All` on the application registration | A security group, not mail-enabled. Its description names it as managed here |
-| Google | The `admin.directory.group` scope on the service account's delegation, asked for only by group calls, so user provisioning keeps working where it is not granted | `<name>@<domain>`, the group's name made fit for an address |
+| Google | The `admin.directory.group` scope on the service account's delegation, asked for only by group calls, so account provisioning keeps working where it is not granted | `<name>@<domain>`, the group's name made fit for an address |
 
 A group whose name has nothing an address can hold, such as one written wholly
 in another script, is refused rather than sent. Group members are added one
@@ -171,10 +178,10 @@ instead of a long-lived bearer token. Such a target is registered with where to
 ask, and `-token` is then the client secret:
 
 ```sh
-signari scim add -org <uuid> -slug billing \
+signari scim add -org '<uuid>' -slug billing \
   -base-url https://billing.example.com/scim/v2 \
   -oauth-token-url https://billing.example.com/oauth/token \
-  -oauth-client-id signari -oauth-scope scim.write -token <client secret>
+  -oauth-client-id signari -oauth-scope scim.write -token '<client secret>'
 ```
 
 The token URL is held to what the base URL is: `https`, and refused if it points
@@ -202,13 +209,13 @@ and not to a client alone. That is OAuth's "authorization code grant". Register
 one with where to send that person, from the same client:
 
 ```sh
-signari scim add -org <uuid> -slug billing \
+signari scim add -org '<uuid>' -slug billing \
   -base-url https://billing.example.com/scim/v2 \
   -oauth-token-url https://billing.example.com/oauth/token \
   -oauth-authorize-url https://billing.example.com/oauth/authorize \
-  -oauth-client-id signari -oauth-scope 'scim.write offline_access' -token <client secret>
+  -oauth-client-id signari -oauth-scope 'scim.write offline_access' -token '<client secret>'
 
-signari scim authorize -org <uuid> -slug billing
+signari scim authorize -org '<uuid>' -slug billing
 ```
 
 `scim authorize` prints an address to open in a browser. Sign in there as

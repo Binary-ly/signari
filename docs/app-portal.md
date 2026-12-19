@@ -13,6 +13,10 @@ Your [access policy](policy.md) decides what each person can reach. Flags on
 `signari client create` decide how each application appears on the portal, or
 whether it appears at all.
 
+> [!NOTE]
+> If Ada can sign in but cannot find the wiki, check [what the portal
+> shows](#what-a-person-sees) before changing her password.
+
 ## What a person sees
 
 A person signed in at Acme might see a portal like this:
@@ -82,7 +86,8 @@ payroll system, and knowing its name does not give anyone access to it. Where it
 *is* a secret, keep the application off the portal entirely:
 
 ```sh
-signari client create -client-id skunkworks … -portal-hidden
+signari client create -client-id skunkworks -name Skunkworks \
+  -redirect https://skunkworks.example.com/callback -portal-hidden
 ```
 
 The default does not suit every organisation, so it is configurable.

@@ -6,7 +6,12 @@ This page lists every place Signari connects to, and every third-party address a
 browser fetches from one of its pages. It says which destinations are fixed,
 which an administrator configures, and which a client can choose.
 
-OWASP ASVS 5.0.0 **V13.1.1** requires this document to exist:
+Use the lists below when deciding which destinations your network should allow.
+Check both the engine’s connections and the browser’s requests.
+
+## What the inventory covers
+
+OWASP ASVS 5.0.0 **V13.1.1** requires this inventory:
 
 > "Verify that all communication needs for the application are documented. This
 > must include external services which the application relies upon and cases

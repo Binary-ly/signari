@@ -7,13 +7,13 @@ OpenID Connect (OIDC) provider follows the specifications. The suite is hosted,
 at `https://certification.openid.net`, so it must reach Signari over public
 HTTPS.
 
-This runbook gives two ways to expose a deployment for a run, and the cheap one
-is enough. Both use a Cloudflare tunnel, which carries public traffic to a port
-on your own machine.
+Use an isolated test deployment with test accounts. A Cloudflare tunnel
+makes a local service reachable from the internet. Use a temporary address
+for one run or a stable address when you need to repeat the tests.
 
 > [!NOTE]
 > Run the preflight in `tools/conformance-preflight` against the public address
-> before you start the suite. Its README lists the steps to certification.
+> before you start the suite. See [conformance testing](../deploy/conformance/README.md#certification-itself) for the separate certification step.
 
 ## Cloudflare quick tunnel (no account, no server, ~30 seconds)
 
@@ -73,7 +73,7 @@ server (VPS). It suits a demo instance that must keep working.
 You do not need one for conformance. You need one for anything that must keep
 running without the laptop: a persistent demo, real people, the hosted tier.
 
-Read the [backup and restore runbook](runbook-backup-restore.md),
-`docs/runbook-backup-restore.md`, before putting real accounts on one. Note too
+Read the [backup and restore runbook](runbook-backup-restore.md)
+before putting real accounts on one. Note too
 that the engine belongs on its own host, not beside anything that runs arbitrary
 code.

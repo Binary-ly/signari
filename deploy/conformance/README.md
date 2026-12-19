@@ -1,10 +1,14 @@
 # OIDF conformance testing
 
-The rest of this repository's tests were written from the same reading of the
-specifications as the code they test. If that reading is wrong, the tests are
-wrong in the same way and still pass. The `interop/` checks cover part of this by
-verifying tokens with an independent JOSE library. The conformance suite covers
-the rest: a third party drives the protocol and judges the answers.
+## Introduction
+
+The OpenID Foundation (OIDF) provides a suite that sends protocol requests
+to Signari and checks the replies against the specifications. A test plan
+groups the checks for one profile or feature.
+
+The [weekly runs](https://github.com/Binary-ly/signari/actions/workflows/conformance.yml)
+show the results for each commit tested. Check [the certification record](https://signari.dev/certifications)
+separately when you need evidence for a particular release.
 
 ## Current state, measured 10 December 2026 on a GitHub runner
 

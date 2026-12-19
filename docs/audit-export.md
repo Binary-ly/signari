@@ -12,6 +12,10 @@ entries out of the database into such a file, without breaking the chain.
 
 Both are commands you run from the command line.
 
+> [!NOTE]
+> To send events to a monitoring system as they occur, see [Streaming the audit
+> trail](audit-streaming.md).
+
 ## Export the trail
 
 Export the whole trail to a file, or one organisation's entries for a range of
@@ -19,7 +23,7 @@ dates:
 
 ```sh
 signari export audit -out audit.csv
-signari export audit -org <uuid> -from 2026-01-01 -until 2026-02-01
+signari export audit -org '<uuid>' -from 2026-01-01 -until 2026-02-01
 ```
 
 ## Prove the export is complete

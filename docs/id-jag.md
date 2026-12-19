@@ -18,6 +18,10 @@ This follows
 Signari does both halves, and you can use one of them or both. As the identity
 provider, you allow each application with `signari client id-jag-allow`.
 
+> [!NOTE]
+> For example, Acme's chat application might need to read a wiki page for Ada. First
+> identify which service signed her in and which one controls access to the wiki.
+
 ## As the identity provider
 
 Signari issues nothing until you write down which application may ask, for which

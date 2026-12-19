@@ -14,6 +14,10 @@ can only take back a yes the engine has already given.
 
 You register a provider with `signari provider add`, or through the Admin API.
 
+> [!NOTE]
+> If your service only needs to hear about a change after it happens, use [event
+> subscriptions](events.md).
+
 ## Registering a provider
 
 This registers a service for the `authorize` hook in one organisation. Because
@@ -21,7 +25,7 @@ the service enforces access, it is registered to stop the request when it cannot
 be reached:
 
 ```sh
-signari provider add -org <uuid> \
+signari provider add -org '<uuid>' \
   -hook authorize \
   -provider-url https://policy.internal.example.com/decide \
   -mode fail_closed
@@ -71,7 +75,7 @@ know, as this engine ignores what it does not know in your answer.
 Check a service before anything depends on it:
 
 ```sh
-signari provider test -org <uuid> -hook authorize
+signari provider test -org '<uuid>' -hook authorize
 ```
 
 That makes the same call a decision makes, signed and through the same outbound
@@ -327,11 +331,11 @@ A provider's address is held to these rules:
 An organisation's fraud check and its compliance check can both stand on a sign-in:
 
 ```sh
-signari provider add -org <uuid> -hook token_issue -name fraud -position 1 \
+signari provider add -org '<uuid>' -hook token_issue -name fraud -position 1 \
     -provider-url https://fraud.acme.example/hook -mode fail_closed
-signari provider add -org <uuid> -hook token_issue -name compliance -position 2 \
+signari provider add -org '<uuid>' -hook token_issue -name compliance -position 2 \
     -provider-url https://compliance.acme.example/hook -mode fail_open
-signari provider claims -org <uuid> -hook token_issue -name fraud -claims risk
+signari provider claims -org '<uuid>' -hook token_issue -name fraud -claims risk
 ```
 
 Several providers on one hook behave like this:

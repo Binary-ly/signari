@@ -15,6 +15,10 @@ through guacd, the Apache Guacamole daemon.
 You run guacd beside the engine and point the engine at it with
 `SIGNARI_GUACD_ADDR`. Then you register each machine with `signari rac add`.
 
+> [!NOTE]
+> For signing in at a computer's own sign-in screen, see [desktop
+> sign-in](desktop-login.md).
+
 ## Status: usable
 
 Read this before planning around it.
@@ -97,13 +101,13 @@ so attempts that fail at guacd are recorded too.
 
 Run guacd in a container, listening on loopback only:
 
-```
+```sh
 docker run -d --name guacd -p 127.0.0.1:4822:4822 guacamole/guacd
 ```
 
 Then point the engine at it:
 
-```
+```sh
 SIGNARI_GUACD_ADDR=127.0.0.1:4822
 ```
 
@@ -124,7 +128,7 @@ connections from browsers.
 the clear. So a guacd that is not on loopback runs with `-C` and `-K`, and the engine
 is told to expect it:
 
-```
+```sh
 SIGNARI_GUACD_ADDR=guacd.internal:4822
 SIGNARI_GUACD_TLS=1
 SIGNARI_GUACD_CA=/etc/signari/guacd-ca.pem
@@ -143,9 +147,9 @@ guacd can be given a certificate of its own.
 Register a machine, the credentials guacd signs in to it with, and the group that
 may reach it:
 
-```
+```sh
 signari rac add \
-  -org <org-uuid> \
+  -org '<org-uuid>' \
   -slug finance-desk \
   -name "Finance desktop" \
   -protocol rdp \
@@ -166,8 +170,8 @@ hold.
 
 An SSH connection can sign in with a key instead, or as well:
 
-```
-signari rac add -org <org-uuid> -slug build -protocol ssh -host build.internal \
+```sh
+signari rac add -org '<org-uuid>' -slug build -protocol ssh -host build.internal \
   -login deploy -private-key-file ./deploy.pem -passphrase-file ./deploy.pass
 ```
 
@@ -208,8 +212,8 @@ cannot verify is refused, and the viewer says "SSL/TLS connection failed
 (untrusted/self-signed certificate?)". xrdp's own self-signed certificate is refused
 this way. Either give the host a certificate guacd can verify, or tell guacd not to check:
 
-```
-signari rac set-parameters -org <org-uuid> -slug finance-desk -rac-params ignore-cert=true
+```sh
+signari rac set-parameters -org '<org-uuid>' -slug finance-desk -rac-params ignore-cert=true
 ```
 
 `ignore-cert=true` accepts any certificate on the leg from guacd to the host. So
@@ -236,8 +240,8 @@ administrator.
 Limit how many people may hold a connection at once, and how long one session may
 last:
 
-```
-signari rac limits -org <org-uuid> -slug finance-desk -max-connections 2 -max-duration 8h
+```sh
+signari rac limits -org '<org-uuid>' -slug finance-desk -max-connections 2 -max-duration 8h
 ```
 
 `-max-connections` is how many may hold the connection at once. A place is taken
@@ -265,7 +269,7 @@ The engine serves these addresses for remote access:
 
 | | |
 |---|---|
-| `GET /rac/connections` | What the signed-in user may reach: slug, name, protocol. It returns no parameters and no credentials, because it answers "what may I reach", not "how does the server reach it" |
+| `GET /rac/connections` | What the signed-in person may reach: slug, name, protocol. It returns no parameters and no credentials, because it answers "what may I reach", not "how does Signari reach it" |
 | `GET /rac/connect/{slug}` | WebSocket, subprotocol `guacamole`. Query: `width`, `height`, `dpi` |
 | `GET /rac` | The machine list, as a page |
 | `GET /rac/view/{slug}` | The viewer |
@@ -283,7 +287,7 @@ open a remote desktop as the person.
 `/rac` lists the machines a person may reach. `/rac/view/{slug}` is the viewer.
 
 The client is Apache Guacamole's own `guacamole-common-js`, vendored with its
-checksum recorded in `engine/internal/rac/static/PROVENANCE.md`. It is an exception
+checksum recorded in the provenance file in [the browser client folder](https://github.com/Binary-ly/signari/tree/main/engine/internal/rac/static). It is an exception
 to Signari's rule that browser code carries no dependency, and that file gives the
 reasoning.
 

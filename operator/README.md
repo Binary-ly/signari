@@ -1,10 +1,18 @@
 # Kubernetes operator for Signari
 
-Keeps an organisation's configuration file applied. A `SignariConfig` resource
-holds the file that `signari apply` reads ([config-as-code](../docs/config-as-code.md)).
-The operator plans it through the engine's Admin API and applies it when the plan
-has changes. Every `resyncSeconds` it plans again, so a change made another way,
-from the console or the CLI, is put back.
+## Introduction
+
+The Kubernetes operator keeps a Signari organisation in step with a file.
+A `SignariConfig` resource holds the [configuration](../docs/config-as-code.md)
+you want. The operator checks it through the [Admin API](../docs/admin-api.md)
+and applies any differences.
+
+It checks again every `resyncSeconds`. If you change a managed setting in
+the console, the next check can undo your edit. Change the file instead.
+
+## Describe an organisation
+
+The following example declares a configuration in the `idp` namespace:
 
 ```yaml
 apiVersion: signari.dev/v1alpha1

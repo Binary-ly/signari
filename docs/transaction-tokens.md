@@ -18,6 +18,11 @@ header.
 An application needs permission to exchange tokens, and the trust domain among its
 audiences, as [Configuration](#configuration) describes.
 
+> [!NOTE]
+> For a browser signing a person in to one application, start with [ID
+> tokens](how-signari-works.md#id-token). Transaction tokens concern the later calls
+> between services.
+
 ## The problem
 
 An access token proves who asked **at the edge**. Six services deep, the seventh

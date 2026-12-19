@@ -13,6 +13,9 @@ sessions to arrange at the load balancer. This page explains what the copies
 share, and how each part of Signari stays correct when several copies run at
 once.
 
+Multiple copies help when one process stops. You still need
+[backups](runbook-backup-restore.md) if the database is lost.
+
 ## Starting a second copy
 
 Each copy needs the same database, root key and issuer. Start each one like
@@ -229,10 +232,15 @@ The Remote Authentication Dial-In User Service ([RADIUS](glossary.md#radius))
 listener re-reads its device list while it serves. So revoking an access point
 takes effect with no restart.
 
-These commands revoke a device and restore it:
+To block a device, run:
 
 ```sh
 signari radius disable-client -name office-ap
+```
+
+To allow it again, run:
+
+```sh
 signari radius enable-client  -name office-ap
 ```
 

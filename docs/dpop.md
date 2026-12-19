@@ -16,6 +16,10 @@ ordinary bearer token. You can pin one application to DPoP with
 `signari client set-dpop`, and make Signari issue nonces with
 `SIGNARI_DPOP_NONCE=1`.
 
+> [!NOTE]
+> Start with [access tokens](how-signari-works.md#access-token) to see what the
+> application would otherwise send on its own.
+
 ## What it changes
 
 Every defence around a bearer token is about stopping it being obtained, because

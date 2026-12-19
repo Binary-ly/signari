@@ -2,10 +2,9 @@
 
 ## Introduction
 
-When you move from Okta to Signari, people should be able to sign in on the first
-day without choosing a new password. Okta has no export file, and its API does not
-give out passwords. So each person has to come across with some other way
-to sign in.
+Okta's API supplies account details without passwords. Decide how people will
+sign in before saving the account list. Try that route with a test account
+before switching everyone over.
 
 `signari import okta` reads the people from a file you save from Okta's API, and
 creates them in one Signari organisation. Their password can be checked
@@ -17,18 +16,24 @@ source](password-migration.md) or a provider.
 
 ## Save the people and import them
 
-List the people with Okta's `GET /api/v1/users` into one file, set up a migration
-source, then preview the import before you run it:
+Request each page of `GET /api/v1/users` from Okta. Save the pages one after
+another in `okta-users.json`. Set up a [migration source](password-migration.md)
+so Okta can check each person's password at first sign-in.
+
+The export contains private data. Keep it in a restricted folder on the Signari host.
+[Load your settings](cli.md#before-you-run-a-command) and open that folder.
+Replace `<uuid>` with the destination organisation ID from Signari.
+Use `-dry-run` to preview the import without saving changes:
 
 ```sh
-# Okta has no export file: list the people with its users API,
-# GET /api/v1/users, and save the pages into one file, one after another.
+signari import okta -file okta-users.json -org '<uuid>' -dry-run
+```
 
-# Here: a migration source that checks each person's password with Okta at
-# their first sign-in (see password-migration.md). Then preview first, it
-# writes nothing:
-signari import okta -file okta-users.json -org <uuid> -dry-run
-signari import okta -file okta-users.json -org <uuid>
+Check the destination and the accounts in the report. Resolve any unexpected
+omissions before you continue. When you are ready to save the changes, run:
+
+```sh
+signari import okta -file okta-users.json -org '<uuid>'
 ```
 
 The file holds Okta's `User` objects as `GET /api/v1/users` lists them: the pages
@@ -72,7 +77,7 @@ Each field of a `User` becomes this in Signari:
 | In Okta | Here |
 |---|---|
 | `profile.login` | The username |
-| `profile.email` | The address. Nothing in a User says it was confirmed, so it comes across unverified |
+| `profile.email` | The address. The export does not confirm ownership, so Signari marks it unverified |
 | `profile.firstName`, `lastName`, `displayName` | The names |
 | `status` | `ACTIVE`, `PASSWORD_EXPIRED`, `RECOVERY`, `LOCKED_OUT`, `STAGED` and `PROVISIONED` people come across. `SUSPENDED` and `DEPROVISIONED` people are skipped and named, since importing them would turn on an account somebody turned off |
 

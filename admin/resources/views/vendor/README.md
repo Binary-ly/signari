@@ -1,5 +1,13 @@
 # Filament's views, copied to carry a nonce
 
+## Introduction
+
+The console gives each page a fresh value called a "nonce". A browser
+uses it to decide which scripts on that page may run. Read this when you
+upgrade Filament. To install the console, use [console setup](../../../README.md).
+
+## Which files to compare
+
 These three views are Filament's, from `filament/filament` and `filament/support`
 4.15.2, with one change: each `<script>` has `nonce="{{ … Vite::cspNonce() }}"`.
 Laravel serves a view here in place of the package's own.

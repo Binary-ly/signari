@@ -8,9 +8,8 @@ every way to authenticate, the session rules, what bounds a deployment's
 resources, and what data there is. This page is that list, with where each entry
 can be checked.
 
-Nothing here is a new rule. Each entry was already true in the code, but scattered
-across reviews, so the [OWASP ASVS review](security-review-asvs.md) recorded each
-requirement as partial.
+For the assessment of each requirement, see the
+[OWASP ASVS review](security-review-asvs.md).
 
 The page is for an auditor checking Signari against ASVS, and for an administrator
 who wants one page that says what Signari protects and how. Each section names the

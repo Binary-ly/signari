@@ -15,6 +15,10 @@ to start on any other.
 You build a pinned release with `scripts/build-release.sh`. `signari version`
 shows what a binary is pinned to.
 
+> [!NOTE]
+> If Signari refuses to start after an upgrade, compare [the schema
+> versions](schema-versions.md) with [the upgrade order](upgrading.md#the-order).
+
 ## Building a pinned release
 
 Build a pinned binary, or a pinned image and a tag as well, and check what a

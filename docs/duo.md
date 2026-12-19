@@ -13,15 +13,19 @@ for the same person who is signing in.
 You set it up for each organisation with `signari duo set`. You then give each
 person their Duo username with `signari duo enroll`.
 
+> [!NOTE]
+> Start with [the sign-in flow](flows.md) if you need to decide when to ask for a
+> second factor.
+
 ## Setting it up
 
 Give Signari the organisation's Duo keys, then give a person the username Duo
 knows them by:
 
 ```sh
-signari duo set -org <uuid> \
+signari duo set -org '<uuid>' \
   -duo-client-id DIXXXXXXXXXXXXXXXXXX \
-  -duo-secret <40 characters> \
+  -duo-secret '<40 characters>' \
   -duo-api-host api-XXXXXXXX.duosecurity.com
 
 signari duo enroll -email alice@corp.example -duo-username alice

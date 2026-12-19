@@ -4,7 +4,8 @@
 
 When Acme hires Ada, she needs an account in the tools her team uses. When she
 leaves, those accounts must stop working. Creating and removing accounts in other
-systems as people join and leave is called "provisioning".
+systems as people join and leave is called "provisioning". A person may still need
+[single sign-on](glossary.md#single-sign-on) to reach those accounts.
 
 Signari writes accounts into three kinds of target: any System for Cross-domain
 Identity Management ([SCIM](glossary.md#scim)) 2.0 server, Google Workspace, and
@@ -18,6 +19,8 @@ through the [Admin API](admin-api.md).
 > [!NOTE]
 > To provision into a SCIM 2.0 server, see [SCIM provisioning](scim.md).
 
+## How Signari compares accounts
+
 Google Workspace and Entra targets are part of Signari, not an add-on. They use
 the same "reconciliation" as SCIM, which compares what a target holds with what it
 should hold. Each target implements one small interface.
@@ -29,12 +32,12 @@ target:
 
 ```sh
 # Google Workspace
-signari provision add -org <uuid> -slug workspace -kind-outpost google \
+signari provision add -org '<uuid>' -slug workspace -kind-outpost google \
   -credentials ./service-account.json \
   -impersonate admin@acme.com -target-domain acme.com
 
 # Microsoft Entra ID
-signari provision add -org <uuid> -slug entra -kind-outpost entra \
+signari provision add -org '<uuid>' -slug entra -kind-outpost entra \
   -credentials ./entra-credentials.json -target-domain acme.com
 ```
 

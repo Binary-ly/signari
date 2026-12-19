@@ -16,6 +16,10 @@ token.
 You register each MCP server with `signari resource add`, as [Registering an MCP
 server](#registering-an-mcp-server) shows.
 
+> [!NOTE]
+> In the example below, the first [401 response](#how-a-client-finds-signari) tells
+> the application where to find the sign-in service.
+
 ## What MCP requires of an authorization server
 
 Each row is one requirement the specification places on the authorization server,
@@ -64,10 +68,9 @@ document, and finds `authorization_servers`. Only then does it begin an OAuth
 flow. Without the header, a client that was never configured for Signari has
 nowhere to begin.
 
-### Verified end to end
+### How a client finds Signari
 
-These are the three steps a conformant client takes, made against a running
-Signari.
+Follow the three requests below to see how a client discovers the sign-in service.
 
 **1.** The first request, with no token, gets this answer:
 
@@ -141,9 +144,9 @@ refused.
 To register an MCP server with two scopes, and then list what is registered, run:
 
 ```sh
-signari resource add -org <uuid> -resource https://mcp.acme.example/sse -name Tools \
+signari resource add -org '<uuid>' -resource https://mcp.acme.example/sse -name Tools \
     -scopes tools.read,tools.run
-signari resource list -org <uuid>
+signari resource list -org '<uuid>'
 ```
 
 `resource list` gives each one a metadata URL on this deployment. That document is

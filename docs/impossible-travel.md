@@ -14,6 +14,10 @@ You turn it on with a condition in an [access policy](policy.md). Positions come
 from `SIGNARI_GEOIP_STATIC` or `SIGNARI_GEOIP_DB`, described under
 [where positions come from](#where-positions-come-from).
 
+> [!NOTE]
+> A location is an estimate. A person using a corporate network can appear to be in
+> the city where that network reaches the internet.
+
 ## Turn it on
 
 This policy refuses impossible travel for the `bank` application:
@@ -90,7 +94,7 @@ still be stored precisely, and a database breach would expose it.
 **`SIGNARI_GEOIP_STATIC`** maps CIDR (Classless Inter-Domain Routing) ranges of
 addresses to fixed positions:
 
-```
+```sh
 SIGNARI_GEOIP_STATIC="10.0.0.0/8=GB,51.51,-0.13;198.51.100.0/24=BR,-23.55,-46.63"
 ```
 

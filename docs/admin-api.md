@@ -2,18 +2,19 @@
 
 ## Introduction
 
-Every change to Signari's configuration goes through one set of web addresses,
-the "Admin API". The console uses it, and the `signari` command line can use it.
-So can your own automation, such as a deployment script or a provisioning system.
+The "Admin API" lets a program manage Signari. For example, a script
+can invite a new colleague and add them to a group. The console uses
+the same API to make changes. It reads through database views that show
+only records for the selected organisation.
 
-The Admin API is the engine's write surface. The console has no privilege on
-schema `core` at all: it reads through versioned views, and this is the only path that exists for
-changing anything. It listens on its own address (`SIGNARI_ADMIN_ADDR`), so it can
-be bound to a private interface.
+Set `SIGNARI_ADMIN_ADDR` to a private address. Give each program
+[its own token](admin-tokens.md) with the permissions it needs.
+Before changing a record, [check its version](#conditional-writes)
+so you do not overwrite another administrator's work.
 
-This page gives the rules every request follows, then every endpoint. The tables
-call applications "clients" and people "users", as the routes do. Credentials and
-scopes are in [Admin API access](admin-tokens.md).
+Find the operation under [applications](#clients), [people](#people)
+or [groups](#groups). The addresses use `clients` for applications and
+`users` for people.
 
 ## Conditional writes
 

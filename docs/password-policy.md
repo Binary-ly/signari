@@ -6,14 +6,19 @@ A password policy is the set of checks a new password must pass. If sign-up,
 recovery and administration each checked passwords their own way, one of them
 could end up weaker than the others, and an attacker would use that one.
 
-Signari has one gate. Sign-up, recovery, the Admin API and the command line all
-call the same function. It checks a password's length, and how hard it would be
-to guess. When you turn them on, it also refuses reused passwords and passwords
+Signari applies the same checks during sign-up and recovery, in the Admin API
+and on the command line. It checks length and resistance to guessing. When you turn them on, it also refuses reused passwords and passwords
 from known breaches.
 
 You set the policy with the `SIGNARI_PASSWORD_` environment variables named on
 this page. [Every environment variable](configuration.md) lists each one with
 its default.
+
+> [!NOTE]
+> If Ada cannot choose a password when she [accepts an
+> invitation](signup.md#invitations), check the rules below. If she already has an
+> account and cannot sign in, use
+> [Troubleshooting](troubleshooting.md#a-person-cannot-sign-in).
 
 ## What is checked
 

@@ -22,7 +22,7 @@ There is none beyond registering the application as a SAML application. This
 command registers a SharePoint intranet:
 
 ```sh
-signari saml add-sp -org <uuid> \
+signari saml add-sp -org '<uuid>' \
   -entity-id "urn:sharepoint:intranet" \
   -name "Intranet" \
   -acs "https://intranet.example.com/_trust/"

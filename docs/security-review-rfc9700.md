@@ -8,7 +8,7 @@ informational note: its §2 carries MUST-level requirements on authorization
 servers. An "authorization server" is OAuth's word for the service that issues
 tokens, which here is Signari.
 
-This page checks Signari against that standard, requirement by requirement. The
+This review maps each requirement to the behaviour you can check in Signari. The
 standard's §2 covers redirects, the authorization code and Proof Key for Code Exchange (PKCE),
 token replay, and the limits on access tokens. Each table gives the
 requirement, its level (MUST, SHOULD and so on), and what Signari does.

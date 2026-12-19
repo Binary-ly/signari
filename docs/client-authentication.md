@@ -14,6 +14,11 @@ that only the application holds. The second is safer, and this page explains why
 
 You register an application's public keys with `signari client set-keys`.
 
+> [!NOTE]
+> The application proves its own identity separately from the person who signed in.
+> If you are connecting your first web application, [try the Go
+> example](quickstart-go.md) before setting up keys.
+
 ## Registering keys
 
 The keys go in a file, as a JSON Web Key Set (JWKS, see the

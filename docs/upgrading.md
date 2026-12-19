@@ -7,6 +7,11 @@ numbered "migrations". Upgrading means applying those migrations with the new
 release, then replacing the running servers with it. This page gives the order,
 and explains what happens when something goes wrong partway through.
 
+Before making a change, check [the release notes](../CHANGELOG.md) and practise
+[restoring your backup](runbook-backup-restore.md) in a separate environment.
+
+## Check the database version
+
 Three commands do the work. The first says where the database is, the second
 applies the new release's migrations, and the third says whether a given release
 may serve the database:

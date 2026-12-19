@@ -11,6 +11,8 @@ RFC 9700 governs OAuth; **NIST SP 800-63B, Digital Identity Guidelines:
 Authentication and Authenticator Management** governs the authentication itself.
 This is the second half of the security-standard review.
 
+## Reading the requirements
+
 The standard has its own words. The organisation that keeps the accounts is the
 "CSP", and a "subscriber" is the person who holds one. A "verifier" checks that
 a person controls their authenticators, and here that is Signari. Three
@@ -22,7 +24,7 @@ meet an authenticator assurance level (AAL). Each table gives a requirement, its
 and so on), and what Signari does. Dated sections record later passes, and the
 defects they found.
 
-Revision checked: **4**, the current one. That matters more than usual here,
+This review covers revision **4**. That matters more than usual here,
 because revision 4 raised the minimum password length that revision 3 had set,
 and a number copied from revision 3 is now wrong.
 

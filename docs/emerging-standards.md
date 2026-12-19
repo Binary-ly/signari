@@ -2,10 +2,9 @@
 
 ## Introduction
 
-This page lists every specification Signari implements that is not a settled RFC,
-enumerated from `internal/`. Each one's status was verified against the publisher
-in August 2026. The table lists all of them, so that the number reviewed can be
-read against the total.
+A draft can change while your application still depends on an earlier
+revision. Match the revision your application implements to the one in
+the table. The status column records the publisher's position in August 2026.
 
 It is for a reviewer who wants to know which texts a claim of conformance rests
 on, and how current each is. The sections after the table record how each
@@ -675,7 +674,7 @@ Signari's struct matches the section exactly, and the hypothesis was wrong.
 §5.1's forward-compatibility rule, "All claims that are not understood by
 implementations MUST be ignored", holds for the same reason as above. §7.1 and
 §7.2's rules 1–8 were already mapped to code in
-`attestation-based-client-auth.md`; this pass independently re-derived the claim
+[the client attestation review](attestation-based-client-auth.md); this pass independently re-derived the claim
 set and reached the same place.
 
 ### CIBA Core 1.0
@@ -761,7 +760,7 @@ uncited sections bind a *Verifier*, and Signari is issuer-only; re-confirmed.
 ### FAPI 2.0 Security Profile: main requirements re-confirmed in current code
 
 Final, 22 Feb 2025, no errata (current). All 14 authorization-server requirements
-were tabled in `security-review-fapi2.md`. The main ones were checked again
+were tabled in [the FAPI 2.0 review](security-review-fapi2.md). The main ones were checked again
 against the code of 24 August 2026:
 
 - **§5.3.2.2** authorization-code lifetime ceiling: `codeTTL = 60s` (flow.go:32).

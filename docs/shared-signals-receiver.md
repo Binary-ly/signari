@@ -16,6 +16,10 @@ acts on it.
 You register each transmitter as a "source", with `signari ssf add-source` or
 through the Admin API.
 
+> [!NOTE]
+> To notify another service instead, see [Sending security
+> events](ssf-caep.md).
+
 ## Register a source
 
 A transmitter delivers each SET to this endpoint:
@@ -30,13 +34,13 @@ Register the transmitter as a source, with the event types it may send, then see
 what it has sent:
 
 ```sh
-signari ssf add-source -org <uuid> -name "Upstream IdP" \
+signari ssf add-source -org '<uuid>' -name "Upstream IdP" \
   -source-issuer https://idp.example.com \
   -source-jwks https://idp.example.com/oauth2/v1/keys \
   -source-audience https://id.example.com \
   -events https://schemas.openid.net/secevent/caep/event-type/session-revoked
 
-signari ssf received -org <uuid>
+signari ssf received -org '<uuid>'
 ```
 
 The Admin API registers sources the same way, at
@@ -331,10 +335,10 @@ pushed to at all. So a source can be polled, by RFC 8936, instead of or as well 
 accepting pushes:
 
 ```sh
-signari ssf add-source -org <uuid> -name Upstream -source-issuer https://idp.example.com \
+signari ssf add-source -org '<uuid>' -name Upstream -source-issuer https://idp.example.com \
   -source-jwks https://idp.example.com/jwks -source-audience https://id.example.com \
   -events https://schemas.openid.net/secevent/caep/event-type/session-revoked
-signari ssf poll-source -org <uuid> -source-issuer https://idp.example.com \
+signari ssf poll-source -org '<uuid>' -source-issuer https://idp.example.com \
   -url https://idp.example.com/ssf/poll -client-id our-client < credential-file
 ```
 

@@ -2,7 +2,7 @@
 
 ## Introduction
 
-When Ada signs out, Signari tells each of her applications from server to server.
+When Ada signs out, Signari can notify an application directly.
 It sends a signed token, the `logout_token`, to an address the application
 registered. This is OpenID Connect's Back-Channel Logout, described in [signing
 out](logout.md). If an

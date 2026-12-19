@@ -342,7 +342,7 @@ hand out such tokens.
   the chart named an image no release had published, so an install could not pull
   it. The image holds the release binary itself, checked byte for byte, and is
   signed with cosign, with the binary's SBOM and SLSA build provenance attested to
-  its digest. `SECURITY.md` says how to check one.
+  its digest. [The security policy](SECURITY.md) says how to check one.
 - The Helm chart is at 0.2.1 and deploys the engine's 0.2.1 image. Its page now says
   the console's images are not published yet, and how to give it your own.
 - **A Trust Anchor can set `trust_mark_owners` and `trust_mark_issuers`.**
@@ -392,7 +392,7 @@ hand out such tokens.
   and every row-level policy. v0.1.0's README and its compose file both served as
   a superuser, so **a
   deployment that followed either stops after this upgrade** until it serves as
-  `signari_engine`: `docs/upgrading.md` ("Serving as signari_engine") says how,
+  `signari_engine`: [Upgrading](docs/upgrading.md) ("Serving as signari_engine") says how,
   with `signari setup` against the existing database or two commands by hand.
   `-allow-rls-bypass` or `SIGNARI_ALLOW_RLS_BYPASS=1` starts it as before, with a
   warning, and `signari doctor` reports such a role as critical either way.
@@ -401,7 +401,7 @@ hand out such tokens.
   generated password, and asks at a terminal only what it cannot work out. A
   second run changes nothing; `-dry-run` prints the plan, `-check` exits 0 when
   everything is there and 2 when not, and `-json` prints one line for a script.
-  See `docs/cli.md`.
+  See [the command reference](docs/cli.md).
 - **A one-line installer**, `scripts/install.sh`, fetched from the repository
   (`https://raw.githubusercontent.com/Binary-ly/signari/main/scripts/install.sh`)
   until signari.dev serves it: it installs a release only once its SHA-256, and
@@ -433,7 +433,7 @@ hand out such tokens.
 - **Erasure and backups.** v0.1.0's docs said an erased person's ciphertext was
   unreadable in backups too. A backup taken before the erasure still holds their key,
   wrapped under the root key, and their account in the clear, until that backup is
-  deleted. `docs/erasure.md` and `docs/cli.md` now say so.
+  deleted. [Erasure](docs/erasure.md) and [the command reference](docs/cli.md) now say so.
 - **New documentation**, for someone who has never run an identity provider: an
   introduction, installation, a first application that ends in a real sign-in, how
   Signari works, the protocols explained and a glossary. Troubleshooting is arranged
@@ -461,7 +461,7 @@ hand out such tokens.
 - **Releases are signed.** `.github/workflows/release.yml` rebuilds each published
   release from its tag and, only if the binary comes out byte-identical, signs the
   binary and its SBOM with cosign and records SLSA build provenance. v0.1.0 was
-  signed this way after its release; `SECURITY.md` says how to check a download.
+  signed this way after its release; [the security policy](SECURITY.md) says how to check a download.
 - The SBOM no longer records the hashes of the SBOM tool's own executable, which
   differed with wherever the tool was installed, so it is the same on any machine.
 - The release's provenance is attached beside the binary as `.intoto.jsonl`.
@@ -487,10 +487,10 @@ hand out such tokens.
   that lock a row by reading it before they write take the row themselves.
 - Migration 0307 is not compatible with the release before, since it changes the
   triggers on tables that release writes: stop it before migrating, as
-  `docs/schema-versions.md` says, and keep the backup `docs/upgrading.md` asks for,
+  [Schema versions](docs/schema-versions.md) says, and keep the backup [Upgrading](docs/upgrading.md) asks for,
   which is the way back.
 - An SSF verification refused for coming too soon says in `Retry-After` how long its
-  window has left, not the whole 30 seconds, and `docs/ssf-caep.md` says how the
+  window has left, not the whole 30 seconds, and [Shared Signals](docs/ssf-caep.md) says how the
   windows fall.
 
 ## v0.1.0 — 2026-11-22
@@ -685,6 +685,9 @@ once the page describes only the rule. A date is given where the record had one.
 
 ### Client authentication and tokens
 
+- **FAPI 2.0.** Signari now binds the authorisation code to the DPoP key.
+  A missing PKCE verifier returns `invalid_grant` instead of `invalid_request`.
+
 - **The token endpoint asked for a secret from an application that had authenticated
   another way.** It decided whether any authentication was present before it looked at a
   `private_key_jwt` assertion or an attestation, and told both "client authentication is
@@ -839,6 +842,10 @@ once the page describes only the rule. A date is given where the record had one.
   metadata follows too.
 
 ### Signing in
+
+- **Changing a phone number.** Requesting an enrolment code used to replace
+  the active number immediately. The old number now works until the person
+  confirms the new one.
 
 - **The sign-in page panicked on every deployment without a CAPTCHA.** Two methods were
   not safe on a nil provider, and CAPTCHA is off by default.
@@ -1565,6 +1572,9 @@ once the page describes only the rule. A date is given where the record had one.
   `bootstrap` has finished.
 
 ### Import
+
+- **Password imports.** A recognised hash format could pass the import but
+  fail at every sign-in. The importer now checks the same limits as sign-in.
 
 - **A person whose hash came across with `signari import authentik` stayed `pending` for ever**,
   so a cutover dashboard read zero. The rehash at their first sign-in marks the migration

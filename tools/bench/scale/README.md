@@ -1,13 +1,23 @@
 # A scale run
 
-What [docs/performance.md](../../../docs/performance.md#three-nodes-a-million-people-the-database-across-the-network)
-reports for three nodes and a million people, as two scripts for two machines you can throw away.
+## Introduction
+
+This is the setup behind the [three-node measurements](../../../docs/performance.md#three-nodes-a-million-people-the-database-across-the-network).
+Three copies of Signari share a database containing a million test accounts.
+
+> [!WARNING]
+> These scripts prepare a database and generate load. Use two disposable test
+> machines with no production data or services.
+
+## Prepare the two machines
 
 | | |
 |---|---|
 | `database.sh` | On the database machine, as root: PostgreSQL 17 admitting only the nodes' address over TLS, the schema, an instance and client, 1,000 people to sign in as, then `seed.sql` |
 | `seed.sql` | 1,000 organisations, 1,000,000 people, a session each and 10,000,000 audit events. The audit rows are volume, not a chain `signari audit verify` passes |
 | `nodes.sh` | On the nodes' machine: the round trip to the database, three engines behind nginx, and five rounds of six operations into `cells.jsonl` |
+
+Replace the example addresses with the two test machines’ addresses and run each command on the indicated machine:
 
 ```sh
 # database machine

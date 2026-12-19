@@ -17,7 +17,7 @@ The LDAP listener is off until you give it an address. You configure it with
 environment variables when you start Signari.
 
 > [!NOTE]
-> This page is about Signari acting as a directory. To read people from an existing
+> To copy people from an existing
 > LDAP directory into Signari, see [LDAP as a source](ldap-source.md).
 
 ## Turn on the LDAP listener
@@ -28,7 +28,7 @@ address, the base of the directory and the organisation it serves:
 ```sh
 SIGNARI_LDAP_ADDR=0.0.0.0:636 \
 SIGNARI_LDAP_BASE_DN="dc=example,dc=com" \
-SIGNARI_LDAP_ORG_ID=<org-uuid> \
+SIGNARI_LDAP_ORG_ID='<org-uuid>' \
 signari serve -addr :443 -tls-cert cert.pem -tls-key key.pem
 ```
 

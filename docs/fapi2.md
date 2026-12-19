@@ -2,18 +2,17 @@
 
 ## Introduction
 
-[FAPI 2.0](https://openid.net/specs/fapi-security-profile-2_0-final.html) is a
-high-security profile of OAuth 2.0, for applications where a stolen token is
-expensive: open banking, payments, health records. Most of it is restrictions a
-deployment turns on, so Signari applies it per client. One deployment can have a
-banking API held to the profile, and an ordinary web application that is not.
+A bank needs to know that the application using a token is the one that
+received it. The [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html)
+defines stricter OAuth 2.0 rules for situations like this.
 
-An application held to the profile has to be confidential. It has to prove
-itself with a signed JSON Web Token (JWT, see the [glossary](glossary.md#jwt)) or
-a certificate. Its tokens have to be bound to a key it holds. Signari refuses to
-hold an application to the profile until it meets every requirement.
+You apply the profile to one [application](how-signari-works.md#application)
+at a time. Acme can require it for a payments service while leaving the
+wiki unchanged. A [confidential client](glossary.md#confidential-client)
+proves its identity with a signed JSON Web Token (JWT) or a certificate.
 
-You hold an application to the profile with `signari client set-profile`.
+Check [the requirements](#what-a-client-has-to-be) before you enable the
+profile. Signari lists any missing settings when you try to apply it.
 
 ## Holding an application to the profile
 
@@ -23,8 +22,10 @@ To hold the `bank-api` application to the profile, run:
 signari client set-profile -client-id bank-api -security-profile fapi2
 ```
 
-This is refused until the client meets the profile, and the refusal says
-everything that is missing.
+If Signari refuses the change, update the settings it lists and run the
+command again.
+
+## Certification scope
 
 Binary self-certified Signari v0.3.0 for four FAPI 2.0 provider profiles.
 The [OpenID Foundation's record](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
@@ -37,12 +38,9 @@ Those tests include mutual Transport Layer Security (TLS) with both self-signed 
 Passing a test does not extend the certification to another configuration or release.
 [OIDF conformance testing](../deploy/conformance/README.md) explains how to repeat the tests.
 
-The plans' first run found four defects, all fixed, among them that no
-authorization code had been bound to a DPoP key. On 3 November 2026 one failure
-remained: a missing `code_verifier`, the secret behind Proof Key for Code Exchange
-(PKCE), was answered `invalid_request` where the suite wants `invalid_grant`. RFC
-7636 §4.6 answers a failed comparison with `invalid_grant`, and an absent verifier
-fails that comparison, so Signari has answered `invalid_grant` since November 2026.
+Proof Key for Code Exchange (PKCE) ties a code to the application that
+started the request. If the application omits its `code_verifier` when
+exchanging a code, Signari returns `invalid_grant`.
 
 ## What a client has to be
 
@@ -142,6 +140,5 @@ ones anyway.
 [The review](security-review-fapi2.md) goes through the specification requirement
 by requirement. It covers the Security Profile.
 
-The OpenID Foundation's Message Signing plan, with signed requests and
-JWT-Secured Authorization Response Mode ([JARM](jarm.md)), ran 71 modules. It had
-the same one failure, the missing `code_verifier`, since answered as above.
+For the details of each signature, see
+[signed requests](jar.md) and [signed responses](jarm.md).

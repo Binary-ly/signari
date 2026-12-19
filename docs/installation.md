@@ -2,23 +2,25 @@
 
 ## Introduction
 
-Signari is one program, `signari`, and one PostgreSQL database. Installing it
-means putting the program on a server, preparing the database, and creating the
-first organisation and the first person who can sign in.
+Use the installer to put Signari on a Linux server. It connects to PostgreSQL,
+prepares the database and creates an organisation. It prints a private link
+for creating your first account.
 
-One command does all of that. It works out what it can by itself. It asks you only
-what it cannot know, such as the address people will sign in at. If you run it
-again, it skips whatever is already done.
+After setup, [start Signari](#start-signari), [open the link](#open-the-link)
+and [become the owner](#become-the-owner). You can run setup again.
+It skips the steps you have already completed.
 
 > [!NOTE]
-> To try Signari on your own computer before you install it on a server, follow
-> [Your first application](first-application.md) instead. It needs only Docker.
+> Trying Signari on your own computer? [Your first application](first-application.md)
+> uses Git and Docker Compose and includes the database.
 
 ## Installing on a server
 
-Signari needs PostgreSQL 16 or later. Setup finds one running on the same machine
-by itself, so on a server with none, install it first. On Ubuntu 24.04 or Debian 13
-and later, the system's own package is new enough:
+Check [which platforms the installer supports](#platforms) before you start.
+Have your sign-in address and administrator email address ready.
+
+Signari needs PostgreSQL 16 or later. Setup can find a local database.
+If you need to install PostgreSQL on Ubuntu 24.04 or Debian 13, run:
 
 ```sh
 sudo apt-get install -y postgresql
@@ -30,16 +32,16 @@ machine without systemd, such as a container, start it with
 `service postgresql start`. To use a PostgreSQL on another machine instead, give
 setup its address when it asks.
 
-Then run the installer:
+With PostgreSQL running and `curl` installed, run the installer:
 
 ```sh
 curl -fsSL https://signari.dev/install | sh
 ```
 
 The installer downloads the `signari` program, checks it, and then runs
-`signari setup`, which asks its questions and does the work. Neither of them
-starts Signari. You do that once setup has finished, as
-[Start Signari](#start-signari) shows.
+`signari setup`, which asks its questions and does the work. When setup finishes, save the
+`Organisation` value for registering applications. Keep the one-time link
+private. Continue with [Start Signari](#start-signari) to put the service online.
 
 ### What it asks
 
@@ -314,21 +316,25 @@ The Signari repository also includes a Docker Compose file for development,
 `deploy/docker-compose.yml`. It builds Signari from source, and starts
 PostgreSQL beside it.
 
-Download the repository, and write the stack's settings to `deploy/.env`, where
-`docker compose` reads them:
+For a complete walk-through with an application, follow
+[Your first application](first-application.md). To run the engine alone,
+use a fresh checkout and replace `you@example.com` with your email address.
+If you already have `deploy/.env`, keep it and skip to the start command.
+
+Create the settings in a new checkout:
 
 ```sh
-git clone https://github.com/Binary-ly/signari.git
-cd signari/deploy
-cat > .env <<EOF
+git clone https://github.com/Binary-ly/signari.git && cd signari/deploy &&
+(umask 077; set -C; cat > .env <<EOF
 SIGNARI_ROOT_KEY=$(head -c 32 /dev/urandom | base64)
 SIGNARI_FIRST_EMAIL=you@example.com
 SIGNARI_TLS_CERT=/tls/engine.crt
 SIGNARI_TLS_KEY=/tls/engine.key
 EOF
+)
 ```
 
-Start the engine and its database, and create the first organisation and person:
+Start the engine and its database, then get the invitation for your first account:
 
 ```sh
 docker compose --profile first-run up -d
@@ -543,7 +549,7 @@ With no terminal, such as in a script, give `-yes`. The first run prints a code
 and stops. Run it again with the code to go ahead:
 
 ```sh
-signari uninstall -yes -delete-root-key -drop-database -confirm <code>
+signari uninstall -yes -delete-root-key -drop-database -confirm '<code>'
 ```
 
 > [!WARNING]

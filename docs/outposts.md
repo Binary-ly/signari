@@ -15,6 +15,10 @@ the Signari server that has the database, over HTTPS.
 You register an outpost on the core with `signari outpost create`. You start it
 where the protocol is needed with `signari outpost run`.
 
+> [!NOTE]
+> An outpost runs near the software that needs it. Choose the [directory](ldap.md)
+> or [network sign-in](radius.md) guide according to the equipment you use.
+
 ## Create and run an outpost
 
 Create the outpost on the core, which prints its token. Then run it where the
@@ -22,7 +26,7 @@ protocol is needed, with that token:
 
 ```sh
 # On the core:
-signari outpost create -org <uuid> -name dmz-ldap -kind-outpost ldap
+signari outpost create -org '<uuid>' -name dmz-ldap -kind-outpost ldap
 
   SIGNARI_OUTPOST_TOKEN=KzQPR10mXH9SrVbMgat4zP-Nmd1JazLVh7jr86y6kpE
 
@@ -84,8 +88,8 @@ outpost is for, so these controls keep a token from being used for anything else
   recorded on the registration and enforced by the core:
 
   ```sh
-  signari outpost create -org <uuid> -name dmz-ldap -kind-outpost ldap -search-group ldap-readers
-  signari outpost search-group -org <uuid> -name dmz-ldap -search-group ldap-readers   # or "" to clear
+  signari outpost create -org '<uuid>' -name dmz-ldap -kind-outpost ldap -search-group ldap-readers
+  signari outpost search-group -org '<uuid>' -name dmz-ldap -search-group ldap-readers   # or "" to clear
   ```
 
   With no group set, everybody behind the outpost sees only their own entry. The
@@ -104,13 +108,28 @@ outpost is for, so these controls keep a token from being used for anything else
 
 ## Taking one out of service
 
-Disable, enable, rotate or remove an outpost on the core:
+To stop an outpost while keeping its settings, run this on the core:
 
 ```sh
-signari outpost disable -org <uuid> -name dmz-ldap   # refused from its next call; settings kept
-signari outpost enable  -org <uuid> -name dmz-ldap
-signari outpost rotate  -org <uuid> -name dmz-ldap   # a new token, once; the old one stops at once
-signari outpost remove  -org <uuid> -name dmz-ldap   # the registration and its token, for good
+signari outpost disable -org '<uuid>' -name dmz-ldap   # refused from its next call; settings kept
+```
+
+To allow it to connect again, run:
+
+```sh
+signari outpost enable  -org '<uuid>' -name dmz-ldap
+```
+
+To replace its token, run the following command and save the result immediately:
+
+```sh
+signari outpost rotate  -org '<uuid>' -name dmz-ldap   # a new token, once; the old one stops at once
+```
+
+To delete the registration and its token permanently, run:
+
+```sh
+signari outpost remove  -org '<uuid>' -name dmz-ldap   # the registration and its token, for good
 ```
 
 Each takes effect on the next call, and the same goes through the Admin API. A
@@ -153,7 +172,7 @@ wrong, and tell the device not to try another server.
 `signari outpost list` shows each outpost's state, and when it last called the core:
 
 ```sh
-signari outpost list -org <uuid>
+signari outpost list -org '<uuid>'
 
   dmz-ldap    ldap    enabled   search: own entry only   last seen 18s ago from 203.0.113.7, running 1.4.0
   branch-2    radius  STALE                              last seen 41m0s ago from 198.51.100.4, running 1.3.2
@@ -199,7 +218,7 @@ Create a RADIUS outpost, list the devices it serves in a file only its owner can
 read, and run it:
 
 ```sh
-signari outpost create -org <uuid> -name branch-2 -kind-outpost radius
+signari outpost create -org '<uuid>' -name branch-2 -kind-outpost radius
 
 # devices.conf: name, the network it sends from, its shared secret
 #   ap-floor-2   10.20.0.0/24   a-long-random-shared-secret

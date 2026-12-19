@@ -13,12 +13,16 @@ when a subscriber is down.
 
 You manage subscriptions with `signari events`, or through the Admin API.
 
+> [!NOTE]
+> Before using an event, [check its signature](#every-delivery-is-signed). Your
+> receiver should also [handle repeated deliveries](#at-least-once).
+
 ## Subscribe to events
 
 Subscribe a web address to the events you want with `signari events subscribe`:
 
 ```sh
-signari events subscribe -org <uuid> -name siem \
+signari events subscribe -org '<uuid>' -name siem \
   -url https://siem.example/hooks/signari \
   -events login.failed,impersonation.started
 ```
@@ -27,15 +31,30 @@ The signing secret is printed **once**. It is stored sealed with the root key an
 never shown again, so a copy of the database cannot be used to forge events. An
 administrator who loses it rotates it, rather than reading it back.
 
-The other `signari events` commands list, test, rotate, enable and remove a
-subscription:
+List the subscriptions and send one test event to `siem`:
 
 ```sh
-signari events list   -org <uuid>
-signari events test   -org <uuid> -name siem   # one signed signari.test delivery
-signari events rotate -org <uuid> -name siem   # a new secret, shown once; the old one stops verifying
-signari events enable -org <uuid> -name siem   # back on after ten failures switched it off
-signari events remove -org <uuid> -name siem
+signari events list   -org '<uuid>'
+signari events test   -org '<uuid>' -name siem   # one signed signari.test delivery
+```
+
+To replace the secret, prepare the receiver to accept the new value first.
+The old secret stops working as soon as you run this command:
+
+```sh
+signari events rotate -org '<uuid>' -name siem   # a new secret, shown once; the old one stops verifying
+```
+
+To resume delivery after ten failures, fix the receiver and run:
+
+```sh
+signari events enable -org '<uuid>' -name siem   # back on after ten failures switched it off
+```
+
+To stop sending events to this receiver permanently, remove its subscription:
+
+```sh
+signari events remove -org '<uuid>' -name siem
 ```
 
 The Admin API does the same under

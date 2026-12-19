@@ -13,8 +13,11 @@ pre-defined, trusted, and continually maintained repositories", and **V15.1.1**
 for "risk based remediation time frames".
 
 It is for an auditor who asks for that inventory, and for a contributor who is
-about to add a dependency. `docs/security-scanning.md` covers the scanners. This
-page covers what is being scanned, and why each module is here.
+about to add a dependency.
+
+> [!NOTE]
+> For the security checks run against these dependencies, see [security
+> scanning](security-scanning.md).
 
 ## How many there are
 

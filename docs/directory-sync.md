@@ -14,6 +14,9 @@ once, so a new source changes nothing until you have read what it would do.
 You add a source with `signari dir add`, or through the
 [Admin API](admin-api.md). A source can be Google Workspace, Entra, or a
 Lightweight Directory Access Protocol ([LDAP](glossary.md#ldap)) directory.
+Before scheduling a sync, check [how accounts
+match](#matching-is-on-the-remote-id-never-on-email) and [what happens when
+records disappear](#guard-against-mass-deactivation).
 
 > [!NOTE]
 > To read OpenLDAP, Active Directory or FreeIPA, see
@@ -21,25 +24,34 @@ Lightweight Directory Access Protocol ([LDAP](glossary.md#ldap)) directory.
 
 ## Add a source and sync it
 
-These commands add a Google Workspace source, an Entra source and an LDAP source,
-then preview a sync and apply it:
+Choose one source. For Google Workspace, name the Google administrator the
+service account acts as with `-impersonate`:
 
 ```sh
-signari dir add -org <uuid> -kind google -slug workspace \
+signari dir add -org '<uuid>' -kind google -slug workspace \
   -file service-account.json -domain example.com -impersonate admin@example.com
-
-signari dir add -org <uuid> -kind entra -slug tenant -file entra.json
-
-# LDAP, Active Directory and FreeIPA: see docs/ldap-source.md
-signari dir add -org <uuid> -kind ldap -slug corp -ldap-url ldaps://dc01:636 ...
-
-signari dir sync -slug workspace            # preview, writes nothing
-signari dir sync -slug workspace -apply
 ```
 
-In this example, `-impersonate` names the Google administrator the service
-account acts as. The `...` on the LDAP line stands for the LDAP settings, which
-[LDAP as a source](ldap-source.md) lists.
+For Microsoft Entra ID, give the settings file and a short name for this source:
+
+```sh
+signari dir add -org '<uuid>' -kind entra -slug tenant -file entra.json
+```
+
+For Active Directory or FreeIPA, follow [LDAP as a source](ldap-source.md).
+
+Use the source name you chose above in both commands. For example, preview
+what would change for `workspace` without saving anything:
+
+```sh
+signari dir sync -org '<uuid>' -slug workspace
+```
+
+Check which accounts would change. When you are ready to save the changes, run:
+
+```sh
+signari dir sync -org '<uuid>' -slug workspace -apply
+```
 
 The Admin API registers, tunes, maps and syncs sources the same way, under
 `/admin/organizations/{orgID}/directories`. It runs the same sync as the
@@ -164,9 +176,9 @@ A sync handles each of these cases as shown:
 | | |
 |---|---|
 | create, then re-sync unchanged | second run proposes nothing |
-| a user removed upstream | deactivated, sessions ended, each application they reached sent a back-channel logout notice |
-| a user still present | untouched |
-| empty directory, 50 users local | **refused**, nothing written |
+| a person removed from the source directory | deactivated, sessions ended, each application they reached sent a back-channel sign-out notice |
+| a person still present | untouched |
+| empty directory, 50 local accounts | **refused**, nothing written |
 | two leavers out of fifty | allowed |
 | a rename | one update, not a delete plus a create |
 | suspended or archived upstream | deactivated here |
@@ -180,8 +192,8 @@ for groups an administrator mapped. These commands turn on fetching groups, and
 map a remote group to a [group](groups.md) in Signari:
 
 ```sh
-signari dir set -org <uuid> -slug corp -fetch-groups
-signari dir group-map -org <uuid> -slug corp \
+signari dir set -org '<uuid>' -slug corp -fetch-groups
+signari dir group-map -org '<uuid>' -slug corp \
   -remote-group 'cn=engineering,ou=groups,dc=example,dc=com' -group engineering
 ```
 

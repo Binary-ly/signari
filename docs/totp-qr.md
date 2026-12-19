@@ -14,6 +14,11 @@ disclosure.
 People set up their own authenticator app from their account, at
 `/account/mfa/totp`.
 
+> [!NOTE]
+> The QR code contains the secret that lets the phone generate codes. Keep it
+> private. If the phone is unavailable, check which other factors your [sign-in
+> flow](flows.md) accepts.
+
 ## Why a QR code
 
 Most people expect to scan a code with their phone's camera. A base32 secret of 32

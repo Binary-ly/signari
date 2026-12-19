@@ -15,6 +15,10 @@ You register where an application's sign-out leads with
 `signari client set-logout`. To send people on to sign out of the identity
 provider they came through as well, use `signari idp logout`.
 
+> [!NOTE]
+> If you want to know why a person sees a confirmation page, see [when Signari asks
+> first](#when-signari-asks-first).
+
 ## What a sign-out reaches
 
 Applications that speak OpenID Connect (OIDC) are told on two channels (see the

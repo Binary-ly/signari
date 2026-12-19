@@ -1,9 +1,16 @@
 # Monitoring
 
-Alert rules and a Grafana dashboard for the engine's Prometheus metrics. Turn
-the metrics on with `SIGNARI_METRICS_ADDR` (or `metrics.enabled` in the Helm
-chart); [the series and the label rule](../../docs/configuration.md#metrics-and-the-label-rule)
-are documented with the configuration.
+## Introduction
+
+Signari publishes measurements called metrics. Prometheus collects them
+and evaluates alert rules. Grafana shows the results on a dashboard.
+For a single deployment check, run [Signari doctor](../../docs/doctor.md).
+
+Enable metrics with `SIGNARI_METRICS_ADDR` or the Helm chart's
+`metrics.enabled` setting. See [metrics and labels](../../docs/configuration.md#metrics-and-the-label-rule)
+before choosing which network can reach that address.
+
+## Choose the files to load
 
 | File | What it is |
 |---|---|

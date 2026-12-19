@@ -3,41 +3,64 @@
 ## Introduction
 
 This guide connects an [Express](https://expressjs.com) application to Signari, so
-that people sign in to it with their Signari account. The example,
-[examples/express-quickstart](../examples/express-quickstart/server.js), uses
-[openid-client](https://github.com/panva/openid-client) for the protocol. It is
-about eighty lines.
+that people sign in to it with their Signari account. The [example](../examples/express-quickstart/server.js) uses
+[openid-client](https://github.com/panva/openid-client) for the protocol.
 
-You register the application, run the example, and sign in. The last sections
-explain what the example does at each step, and why.
+You need a Signari account on a running installation. On your computer, use Git,
+Node.js 24 and npm.
+Run the commands in Bash. Use port 3000 on the computer where you open your browser.
 
 > [!NOTE]
-> New to Signari? [Your first application](first-application.md) runs this
-> example and five others on your own computer, with nothing to register by hand.
+> To try the example without registering an application yourself, use
+> [the local Docker tutorial](first-application.md) instead.
 
 ## 1. Register the application
 
-Register the example as a confidential client, with the address it listens on as
-its redirect URI:
+On the Signari host, [load your settings](cli.md#before-you-run-a-command).
+Copy the `Organisation` value from the [setup summary](installation.md#what-you-have-now)
+when prompted. The [redirect URI](glossary.md#redirect-uri) is where
+Signari sends your browser back after sign-in.
+
+Register a [confidential client](glossary.md#confidential-client), an application
+that can keep a secret on its own server:
 
 ```sh
-signari client create -org <org-id> -client-id quickstart -name Quickstart \
+(
+set -e
+read -r -p 'Organisation ID: ' org_id
+signari client create -org "$org_id" -client-id quickstart-express -name Quickstart \
   -redirect http://127.0.0.1:3000/callback
+)
 ```
 
-It prints the client secret once. Keep it. A redirect URI is matched exactly:
-scheme, host, port and path.
+Copy the `client_secret` into a password manager now. Signari shows it once.
+Keep it out of source control. The return address must match exactly,
+including the port and any final slash.
 
 ## 2. Run it
 
-Install the example's dependencies, then run it with Signari's address and the
-values from step 1:
+On your development computer, open a Bash terminal. If you already have the
+repository, go to its root folder. Otherwise, download a copy and enter it:
 
 ```sh
+git clone --depth 1 https://github.com/Binary-ly/signari.git && cd signari
+```
+
+Run the example from the repository root. At the first prompt, enter
+the exact [issuer](glossary.md#issuer) from setup, such as `https://login.example.com`.
+At the second, paste the secret from step 1 and press Enter. Bash hides the secret as you type.
+Copy the whole block so the prompts run together:
+
+```sh
+(
+set -e
 cd examples/express-quickstart
 npm ci
-SIGNARI_ISSUER=https://id.example.com CLIENT_ID=quickstart CLIENT_SECRET=<the secret> \
+read -r -p 'Signari issuer: ' issuer
+read -r -s -p 'Client secret: ' secret; printf '\n'
+SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-express CLIENT_SECRET="$secret" \
   REDIRECT_URI=http://127.0.0.1:3000/callback npm start
+)
 ```
 
 Open `http://127.0.0.1:3000/login`, sign in, and the page says who signed in. The
@@ -55,7 +78,7 @@ The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 client `demo-express` of [deploy/demo/client.yaml](../deploy/demo/client.yaml), at
 `http://localhost:8091/login`. With the settings that [Your first
 application](first-application.md#1-start-signari-and-the-example-applications)
-writes to `deploy/.env`, start it:
+writes to `deploy/.env`, run this from the Signari repository root:
 
 ```sh
 cd deploy && docker compose --profile first-run --profile demo up -d
@@ -84,24 +107,17 @@ It trusts the development CA under `deploy/tls` through `NODE_EXTRA_CA_CERTS`.
    `enableNonRepudiationChecks`, so the signature is checked against `jwks_uri` as
    well.
 
-A public client has no secret: leave `CLIENT_SECRET` unset, register it with
-`-public`, and the example authenticates with its `client_id` alone. PKCE is then its
-only proof.
+A [public client](glossary.md#public-client) has no secret: leave `CLIENT_SECRET` unset, register it with
+`-public`, and the example authenticates with its `client_id` alone. PKCE ties the code exchange to the request that started it.
 
 When something is refused, the message is Signari's own. What each one means is in
 [Troubleshooting](troubleshooting.md).
 
-## Verified
+## Next steps
 
-On 14 November 2026, with Node 24, Express 5.3.0 and openid-client 6.9.0, against a
-running engine over TLS. Ada signed in through the engine's own sign-in and consent
-pages and the application said "Signed in as ada@staff.test". The engine's access log
-showed the discovery document, the token call and, right after it, `/oauth2/jwks`,
-fetched for the signature check. A callback with a state the application never gave
-was refused.
-
-Since 29 November 2026, continuous integration (CI) runs this example in the compose
-stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
-A new person signs in to it in Chrome, with a password and then by single sign-on,
-and the run fails unless the application says "Signed in as" them. The job is
-`.github/workflows/quickstarts.yml`.
+- Check that the page shows the email address you signed in with. Stop the
+  example with **Ctrl+C** in its terminal when you finish.
+- If the sign-in fails, compare the callback address and client ID with
+  the registration in step 1. See [Troubleshooting](troubleshooting.md).
+- Follow [the code exchange](first-application.md#what-happens-when-you-click-sign-in)
+  to see what the application checks.

@@ -6,6 +6,9 @@ Use this page to check which systems have run against Signari and what each
 run established. A test with a simulated client covers only the messages that
 client sends. Test your own deployment before moving accounts to it.
 
+For the results of the OpenID Foundation’s test plans, see [conformance
+testing](../deploy/conformance/README.md).
+
 ## Runs with other software
 
 | Protocol | Software | What the run established |

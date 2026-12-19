@@ -26,15 +26,15 @@ upstream from a file, and one entity out of a federation's aggregate:
 
 ```sh
 # A service provider, from a file or an https URL.
-signari saml add-sp -org <uuid> -metadata https://sp.example.com/saml/metadata \
+signari saml add-sp -org '<uuid>' -metadata https://sp.example.com/saml/metadata \
   -metadata-signer /etc/signari/federation-signer.pem
 
 # An upstream.
-signari idp add -org <uuid> -kind saml -slug corp \
+signari idp add -org '<uuid>' -kind saml -slug corp \
   -metadata /tmp/corp-idp.xml -metadata-unsigned
 
 # One entity out of a federation's aggregate.
-signari saml add-sp -org <uuid> -metadata https://mdq.example.org/aggregate.xml \
+signari saml add-sp -org '<uuid>' -metadata https://mdq.example.org/aggregate.xml \
   -metadata-signer /etc/signari/federation-signer.pem -entity-id https://sp.example.com/saml
 ```
 
@@ -76,9 +76,9 @@ single entity, `-entity-id` is a check.
 
 Signari reads these parts of the document:
 
-| | Service provider | Upstream |
+| Setting | Application receiving sign-ins | Provider signing people in |
 |---|---|---|
-| Endpoints | Every https `AssertionConsumerService` on HTTP-POST, the one marked `isDefault` first and otherwise the lowest `index`; a `SingleLogoutService` on SOAP for a logout with no browser, and one on HTTP-Redirect if it has one | The `SingleSignOnService` on HTTP-Redirect, the binding a sign-in here is sent by |
+| Endpoints | Every https `AssertionConsumerService` on HTTP-POST, the one marked `isDefault` first and otherwise the lowest `index`; a `SingleLogoutService` on SOAP for sign-out without a browser, and one on HTTP-Redirect if it has one | The `SingleSignOnService` on HTTP-Redirect, the binding a sign-in here is sent by |
 | Keys | Every certificate with `use="signing"` or no `use` | The same, and at least one has to be current |
 | Other | `AuthnRequestsSigned`, the first `NameIDFormat` that fits | The first `NameIDFormat` that fits. `transient` is skipped, since an account linked to one is abandoned at once |
 
@@ -102,12 +102,22 @@ and win.
 
 ## Reading it again
 
-A partner changes its metadata from time to time. These commands show what a
-refresh of a SAML application would change, refresh it, and refresh an upstream:
+A partner changes its metadata from time to time. Preview what would
+change for this SAML application:
 
 ```sh
 signari saml refresh-sp -entity-id https://sp.example.com/saml -dry-run
+```
+
+After checking the addresses and certificates with your partner, apply the changes:
+
+```sh
 signari saml refresh-sp -entity-id https://sp.example.com/saml
+```
+
+For a provider your people use to sign in, refresh its metadata by name:
+
+```sh
 signari idp refresh-saml -slug corp
 ```
 

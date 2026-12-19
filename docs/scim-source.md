@@ -14,6 +14,10 @@ the changes it sends.
 You register an upstream as a source with `signari scim-source add`, or through
 the [Admin API](admin-api.md).
 
+> [!NOTE]
+> Here another system sends account changes to Signari. For the reverse direction,
+> see [Sending accounts to other applications](scim.md).
+
 ## Register a source
 
 Registering an upstream as a source gives it an address and a token:

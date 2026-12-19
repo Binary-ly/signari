@@ -16,6 +16,9 @@ webhook** as it is written. The webhook is usually the ingest endpoint of a
 security information and event management (SIEM) system. You turn streaming on
 with environment variables.
 
+> [!NOTE]
+> For a copy that you can verify later, use [an audit export](audit-export.md).
+
 ## Turning it on
 
 Streaming is off by default, because forwarding authentication events to another
@@ -24,7 +27,7 @@ system is a data-residency decision for the administrator. Set one destination:
 ```sh
 # A SIEM webhook (Splunk HEC, Elastic, Datadog, a custom collector):
 SIGNARI_AUDIT_WEBHOOK_URL=https://siem.example.com/ingest
-SIGNARI_AUDIT_WEBHOOK_TOKEN=<optional bearer>          # sent as Authorization
+SIGNARI_AUDIT_WEBHOOK_TOKEN='<optional bearer>'          # sent as Authorization
 
 # …or a syslog collector over TCP:
 SIGNARI_AUDIT_SYSLOG_ADDR=logs.example.com:6514
@@ -84,5 +87,5 @@ separate decision, with a different sensitivity: the diagnostic log deliberately
 carries no subject identifiers. It is best pointed at a collector through the
 process manager or a sidecar, rather than from inside the engine.
 
-The [logging inventory](logging-inventory.md), `docs/logging-inventory.md`, covers
+The [logging inventory](logging-inventory.md) covers
 the diagnostic stream. This page covers the audit trail.

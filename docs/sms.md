@@ -12,6 +12,11 @@ policies can tell it apart from stronger factors.
 You connect a gateway that sends the messages with the `SIGNARI_SMS_`
 environment variables on this page. People then enrol their own number.
 
+> [!NOTE]
+> Before you start, decide who checks the code. You can [connect a
+> gateway](#connecting-a-gateway) or use [a service that verifies
+> codes](#a-delegated-verification-service).
+
 ## Connecting a gateway
 
 Choose one of three gateways. Twilio needs its account details. A webhook covers
@@ -85,7 +90,7 @@ persuades a mobile provider to move the number to a SIM card they hold.
 An organisation can instead keep only a keyed hash of each number:
 
 ```sh
-signari instance sms-numbers -org <id> -sms-numbers hashed
+signari instance sms-numbers -org '<id>' -sms-numbers hashed
 ```
 
 The hash is made under the person's own subject key. That key is sealed under
@@ -196,13 +201,8 @@ pending. The number that already works stays the factor, and keeps receiving
 sign-in codes, until a code sent to the new one comes back. Then the old number
 is texted to say codes will no longer come to it.
 
-The send step used to overwrite the working number, and mark the factor
-unverified at once. So one request from any signed-in session switched SMS off
-for the account. It also aimed SMS at a number of that session's choosing,
-without a code being entered.
-
-An enrolment code and a sign-in code are kept apart, and neither is accepted in
-place of the other.
+An enrolment code confirms a phone number. A sign-in code confirms a
+sign-in. Signari refuses either code if you submit it for the other purpose.
 
 ## Numbers are E.164 or refused
 

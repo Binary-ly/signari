@@ -13,6 +13,10 @@ by these routes.
 You turn it on for one application at a time, by naming that application's
 sign-in page.
 
+> [!NOTE]
+> If you only need to change the logo or colours, start with [brands](brands.md).
+> Use a custom page when your application needs to draw the sign-in form itself.
+
 ## Naming the page
 
 Name the application's sign-in page with `signari client set-login-ui`:

@@ -12,6 +12,9 @@ to restore it. It also shows how to recover the database as it was at a chosen
 moment. After a restore, `signari restore finalize` ends the sessions the backup
 brought back, and three commands check that the restore worked.
 
+After installing Signari, [save a copy of the root
+key](installation.md#back-up-the-root-key) before you need to restore anything.
+
 ## Back up the root key with the database
 
 The root key is not in the database, and a database backup is of no use without it.

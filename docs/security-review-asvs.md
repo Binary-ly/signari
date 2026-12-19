@@ -7,7 +7,9 @@ Security Verification Standard (ASVS). It defines security requirements for web
 applications and services, in three levels, L1 to L3. Level 1 is the minimum to
 consider when securing an application.
 
-This review reads **OWASP Application Security Verification Standard 5.0.0**,
+## Scope of the review
+
+This review covers **OWASP Application Security Verification Standard 5.0.0**,
 released 30 May 2025. It was confirmed current from the project's own release
 list (the `latest` tag is a bleeding-edge build, not a release). Requirements were
 taken from the published CSV, not from a summary.
@@ -18,7 +20,7 @@ the first time this standard has covered an authorization server directly.
 Together with V9 "Self-contained Tokens" (7), that is 43 requirements aimed at
 what Signari is.
 
-This page goes through every one of them. Signari is an **authorization server and
+The review covers all 43 requirements. Signari is an **authorization server and
 OpenID Provider**, and is also an **OIDC client** for social sign-in and inbound
 federation, so both sides apply. The OAuth-client sections apply only to that
 inbound path. Later sections, dated from 21 August 2026, sweep the other chapters until all
@@ -863,7 +865,7 @@ needs a test that goes through the router.
 
 This is the only requirement in this standard met by prose. Nothing was broken and
 nothing failed, which is why it went unmet. It is now met by
-`docs/logging-inventory.md`, which documents both layers (diagnostic `slog` to stderr, audit trail in
+[The logging inventory](logging-inventory.md), which documents both layers (diagnostic `slog` to stderr, audit trail in
 `core.audit_events`), formats, the 54 audit event types, tamper evidence, access
 control and retention.
 
@@ -1260,7 +1262,7 @@ refuses:
 
 | Requirement | Verdict |
 |---|---|
-| V13.1.1 communication needs documented | **was not; now `docs/egress-inventory.md`** |
+| V13.1.1 communication needs documented | **was not; now [the egress inventory](egress-inventory.md)** |
 | V13.1.2 / V13.1.3 connection limits and resource strategy documented | **met, November 2026**: [the security inventories](security-inventories.md), the pools among them |
 | V13.1.4 secret rotation schedule documented | partial: key rotation is implemented and documented; there is no written rotation schedule for the root key or admin tokens |
 | V13.2.1 backend auth: individual, short-term, not shared | met for the Admin API: tokens are per-name rows, SHA-256 hashed, scoped, expiring, revocable, with `last_used_at`. The **break-glass environment token** is the exception the requirement warns about, and it is handled as one: constant-time compared, `ScopeAll`, and **logged at Warn on every use** with the reason written beside it |
@@ -1365,8 +1367,8 @@ line. V5.3.2 addresses only names that a *person using the application* submits.
 
 | Requirement | Verdict |
 |---|---|
-| V15.1.1 remediation time frames documented | **was not; now in `docs/dependencies.md`**, keyed on `govulncheck` reachability rather than CVSS alone |
-| V15.1.2 dependency inventory | **was not; now `docs/dependencies.md`**. Thirteen direct dependencies, fifty-seven modules total |
+| V15.1.1 remediation time frames documented | **was not; now in [the dependency inventory](dependencies.md)**, keyed on `govulncheck` reachability rather than CVSS alone |
+| V15.1.2 dependency inventory | **was not; now [the dependency inventory](dependencies.md)**. Thirteen direct dependencies, fifty-seven modules total |
 | V15.1.3 resource-demanding functionality documented | partial: Argon2id is bounded by a concurrency semaphore, outbound work is queued through the outbox; not documented per function |
 | V15.1.4 risky components identified | **now named**: `go-jose`, `etree`+`goxmldsig`, `gokrb5`, and Signari's own `radius` and `ldapd`, which parse hostile input from the network |
 | V15.1.5 dangerous functionality identified | as above |

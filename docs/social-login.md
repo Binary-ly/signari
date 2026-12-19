@@ -15,14 +15,18 @@ You add a provider with `signari idp add`, through the
 [Admin API](admin-api.md#organisations), or in a
 [configuration file](config-as-code.md).
 
+> [!NOTE]
+> For an organisation that wants to supply accounts before anyone signs in, see
+> [directory sync](directory-sync.md).
+
 ## Add a provider
 
 To add a provider, give it a slug, a name and its kind, with the client ID and
 secret the provider issued for Signari:
 
 ```sh
-signari idp add -org <uuid> -slug google -name "Google" -kind google \
-  -client-id-ext <id> -client-secret <secret>
+signari idp add -org '<uuid>' -slug google -name "Google" -kind google \
+  -client-id-ext '<id>' -client-secret '<secret>'
 ```
 
 In this example, `-slug google` is the provider's short name, used in commands and
@@ -76,8 +80,8 @@ in. There is nothing to discover, so you name the endpoints, and you say where
 in the answer the person is:
 
 ```sh
-signari idp add -org <uuid> -slug forge -name "Our forge" -kind oauth2 \
-  -client-id-ext <id> -client-secret <secret> \
+signari idp add -org '<uuid>' -slug forge -name "Our forge" -kind oauth2 \
+  -client-id-ext '<id>' -client-secret '<secret>' \
   -authorize-url https://git.example.com/login/oauth/authorize \
   -token-url https://git.example.com/login/oauth/access_token \
   -userinfo-url https://git.example.com/api/v1/user \
@@ -155,7 +159,7 @@ A group in Signari decides what its members reach, so a provider grants one only
 when you map it. You map a group at the provider to a group in Signari,
 and can say which claim carries the provider's groups:
 
-```
+```sh
 signari idp group-map -slug corp -remote-group Engineering -group engineering
 signari idp group-claim -slug corp -claim roles    # `groups` until told otherwise
 ```
@@ -218,7 +222,7 @@ By default, a provider is told nothing about the request that sent somebody to
 it. An application that wants a fresh sign-in or a second factor gets it only
 from Signari. You can tell the provider, one parameter at a time:
 
-```
+```sh
 signari idp forward -slug corp -forward prompt,login_hint,acr_values
 signari idp forward -slug corp            # tell it nothing again
 ```
@@ -377,7 +381,7 @@ Run it again before it expires.
 
 The errors name two common mistakes:
 
-- **The Services ID, not the App ID.** They sit in the same list and look alike.
+- **Choose the `Services ID` rather than the `App ID`.** They sit in the same list and look alike.
   The wrong one produces `invalid_client` without saying which identifier was
   wrong.
 - **The `.p8` file as downloaded**, including the BEGIN and END lines. An RSA key

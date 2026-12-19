@@ -8,9 +8,8 @@ Ada may edit a page, and whether she may delete one.
 
 Signari can answer those questions for an application. The application asks
 "may this person take this action on this resource?", and Signari answers yes or
-no. It decides from relations you store, such as "Alice is an owner of document
-42". It also decides from what Signari knows itself: the person's groups, and the
-session they signed in with.
+no. It decides from relations you store, such as "Ada owns this wiki page".
+It can also use the person’s groups and the session they signed in with.
 
 The question and the answer follow the
 [OpenID AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0-final.html),
@@ -105,7 +104,7 @@ Test the model, then install it for an organisation:
 
 ```sh
 signari authz test -model-file model.yaml               # no database, for CI
-signari authz set-model -org <uuid> -model-file model.yaml
+signari authz set-model -org '<uuid>' -model-file model.yaml
 ```
 
 Parsing runs the tests. A model whose own tests fail does not load, so a wrong
@@ -161,9 +160,9 @@ The first two commands put document 42 in the `reports` folder, and make the
 `eng` team's members its viewers. The third checks whether Alice may read it:
 
 ```sh
-signari authz grant -org <uuid> -principal folder:reports -relation parent -object document:42
-signari authz grant -org <uuid> -principal team:eng#member -relation viewer -object document:42
-signari authz check -org <uuid> -principal user:alice@example.com -action read -object document:42
+signari authz grant -org '<uuid>' -principal folder:reports -relation parent -object document:42
+signari authz grant -org '<uuid>' -principal team:eng#member -relation viewer -object document:42
+signari authz check -org '<uuid>' -principal user:alice@example.com -action read -object document:42
 ```
 
 **`parent->viewer`** means whoever holds `viewer` on the document's parent holds it
@@ -370,15 +369,25 @@ These commands grant, check and revoke relations, show the model, and list and
 expand what is stored:
 
 ```sh
-signari authz grant  -org <uuid> -principal user:alice@example.com -relation owner -object document:42
-signari authz grant  -org <uuid> -principal group:finance -relation viewer -object document:99
-signari authz grant  -org <uuid> -principal user:bob@example.com -relation viewer -object document:42 -expires-in 72h
-signari authz check  -org <uuid> -principal user:alice@example.com -action read -object document:42
-signari authz revoke -org <uuid> -principal user:alice@example.com -relation owner -object document:42
-signari authz show-model -org <uuid>
-signari authz list   -org <uuid> -principal user:alice@example.com
-signari authz list   -org <uuid> -object document:42
-signari authz expand -org <uuid> -action read -object document:42
+signari authz grant  -org '<uuid>' -principal user:alice@example.com -relation owner -object document:42
+signari authz grant  -org '<uuid>' -principal group:finance -relation viewer -object document:99
+signari authz grant  -org '<uuid>' -principal user:bob@example.com -relation viewer -object document:42 -expires-in 72h
+signari authz check  -org '<uuid>' -principal user:alice@example.com -action read -object document:42
+```
+
+To remove the ownership grant for Alice, run:
+
+```sh
+signari authz revoke -org '<uuid>' -principal user:alice@example.com -relation owner -object document:42
+```
+
+Inspect the model and the remaining grants:
+
+```sh
+signari authz show-model -org '<uuid>'
+signari authz list   -org '<uuid>' -principal user:alice@example.com
+signari authz list   -org '<uuid>' -object document:42
+signari authz expand -org '<uuid>' -action read -object document:42
 ```
 
 `check`, `list`, `expand` and the Admin API's `authorization/explain` answer from
@@ -406,9 +415,9 @@ somebody creates a document. It needs a token from an administrator and nothing
 else:
 
 ```sh
-signari admin-token create -name documents -org <uuid> -scopes relations:write
+signari admin-token create -name documents -org '<uuid>' -scopes relations:write
 
-curl -X PUT https://auth.example.com/admin/organizations/<uuid>/relations \
+curl -X PUT https://auth.example.com'/admin/organizations/<uuid>/relations' \
   -H "Authorization: Bearer $TOKEN" \
   -d '{"subject": "user:alice@example.com", "relation": "owner", "object": "document:42"}'
 ```
@@ -472,8 +481,8 @@ These commands give Alice the `admin` role and the `finance` group the `auditor`
 role, then name the claim the roles travel in:
 
 ```sh
-signari authz grant -org <uuid> -principal user:alice@example.com -relation admin -object application:web-app
-signari authz grant -org <uuid> -principal group:finance -relation auditor -object application:web-app
+signari authz grant -org '<uuid>' -principal user:alice@example.com -relation admin -object application:web-app
+signari authz grant -org '<uuid>' -principal group:finance -relation auditor -object application:web-app
 
 signari client set-roles-claim -client-id web-app -claim roles
 ```
@@ -505,9 +514,9 @@ know the customers' people. A "delegation" lets a customer decide who holds what
 for its own people, on what the company owns:
 
 ```sh
-signari authz delegate -org <owner> -grantee-org <customer> -object application:wiki -relations viewer,editor
-signari authz delegations -org <owner>
-signari authz undelegate -org <owner> -delegation <id>
+signari authz delegate -org '<owner>' -grantee-org '<customer>' -object application:wiki -relations viewer,editor
+signari authz delegations -org '<owner>'
+signari authz undelegate -org '<owner>' -delegation '<id>'
 ```
 
 `-object application:*` covers every object of the type. Only a deployment-wide

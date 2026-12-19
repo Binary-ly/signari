@@ -15,6 +15,10 @@ the device at the token endpoint.
 You register the public keys of an attester you trust with
 `signari attester add`. See [every command](cli.md).
 
+> [!NOTE]
+> Compare this with [client authentication](client-authentication.md) for an
+> application that keeps a secret on a server.
+
 ## The problem
 
 A public client has no secret. Anything holding its `client_id` is

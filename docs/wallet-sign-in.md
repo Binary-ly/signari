@@ -11,6 +11,8 @@ Signari acts as a "verifier" under OpenID for Verifiable Presentations
 checks what comes back, and signs in the person a claim of that credential
 identifies.
 
+## Credential formats
+
 The credential is one of two kinds. The first is built on a JSON Web Token (JWT)
 whose holder can reveal some claims and keep others hidden. That is a Selective
 Disclosure JWT ([SD-JWT](glossary.md#sd-jwt)), and the credential is an SD-JWT
@@ -19,6 +21,9 @@ VC. The second is an ISO mdoc, such as a mobile driving licence
 
 You set it up with `signari idp add -kind oid4vp`, or through the
 [Admin API](admin-api.md).
+
+To create the credential that a person keeps on their phone, see [Issuing
+credentials to wallets](oid4vci.md).
 
 ## How it works
 
@@ -44,7 +49,7 @@ These two commands add a wallet sign-in, and then name an issuer whose
 credentials it believes:
 
 ```sh
-signari idp add -kind oid4vp -org <org> -slug wallet -name "Your wallet" \
+signari idp add -kind oid4vp -org '<org>' -slug wallet -name "Your wallet" \
   -client-id-prefix x509_san_dns -vct urn:eudi:pid:1 \
   -subject-claim personal_administrative_number -email-claim email \
   -client-key-file verifier.key -client-cert-file verifier-chain.pem
@@ -331,7 +336,7 @@ authority's IACA certificate rather than an issuer's keys. This command adds a
 sign-in that asks for a driving licence:
 
 ```sh
-signari idp add -org <org> -kind oid4vp -slug mdl -name "Driving licence" \
+signari idp add -org '<org>' -kind oid4vp -slug mdl -name "Driving licence" \
   -client-id-prefix x509_san_dns -client-key-file verifier.key -client-cert-file verifier-chain.pem \
   -credential-format mso_mdoc -doctype org.iso.18013.5.1.mDL -root-cert iaca.pem \
   -subject-claim '["org.iso.18013.5.1","document_number"]' \

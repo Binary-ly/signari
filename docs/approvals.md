@@ -11,6 +11,10 @@ This meets requirement V2.3.5 of the Application Security Verification Standard
 ([ASVS](security-review-asvs.md)) 5.0.0, on approval by more than one person for
 high-value flows. You turn it on in the organisation's settings, with `approvals_required`.
 
+For example, one administrator can request a change and a second can review it.
+Check [which changes can wait](#which-changes-can-wait) before relying on
+approval.
+
 ## Which changes can wait
 
 Two kinds of change can wait for a second person:
@@ -23,7 +27,7 @@ Two kinds of change can wait for a second person:
 To make both kinds wait, name them in the organisation's settings:
 
 ```sh
-signari api PATCH /admin/organizations/<org>/settings -data '{"approvals_required": ["subject_erasure", "owner_grant"]}'
+signari api PATCH '/admin/organizations/<org>/settings' -data '{"approvals_required": ["subject_erasure", "owner_grant"]}'
 ```
 
 ## What happens
@@ -34,9 +38,19 @@ waits a day.
 You can list what is waiting, and approve or reject a request as somebody else:
 
 ```sh
-signari api GET  /admin/organizations/<org>/approvals            # what is waiting
-signari api POST /admin/approvals/<id>/approve                    # as somebody else
-signari api POST /admin/approvals/<id>/reject                     # or turn it down
+signari api GET  '/admin/organizations/<org>/approvals'            # what is waiting
+```
+
+To approve a request, use its ID from the list:
+
+```sh
+signari api POST '/admin/approvals/<id>/approve'                    # as somebody else
+```
+
+To reject a request, use the same ID in this command instead:
+
+```sh
+signari api POST '/admin/approvals/<id>/reject'                     # or turn it down
 ```
 
 The approver makes the change, as themselves. Approving replays the request

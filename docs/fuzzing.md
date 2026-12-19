@@ -112,6 +112,8 @@ Install both before the offline build. Run the script from a checkout of
 the [public repository](https://github.com/Binary-ly/signari) under `$SRC/signari`.
 Check that each named target exists in `$OUT` and run its seeds.
 
-A build script alone does not establish continuous coverage. The
+The [Signari application](https://github.com/google/oss-fuzz/pull/16843) records
+the status of integration with OSS-Fuzz. A local build does not establish
+continuous coverage. The
 [project guide](https://google.github.io/oss-fuzz/getting-started/new-project-guide/)
 explains how to submit a project and who can see its crash reports.

@@ -16,6 +16,10 @@ policy engine as the rest of Signari.
 You give an application the UMA grant with the command line. Approval by the
 owner of a resource is set for each organisation.
 
+> [!NOTE]
+> Start with a document Ada owns. She decides who can read it. For a rule an
+> administrator sets for everyone, see [access policy](policy.md).
+
 ## What it adds to OAuth, in one sentence
 
 A resource server can ask this server what a caller would need, hand the caller
@@ -38,7 +42,7 @@ The client exchanging the ticket needs the grant, which defaults to off. To give
 client the grant:
 
 ```sh
-signari client set-grants -client-id <id> -grant-types urn:ietf:params:oauth:grant-type:uma-ticket
+signari client set-grants -client-id '<id>' -grant-types urn:ietf:params:oauth:grant-type:uma-ticket
 ```
 
 ## The decision comes from the existing policy engine
@@ -292,10 +296,20 @@ An administrator can turn on owner intervention for an organisation, list the
 pending requests, and approve or deny each one:
 
 ```sh
-signari uma settings -org <id> -owner-intervention -poll-interval 30s
-signari uma requests -org <id>
-signari uma approve -uma-request <id> -relation viewer
-signari uma deny    -uma-request <id>
+signari uma settings -org '<id>' -owner-intervention -poll-interval 30s
+signari uma requests -org '<id>'
+```
+
+Use the ID of a pending request to grant access:
+
+```sh
+signari uma approve -uma-request '<id>' -relation viewer
+```
+
+To refuse a request, use its ID in this command instead:
+
+```sh
+signari uma deny    -uma-request '<id>'
 ```
 
 **Off by default**. UMA's §3.3.4 makes `request_submitted` conditional on

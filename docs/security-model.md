@@ -2,11 +2,12 @@
 
 ## Introduction
 
-Signari decides who signs in to your applications, so a weakness in it is usually a
-way to become somebody else. This page says what Signari protects, what it cannot
-protect, and what you must do yourself. It then gives the argument for those
-claims: who Signari defends against, where trust changes hands, and which design
-principles and reviews back each claim.
+If someone gains control of a Signari account, they may be able to reach
+several applications. A security model explains what can go wrong, which
+protections Signari provides and which ones you need to provide.
+
+Start with [what Signari protects](#what-signari-protects), then check
+[the limits](#what-signari-cannot-protect-against) against your deployment.
 
 > [!NOTE]
 > To report a vulnerability, follow the [security policy](../SECURITY.md). This page

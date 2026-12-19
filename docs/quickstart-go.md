@@ -3,52 +3,69 @@
 ## Introduction
 
 This guide connects a Go application to Signari, so that people sign in to it
-with their Signari account. The example,
-[examples/go-quickstart](../examples/go-quickstart/main.go), uses nothing outside
-Go's standard library. It is about two hundred lines.
+with their Signari account. The [example](../examples/go-quickstart/main.go) uses nothing outside
+Go's standard library.
 
-Because it uses no library, it shows everything an application has to check
-itself: the authorization code flow with Proof Key for Code Exchange (PKCE), then the ID token's signature
-against the published keys, its issuer, audience, expiry and nonce.
+It uses Proof Key for Code Exchange (PKCE) to protect the sign-in code.
+It checks the signed [ID token](glossary.md#id-token) before showing your email address.
 
-You register the application, run the example, and sign in. The last sections
-explain what the example does at each step, and why.
+You need a Signari account on a running installation. On your computer, use Git
+and Go 1.22 or later.
+Run the commands in Bash. Use port 8090 on the computer where you open your browser.
 
 > [!NOTE]
-> New to Signari? [Your first application](first-application.md) runs this
-> example and five others on your own computer, with nothing to register by hand.
+> To try the example without registering an application yourself, use
+> [the local Docker tutorial](first-application.md) instead.
 
 ## 1. Register the application
 
-Register the example as a confidential client, with the address it listens on as
-its redirect URI. Run this where Signari runs, with its environment file loaded:
+On the Signari host, [load your settings](cli.md#before-you-run-a-command).
+Copy the `Organisation` value from the [setup summary](installation.md#what-you-have-now)
+when prompted. The [redirect URI](glossary.md#redirect-uri) is where
+Signari sends your browser back after sign-in.
+
+Register a [confidential client](glossary.md#confidential-client), an application
+that can keep a secret on its own server:
 
 ```sh
-signari client create -org <org-id> -client-id quickstart -name Quickstart \
+(
+set -e
+read -r -p 'Organisation ID: ' org_id
+signari client create -org "$org_id" -client-id quickstart-go -name Quickstart \
   -redirect http://127.0.0.1:8090/callback
+)
 ```
 
-In this example, `<org-id>` is your organisation's id, which the summary of
-`signari setup` gives on its `Organisation` line. Port 8090 keeps clear of 8080,
-where setup has Signari listen by default.
-
-It prints the client secret once. Keep it. A redirect URI is matched exactly:
-scheme, host, port and path.
+Copy the `client_secret` into a password manager now. Signari shows it once.
+Keep it out of source control. The return address must match exactly,
+including the port and any final slash.
 
 ## 2. Run it
 
-The example is in Signari's repository, and needs Go 1.22 or later. Run it with
-Signari's address and the values from step 1:
+On your development computer, open a Bash terminal. If you already have the
+repository, go to its root folder. Otherwise, download a copy and enter it:
 
 ```sh
-git clone --depth 1 https://github.com/Binary-ly/signari.git
-cd signari/examples/go-quickstart
-SIGNARI_ISSUER=https://id.example.com CLIENT_ID=quickstart CLIENT_SECRET=<the secret> \
-  REDIRECT_URI=http://127.0.0.1:8090/callback go run .
+git clone --depth 1 https://github.com/Binary-ly/signari.git && cd signari
 ```
 
-The example listens on the redirect URI's host and port. Open
-`http://127.0.0.1:8090/login`, sign in, and the page says who signed in.
+Run the example from the repository root. At the first prompt, enter
+the exact [issuer](glossary.md#issuer) from setup, such as `https://login.example.com`.
+At the second, paste the secret from step 1 and press Enter. Bash hides the secret as you type.
+Copy the whole block so the prompts run together:
+
+```sh
+(
+set -e
+cd examples/go-quickstart
+read -r -p 'Signari issuer: ' issuer
+read -r -s -p 'Client secret: ' secret; printf '\n'
+SIGNARI_ISSUER="$issuer" CLIENT_ID=quickstart-go CLIENT_SECRET="$secret" \
+  REDIRECT_URI=http://127.0.0.1:8090/callback go run .
+)
+```
+
+Open `http://127.0.0.1:8090/login`, sign in, and the page says who signed in.
 
 ## In compose
 
@@ -56,8 +73,7 @@ The `demo` profile of `deploy/docker-compose.yml` runs this example from its
 [Dockerfile](../examples/go-quickstart/Dockerfile) as `demo`, the public client `demo` of
 [deploy/demo/client.yaml](../deploy/demo/client.yaml), at `http://localhost:8097/login`.
 [Your first application](first-application.md) gives the commands. It trusts the development CA
-under `deploy/tls` through `SSL_CERT_FILE`. The same profile runs the Express, Next.js,
-Django, Spring Boot and Laravel quickstarts beside it, on ports 8091 to 8095.
+under `deploy/tls` through `SSL_CERT_FILE`. To run the other examples too, follow [Sign in to the others](first-application.md#6-sign-in-to-the-others).
 
 ## What it does, and why each step is there
 
@@ -82,20 +98,13 @@ Django, Spring Boot and Laravel quickstarts beside it, on ports 8091 to 8095.
 
 A public client, such as a single-page or native application, has no secret.
 Leave `CLIENT_SECRET` unset and register it with `-public`, and it sends its
-`client_id` with the code instead. PKCE is then its only proof.
+`client_id` with the code instead. PKCE ties the code exchange to the original request.
 
-When something is refused, the message is Signari's own. What each one means
-is in [Troubleshooting](troubleshooting.md).
+## Next steps
 
-## Verified
-
-Run against a running engine: discovery, PKCE `S256`, the sign-in, the code
-exchanged for tokens, and an ES256 ID token verified against the published key,
-ending in "Signed in as …". With the signature check broken on purpose, the same
-sign-in is refused with "no published key verifies it".
-
-Since 29 November 2026, continuous integration (CI) runs this example in the compose
-stack's `demo` profile whenever it, the stack or the engine changes, and once a week.
-A new person signs in to it in Chrome, with a password and then by single sign-on,
-and the run fails unless the application says "Signed in as" them. The job is
-`.github/workflows/quickstarts.yml`.
+- Check that the page shows the email address you signed in with. Stop the
+  example with **Ctrl+C** in its terminal when you finish.
+- If the sign-in fails, compare the callback address and client ID with
+  the registration in step 1. See [Troubleshooting](troubleshooting.md).
+- Follow [the code exchange](first-application.md#what-happens-when-you-click-sign-in)
+  to see what the application checks.

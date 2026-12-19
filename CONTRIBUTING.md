@@ -17,8 +17,8 @@ For anything larger than a small fix, open an issue first and say what you inten
 change. An identity provider has decisions that cannot be reversed lightly (the
 database schema, the key layer, the session model), and agreeing on the approach
 before the code saves both of us a rewrite. Those decisions are recorded in the
-repository's `adr/` folder, and a documentation change follows the style guide in
-`contributing/writing-docs.md`.
+repository's `adr/` folder, and a documentation change follows the
+writing guide in [the contributing folder](https://github.com/Binary-ly/signari/tree/main/contributing).
 
 ## A pull request
 
@@ -95,7 +95,7 @@ check:
 - **PHP**, in the console, follows Laravel's coding style, as [Laravel
   Pint](https://laravel.com/docs/pint)'s default `laravel` preset applies it.
   Larastan must pass at the level set in `admin/phpstan.neon`.
-- **Documentation** follows the style guide in `contributing/writing-docs.md`,
+- **Documentation** follows the writing guide in [the contributing folder](https://github.com/Binary-ly/signari/tree/main/contributing),
   and `TestTheDocsFollowTheHouseStyle` checks its mechanical rules.
 
 An exception to a tool's rule is rare, and is explained in a comment where it

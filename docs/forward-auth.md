@@ -14,6 +14,11 @@ to sign in.
 You register each protected host with `signari proxy`, and you set up the proxy
 itself with one of the recipes on this page.
 
+> [!NOTE]
+> If the application already supports a sign-in protocol, [identify it
+> first](protocols-explained.md#the-short-answer). You may be able to connect the
+> application directly.
+
 ## How a request is checked
 
 Before the proxy serves anything, it makes a "subrequest": a request of its own to
@@ -74,9 +79,14 @@ controls under your domain would satisfy a pattern.
 Register a host, list the hosts, and disable one, with `signari proxy`:
 
 ```sh
-signari proxy add-host -org <org-uuid> -host n8n.example.com
+signari proxy add-host -org '<org-uuid>' -host n8n.example.com
 signari proxy list
-signari proxy disable-host -org <org-uuid> -host n8n.example.com   # or enable-host, remove-host
+```
+
+To disable this host later, run:
+
+```sh
+signari proxy disable-host -org '<org-uuid>' -host n8n.example.com   # or enable-host, remove-host
 ```
 
 You can do the same with `PUT /admin/organizations/{orgID}/proxy-hosts` in the
@@ -373,7 +383,7 @@ issuer cannot set one for an application on a domain they do not share. That
 application can keep a cookie of its own, set on its own address:
 
 ```sh
-signari proxy cookie -org <uuid> -host n8n.other.com -cookie own
+signari proxy cookie -org '<uuid>' -host n8n.other.com -cookie own
 ```
 
 Its proxy has to route one more path to Signari, `/.signari/`, sending the
@@ -451,8 +461,8 @@ Set a host's rules from the file with `signari proxy rules`, or leave out `-file
 show them:
 
 ```sh
-signari proxy rules -org <uuid> -host grafana.example.com -file rules.txt
-signari proxy rules -org <uuid> -host grafana.example.com          # show them
+signari proxy rules -org '<uuid>' -host grafana.example.com -file rules.txt
+signari proxy rules -org '<uuid>' -host grafana.example.com          # show them
 ```
 
 You can do the same with `"rules"` on `PUT /admin/organizations/{orgID}/proxy-hosts`,
@@ -551,8 +561,8 @@ because a group's name says something about a person.
 Release groups, or a signed identity, with `signari proxy release`:
 
 ```sh
-signari proxy release -org <uuid> -host grafana.example.com -groups admins,viewers
-signari proxy release -org <uuid> -host grafana.example.com -signed-identity on
+signari proxy release -org '<uuid>' -host grafana.example.com -groups admins,viewers
+signari proxy release -org '<uuid>' -host grafana.example.com -signed-identity on
 ```
 
 Each flag keeps what the other set. `-groups ""` releases none. A name holding a
@@ -584,7 +594,7 @@ Register the protected address as a resource that tokens can be issued for. The
 program then sends its token with each request:
 
 ```sh
-signari resource add -org <uuid> -resource https://app.example.com
+signari resource add -org '<uuid>' -resource https://app.example.com
 
 curl -H "Authorization: Bearer $TOKEN" https://app.example.com/report
 ```

@@ -13,6 +13,10 @@ checks the response before it reads any of it (see the
 An application asks for it with a `response_mode`. You can hold one application to
 signed responses by choosing its algorithm with `signari client set-alg`.
 
+> [!NOTE]
+> The signature protects the response from Signari. For the request going in the
+> other direction, see [signed requests](jar.md).
+
 ## How it works
 
 The application asks for a signed response, and Signari answers with one

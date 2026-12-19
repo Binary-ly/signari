@@ -11,6 +11,11 @@ Because it is a file, you can review it like code and test it in CI, with no
 database. Signari also refuses to load a flow that could sign somebody in without
 proving who they are.
 
+To change who can open an application after signing in, use an [access
+policy](policy.md). A flow controls how people prove who they are.
+
+## A first flow
+
 This flow asks for a passkey or a password, then a second factor if the person has
 one. Its two tests say which steps each kind of person sees:
 
@@ -35,13 +40,23 @@ flows:
         expect: [password, mfa, session]
 ```
 
-Test it, list every path through it, and install it:
+Test the file and check each possible route through sign-in:
 
-```
+```sh
 signari flow test  -flow-file flows.yaml              # in CI: no database needed
 signari flow paths -flow-file flows.yaml              # every journey it admits
-signari flow apply -org <uuid> -flow-file flows.yaml  # install it
-signari flow show                                     # the built-in flows
+```
+
+To compare your settings with the built-in flows, run:
+
+```sh
+signari flow show
+```
+
+Once the tests pass, install your flow for the organisation:
+
+```sh
+signari flow apply -org '<uuid>' -flow-file flows.yaml
 ```
 
 The Admin API reads and applies the same file at

@@ -110,8 +110,27 @@ You can set the same three settings in other places too, as
 - [dynamic registration](dynamic-registration.md) metadata.
 
 A `post_logout_redirect_uri` that is not registered stops the return to the
-application, and nothing else. The person is signed out, every channel is told,
-and the browser stays at Signari. The engine logs the application that asked.
+application, and nothing else. Signari asks the person first, as below. If they
+sign out, every channel is told and the browser stays at Signari. The engine logs
+the application that asked.
+
+### When Signari asks first
+
+A sign-out that an application starts goes through without a question only when
+the request carries an `id_token_hint` that meets all of these:
+
+- Signari signed it, and nobody has changed it.
+- It is for a session this browser holds. Signari reads its `sid` to tell, so an
+  ID token from an earlier session, or from somebody else's, does not count.
+- A `client_id`, when the request has one too, names the application the ID token
+  was issued to.
+- The `post_logout_redirect_uri`, when there is one, is registered for that
+  application exactly as sent. A registered address with a query added is a
+  different address.
+
+Otherwise the person sees "Sign out?" and nothing ends until they confirm, so a
+link on another site cannot sign somebody out without their say. A browser with
+no session here is not asked, because there is nothing to end.
 
 ## Signing out at the provider too
 

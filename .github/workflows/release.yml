@@ -10,7 +10,9 @@
 # Only if both match does it sign them,
 # keylessly with cosign under this workflow's GitHub identity, and attest SLSA build
 # provenance for the binary's digest. Signatures and provenance go to Sigstore's public
-# transparency log, and the signature bundles are attached to the release.
+# transparency log, and the signature bundles are attached to the release. The SLSA
+# framework's generic generator then makes SLSA Build Level 3 provenance for the binary
+# and the SBOM, in jobs of its own, and attaches it to the release too.
 #
 # Then the engine's container image, the one the Helm chart deploys: the binary it has
 # just compared, in the tag's own runtime stage, pushed to ghcr.io/binary-ly/signari as
@@ -92,6 +94,8 @@ jobs:
       id-token: write
       attestations: write
       packages: write
+    outputs:
+      subjects: ${{ steps.subjects.outputs.subjects }}
     services:
       postgres:
         image: postgres:17
@@ -150,6 +154,15 @@ jobs:
           published=$(described "published/$bin.cdx.json")
           echo "$bin.cdx.json without the tool's own hashes: rebuilt $rebuilt, published $published"
           [ "$rebuilt" = "$published" ] || { echo "::error::the SBOM rebuilt here does not describe what the published one does"; exit 1; }
+
+      # What the provenance job below attests: the binary and SBOM just compared, as
+      # sha256sum prints them, base64 encoded, which is the form its generator takes.
+      - name: Name what the provenance covers
+        id: subjects
+        run: |
+          cd "$RUNNER_TEMP/published"
+          subjects=$(sha256sum "signari-$TAG-linux-amd64" "signari-$TAG-linux-amd64.cdx.json" | base64 -w0)
+          echo "subjects=$subjects" >> "$GITHUB_OUTPUT"
 
       # The binary just compared takes the place of the Dockerfile's build stage, since a
       # named build context replaces the stage of the same name, so nothing is compiled
@@ -229,3 +242,22 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
+
+  # SLSA Build Level 3 provenance for the binary and its SBOM, made by the SLSA
+  # framework's generic generator in jobs of its own, which sign it with an identity the
+  # steps above cannot use, and attached to the release as signari-<tag>.slsa.intoto.jsonl.
+  # It is called by its release tag rather than a commit, as the only exception to pinning
+  # by commit here: slsa-verifier recognises the builder by that tag.
+  provenance:
+    needs: sign
+    if: ${{ !inputs.dry-run }}
+    permissions:
+      actions: read
+      id-token: write
+      contents: write
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
+    with:
+      base64-subjects: ${{ needs.sign.outputs.subjects }}
+      upload-assets: true
+      upload-tag-name: ${{ github.event.release.tag_name || inputs.tag }}
+      provenance-name: signari-${{ github.event.release.tag_name || inputs.tag }}.slsa.intoto.jsonl

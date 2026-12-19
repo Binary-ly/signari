@@ -42,8 +42,9 @@ type discovery struct {
 }
 
 type env struct {
-	cfg *config
-	md  discovery
+	slowDown *atomic.Int64
+	cfg      *config
+	md       discovery
 	// passkey, when set, is what a flow-driven sign-in answers a passkey challenge with
 	// (a flow's first stage may offer one beside the name).
 	passkey *softPasskey
@@ -54,7 +55,7 @@ func discoveryURL(issuer string) string {
 }
 
 func newEnv(ctx context.Context, c *config, needsDiscovery bool) (*env, error) {
-	e := &env{cfg: c}
+	e := &env{cfg: c, slowDown: new(atomic.Int64)}
 	if !needsDiscovery {
 		return e, nil
 	}
@@ -202,7 +203,7 @@ var scenarios = map[string]scenario{
 		},
 	},
 	"device-poll": {
-		help: "poll for a device authorization nobody has approved, which is what a waiting fleet does", needsDiscovery: true,
+		help: "poll one pending code per worker at full speed, counting slow_down separately", needsDiscovery: true,
 		worker: func(ctx context.Context, e *env) (func(context.Context) error, error) {
 			if e.md.DeviceEndpoint == "" {
 				return nil, fmt.Errorf("the provider advertises no device authorization endpoint")
@@ -227,6 +228,9 @@ var scenarios = map[string]scenario{
 				if json.Unmarshal(body, &out) != nil || status != http.StatusBadRequest ||
 					(out.Error != "authorization_pending" && out.Error != "slow_down") {
 					return fmt.Errorf("the poll answered %d: %s", status, trim(body))
+				}
+				if out.Error == "slow_down" {
+					e.slowDown.Add(1)
 				}
 				return nil
 			}, nil

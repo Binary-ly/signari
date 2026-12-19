@@ -129,7 +129,6 @@ var sourceCitationAllowed = map[[2]string]string{
 		"the page quotes the TLS defaults the engine inherits",
 	{"docs/security-scanning.md", "internal/impl/codec_gen.go"}: "protobuf-go's; " +
 		"the page shows that the OTLP exporter encodes an int64 as protobuf's own encoder does",
-	{"docs/fuzzing.md", "build.sh"}: "the OSS-Fuzz project file a reader writes, shown in full on the page",
 	{"engine/internal/rac/static/PROVENANCE.md", "dist/esm/guacamole-common.js"}: "the file in the " +
 		"guacamole-common-js package that this directory vendors",
 	{"admin/resources/views/vendor/README.md", "filament/resources/views/components/layout/base.blade.php"}: filamentOriginal,

@@ -30,12 +30,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -54,7 +56,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: uptime -issuer https://login.example.com -record DIR")
 		os.Exit(2)
 	}
-	p := probe(&http.Client{Timeout: 15 * time.Second}, strings.TrimSuffix(*issuer, "/"), time.Now().UTC())
+	p := probe(probeClient(), strings.TrimSuffix(*issuer, "/"), time.Now().UTC())
 	if p.OK {
 		fmt.Printf("%s: up, %d ms\n", p.At.Format(time.RFC3339), p.Millis)
 	} else {
@@ -63,6 +65,15 @@ func main() {
 	if err := keep(*record, *issuer, p); err != nil {
 		fmt.Fprintln(os.Stderr, "keeping the probe:", err)
 		os.Exit(1)
+	}
+}
+
+func probeClient() *http.Client {
+	return &http.Client{
+		Timeout: 15 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
 }
 
@@ -110,38 +121,69 @@ func probe(hc *http.Client, issuer string, now time.Time) Probe {
 	if !strings.Contains(strings.ToLower(string(page)), `type="password"`) {
 		return fail("sign-in page", errors.New("no password form"))
 	}
-	req, _ := http.NewRequest("POST", disc.TokenEndpoint, strings.NewReader(url.Values{"grant_type": {"client_credentials"}}.Encode()))
+	req, err := http.NewRequest("POST", disc.TokenEndpoint, strings.NewReader(url.Values{"grant_type": {"client_credentials"}}.Encode()))
+	if err != nil {
+		return fail("token endpoint", errors.New("invalid endpoint URL"))
+	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.SetBasicAuth("uptime-probe-unregistered", "none")
-	resp, err := hc.Do(req)
+	resp, err := send(hc, req)
 	if err != nil {
 		return fail("token endpoint", err)
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	resp.Body.Close()
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if err != nil {
+		return fail("token endpoint", fmt.Errorf("reading response: %w", err))
+	}
 	var te struct {
 		Error string `json:"error"`
 	}
-	_ = json.Unmarshal(body, &te)
-	if resp.StatusCode != http.StatusUnauthorized || te.Error != "invalid_client" {
-		return fail("token endpoint", fmt.Errorf("an unknown application got %s %s", resp.Status, body))
+	if resp.StatusCode != http.StatusUnauthorized || json.Unmarshal(body, &te) != nil || te.Error != "invalid_client" {
+		return fail("token endpoint", fmt.Errorf("expected 401 invalid_client, got %s", resp.Status))
 	}
 	p.OK = true
 	p.Millis = time.Since(start).Milliseconds()
 	return p
 }
 
+func send(hc *http.Client, req *http.Request) (*http.Response, error) {
+	// A timeout before the request reaches the web server looks like a slow
+	// application otherwise. Trace callbacks can run on other goroutines.
+	var phase atomic.Value
+	phase.Store("connecting")
+	trace := &httptrace.ClientTrace{
+		DNSStart:          func(httptrace.DNSStartInfo) { phase.Store("DNS lookup") },
+		ConnectStart:      func(string, string) { phase.Store("TCP connect") },
+		TLSHandshakeStart: func() { phase.Store("TLS handshake") },
+		GotConn:           func(httptrace.GotConnInfo) { phase.Store("writing request") },
+		WroteRequest:      func(httptrace.WroteRequestInfo) { phase.Store("waiting for response") },
+	}
+	resp, err := hc.Do(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", phase.Load(), err)
+	}
+	return resp, nil
+}
+
 func get(hc *http.Client, u string) ([]byte, error) {
-	resp, err := hc.Get(u)
+	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		return nil, errors.New("invalid endpoint URL")
+	}
+	resp, err := send(hc, req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s answered %s", u, resp.Status)
 	}
-	return body, err
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("reading response: %w", err)
+	}
+	return body, nil
 }
 
 func getJSON(hc *http.Client, u string, into any) error {
@@ -237,26 +279,29 @@ func load(dir string) ([]Probe, error) {
 
 // Summary is the record in numbers.
 type Summary struct {
-	Issuer        string     `json:"issuer"`
-	Since         time.Time  `json:"since"`
-	Last          time.Time  `json:"last"`
-	Days          int        `json:"days"`
-	NinetyDays    bool       `json:"ninety_days"`
-	Probes        int        `json:"probes"`
-	Failed        int        `json:"failed"`
-	UptimePercent float64    `json:"uptime_percent"`
-	Incidents     []Incident `json:"incidents"`
-	NotProbed     []Gap      `json:"not_probed"`
+	Issuer          string     `json:"issuer"`
+	Since           time.Time  `json:"since"`
+	Last            time.Time  `json:"last"`
+	LastOK          bool       `json:"last_ok"`
+	Days            int        `json:"days"`
+	ObservedSeconds int64      `json:"observed_seconds"`
+	NinetyDays      bool       `json:"ninety_days"`
+	Probes          int        `json:"probes"`
+	Failed          int        `json:"failed"`
+	UptimePercent   float64    `json:"uptime_percent"`
+	Incidents       []Incident `json:"incidents"`
+	NotProbed       []Gap      `json:"not_probed"`
 }
 
 // Incident is a run of failed probes.
 type Incident struct {
-	Start   time.Time  `json:"start"`
-	End     *time.Time `json:"end"`
-	Minutes int        `json:"minutes"`
-	Probes  int        `json:"probes"`
-	Step    string     `json:"step"`
-	Detail  string     `json:"detail"`
+	Start       time.Time  `json:"start"`
+	End         *time.Time `json:"end"`
+	Minutes     int        `json:"minutes"`
+	Interrupted bool       `json:"interrupted,omitempty"`
+	Probes      int        `json:"probes"`
+	Step        string     `json:"step"`
+	Detail      string     `json:"detail"`
 }
 
 // Gap is a stretch longer than notProbed with no probe.
@@ -271,14 +316,26 @@ func summarise(issuer string, probes []Probe) Summary {
 		return s
 	}
 	s.Since, s.Last = probes[0].At, probes[len(probes)-1].At
+	s.LastOK = probes[len(probes)-1].OK
 	span := s.Last.Sub(s.Since)
 	s.Days = int(span / (24 * time.Hour))
-	s.NinetyDays = span >= ninetyDays
+	var observed time.Duration
 	var open *Incident
 	for i, p := range probes {
 		s.Probes++
-		if i > 0 && p.At.Sub(probes[i-1].At) > notProbed {
-			s.NotProbed = append(s.NotProbed, Gap{From: probes[i-1].At, To: p.At})
+		if i > 0 {
+			prev := probes[i-1].At
+			if gap := p.At.Sub(prev); gap <= notProbed {
+				observed += gap
+			} else {
+				if open != nil {
+					open.Interrupted = true
+					open.Minutes = int(prev.Sub(open.Start).Round(time.Minute) / time.Minute)
+					s.Incidents = append(s.Incidents, *open)
+					open = nil
+				}
+				s.NotProbed = append(s.NotProbed, Gap{From: prev, To: p.At})
+			}
 		}
 		if !p.OK {
 			s.Failed++
@@ -300,6 +357,8 @@ func summarise(issuer string, probes []Probe) Summary {
 		open.Minutes = int(s.Last.Sub(open.Start).Round(time.Minute) / time.Minute)
 		s.Incidents = append(s.Incidents, *open)
 	}
+	s.ObservedSeconds = int64(observed / time.Second)
+	s.NinetyDays = observed >= ninetyDays
 	s.UptimePercent = float64(int(float64(s.Probes-s.Failed)/float64(s.Probes)*100000)) / 1000
 	return s
 }
@@ -307,8 +366,8 @@ func summarise(issuer string, probes []Probe) Summary {
 func readme(s Summary) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Uptime of %s\n\n", s.Issuer)
-	b.WriteString("Every probe of Signari's public deployment, made from GitHub's runners every five\n")
-	b.WriteString("minutes by the `uptime` workflow on `main` (`tools/uptime`). A probe asks for discovery,\n")
+	b.WriteString("The workflow requests a probe of Signari's public deployment every five\n")
+	b.WriteString("minutes (`tools/uptime`). Actual intervals vary. A probe asks for discovery,\n")
 	b.WriteString("the signing keys and the sign-in page, and has the token endpoint refuse an unknown\n")
 	b.WriteString("application, which needs its database. Each month's probes are in its CSV file.\n\n")
 	if s.Probes == 0 {
@@ -318,9 +377,10 @@ func readme(s Summary) string {
 	fmt.Fprintf(&b, "| | |\n|---|---|\n")
 	fmt.Fprintf(&b, "| Probed since | %s |\n", s.Since.Format("2 January 2006 15:04 UTC"))
 	fmt.Fprintf(&b, "| Last probe | %s |\n", s.Last.Format("2 January 2006 15:04 UTC"))
-	fmt.Fprintf(&b, "| Days | %d |\n", s.Days)
+	fmt.Fprintf(&b, "| Calendar days | %d |\n", s.Days)
+	fmt.Fprintf(&b, "| Observed hours (gaps excluded) | %.2f |\n", float64(s.ObservedSeconds)/3600)
 	fmt.Fprintf(&b, "| Probes | %d, %d failed |\n", s.Probes, s.Failed)
-	fmt.Fprintf(&b, "| Uptime | %.3f%% of probes |\n", s.UptimePercent)
+	fmt.Fprintf(&b, "| Success rate | %.3f%% of probes |\n", s.UptimePercent)
 	fmt.Fprintf(&b, "| Incidents | %d |\n\n", len(s.Incidents))
 	b.WriteString("## Incidents\n\n")
 	if len(s.Incidents) == 0 {
@@ -330,7 +390,9 @@ func readme(s Summary) string {
 		for i := len(s.Incidents) - 1; i >= 0; i-- {
 			in := s.Incidents[i]
 			end := "not yet"
-			if in.End != nil {
+			if in.Interrupted {
+				end = "unknown (gap)"
+			} else if in.End != nil {
 				end = in.End.Format("2006-01-02 15:04")
 			}
 			fmt.Fprintf(&b, "| %s | %s | %d | %d | %s: %s |\n", in.Start.Format("2006-01-02 15:04"), end, in.Minutes, in.Probes, in.Step, strings.ReplaceAll(in.Detail, "|", "/"))

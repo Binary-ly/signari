@@ -1,0 +1,34 @@
+{
+  "./internal/clientauth": {
+    "kill_rate": 100,
+    "coverage": 94
+  },
+  "./internal/dpop": {
+    "kill_rate": 100,
+    "coverage": 94.5
+  },
+  "./internal/mfa": {
+    "kill_rate": 95.9,
+    "coverage": 100
+  },
+  "./internal/oidc": {
+    "kill_rate": 100,
+    "coverage": 100
+  },
+  "./internal/ratelimit": {
+    "kill_rate": 78.5,
+    "coverage": 100
+  },
+  "./internal/safedial": {
+    "kill_rate": 91.9,
+    "coverage": 91.1
+  },
+  "./internal/sdjwt": {
+    "kill_rate": 100,
+    "coverage": 100
+  },
+  "./internal/tokens": {
+    "kill_rate": 100,
+    "coverage": 96
+  }
+}

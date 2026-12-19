@@ -578,6 +578,59 @@ func TestAnOversizedJTIIsRefused(t *testing.T) {
 	}
 }
 
+// Each limit is the most allowed, not the first refused: a proof exactly MaxAge old,
+// exactly MaxSkew ahead, or with a jti of exactly maxJTIBytes is good, and one more
+// is not. The header's size limit is the same.
+func TestTheProofLimitsAreInclusive(t *testing.T) {
+	k := newClientKey(t)
+	now := time.Unix(1_800_000_000, 0)
+	verify := func(change func(map[string]any)) error {
+		t.Helper()
+		c := goodClaims()
+		c["iat"] = now.Unix()
+		change(c)
+		_, err := Verify(k.sign(t, TypDPoP, c), testMethod, testURI, "", now)
+		return err
+	}
+	age, skew := int64(MaxAge/time.Second), int64(MaxSkew/time.Second)
+	for name, tc := range map[string]struct {
+		change func(map[string]any)
+		ok     bool
+	}{
+		"exactly MaxAge old":         {func(c map[string]any) { c["iat"] = now.Unix() - age }, true},
+		"a second older":             {func(c map[string]any) { c["iat"] = now.Unix() - age - 1 }, false},
+		"exactly MaxSkew ahead":      {func(c map[string]any) { c["iat"] = now.Unix() + skew }, true},
+		"a second further ahead":     {func(c map[string]any) { c["iat"] = now.Unix() + skew + 1 }, false},
+		"a jti of exactly the limit": {func(c map[string]any) { c["jti"] = strings.Repeat("j", maxJTIBytes) }, true},
+		"a jti a byte longer":        {func(c map[string]any) { c["jti"] = strings.Repeat("j", maxJTIBytes+1) }, false},
+	} {
+		if err := verify(tc.change); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	_, err := Verify(strings.Repeat("x", maxProofBytes), testMethod, testURI, "", now)
+	if err == nil || strings.Contains(err.Error(), "over the limit") {
+		t.Errorf("a header of exactly the size limit was refused for its size: %v", err)
+	}
+}
+
+// Two proofs in one header, joined by a comma or by a space, are refused before
+// either is read; so is a proof whose htu does not parse as a URL.
+func TestOnlyOneWellFormedProofIsRead(t *testing.T) {
+	k := newClientKey(t)
+	proof := k.sign(t, TypDPoP, goodClaims())
+	for _, header := range []string{proof + "," + proof, proof + " " + proof} {
+		if _, err := Verify(header, testMethod, testURI, "", time.Now()); err == nil || !strings.Contains(err.Error(), "exactly one proof") {
+			t.Errorf("two proofs in one header: %v", err)
+		}
+	}
+	c := goodClaims()
+	c["htu"] = "https://[::1"
+	if _, err := Verify(k.sign(t, TypDPoP, c), testMethod, testURI, "", time.Now()); err == nil {
+		t.Error("a proof whose htu does not parse was accepted")
+	}
+}
+
 // The ceiling, against `checkKeyStrength` directly.
 //
 // Generating a 16384-bit RSA key takes minutes; constructing a public key of

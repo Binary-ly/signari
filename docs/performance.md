@@ -512,6 +512,25 @@ the page's settings in one round trip           343       373    +9%    (p50 46.
 device polls, the control                     3,899     3,863    level
 ```
 
+## What a device poll measures
+
+The [benchmark](../tools/bench/README.md) gives each worker one device code.
+The worker polls that code repeatedly while it waits for approval.
+Both `authorization_pending` and `slow_down` count as answers.
+The rate measures how many requests the server can handle, including requests
+it tells the device to slow down.
+
+A device following [the device flow](device-flow.md) waits between polls.
+A short cache of pending answers would favour the benchmark because the
+same worker immediately asks again. A device waiting longer than the cache
+lifetime would see no benefit. A longer cache could hide an approval made
+on another server. Signari checks the shared database on each poll so that
+every server sees the decision and enforces the interval.
+
+When comparing runs, record the client settings, worker count, database
+latency and the number of rejected requests. Measure the time from approval
+to a successful exchange separately. This workload never approves a code.
+
 ## Reproducing
 
 The harness is [the bench tool](../tools/bench/README.md), in `tools/bench`. It

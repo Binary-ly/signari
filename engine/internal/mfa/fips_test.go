@@ -54,4 +54,8 @@ func TestTOTPIsRefusedUnderFIPSOnly(t *testing.T) {
 	if _, err := p.Verify([]byte("0123456789"), "00000000", time.Unix(59, 0), DefaultSkew, 0); !errors.Is(err, ErrFIPS) {
 		t.Errorf("an 80-bit seed under fips140=only: %v, want ErrFIPS", err)
 	}
+	// 112 bits is the module's floor, and a seed of exactly that is checked.
+	if _, err := p.Verify([]byte("01234567890123"), "00000000", time.Unix(59, 0), DefaultSkew, 0); !errors.Is(err, ErrInvalidCode) {
+		t.Errorf("a 112-bit seed under fips140=only: %v, want ErrInvalidCode", err)
+	}
 }

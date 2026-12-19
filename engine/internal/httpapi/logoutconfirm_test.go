@@ -14,8 +14,9 @@ import (
 //	validating parameters in the logout request (initiated by the relying
 //	party), such as the id_token_hint."
 //
-// OIDC RP-Initiated Logout 1.0 §2 states it the same way: the OP "SHOULD ask the
-// End-User whether to log out" unless a valid `id_token_hint` is present.
+// OIDC RP-Initiated Logout 1.0 §2 states it the same way: the OP "MUST ask the
+// End-User" unless an `id_token_hint` for the current session is present. What makes a
+// hint stand in for asking is tested in logouthint_test.go.
 //
 // The attack is one HTML tag. `<img src="https://id.example.com/oauth2/logout">`
 // on any page a victim visits signs them out here, as often as the page loads,
@@ -92,10 +93,9 @@ func TestALogoutPOSTWithoutCSRFIsRefused(t *testing.T) {
 	}
 }
 
-// And the escape hatch the specification names: a request carrying a VERIFIED
-// id_token_hint identifies the relying party that asked, so no confirmation is
-// needed. An unverified hint is just a string the attacker chose, so it must not
-// count — that is the difference between validating a parameter and seeing one.
+// The escape hatch the specification names is a VERIFIED id_token_hint for this
+// browser's session. An unverified hint is just a string the attacker chose, so it
+// must not count — that is the difference between validating a parameter and seeing one.
 func TestAnUnverifiedIDTokenHintDoesNotSkipConfirmation(t *testing.T) {
 	f := newTokenFixture(t)
 

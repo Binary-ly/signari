@@ -12,7 +12,7 @@ import (
 
 var (
 	fuzzFunc     = regexp.MustCompile(`(?m)^func (Fuzz[A-Za-z0-9_]+)\(f \*testing\.F\)`)
-	fuzzBuildCmd = regexp.MustCompile(`(?m)^compile_native_go_fuzzer signari\.dev/engine/(\S+) (Fuzz[A-Za-z0-9_]+) \S+$`)
+	fuzzBuildCmd = regexp.MustCompile(`(?m)^compile_native_go_fuzzer signari\.dev/engine/(\S+) (Fuzz[A-Za-z0-9_]+) (\S+)$`)
 )
 
 // wireParsers are the packages whose code reads what a stranger sends before anything
@@ -72,8 +72,14 @@ func TestEveryFuzzTargetIsBuiltForOSSFuzz(t *testing.T) {
 		t.Fatal(err)
 	}
 	inScript := map[string]bool{}
+	outputs := map[string]string{}
 	for _, m := range fuzzBuildCmd.FindAllStringSubmatch(string(script), -1) {
-		inScript[m[1]+" "+m[2]] = true
+		key := m[1] + " " + m[2]
+		if other, ok := outputs[m[3]]; ok {
+			t.Errorf("%s and %s both write %s", other, key, m[3])
+		}
+		outputs[m[3]] = key
+		inScript[key] = true
 	}
 	var missing, stale []string
 	for k := range inSource {
@@ -84,6 +90,13 @@ func TestEveryFuzzTargetIsBuiltForOSSFuzz(t *testing.T) {
 	for k := range inScript {
 		if !inSource[k] {
 			stale = append(stale, k)
+		}
+		// compile_native_go_fuzzer looks for "func <name>" by prefix.
+		// If two declarations match, the helper skips the first without an error.
+		for other := range inSource {
+			if k != other && strings.HasPrefix(other, k) {
+				t.Errorf("OSS-Fuzz cannot distinguish %s from %s", k, other)
+			}
 		}
 	}
 	sort.Strings(missing)

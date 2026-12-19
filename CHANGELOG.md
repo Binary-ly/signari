@@ -4,6 +4,54 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## v0.5.1 — 2026-12-19
+
+Signari now asks for confirmation when an application starts a sign-out with
+an ID token from another session or an unregistered return address. The OpenID
+Foundation flagged this during certification review. There are no database
+migrations. You can replace the v0.5.0 binary in place.
+
+- **A sign-out asks first unless its `id_token_hint` is for this browser's session.**
+  Any `id_token_hint` that Signari had signed let an application's sign-out skip the
+  "Sign out?" question, whichever session it came from. Sent with a
+  `post_logout_redirect_uri` that was not registered, or a registered one with a query
+  added, it signed the person out without asking and left them at a signed-out page.
+  OpenID's RP-Initiated Logout requires the question then, and the OpenID Foundation's
+  certification review found it missing. Now the question is skipped only for a hint
+  that Signari signed for a session this browser holds, whose application matches any
+  `client_id`, returning only to an address that application registered.
+  [Signing out](docs/logout.md#when-signari-asks-first) lists the conditions.
+- **Dependency updates.** The PHP console updates Guzzle to 8.8.1, its PSR-7
+  library to 3.7.0 and several Symfony components to 8.2.2. The Django
+  quickstart moves to 6.1.4. Install from the updated Composer lock file and
+  hashed Python requirements when upgrading those components.
+- **Go console preview.** The preview now uses Laravel Go v0.4.0 and needs
+  Go 1.27.5 or newer. The PHP console remains the default. The engine still
+  builds with Go 1.26.12.
+- **Uptime reporting.** The probe records failures before the workflow reports
+  them. Gaps over 30 minutes interrupt incidents and no longer count toward the
+  90 days of observation.
+- **Test coverage.** CI checks [documentation examples](docs/README.md) and
+  runs the offline flow and policy examples. A separate [Linux startup
+  check](docs/fuzzing.md#checking-the-linux-build) builds and starts all 22
+  fuzz targets on x86-64.
+  The [benchmark tool](tools/bench/README.md) can repeat measurements and
+  counts device polling slowdowns separately.
+- **The security packages' tests are held to a mutation score.** For eight packages,
+  including client authentication, DPoP, tokens, MFA and outbound requests, CI changes
+  one operator at a time and runs the package's tests against each change. It fails when
+  a package's tests catch fewer of these changes, or run less of the package, than
+  [tools/mutate/baseline.json](tools/mutate/baseline.json) records. The first run found
+  checks that no test in their package covered, and tests for them came with it. They
+  cover a request object made for another server, a DPoP header with two proofs, a
+  `cnf` or `act` claim mapped onto an access token, and a CA bundle, which must add to
+  the system's roots rather than replace them. Each check already worked.
+- **Releases carry SLSA Build Level 3 provenance.** The release workflow has the SLSA
+  framework's generic generator make provenance for the binary and its SBOM, in jobs of
+  its own that sign it under an identity the rebuild's steps cannot use, and attaches it
+  as `signari-<tag>.slsa.intoto.jsonl`. [SECURITY.md](SECURITY.md) says how to check it
+  with `slsa-verifier`, and CI checks the newest release's the same way.
+
 ## v0.5.0 — 2026-12-11
 
 v0.5.0 is about running Signari. CI now follows the backup runbook to a second

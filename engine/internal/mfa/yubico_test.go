@@ -101,6 +101,38 @@ func TestAYubicoOTPThatIsNotTheTokensIsRefused(t *testing.T) {
 	}
 }
 
+// A token's key, private ID and public ID are each checked: any one of them wrong is
+// a token that cannot be verified, whatever the other two are.
+func TestAYubicoTokenNeedsAllThreeOfItsSecrets(t *testing.T) {
+	otp := yubicoTestPublicID + yubicoVectors[0].token
+	for name, tc := range map[string]struct {
+		key, privateID []byte
+		publicID       string
+	}{
+		"a short key":        {yubicoTestKey[:15], yubicoTestPrivateID, yubicoTestPublicID},
+		"a short private ID": {yubicoTestKey, yubicoTestPrivateID[:5], yubicoTestPublicID},
+		"no public ID":       {yubicoTestKey, yubicoTestPrivateID, ""},
+	} {
+		if _, err := VerifyYubicoOTP(tc.key, tc.privateID, tc.publicID, otp, 0); err == nil || !strings.Contains(err.Error(), "needs a 16-byte key") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// An OTP is a public ID of at least one byte followed by the 32 characters of the
+// token, all of it modhex.
+func TestAYubicoOTPSplitsIntoItsPublicIDAndToken(t *testing.T) {
+	token := yubicoVectors[0].token
+	if id, tok, ok := SplitYubicoOTP("cb" + token); !ok || id != "cb" || tok != token {
+		t.Errorf("a one-byte public ID: %q %q %v", id, tok, ok)
+	}
+	for _, otp := range []string{token, "cbx" + token[1:], "a" + strings.Repeat("b", 43)} {
+		if id, tok, ok := SplitYubicoOTP(otp); ok {
+			t.Errorf("SplitYubicoOTP(%q) = %q %q", otp, id, tok)
+		}
+	}
+}
+
 // Only a submission that has this token's public ID is a guess at it, and charged.
 func TestOnlyAYubicoOTPWithTheTokensPublicIDIsAGuessAtIt(t *testing.T) {
 	for otp, want := range map[string]bool{

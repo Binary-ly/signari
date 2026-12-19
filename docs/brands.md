@@ -19,10 +19,10 @@ signari brand check \
   -brand-primary '#0b5fff' -brand-on-primary '#ffffff' \
   -brand-background '#ffffff' -brand-text '#18181b'
 
-  text on the background       17.74:1  comfortable (AAA)
-  button text on the button     5.14:1  readable (AA)
+#   text on the background       17.74:1  comfortable (AAA)
+#   button text on the button     5.14:1  readable (AA)
 
-readable (WCAG 2.1 AA needs 4.5:1 for body text)
+# readable (WCAG 2.1 AA needs 4.5:1 for body text)
 ```
 
 Then set the brand for the instance:

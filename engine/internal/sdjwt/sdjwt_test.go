@@ -207,6 +207,25 @@ func TestCombineAndSplitRoundTrip(t *testing.T) {
 	}
 }
 
+// §4: one separator after the JWT is the least an SD-JWT has, and whatever follows the
+// last separator is the key binding JWT.
+func TestSplitFindsTheKeyBindingJWT(t *testing.T) {
+	for in, want := range map[string]struct {
+		disclosures int
+		kb          string
+	}{
+		"jwt~":            {0, ""},
+		"jwt~kb.jwt.sig":  {0, "kb.jwt.sig"},
+		"jwt~d1~":         {1, ""},
+		"jwt~d1~d2~k.b.s": {2, "k.b.s"},
+	} {
+		jwt, ds, kb, err := Split(in)
+		if err != nil || jwt != "jwt" || len(ds) != want.disclosures || kb != want.kb {
+			t.Errorf("Split(%q) = %q, %d disclosures, kb %q, %v", in, jwt, len(ds), kb, err)
+		}
+	}
+}
+
 func TestSplitRefusesMalformed(t *testing.T) {
 	for _, in := range []string{"", "noseparator", "jwt~~b~"} {
 		if _, _, _, err := Split(in); err == nil {
@@ -278,6 +297,20 @@ func TestDecoyDigestsPadAndVary(t *testing.T) {
 	if len(seen) < 2 {
 		t.Fatalf("_sd length was always %v across 40 credentials; a fixed amount "+
 			"of padding is subtracted as easily as none", seen)
+	}
+}
+
+// A credential with nothing selectively disclosable is a plain JWT: no `_sd`, no
+// `_sd_alg`, and so no decoys, which would pad a list that does not exist.
+func TestNothingDisclosableMeansNoDigests(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		payload, ds, err := Payload(map[string]any{"iss": "https://issuer.test"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ds) != 0 || payload["_sd"] != nil || payload["_sd_alg"] != nil {
+			t.Fatalf("a credential with nothing to disclose has %d disclosures and %v", len(ds), payload)
+		}
 	}
 }
 

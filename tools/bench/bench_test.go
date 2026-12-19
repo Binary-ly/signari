@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/md5"
 	"encoding/binary"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -436,5 +438,52 @@ func TestTheHTTPScenariosMeasureAProvider(t *testing.T) {
 	// A worker that cannot be set up fails the scenario outright.
 	if _, err := measure(context.Background(), &bad, "refresh", scenarios["refresh"]); err == nil {
 		t.Error("a refresh chain started from a refused sign-in")
+	}
+}
+
+func TestDevicePollReportsEachRoundWithoutWarmup(t *testing.T) {
+	var starts atomic.Int64
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		issuer := "http://" + r.Host
+		_ = json.NewEncoder(w).Encode(map[string]string{"token_endpoint": issuer + "/token", "device_authorization_endpoint": issuer + "/device"})
+	})
+	mux.HandleFunc("POST /device", func(w http.ResponseWriter, r *http.Request) {
+		starts.Add(1)
+		_, _ = w.Write([]byte(`{"device_code":"one"}`))
+	})
+	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"error":"slow_down"}`, http.StatusBadRequest)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	issuer := srv.URL
+	var output bytes.Buffer
+	if err := runBench([]string{"-issuer", issuer, "-client-id", "bench", "-repeat", "2", "-warmup", "50ms", "-d", "100ms", "-c", "2", "device-poll"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(&output)
+	for i := 1; i <= 2; i++ {
+		var v result
+		if err := dec.Decode(&v); err != nil {
+			t.Fatal(err)
+		}
+		if v.Round != i || v.Ops == 0 || v.Device == nil || v.Device.SlowDown != v.Ops || v.Device.Pending != 0 || v.Errors != 0 {
+			t.Fatalf("round %d: %+v, answers %+v", i, v, v.Device)
+		}
+	}
+	if starts.Load() != 4 {
+		t.Fatalf("expected two workers per round, got %d starts", starts.Load())
+	}
+	if err := dec.Decode(new(result)); err != io.EOF {
+		t.Fatalf("expected the stream to end after two results, got %v", err)
+	}
+}
+
+func TestBadWindowIsRejectedBeforeSetup(t *testing.T) {
+	for _, args := range [][]string{{"-repeat", "0"}, {"-d", "0s"}, {"-warmup", "-1s"}} {
+		if err := runBench(append(args, "discovery"), new(bytes.Buffer)); err == nil || !strings.Contains(err.Error(), "positive") {
+			t.Errorf("%v: %v", args, err)
+		}
 	}
 }

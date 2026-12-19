@@ -43,7 +43,14 @@ func TestAnOverlongRequestIsNotSent(t *testing.T) {
 	if err := send(base+strings.Repeat("a", maxOutboundURI-len(base)+1), ""); !errors.Is(err, ErrOverlong) {
 		t.Errorf("a URI past the ceiling gave %v", err)
 	}
-	secret := strings.Repeat("s", maxOutboundHeader)
+	// A field's name and value together may come to the ceiling, and not past it.
+	if err := send(srv.URL, strings.Repeat("s", maxOutboundHeader-len("Authorization"))); err != nil {
+		t.Fatalf("a field at the ceiling was refused: %v", err)
+	}
+	if arrived.Load() != 2 {
+		t.Fatalf("%d requests arrived, want two", arrived.Load())
+	}
+	secret := strings.Repeat("s", maxOutboundHeader-len("Authorization")+1)
 	err := send(srv.URL, secret)
 	if !errors.Is(err, ErrOverlong) {
 		t.Fatalf("a field past the ceiling gave %v", err)
@@ -51,8 +58,23 @@ func TestAnOverlongRequestIsNotSent(t *testing.T) {
 	if strings.Contains(err.Error(), "sss") {
 		t.Errorf("the error repeats the field's value: %v", err)
 	}
-	if arrived.Load() != 1 {
+	if arrived.Load() != 2 {
 		t.Errorf("%d requests arrived: something too long was sent", arrived.Load())
+	}
+}
+
+// A client is never without a timeout: none given, or a nonsense one, is the default,
+// and one given is kept.
+func TestEveryClientHasATimeout(t *testing.T) {
+	for given, want := range map[time.Duration]time.Duration{
+		0:               15 * time.Second,
+		-time.Second:    15 * time.Second,
+		time.Nanosecond: time.Nanosecond,
+		3 * time.Second: 3 * time.Second,
+	} {
+		if got := client(given, &http.Transport{}).Timeout; got != want {
+			t.Errorf("a client given %s has a timeout of %s, want %s", given, got, want)
+		}
 	}
 }
 

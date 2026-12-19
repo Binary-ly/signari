@@ -205,6 +205,13 @@ func TestTheCABundleReachesEveryClient(t *testing.T) {
 	if !Roots().Equal(roots.Load()) {
 		t.Error("Roots is not the pool the clients trust")
 	}
+	// The bundle adds to the system's roots, so public endpoints still verify.
+	if system, err := x509.SystemCertPool(); err == nil {
+		system.AppendCertsFromPEM(pemBytes)
+		if !Roots().Equal(system) {
+			t.Error("the bundle replaced the system's roots instead of adding to them")
+		}
+	}
 
 	// Trusting an authority opens no address: the allowance above is what let
 	// loopback through, and without it the bundle changes nothing.
@@ -341,6 +348,8 @@ func TestCheckURLRefusesTheObviousMistakes(t *testing.T) {
 		{"https://127.0.0.1/hook", "refusing to connect"},
 		{"https://[::1]/hook", "refusing to connect"},
 		{"https://169.254.169.254/latest/meta-data/", "refusing to connect"},
+		// A name is resolved and its addresses judged, not its spelling.
+		{"https://localhost:9000/hook", "refusing to connect"},
 	} {
 		err := CheckURL(c.url)
 		if err == nil {

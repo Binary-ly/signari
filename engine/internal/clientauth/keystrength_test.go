@@ -1,6 +1,8 @@
 package clientauth
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -105,6 +107,24 @@ func TestAWeakRSAKeyCannotAuthenticate(t *testing.T) {
 		case !tc.wantErr && err != nil:
 			t.Errorf("a %d-bit RSA key was refused: %v", tc.bits, err)
 		}
+	}
+}
+
+// The EC floor is the smallest size allowed, not the first refused. No JWS algorithm
+// signs with a 224-bit curve, so this is asked of keyStrength directly: P-224 sits
+// exactly on the floor and P-256 above it.
+func TestTheECFloorIsTheSmallestSizeAllowed(t *testing.T) {
+	for _, curve := range []elliptic.Curve{elliptic.P224(), elliptic.P256()} {
+		priv, err := ecdsa.GenerateKey(curve, rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := keyStrength(&jose.JSONWebKey{Key: &priv.PublicKey}); err != nil {
+			t.Errorf("a %d-bit EC key: %v", curve.Params().BitSize, err)
+		}
+	}
+	if err := keyStrength(&jose.JSONWebKey{Key: &ecdsa.PublicKey{}}); err == nil {
+		t.Error("an EC key with no curve was strong enough")
 	}
 }
 

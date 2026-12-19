@@ -1,11 +1,12 @@
 module signari.dev/console
 
-// Laravel Go needs Go 1.27. This floor is the console's alone: the engine keeps its own.
-go 1.27
+// Laravel Go requires Go 1.27. The console needs the standard library fixes
+// through 1.27.5, including GO-2026-7052 in the HTTP stack.
+go 1.27.5
 
 require (
 	github.com/jackc/pgx/v5 v5.12.0
-	go.laravel.com v0.3.0
+	go.laravel.com v0.4.0
 	golang.org/x/net v0.65.0
 	signari.dev/sdk/go v0.0.0
 )

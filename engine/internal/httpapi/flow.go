@@ -3131,15 +3131,16 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request, registered s
 	// ... such as the id_token_hint."
 	//
 	// OIDC RP-Initiated Logout 1.0 §2 says the same thing from the other side:
-	// the OP "SHOULD ask the End-User whether to log out" unless the request
-	// carries a valid id_token_hint.
+	// the OP "MUST ask the End-User this question if an id_token_hint was not
+	// provided or if the supplied ID Token does not belong to the current OP
+	// session with the RP" (specs/oidc-rp-initiated-logout.txt:292-295).
 	//
 	// Without this, `<img src="https://id.example.com/oauth2/logout">` on any
 	// page signs out every visitor who has a session here, repeatedly, from
 	// anywhere. It is not a credential compromise -- it is a denial of service
 	// that costs an attacker one HTML tag, and the user cannot tell it from a
 	// broken product.
-	if !s.logoutConfirmed(w, r) {
+	if !s.logoutConfirmed(w, r, registered) {
 		return
 	}
 
@@ -3202,14 +3203,7 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request, registered s
 		if clientID == "" {
 			clientID = s.clientFromIDTokenHint(r.Context(), q.Get("id_token_hint"))
 		}
-		// And a client of this instance, as a client_id names here.
-		var ok bool
-		if err := s.db.QueryRow(ctx, `
-			SELECT true FROM core.client_post_logout_redirect_uris p
-			  JOIN core.clients c ON c.client_id = p.client_id
-			WHERE p.redirect_uri = $1 AND p.client_id = $2
-			  AND `+store.InInstance("c.org_id", "$3"),
-			target, clientID, s.instanceID).Scan(&ok); err != nil || !ok {
+		if !s.postLogoutLandingRegistered(ctx, clientID, target) {
 			// No redirect, and the rest of the sign-out all the same:
 			// specs/oidc-rp-initiated-logout.txt:408-410 says only that the OP "MUST
 			// not perform post-logout redirection to an RP". This answered 400 here,
@@ -3344,11 +3338,26 @@ func (s *Server) clientFromIDTokenHint(ctx context.Context, hint string) string 
 	return claims
 }
 
+// postLogoutLandingRegistered reports whether target is one of clientID's registered
+// post-logout redirect URIs, compared exactly, for a client of this instance. A
+// database that cannot answer is a no: the person is then asked, or not sent back.
+func (s *Server) postLogoutLandingRegistered(ctx context.Context, clientID, target string) bool {
+	var ok bool
+	err := s.db.QueryRow(ctx, `
+		SELECT true FROM core.client_post_logout_redirect_uris p
+		  JOIN core.clients c ON c.client_id = p.client_id
+		WHERE p.redirect_uri = $1 AND p.client_id = $2
+		  AND `+store.InInstance("c.org_id", "$3"),
+		target, clientID, s.instanceID).Scan(&ok)
+	return err == nil && ok
+}
+
 // logoutConfirmed reports whether this logout may proceed without asking.
+// registered is a landing the caller has already held to a registration of its own.
 //
 // Returns false having already written a response -- either the confirmation
 // page or an error.
-func (s *Server) logoutConfirmed(w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) logoutConfirmed(w http.ResponseWriter, r *http.Request, registered string) bool {
 	// A POST carrying a valid CSRF token IS the confirmation: it can only have
 	// come from the form this server rendered into this browser.
 	if r.Method == http.MethodPost {
@@ -3360,22 +3369,74 @@ func (s *Server) logoutConfirmed(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 
-	// A verified id_token_hint identifies the relying party that asked, and is
-	// what the specification accepts in place of asking the person. Verified,
-	// not merely present: an unverified hint is a string the attacker chose.
-	if hint := r.URL.Query().Get("id_token_hint"); hint != "" {
-		if s.clientFromIDTokenHint(r.Context(), hint) != "" {
-			return true
-		}
-	}
-
 	// No session to end means nothing to confirm, and rendering a page that
 	// says "sign out?" to somebody who is not signed in is worse than useless.
 	if sessionCookie(r) == "" && len(parkedTokens(r)) == 0 {
 		return true
 	}
 
+	if s.hintStandsForAsking(r, registered) {
+		return true
+	}
 	s.renderLogoutConfirmation(w, r)
+	return false
+}
+
+// hintStandsForAsking reports whether the request's id_token_hint is what the
+// specification accepts in place of asking the person: an ID token this server
+// signed, for a session this browser holds, from a client that, if it named itself
+// too, named the same client, and that asks to be returned, if anywhere, to an address
+// it registered.
+//
+// Each condition is a way a link could sign somebody out without their say:
+//   - Verified, not merely present: an unverified hint is a string the attacker chose,
+//     and so is one signed by somebody else or altered to alg "none".
+//   - For a session this browser holds, read from its sid: an ID token from yesterday's
+//     session, or from somebody else's, is one an attacker can have. A hint without a
+//     sid cannot be matched to a session, so the person is asked.
+//   - The same client: RP-Initiated Logout 1.0 has the OP verify that client_id
+//     matches the ID token's (specs/oidc-rp-initiated-logout.txt:213-216).
+//   - A registered landing: an unregistered post_logout_redirect_uri, or a registered
+//     one with a query added, is not sent back to, so the person would be left at a
+//     page they did not ask for, signed out by a request that is wrong. They are asked
+//     instead; saying yes signs them out here, and they stay here.
+func (s *Server) hintStandsForAsking(r *http.Request, registered string) bool {
+	ctx := r.Context()
+	q := r.URL.Query()
+	hint := q.Get("id_token_hint")
+	if hint == "" {
+		return false
+	}
+	claims, err := tokens.VerifyIDTokenHintClaims(s.cfg.Keys, s.cfg.Issuer, hint)
+	if err != nil {
+		s.log.InfoContext(ctx, "id_token_hint did not verify", "err", err)
+		return false
+	}
+	if claims.SessionID == "" || !s.browserHoldsSession(ctx, r, claims.SessionID) {
+		return false
+	}
+	if id := q.Get("client_id"); id != "" && id != claims.Audience {
+		return false
+	}
+	target := q.Get("post_logout_redirect_uri")
+	if registered != "" || target == "" {
+		return true
+	}
+	return s.postLogoutLandingRegistered(ctx, claims.Audience, target)
+}
+
+// browserHoldsSession reports whether sid is a live session behind one of the
+// browser's session cookies: the account in use, or one parked beside it.
+func (s *Server) browserHoldsSession(ctx context.Context, r *http.Request, sid string) bool {
+	for _, cookie := range append([]string{sessionCookie(r)}, parkedTokens(r)...) {
+		if cookie == "" {
+			continue
+		}
+		held, live, err := store.ResolveSessionCookie(ctx, s.db, store.HashToken(cookie), s.instanceID)
+		if err == nil && live && held == sid {
+			return true
+		}
+	}
 	return false
 }
 

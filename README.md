@@ -12,18 +12,24 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16996/badge)](https://www.bestpractices.dev/projects/16996)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Binary-ly/signari/badge)](https://scorecard.dev/viewer/?uri=github.com/Binary-ly/signari)
 
+<a href="https://openid.net/certification/"><img src="https://openid.net/wordpress-content/uploads/2016/05/oid-l-certification-mark-l-cmyk-150dpi-90mm.jpg" width="126" alt="OpenID Certified by Binary for Signari v0.3.0, FAPI 2.0"></a>
+
 A self-hosted identity provider. One binary and one PostgreSQL database serve
 OpenID Connect, OAuth 2.0, SAML 2.0, LDAP, RADIUS and SCIM, with a web console
 beside it.
 
-> **Status: v0.5.1.** It runs, it is tested, and it is neither
-> certified nor independently audited yet. The OpenID Foundation's conformance plans
-> run whole on a GitHub runner every week (`.github/workflows/conformance.yml`) and
-> the suite has a runbook here
-> ([exposing a deployment for conformance](docs/runbook-public-conformance.md)), but
-> certification has not been obtained. Read the maintainer's own
-> [OWASP ASVS 5.0 review](docs/security-review-asvs.md) and the
-> [FIPS 140-3 notes](docs/fips.md) before you run it in production.
+Binary self-certified **Signari v0.3.0** for four FAPI 2.0 provider profiles
+covering the Security Profile and Message Signing.
+[View the Foundation’s record](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/).
+OpenID® and the OpenID® Certified™ mark belong to the OpenID Foundation.
+
+**Current release v0.5.1**
+
+The listing covers only the named version.
+[Weekly conformance tests](deploy/conformance/README.md) check the current code.
+Signari has not had an independent security audit. Read the maintainer’s
+[OWASP ASVS 5.0 review](docs/security-review-asvs.md) and the
+[FIPS 140-3 notes](docs/fips.md) before you run it in production.
 
 ## Two pieces, one database
 

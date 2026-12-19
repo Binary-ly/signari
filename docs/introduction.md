@@ -52,9 +52,11 @@ applications' own data, and it does not replace the permissions inside each
 application. The wiki still decides who may edit which page.
 
 > [!NOTE]
-> Signari is at v0.5.1, its eighth release. It is tested, but not yet certified or
-> independently audited. Read the [security review](security-review-asvs.md)
-> before you trust it with anything that matters.
+> Signari is at v0.5.1. The OpenID Foundation's
+> [FAPI listing](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
+> covers Signari v0.3.0. Check the version and profiles before relying on it.
+> Signari has not had an independent audit. Read the maintainer's
+> [security review](security-review-asvs.md) before deploying it.
 
 ## What Signari speaks
 

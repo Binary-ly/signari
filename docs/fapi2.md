@@ -26,13 +26,16 @@ signari client set-profile -client-id bank-api -security-profile fapi2
 This is refused until the client meets the profile, and the refusal says
 everything that is missing.
 
-The OpenID Foundation's FAPI 2.0 conformance plans run against Signari in full
-every week: `private_key_jwt` with Demonstrating Proof of Possession ([DPoP](dpop.md)), the two
-mutual Transport Layer Security (TLS) variants, with self-signed client certificates
-and with ones a certificate authority (CA) issued, and Message Signing. On 21
-November 2026 all four finished with no failed condition. [OIDF conformance
-testing](../deploy/conformance/README.md) has the numbers and how to repeat them.
-The profile is not certified.
+Binary self-certified Signari v0.3.0 for four FAPI 2.0 provider profiles.
+The [OpenID Foundation's record](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
+covers OpenID Connect and `private_key_jwt` with Demonstrating Proof of Possession ([DPoP](dpop.md)).
+The two Message Signing profiles cover signed requests and signed authorisation responses.
+Check the listed version and profiles against your deployment.
+
+Signari also runs the Foundation's conformance plans every week.
+Those tests include mutual Transport Layer Security (TLS) with both self-signed and authority-issued certificates.
+Passing a test does not extend the certification to another configuration or release.
+[OIDF conformance testing](../deploy/conformance/README.md) explains how to repeat the tests.
 
 The plans' first run found four defects, all fixed, among them that no
 authorization code had been bound to a DPoP key. On 3 November 2026 one failure

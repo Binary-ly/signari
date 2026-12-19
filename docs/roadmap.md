@@ -13,11 +13,11 @@ updated when they do. The [changelog](../CHANGELOG.md) records what has shipped.
 
 ### Certification and outside checks
 
-- **OpenID Foundation certification** for the OpenID Connect and FAPI 2.0 profiles
-  that Signari implements. The [Foundation's FAPI listing](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
-  includes Signari v0.3.0. Check the listed version and profiles before relying on a certification.
-- **OSS-Fuzz.** Submit the engine's fuzz targets, listed on the
-  [fuzzing](fuzzing.md) page, so they run continuously on Google's infrastructure.
+- **OpenID Foundation certification.** The [Foundation's FAPI listing](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
+  covers four FAPI 2.0 provider profiles for Signari v0.3.0.
+  Seek certification for further OpenID Connect profiles and newer releases.
+- **OSS-Fuzz.** The [submission](https://github.com/google/oss-fuzz/pull/16843) is open for review.
+  The aim is to run the engine's [fuzz targets](fuzzing.md) continuously on Google's infrastructure.
 - **The Open Source Security Foundation (OpenSSF) Best Practices gold
   badge.** Signari has [silver](https://www.bestpractices.dev/en/projects/16996). Gold needs a reviewer besides the maintainer, so it also depends on the
   next item.

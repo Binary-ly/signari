@@ -8,11 +8,11 @@ application, which needs its database. Each month's probes are in its CSV file.
 | | |
 |---|---|
 | Probed since | 11 December 2026 15:48 UTC |
-| Last probe | 19 December 2026 23:10 UTC |
+| Last probe | 19 December 2026 23:15 UTC |
 | Calendar days | 8 |
-| Observed hours (gaps excluded) | 12.62 |
-| Probes | 176, 50 failed |
-| Success rate | 71.590% of probes |
+| Observed hours (gaps excluded) | 12.71 |
+| Probes | 177, 50 failed |
+| Success rate | 71.751% of probes |
 | Incidents | 41 |
 
 ## Incidents

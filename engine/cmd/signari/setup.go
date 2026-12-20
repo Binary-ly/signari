@@ -452,6 +452,11 @@ func resolveAnswers(f setupFlags, h setupHost, prior envFile, ask prompter, allo
 	if a.from["addr"] == "default" {
 		a.addr = setupDefault("addr", h, a)
 	}
+	if a.tls == tlsNone && prior.values["SIGNARI_ALLOW_HTTP"] != "1" {
+		if _, err := publicListener(a.addr, "", "", ""); err != nil {
+			return a, nil, usageError{fmt.Errorf("setup with -tls none requires a loopback address: %w", err)}
+		}
+	}
 	return a, missing, nil
 }
 
@@ -1058,6 +1063,11 @@ func (r *setupRun) firstAdminSkip() string {
 func (r *setupRun) envValues() map[string]string {
 	v := map[string]string{"SIGNARI_DSN": r.engineDSN, "SIGNARI_ROOT_KEY_FILE": r.a.rootKeyFile,
 		"SIGNARI_ISSUER": r.a.issuer, "SIGNARI_ADDR": r.a.addr}
+	if r.a.tls == tlsProxy {
+		if _, err := publicListener(r.a.addr, "", "", ""); err != nil {
+			v["SIGNARI_ALLOW_HTTP"] = "1"
+		}
+	}
 	for k, s := range r.a.tlsEnv() {
 		v[k] = s
 	}

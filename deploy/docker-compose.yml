@@ -102,6 +102,7 @@ services:
       # When set, the engine serves HTTPS. Required for anything real: browsers
       # refuse to store the __Host- session cookie over plaintext on a non-localhost
       # host, so sign-in silently fails to persist without it.
+      SIGNARI_ALLOW_HTTP: ${SIGNARI_ALLOW_HTTP:-1} # private hop to the engine inside Compose
       SIGNARI_TLS_CERT: ${SIGNARI_TLS_CERT:-}
       SIGNARI_TLS_KEY: ${SIGNARI_TLS_KEY:-}
       # Authorities client certificates for mutual-TLS (tls_client_auth) may come from.
@@ -117,7 +118,7 @@ services:
     volumes:
       - ./tls:/tls:ro
     ports:
-      - "8099:8080"
+      - "127.0.0.1:8099:8080"
     networks:
       default:
         aliases:

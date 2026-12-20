@@ -10,6 +10,18 @@ and explains what happens when something goes wrong partway through.
 Before making a change, check [the release notes](../CHANGELOG.md) and practise
 [restoring your backup](runbook-backup-restore.md) in a separate environment.
 
+## Check the listening address
+
+Before upgrading from v0.5.1 or earlier, check how the engine receives traffic.
+If Signari serves HTTPS, supply both certificate files. Plain HTTP on a
+loopback address such as `127.0.0.1:8080` also works without a change.
+
+If a proxy on another machine handles TLS, restrict access to the engine
+port to that proxy. Set `SIGNARI_ALLOW_HTTP=1` in the engine environment.
+Without it, the new binary refuses plain HTTP on a non-loopback address,
+including `:8080`. The updated Compose example and Helm chart set this for
+their internal connection. Check your own deployment manifests before restarting.
+
 ## Check the database version
 
 Three commands do the work. The first says where the database is, the second

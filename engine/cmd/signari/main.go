@@ -499,6 +499,7 @@ env:
   SIGNARI_ROOT_KEY        base64 of 32 random bytes; wraps stored private key material
   SIGNARI_ROOT_KEY_FILE   or a file holding it, readable by this user alone
   SIGNARI_ADDR            where serve listens when -addr is not given (default :8080)
+  SIGNARI_ALLOW_HTTP      1 permits HTTP beyond loopback behind a trusted TLS proxy
 
 help:
   signari help <command>    what one command does and the flags it takes
@@ -2929,6 +2930,12 @@ func readPoolGate(ctx context.Context, readDSN string, allow bool, log *slog.Log
 }
 
 func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecure, allowRLSBypass bool) error {
+	// Check before starting any worker or secondary listener.
+	var err error
+	addr, err = publicListener(addr, tlsCert, tlsKey, os.Getenv("SIGNARI_ALLOW_HTTP"))
+	if err != nil {
+		return err
+	}
 	// Cancelled on SIGINT or SIGTERM, which is what an orchestrator sends before
 	// it eventually kills the process. Everything started below hangs off this
 	// context, so the signal reaches the background workers as well as the
@@ -3752,7 +3759,7 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 			"Encrypted Client Hello is part of TLS, so there would be nothing to encrypt it in")
 	}
 
-	if tlsCert == "" || tlsKey == "" {
+	if tlsCert == "" {
 		log.Info("serving over plaintext HTTP", "addr", addr, "issuer", issuer,
 			"algs", set.Algorithms())
 		log.Warn("no TLS configured: browsers will refuse to store the __Host- session " +

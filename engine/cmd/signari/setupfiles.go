@@ -251,7 +251,7 @@ var envKeys = []string{"SIGNARI_DSN", "SIGNARI_ROOT_KEY_FILE", "SIGNARI_ISSUER",
 // envOrder is every setting setup may write, in that order: the four it
 // always does, then those the TLS chosen needs (setuptls.go).
 var envOrder = append(slices.Clone(envKeys), "SIGNARI_TLS_CERT", "SIGNARI_TLS_KEY", "SIGNARI_TRUSTED_PROXIES",
-	"SIGNARI_CLIENT_IP_SOURCE")
+	"SIGNARI_CLIENT_IP_SOURCE", "SIGNARI_ALLOW_HTTP")
 
 // envFile is an env file as setup reads one: its lines, kept as written, and
 // the settings in them.

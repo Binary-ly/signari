@@ -142,6 +142,7 @@
     - [Tracing](tracing.md)
     - [Monitoring](../deploy/monitoring/README.md)
     - [Pinning a release to its schema](schema-pinning.md)
+    - [Rebuild a release](rebuilding.md)
 - ## Security
     - [Security model](security-model.md)
     - [Security inventories](security-inventories.md)

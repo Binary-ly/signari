@@ -33,9 +33,11 @@ applies to the version shown.
 - **The Open Source Security Foundation (OpenSSF) Best Practices gold
   badge.** Signari has [silver](https://www.bestpractices.dev/en/projects/16996). Gold needs a reviewer besides the maintainer, so it also depends on the
   next item.
-- **Test coverage.** Statement coverage is measured on every change, and both the
-  engine's and the console's are above 80%. Publish the figures, and raise the
-  engine's to 90% of statements and 80% of branches, as the gold badge asks.
+- **Test coverage.** [See the latest statement coverage](https://github.com/Binary-ly/signari/tree/coverage)
+  for the engine and the PHP console, with the tested revision and a link to the run.
+  The engine targets are 90% statement coverage and 80% branch coverage.
+- **Independent builds.** The [rebuild guide](rebuilding.md) explains how to compare a release with its source.
+  We still need a matching result from an independent builder.
 
 ### More people
 
@@ -46,10 +48,9 @@ applies to the version shown.
 
 ### Safer defaults
 
-- **Plain HTTP off by default.** The engine will refuse to serve plain HTTP on any
-  address but the local machine unless a setting allows it. The container image,
-  the Helm chart and the Compose example will set it, because they run behind a
-  proxy that terminates Transport Layer Security (TLS).
+The development branch restricts plain HTTP to the local machine by default.
+The [upgrade guide](upgrading.md#check-the-listening-address) covers existing proxies.
+The change will ship in a future release.
 
 ### Proved against real systems
 

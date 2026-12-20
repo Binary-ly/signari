@@ -4,6 +4,16 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
+## Unreleased
+
+- The public listener requires HTTPS outside loopback unless you set
+  `SIGNARI_ALLOW_HTTP=1` for a trusted proxy. Give both TLS files or neither.
+  [Check the listening address](docs/upgrading.md#check-the-listening-address) before upgrading.
+  The Compose demo publishes the engine on the local machine only.
+- The [first application guide](docs/first-application.md) explains how to find a stopped service and check the Express example.
+- [Rebuild a release](docs/rebuilding.md) compares the published binary with a fresh build of its tag.
+  [Statement coverage](https://github.com/Binary-ly/signari/tree/coverage) tracks both the engine and PHP console.
+
 ## v0.5.1 — 2026-12-19
 
 Signari now asks for confirmation when an application starts a sign-out with

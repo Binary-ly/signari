@@ -8,6 +8,7 @@
 - ## Core concepts
     - [How Signari works](how-signari-works.md)
     - [Which protocol do I need?](protocols-explained.md)
+    - [Compare identity providers](comparison.md)
     - [Glossary](glossary.md)
 - ## Connect your application
     - [Go](quickstart-go.md)
@@ -137,7 +138,6 @@
     - [Kubernetes operator](../operator/README.md)
     - [Performance under load](performance.md)
     - [Interoperability](interoperability.md)
-    - [Compare discovery support](comparison.md)
     - [Benchmarks](../tools/bench/README.md)
     - [Benchmarks at scale](../tools/bench/scale/README.md)
     - [Tracing](tracing.md)

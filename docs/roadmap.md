@@ -24,8 +24,8 @@ applies to the version shown.
 
 ### Compare identity providers
 
-Start with [Compare discovery support](comparison.md). Each implementation has a version and a link to its source or tests.
-The next steps are to cover more features, run the same workloads on the same machine,
+[Compare identity providers](comparison.md) covers sign-in, directories, provisioning, access control and deployment.
+Each linked answer points to a specific release. The next steps are to verify the unknowns, run the same workloads on the same machine,
 explain performance gaps and repeat the checks every quarter.
 
 ### Certification and outside checks

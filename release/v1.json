@@ -176,7 +176,7 @@
       "evidence": [
         {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests"}
       ],
-      "needs": ["extend the versioned discovery comparison to the remaining capabilities with evidence for every entry"]
+      "needs": ["verify the unknown cells in the published feature table and check the remaining capabilities against pinned sources"]
     },
     {
       "id": "G5.2",

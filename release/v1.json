@@ -175,7 +175,7 @@
       "proof": "One row per capability against each rival, each Signari cell linked to the test that shows it and each rival cell to their docs or code at a pinned version",
       "evidence": [
         {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests"},
-        {"kind": "document", "path": "docs/comparison.md", "sha256": "db6e65c03762aa4eacc72abb626bda4e280418db5dcbab9b55ac6b8953ecc09b"}
+        {"kind": "document", "path": "docs/comparison.md", "sha256": "3fc8884c21a8538a83486339c9751b03a7a8b9de637ba2f7c8f59eca923b6608"}
       ]
     },
     {

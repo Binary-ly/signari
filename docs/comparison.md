@@ -170,7 +170,7 @@ All five services, nginx and PostgreSQL 16.16 shared four physical cores with tw
 The load generator had four other physical cores. Only one provider received benchmark traffic at a time.
 Each provider had its own database in the same PostgreSQL cluster.
 The cluster used the container disk, 2 GB of shared buffers, `fsync` and `synchronous_commit`.
-We used a shared host. Other tenants can affect these short runs.
+Other workloads on the same host can affect these short runs.
 
 We used one nginx process group with two workers on the loopback interface.
 The client verified the certificate for each name. nginx passed requests to the local services

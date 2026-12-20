@@ -18,13 +18,19 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const [BASE, EMAIL, PASSWORD] = process.argv.slice(2);
+const [BASE, EMAIL, argumentPassword] = process.argv.slice(2);
+const PASSWORD = process.env.SIGNARI_TEST_PASSWORD || argumentPassword;
+const CONSOLE = process.env.SIGNARI_TEST_CONSOLE;
+const testPin = process.env.SIGNARI_TEST_SPKI;
+if ((CONSOLE || testPin) && (CONSOLE !== "http://localhost:8000" || BASE !== "https://localhost:8443")) {
+  throw new Error("The console test needs the isolated localhost fixtures");
+}
 if (!BASE || !EMAIL || !PASSWORD) {
   console.error("usage: node passkey-e2e.mjs <base-url> <email> <password>");
   process.exit(2);
 }
 
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PORT = 9333;
 const results = [];
 const check = (name, ok, detail = "") => {
@@ -38,7 +44,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // cookie is not enough: a stale cookie the server no longer honours would look
 // like a session and prove nothing.
 const isSignedIn = async (evalJS) => (await evalJS(
-  `fetch('/account/passkeys/begin', {method:'POST', credentials:'same-origin'}).then(r => r.status)`
+  `fetch('/account/passkeys/begin', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r => r.status)`
 )) === 200;
 
 // --- minimal CDP client -----------------------------------------------------
@@ -77,6 +83,7 @@ async function main() {
     `--remote-debugging-port=${PORT}`,
     `--user-data-dir=${profile}`,
     "--headless=new",
+    ...(testPin ? ["--ignore-certificate-errors-spki-list=" + testPin] : []),
     "--no-first-run",
     "--no-default-browser-check",
     // The virtual authenticator needs a secure context; localhost qualifies, so
@@ -135,6 +142,40 @@ async function main() {
       await sleep(700);
     };
 
+    // Verify the same protected screen before and after the real OIDC flow.
+    // Never log the redirect query, which can contain a code or state.
+    const consoleAccess = async (expected) => {
+      await goto(CONSOLE + "/signari/redirect");
+      const view = () => evalJS(`({
+        origin: location.origin, path: location.pathname,
+        signOut: !!document.querySelector('form[action$="/sign-out"]'),
+        signIn: !!document.querySelector('[href$="/signari/redirect"]'),
+        challenge: !!document.querySelector('input[name="code"],input[name="username"]'),
+        person: document.body.innerText.includes(${JSON.stringify(EMAIL)})
+      })`);
+      let page;
+      for (let i = 0; i < 40; i++) {
+        try { page = await view(); } catch { page = null; }
+        if (page && ((page.origin === CONSOLE && (page.signOut || page.path === "/sign-in" || page.signIn))
+            || (!expected && page.origin === BASE && page.challenge))) break;
+        await sleep(250);
+      }
+      if (!page) throw new Error("No response to console sign-in");
+      console.log("Console sign-in returned", page.origin, page.path);
+      if (expected && !(page.origin === CONSOLE && page.signOut)) throw new Error("Console rejected the passkey session");
+      if (!expected && !(page.origin === BASE && page.challenge ||
+          page.origin === CONSOLE && !page.signOut && (page.signIn || page.path === "/sign-in"))) {
+        throw new Error("Expected a second-factor challenge or console refusal");
+      }
+      await goto(CONSOLE + "/users");
+      const users = await view();
+      const allowed = users.origin === CONSOLE && users.path === "/users" && users.signOut && users.person;
+      const refused = users.origin === CONSOLE && !users.signOut && !users.person &&
+        (users.signIn || users.path === "/sign-in");
+      check(expected ? "passkey admits owner to the Users screen" : "password alone cannot read Users",
+        expected ? allowed : refused, users.path);
+    };
+
     // --- 1. sign in with a password so we can register a passkey -------------
     await goto(`${BASE}/login`);
     const signedIn = await evalJS(`(async () => {
@@ -149,12 +190,17 @@ async function main() {
     })()`);
     check("password sign-in", signedIn === 200 || signedIn === 302, `status ${signedIn}`);
 
+    if (CONSOLE) {
+      check("password session active on engine", await isSignedIn(evalJS));
+      await consoleAccess(false);
+      await goto(BASE + "/account");
+    }
     // --- 2. register a passkey through the real browser API ------------------
     const reg = await evalJS(`(async () => {
       try { return { ok: true, r: await window.signariRegisterPasskey('E2E key') }; }
       catch (e) { return { ok: false, err: String(e) }; }
     })()`);
-    check("passkey registration ceremony", reg.ok, reg.ok ? JSON.stringify(reg.r) : reg.err);
+    check("passkey registration ceremony", reg.ok, reg.ok ? "" : reg.err);
 
     const creds = await S("WebAuthn.getCredentials", { authenticatorId });
     check("authenticator holds a resident credential",
@@ -183,6 +229,7 @@ async function main() {
     }
     check("usernameless passkey sign-in (conditional UI)", signedInByPasskey);
 
+    if (CONSOLE) await consoleAccess(true);
     await S("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
     ws.close();
   } finally {

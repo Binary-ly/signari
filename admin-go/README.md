@@ -15,13 +15,14 @@ boundary before anything is ported.
 |---|---|---|
 | S1 | Does the row-level-security transaction wrap the whole request? | `internal/tenancy` |
 | S2 | Can the ORM read the engine's views, and only read them? | `models` |
-| S3 | Does sign-in let only a person with a second factor in? The console's half, against a fake engine | `internal/signin` |
+| S3 | Does sign-in let only a person with a second factor in? A password alone cannot open Users. An owner with a passkey can. | `internal/signin` and `interop/console-passkey.sh` |
 | S4 | Does the suite run as `signari_admin`, and refuse a superuser? | `internal/boundary` |
 | S5 | Does every response carry the strict policy, and does no view need what it blocks? | `internal/headers` |
 | S6 | Does a screen render right to left in Arabic, with every string translated? | `internal/locale` |
 
-S3's other half, a real engine refusing a password-only session and admitting a passkey one, and S5's browser
-half, a page loading in Chrome with no console error, run with the first real screens.
+The console-go job starts a separate database, the engine and the console on loopback.
+Chrome uses a virtual authenticator in a temporary profile. The check reads the protected Users screen
+after both sign-in attempts. It requires no physical security key or operator account.
 
 Phase 1: the first real screens. Signing in through Signari, the console's layout, and the Users screen
 (search, the status, rehash and passwordless filters, cursor paging, and a delegated user manager's narrowing

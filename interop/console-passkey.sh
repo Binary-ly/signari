@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# GitHub's isolated PostgreSQL service. No operator database or real users.
+set -euo pipefail
+umask 077
+: "${RUNNER_TEMP:?Run in the console-go job}"
+work=$(mktemp -d "$RUNNER_TEMP/signari-console.XXXXXXXX")
+cleanup() {
+  if [[ -n ${console_pid:-} ]]; then kill "$console_pid" 2>/dev/null || true; fi
+  if [[ -n ${engine_pid:-} ]]; then kill "$engine_pid" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+wait_for() {
+  for _ in {1..50}; do
+    if curl --max-time 2 --cacert deploy/tls/ca.crt -fs -o /dev/null "$1"; then return; fi
+    sleep .4
+  done
+  echo "Service did not become ready at $1" >&2
+  exit 1
+}
+
+go -C engine build -o "$work/signari" ./cmd/signari
+go -C admin-go build -o "$work/console" .
+db=postgres://postgres@127.0.0.1:5432/console_browser
+psql -X -v ON_ERROR_STOP=1 postgres://postgres@127.0.0.1:5432/postgres -c 'CREATE DATABASE console_browser'
+SIGNARI_DSN="$db" "$work/signari" migrate bootstrap
+export SIGNARI_DSN=postgres://signari_engine@127.0.0.1:5432/console_browser
+export SIGNARI_ROOT_KEY="$(openssl rand -base64 32)"
+export SIGNARI_ISSUER=https://localhost:8443
+export SIGNARI_CONSOLE_CLIENT_ID=console
+export SIGNARI_CONSOLE_REDIRECT_URI=http://localhost:8000/signari/callback
+export SIGNARI_TEST_PASSWORD="$(openssl rand -hex 24)"
+echo "::add-mask::$SIGNARI_TEST_PASSWORD"
+person=owner@example.test
+cli() { "$work/signari" "$@" >/dev/null; }
+cli migrate up
+cli instance create -issuer "$SIGNARI_ISSUER" -name "Browser test"
+org=$(PGOPTIONS='-c role=signari_maintenance' psql -X -qAt -v ON_ERROR_STOP=1 "$db" -c \
+  "INSERT INTO core.organizations (instance_id, slug, display_name) SELECT id, 'browser', 'Browser' FROM core.instances RETURNING id")
+cli user create -org "$org" -email "$person" -password "$SIGNARI_TEST_PASSWORD"
+cli role grant -org "$org" -email "$person" -role org-owner
+made=$("$work/signari" client create -org "$org" -client-id console -name Console -redirect "$SIGNARI_CONSOLE_REDIRECT_URI")
+secret=$(awk '$1=="client_secret" {print $2}' <<<"$made")
+test -n "$secret"
+echo "::add-mask::$secret"
+cli client set-grants -client-id console -grant-types authorization_code,refresh_token
+cli client set-admin-api -client-id console
+cli client set-first-party -client-id console
+"$work/signari" serve -addr 127.0.0.1:8443 -admin-addr 127.0.0.1:8090 \
+  -tls-cert deploy/tls/engine.crt -tls-key deploy/tls/engine.key >"$work/engine.log" 2>&1 &
+engine_pid=$!
+wait_for "$SIGNARI_ISSUER/readyz"
+(
+  unset SIGNARI_DSN SIGNARI_ROOT_KEY CONSOLE_MAINTENANCE_URL SIGNARI_TEST_PASSWORD
+  export APP_ENV=local APP_URL=http://localhost:8000 SERVER_HOST=127.0.0.1 SERVER_PORT=8000 SESSION_SECURE_COOKIE=false
+  export SIGNARI_CONSOLE_CLIENT_SECRET="$secret" SIGNARI_ADMIN_URL=https://127.0.0.1:8090
+  export DATABASE_URL=postgres://signari_admin@127.0.0.1:5432/console_browser?sslmode=disable
+  export APP_KEY="base64:$(openssl rand -base64 32)" SSL_CERT_FILE="$PWD/deploy/tls/ca.crt"
+  cd admin-go
+  "$work/console" migrate
+  exec "$work/console" serve
+) >"$work/console.log" 2>&1 &
+console_pid=$!
+wait_for http://localhost:8000/up
+# Trust only the local test leaf for this disposable browser profile.
+pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
+unset SIGNARI_ROOT_KEY SIGNARI_DSN CONSOLE_MAINTENANCE_URL DATABASE_URL
+SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME=google-chrome \
+  timeout 110 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person"

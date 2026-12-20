@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -111,6 +112,27 @@ func TestARADIUSOutpostAnswersThroughItsCore(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { _ = srv.Serve(ctx, conn) }()
 	t.Cleanup(func() { cancel(); _ = conn.Close() })
+
+	t.Run("FreeRADIUS radclient", func(t *testing.T) {
+		path, err := exec.LookPath("radclient")
+		if err != nil {
+			if os.Getenv("REQUIRE_RADCLIENT") == "1" {
+				t.Fatal(err)
+			}
+			t.Skip("install freeradius-utils to run the external client")
+		}
+		for _, tc := range []struct{ password, want string }{{"correct horse", "Access-Accept"}, {"wrong password", "Access-Reject"}} {
+			reqCtx, stop := context.WithTimeout(ctx, 8*time.Second)
+			cmd := exec.CommandContext(reqCtx, path, "-r", "1", "-t", "3", conn.LocalAddr().String(), "auth", deviceSecret)
+			cmd.Stdin = strings.NewReader("User-Name = \"alice\"\nUser-Password = \"" + tc.password + "\"\nMessage-Authenticator = 0x00\n")
+			out, err := cmd.CombinedOutput()
+			stop()
+			if !strings.Contains(string(out), "Received "+tc.want) || (tc.want == "Access-Accept" && err != nil) {
+				t.Fatalf("radclient expected %s, got %s (%v)", tc.want, out, err)
+			}
+			t.Logf("radclient received %s", tc.want)
+		}
+	})
 
 	device, err := net.Dial("udp", conn.LocalAddr().String())
 	if err != nil {

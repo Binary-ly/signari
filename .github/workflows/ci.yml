@@ -61,8 +61,19 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update -q
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod +x /usr/sbin/policy-rc.d
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils krb5-kdc krb5-admin-server
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils freeradius-utils krb5-kdc krb5-admin-server
           sudo rm /usr/sbin/policy-rc.d
+      - name: Record external LDAP and RADIUS clients against the protocol listeners
+        env:
+          REQUIRE_RADCLIENT: "1"
+        run: |
+          command -v ldapsearch
+          command -v ldapwhoami
+          command -v radclient
+          dpkg-query -W ldap-utils freeradius-utils
+          ldapsearch -VV
+          radclient -v
+          go test -count=1 -v -run '^(TestOpenLDAPClientInterop|TestARADIUSOutpostAnswersThroughItsCore)$' ./internal/ldapd ./internal/outpost
       # jose, which interop/verify.mjs checks the engine's tokens with: a JOSE
       # implementation sharing no code, language or author with the engine's. Its
       # test skips without it, and until this step it always did here.
@@ -261,6 +272,15 @@ jobs:
       - name: Test
         working-directory: admin-go
         run: go test -race -count=1 ./...
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Require a second factor in the real console sign-in
+        timeout-minutes: 8
+        run: |
+          npm ci --ignore-scripts --prefix interop
+          bash interop/console-passkey.sh
 
   # The release gate's own tests, among them that release/v1.json names only CI jobs and
   # steps that exist, so renaming one fails here rather than on release day.

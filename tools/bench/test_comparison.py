@@ -32,3 +32,21 @@ class ComparisonTest(unittest.TestCase):
         for bad in (self.records[1:], self.records[::-1], self.records[:-1]+self.records[:1]):
             with self.assertRaises(ValueError):
                 validate(bad, self.versions)
+
+
+class PublishedComparison(unittest.TestCase):
+    def test_every_number_matches_the_release_and_all_five_rounds(self):
+        import json
+        from pathlib import Path
+        from check_comparison import table
+        here = Path(__file__).resolve().parent
+        page = (here.parent.parent / 'docs/comparison.md').read_text(encoding='utf-8')
+        header = next(line for line in page.splitlines() if line.startswith('| Feature |'))
+        releases = [cell.strip() for cell in header.split('|')[2:-1]]
+        path = here / 'results/2026-12-20.jsonl'
+        records = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+        expected = table(records, releases)
+        self.assertIn(f'../tools/bench/results/{path.name}', page)
+        self.assertEqual(page.count('| Measurement |'), 1)
+        published = '| Measurement |' + page.split('| Measurement |', 1)[1].split('\n\n', 1)[0]
+        self.assertEqual(published, expected)

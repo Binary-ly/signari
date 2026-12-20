@@ -3,6 +3,7 @@
 ## Introduction
 
 Compare Signari, Keycloak, authentik, ZITADEL and Ory Hydra side by side.
+[See the performance results](#performance-results) for three operations on the same machine.
 Select a linked answer to see the test, code or documentation for that release.
 The table covers the self-hosted releases below. A separate service or plugin may add other features.
 
@@ -25,6 +26,50 @@ The table covers the self-hosted releases below. A separate service or plugin ma
 | Sign out from an application | [Yes](https://github.com/Binary-ly/signari/blob/3f9131bb118dee53b8b81614b010e679c7c4206b/engine/internal/httpapi/postlogout_test.go#L20-L78) | [Yes](https://github.com/keycloak/keycloak/blob/877a59c2b810b774b743818e805d132983803b0c/services/src/main/java/org/keycloak/protocol/oidc/OIDCWellKnownProvider.java#L120-L126) | [Yes](https://github.com/goauthentik/authentik/blob/c306447fdeff77b34c2600f70bc0c47d5edec516/authentik/providers/oauth2/views/provider.py#L62-L71) | [Yes](https://github.com/zitadel/zitadel/blob/1b27e35f3973b17da0ce04e6bbef114264401837/apps/docs/content/apis/openidoauth/endpoints.mdx#L621-L631) | [Yes](https://github.com/ory/hydra/blob/0b84568fffccf151dc5e6c7955fdfb738555bf4b/oauth2/handler.go#L541-L546) |
 | Database examples | [PostgreSQL](https://github.com/Binary-ly/signari/blob/3f9131bb118dee53b8b81614b010e679c7c4206b/engine/internal/migrate/server_test.go#L13-L32) | [PostgreSQL, MySQL](https://github.com/keycloak/keycloak/blob/877a59c2b810b774b743818e805d132983803b0c/quarkus/config-api/src/main/java/org/keycloak/config/database/Database.java#L153-L200) | [PostgreSQL](https://github.com/goauthentik/authentik/blob/c306447fdeff77b34c2600f70bc0c47d5edec516/website/docs/core/architecture.mdx#L6-L10) | [PostgreSQL](https://github.com/zitadel/zitadel/blob/1b27e35f3973b17da0ce04e6bbef114264401837/README.md#L147-L149) | [PostgreSQL, MySQL](https://github.com/ory/hydra/blob/0b84568fffccf151dc5e6c7955fdfb738555bf4b/README.md#L160-L170) |
 | Core licence | [AGPL-3.0](https://github.com/Binary-ly/signari/blob/3f9131bb118dee53b8b81614b010e679c7c4206b/LICENSE#L1-L5) | [Apache-2.0](https://github.com/keycloak/keycloak/blob/877a59c2b810b774b743818e805d132983803b0c/README.md#L85-L87) | [MIT](https://github.com/goauthentik/authentik/blob/c306447fdeff77b34c2600f70bc0c47d5edec516/LICENSE#L3-L8) | [AGPL-3.0](https://github.com/zitadel/zitadel/blob/1b27e35f3973b17da0ce04e6bbef114264401837/README.md#L197-L199) | [Apache-2.0](https://github.com/ory/hydra/blob/0b84568fffccf151dc5e6c7955fdfb738555bf4b/LICENSE#L1-L5) |
+
+## Performance results
+
+The test on 20 December 2026 ran three operations on the same machine.
+Discovery fetches the addresses an application needs for sign-in.
+An application fetches the public keys to check signed tokens.
+With client credentials, one service asks for an access token to call another service.
+None of the three measures how long a person waits to sign in.
+
+The bold rows give the median number of successful requests per second across five rounds.
+The range shows the lowest and highest rates. The p99 row gives the median of the five 99th percentiles.
+Within one round, 99% of successful requests finished in that time or less.
+HTTP 429 counts requests the provider asked us to slow down, across all five rounds.
+
+| Measurement | Signari v0.5.1 | Keycloak 26.8.3 | authentik 2026.11.1 | ZITADEL v4.22.1 | Ory Hydra v26.2.0 |
+| --- | --- | --- | --- | --- | --- |
+| **Discovery per second** | 23,636 | 14,009 | 189 | 7,607 | 1,692 |
+| Low to high | 19,969–25,028 | 13,768–15,003 | 167–201 | 7,512–7,776 | 1,537–1,740 |
+| p99 in ms | 0.45 | 0.67 | 64.38 | 1.26 | 3.67 |
+| HTTP 429 responses | 0 | 0 | 0 | 0 | 0 |
+| **Public keys per second** | 5,000 | 14,008 | 203 | 6,207 | 2,993 |
+| Low to high | 5,000–5,002 | 13,719–14,676 | 195–220 | 6,107–6,376 | 2,868–3,186 |
+| p99 in ms | 1.25 | 0.63 | 61.34 | 1.81 | 2.87 |
+| HTTP 429 responses | 613,793 | 0 | 0 | 0 | 0 |
+| **Client credentials per second** | 2,103 | 2,592 | 67 | 546 | 547 |
+| Low to high | 2,069–2,137 | 2,415–2,828 | 58–72 | 539–604 | 533–560 |
+| p99 in ms | 3.41 | 2.69 | 109.96 | 12.43 | 10.82 |
+| HTTP 429 responses | 0 | 0 | 0 | 0 | 0 |
+
+[Download the 75 measurements](../tools/bench/results/2026-12-20.jsonl) or
+[check the results yourself](#repeat-the-comparison).
+
+**Discovery** was fastest on Signari in this run. **Client credentials** were fastest on Keycloak.
+Signari issued about 19% fewer tokens per second than Keycloak.
+The test measures the whole request. It does not isolate the reason for the difference.
+
+**Public keys** reached Signari's [configured limit](https://github.com/Binary-ly/signari/blob/3f9131bb118dee53b8b81614b010e679c7c4206b/engine/internal/httpapi/server.go#L387-L395)
+of 5,000 requests per second. Signari returned 613,793 HTTP 429 responses in these five windows.
+Keycloak and ZITADEL served more successful requests per second.
+Leave the limit in place when repeating this test. We did not measure how fast Signari could serve keys without it.
+
+The run recorded 2,028,957 successful requests and no errors apart from throttling.
+The results describe these installations, including the slower responses from authentik with four web workers.
+They cannot predict the speed of an entire deployment or establish a security ranking.
 
 ## What you need to run
 
@@ -59,8 +104,8 @@ A scope names a permission an application can request.
 The [consent service](https://github.com/ory/hydra/blob/0b84568fffccf151dc5e6c7955fdfb738555bf4b/consent/handler.go#L692-L705) tells Hydra which permissions to grant.
 Another service handles directory connections, SAML sign-in and account provisioning.
 
-For each entry about a missing server, we checked the release source for the protocol implementation,
-the code that starts listeners and the difference between test tools and the shipped service.
+We looked for the code that handles each protocol and starts its listener.
+We checked whether it runs in the shipped service or only in tests.
 Each link shows the relevant part of the product. A single file cannot prove that a feature is absent.
 
 ## How to read the table
@@ -74,7 +119,7 @@ The PKCE row lists ways an application can prove it started a sign-in request.
 A setting for the application can restrict which method it can use.
 The licence row covers the core server. Some projects have [separate terms for enterprise features](https://github.com/goauthentik/authentik/blob/c306447fdeff77b34c2600f70bc0c47d5edec516/LICENSE#L3-L8).
 
-The feature table describes the release source. The measurements below cover specific requests.
+The feature table describes the release source. The measurements above cover specific requests.
 
 ## Find the document
 
@@ -118,20 +163,60 @@ It warms up for one second, then measures document requests for two seconds.
 Each line records one round. Review `errors` and `shed` separately.
 The latter counts requests the service asked the client to slow down.
 
-## Read the results
+## Repeat the comparison
 
-| Measurement | What you can conclude |
-|---|---|
-| Five short rounds | Check that a deployment responds and the method can be repeated. |
-| Relative performance | No ranking is available. The five versions above have yet to run under the same conditions. |
+We used one Linux machine with 16 virtual cores and 32 GB of memory on an AMD EPYC 9655P.
+All five services, nginx and PostgreSQL 16.16 shared four physical cores with two threads each.
+The load generator had four other physical cores. Only one provider received benchmark traffic at a time.
+Each provider had its own database in the same PostgreSQL cluster.
+The cluster used the container disk, 2 GB of shared buffers, `fsync` and `synchronous_commit`.
+We used a shared host. Other tenants can affect these short runs.
 
-For a comparison, record the test date, machine, processor and memory limits, database, network and configuration.
-Alternate the order of deployments on the same machine. Keep the five records, including failures.
-Report the spread across rounds. The 99th percentile shows how long 99% of successful requests took at most.
-A fast discovery response says nothing about the time a person waits to sign in.
+We used one nginx process group with two workers on the loopback interface.
+The client verified the certificate for each name. nginx passed requests to the local services
+over HTTP with persistent connections and no response cache.
+We used the same signing method and key size for all five services.
+Each client used a secret and HTTP Basic authentication.
 
-The [Signari rehearsal](https://github.com/Binary-ly/signari/actions/runs/50626913806/job/156216889515)
-shows all five records on a Linux runner, including the settings, processor count and memory.
-It checks the method on a single test instance.
+Prepare five disposable installations for the versions in the table.
+Use test accounts and fresh keys. Never point a benchmark at a public sign-in service.
+Give your local proxy a certificate trusted by the benchmark machine for the five names below.
+Use a separate client with the client credentials grant in each installation.
 
-See [Performance under load](performance.md) for measurements of other operations.
+| File order | Issuer | Settings for this run |
+|---|---|---|
+| A · Signari | `https://a.test` | The signed Linux release. Set the client's algorithm to `RS256`. We raised the organisation's token budget to 1,000,000 per minute. |
+| B · Keycloak | `https://b.test/realms/example` | The release archive with OpenJDK 21, an optimised PostgreSQL build, local cache and a service account. |
+| C · authentik | `https://c.test/application/o/example/` | The official server image with four web workers and a separate background worker. We set the base address, attached a signing certificate and used the application's client secret. |
+| D · ZITADEL | `https://d.test` | The release binary with external Transport Layer Security ([TLS](glossary.md#tls)) termination and a machine account issuing signed access tokens. |
+| E · Ory Hydra | `https://e.test` | The release binary with `strategies.access_token` set to `jwt`. We registered the client on the private administration interface. |
+
+We requested `profile` for A, B, C and E, and `openid profile` for D.
+Claims, key set sizes and database work differ between products.
+For example, the key sets contained three, two, one, two and two keys respectively.
+The first request for each sample token and the signature check are outside the timed window.
+
+Prepare the input as described in [Five local providers](../tools/bench/README.md#five-local-providers).
+The [runner](../tools/bench/compare.go) checks the issuer and endpoints and verifies a sample signed token for each provider.
+It then runs five rounds. Each measures discovery, public keys and client credentials in that order.
+The starting provider moves forward one place each round.
+Each window uses four workers, two seconds of warm-up and five seconds of measurement.
+
+Build from the repository root and use a private input file outside the checkout:
+
+```sh
+go -C tools/bench build -o ./bench .
+./bench compare -check < "$FIXTURES"
+./bench compare < "$FIXTURES" > rounds.jsonl
+```
+
+To verify the published records without starting any servers, run the [checker](../tools/bench/check_comparison.py)
+from the repository root. Use `rounds.jsonl` as the input instead to check a new run:
+
+```sh
+python3 tools/bench/check_comparison.py tools/bench/results/2026-12-20.jsonl \
+  v0.5.1 26.8.3 2026.11.1 v4.22.1 v26.2.0
+```
+
+The checker rejects missing, failed or reordered windows. It reports throttling separately.
+For measurements on a larger database, see [Performance under load](performance.md).

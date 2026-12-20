@@ -52,6 +52,26 @@ def summary(records, versions):
                    errors=sum(x['errors'] for x in rows), shed=sum(x['shed'] for x in rows))
 
 
+def table(records, releases):
+    """Render the performance section. The header uses the same version pins as the feature table."""
+    versions = [entry.rsplit(' ', 1)[1] for entry in releases]
+    cells = {(r['scenario'], r['target']): r for r in summary(records, versions)}
+    lines = []
+
+    def row(name, values):
+        lines.append('| ' + ' | '.join([name, *values]) + ' |')
+
+    row('Measurement', releases)
+    row('---', ['---'] * len(releases))
+    for name, key in zip(('Discovery', 'Public keys', 'Client credentials'), WORKLOADS):
+        results = [cells[key, p] for p in PROVIDERS]
+        row(f'**{name} per second**', [f"{r['median']:,.0f}" for r in results])
+        row('Low to high', [f"{r['minimum']:,.0f}–{r['maximum']:,.0f}" for r in results])
+        row('p99 in ms', [f"{r['p99_ms']:,.2f}" for r in results])
+        row('HTTP 429 responses', [f"{r['shed']:,}" for r in results])
+    return '\n'.join(lines)
+
+
 if __name__ == '__main__':
     if len(sys.argv) != 7:
         sys.exit('usage: check_comparison.py results.jsonl versionA versionB versionC versionD versionE')

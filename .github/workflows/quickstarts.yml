@@ -18,6 +18,7 @@ on:
   pull_request:
     paths:
       - examples/**
+      - docs/first-application.md
       - deploy/docker-compose.yml
       - deploy/demo/**
       - deploy/postgres-init/**
@@ -31,6 +32,7 @@ on:
   push:
     paths:
       - examples/**
+      - docs/first-application.md
       - deploy/docker-compose.yml
       - deploy/demo/**
       - deploy/postgres-init/**
@@ -81,6 +83,13 @@ jobs:
           # minute apart. A build that is broken fails both times.
           build() { docker compose --profile first-run --profile demo build; }
           build || { sleep 60; build; }
+          docker compose --profile first-run --profile demo up -d demo
+          docker compose --profile first-run --profile demo ps -a
+          curl --retry 20 --retry-delay 2 --retry-connrefused --max-time 10 --fail --silent --show-error \
+            --cacert tls/ca.crt https://localhost:8099/readyz | jq -e '.status == "ready"'
+          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS -o /dev/null http://localhost:8097/
+          docker compose --profile first-run --profile demo up -d demo-express
+          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS -o /dev/null http://localhost:8091/
           docker compose --profile first-run --profile demo up -d
 
       # Each quickstart reads the engine's discovery document as it starts, and those
@@ -111,6 +120,17 @@ jobs:
             http://localhost:8093/login/ \
             http://localhost:8094/oauth2/authorization/signari \
             http://localhost:8095/login
+
+      # Run fixed commands only. Never evaluate a shell block from a pull request.
+      - name: Register the guide's application and verify its callback
+        run: |
+          set -euo pipefail
+          result=$(docker compose exec -T engine /signari client create -client-id my-first-app \
+            -name "My first application" -redirect http://localhost:8090/callback)
+          grep -Eq '^ *redirect_uri +http://localhost:8090/callback *$' <<< "$result"
+          grep -Eq '^ *client_secret +[^[:space:]]+' <<< "$result"
+          unset result
+          docker compose --profile first-run --profile demo down
 
       - name: The stack's logs, when a step failed
         if: failure()

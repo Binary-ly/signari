@@ -64,5 +64,5 @@ wait_for http://localhost:8000/up
 # Trust only the local test leaf for this disposable browser profile.
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 unset SIGNARI_ROOT_KEY SIGNARI_DSN CONSOLE_MAINTENANCE_URL DATABASE_URL
-SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME=google-chrome \
+SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
   timeout 110 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person"

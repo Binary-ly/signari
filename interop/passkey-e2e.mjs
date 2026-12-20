@@ -83,24 +83,29 @@ async function main() {
     `--remote-debugging-port=${PORT}`,
     `--user-data-dir=${profile}`,
     "--headless=new",
+    // Like quickstarts-e2e, use only on the disposable hosted runner against
+    // the two local fixtures. Its kernel blocks Chrome's user namespaces.
+    ...(CONSOLE && process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted" ? ["--no-sandbox"] : []),
     ...(testPin ? ["--ignore-certificate-errors-spki-list=" + testPin] : []),
     "--no-first-run",
     "--no-default-browser-check",
     // The virtual authenticator needs a secure context; localhost qualifies, so
     // no certificate juggling is required.
     "about:blank",
-  ], { stdio: "ignore" });
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  let startupError = "";
+  chrome.stderr.on("data", chunk => { startupError = (startupError + chunk).slice(-1200); });
 
   try {
     let wsURL;
-    for (let i = 0; i < 40 && !wsURL; i++) {
+    for (let i = 0; i < 120 && !wsURL; i++) {
       await sleep(250);
       try {
         const r = await fetch(`http://127.0.0.1:${PORT}/json/version`);
         wsURL = (await r.json()).webSocketDebuggerUrl;
       } catch { /* not up yet */ }
     }
-    if (!wsURL) throw new Error("Chrome did not expose a debugging endpoint");
+    if (!wsURL) throw new Error("Chrome did not start: " + startupError);
 
     const ws = new WebSocket(wsURL, { maxPayload: 256 * 1024 * 1024 });
     await new Promise((res, rej) => { ws.once("open", res); ws.once("error", rej); });

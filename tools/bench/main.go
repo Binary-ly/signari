@@ -120,6 +120,7 @@ type config struct {
 	Concurrency, People, SignInPeople, PersonOffset    int
 	Duration, Warmup                                   time.Duration
 	Insecure                                           bool
+	DiscoveryVersion                                   string
 
 	// Introspection where a provider offers it apart from discovery or to another
 	// client: one serves it only on an administrative listener, another only to a
@@ -145,6 +146,7 @@ func runCommand(args []string) error {
 func runBench(args []string, output io.Writer) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	var c config
+	fs.StringVar(&c.DiscoveryVersion, "discovery-version", "", "exact software version for a checked five-round discovery comparison")
 	repeat := fs.Int("repeat", 1, "number of rounds, each with new workers and its own warm-up")
 	fs.StringVar(&c.Issuer, "issuer", "", "the provider's issuer URL; endpoints come from its discovery document")
 	fs.StringVar(&c.ClientID, "client-id", "", "OAuth client")
@@ -216,6 +218,14 @@ func runBench(args []string, output io.Writer) error {
 	if c.Concurrency < 1 {
 		return fmt.Errorf("-c must be at least 1")
 	}
+	if c.DiscoveryVersion != "" {
+		if fs.NArg() != 1 || fs.Arg(0) != "discovery" || *repeat != 5 || c.Insecure || c.Warmup <= 0 || strings.TrimSpace(c.DiscoveryVersion) != c.DiscoveryVersion || c.DiscoveryVersion == "latest" {
+			return fmt.Errorf("a discovery comparison needs a pinned -discovery-version, verified TLS, -repeat 5, positive -warmup and only the discovery scenario")
+		}
+		if err := discoveryAddress(c.Issuer, true); err != nil {
+			return err
+		}
+	}
 	if c.PDPURL == "" {
 		c.PDPURL = c.Issuer
 	}
@@ -236,6 +246,9 @@ func runBench(args []string, output io.Writer) error {
 			res, err := measure(context.Background(), &c, name, scenarios[name])
 			if err != nil {
 				return fmt.Errorf("round %d, %s: %w", round+1, name, err)
+			}
+			if c.DiscoveryVersion != "" {
+				res.Comparison = &discoveryMetadata{Version: c.DiscoveryVersion, Warmup: c.Warmup.String(), Window: c.Duration.String()}
 			}
 			if *repeat > 1 {
 				res.Round = round + 1
@@ -270,20 +283,21 @@ type deviceAnswers struct {
 
 // result is one scenario's line of output.
 type result struct {
-	Round       int            `json:"round,omitempty"`
-	Device      *deviceAnswers `json:"device_answers,omitempty"`
-	Scenario    string         `json:"scenario"`
-	Target      string         `json:"target"`
-	Concurrency int            `json:"concurrency"`
-	Seconds     float64        `json:"seconds"`
-	Ops         int            `json:"ops"`
-	Errors      int            `json:"errors"`
-	PerSecond   float64        `json:"per_second"`
-	P50ms       float64        `json:"p50_ms"`
-	P95ms       float64        `json:"p95_ms"`
-	P99ms       float64        `json:"p99_ms"`
-	MaxMs       float64        `json:"max_ms"`
-	FirstError  string         `json:"first_error,omitempty"`
+	Comparison  *discoveryMetadata `json:"discovery_check,omitempty"`
+	Round       int                `json:"round,omitempty"`
+	Device      *deviceAnswers     `json:"device_answers,omitempty"`
+	Scenario    string             `json:"scenario"`
+	Target      string             `json:"target"`
+	Concurrency int                `json:"concurrency"`
+	Seconds     float64            `json:"seconds"`
+	Ops         int                `json:"ops"`
+	Errors      int                `json:"errors"`
+	PerSecond   float64            `json:"per_second"`
+	P50ms       float64            `json:"p50_ms"`
+	P95ms       float64            `json:"p95_ms"`
+	P99ms       float64            `json:"p99_ms"`
+	MaxMs       float64            `json:"max_ms"`
+	FirstError  string             `json:"first_error,omitempty"`
 
 	// Shed counts 429s: load the server refused on purpose, not failures.
 	Shed      int    `json:"shed"`

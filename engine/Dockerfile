@@ -84,6 +84,7 @@ COPY --from=build-pkcs11 /out/signari /signari
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/signari"]
+# Supply TLS or explicitly allow the private HTTP hop behind a proxy.
 CMD ["serve", "-addr", "0.0.0.0:8080"]
 
 # Runtime stage. The last, so a build that names no target gets this one.
@@ -109,4 +110,5 @@ EXPOSE 8080
 # time, and otherwise against the ledger. `signari version` says which this image
 # is pinned to, and `signari doctor` what the unpinned case does not catch.
 ENTRYPOINT ["/signari"]
+# Supply TLS or explicitly allow the private HTTP hop behind a proxy.
 CMD ["serve", "-addr", "0.0.0.0:8080"]

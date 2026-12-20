@@ -1,0 +1,61 @@
+name: Rebuild verification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/rebuild-release.sh
+      - .github/workflows/rebuild.yml
+      - docs/rebuilding.md
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: fingerprint
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - name: Install the tools from the rebuild guide
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.28.0
+          go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Rehearse the reader's rebuild from the tag
+        env:
+          SIGNARI_FINGERPRINT_DSN: postgres://postgres@localhost:5432/fingerprint
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/rebuild-release.sh v0.5.1
+      - name: Build a pinned development binary for deployment checks
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p "$RUNNER_TEMP/development"
+          scripts/build-release.sh "$RUNNER_TEMP/development/signari"
+          cd "$RUNNER_TEMP/development"
+          ./signari version
+          sha256sum signari > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          name: development-linux-amd64-${{ github.sha }}
+          path: ${{ runner.temp }}/development
+          if-no-files-found: error
+          retention-days: 2

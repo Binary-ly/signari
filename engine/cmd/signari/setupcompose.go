@@ -206,6 +206,7 @@ func (r *setupRun) composeRun(ctx context.Context, dir string) error {
 		return fmt.Errorf("%w: give -compose another directory for another project", err)
 	}
 	engineEnv := r.envValues()
+	engineEnv["SIGNARI_ALLOW_HTTP"] = "1"      // PUBLISH controls the host bind, loopback by default.
 	engineEnv["SIGNARI_ADDR"] = "0.0.0.0:8080" // inside its container; the host's is PUBLISH
 	composeFile := filepath.Join(dir, "compose.yaml")
 	r.steps = []setupStep{

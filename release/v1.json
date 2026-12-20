@@ -60,7 +60,10 @@
       "gate": "Correct",
       "claim": "SAML, LDAP, RADIUS and SCIM work with the software people run",
       "proof": "An interoperability table in which every cell is a recorded run against a named product and version",
-      "needs": ["the interoperability table as one docs page, each cell linked to its recorded run"]
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"}
+      ],
+      "needs": ["finish the interoperability table with versioned deployment records for every cell, including live directories and a network device"]
     },
     {
       "id": "G2.3",
@@ -80,9 +83,11 @@
       "claim": "Every documented behaviour has a test",
       "proof": "The docs guards hold every command, setting and Admin API route to the docs in both directions, and every page's examples are run",
       "evidence": [
-        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" }
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "console-go", "step": "Require a second factor in the real console sign-in" }
       ],
-      "needs": ["every docs page's examples run in CI"]
+      "needs": ["execute the remaining documented examples in CI, including those needing external services"]
     },
     {
       "id": "G3.1",
@@ -168,13 +173,19 @@
       "gate": "Ahead",
       "claim": "A published capability table",
       "proof": "One row per capability against each rival, each Signari cell linked to the test that shows it and each rival cell to their docs or code at a pinned version",
-      "needs": ["the capability table as one page"]
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests"}
+      ],
+      "needs": ["extend the versioned discovery comparison to the remaining capabilities with evidence for every entry"]
     },
     {
       "id": "G5.2",
       "gate": "Ahead",
       "claim": "A published performance table",
       "proof": "tools/bench runs against each rival's latest release on the same machine, five rounds with intervals, scripts published",
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "v1check", "step": "Check benchmark measurements and repeated rounds"}
+      ],
       "needs": ["the performance table as one page, linked to its recorded runs"]
     },
     {
@@ -182,7 +193,7 @@
       "gate": "Ahead",
       "claim": "No row where Signari is behind and silent",
       "proof": "Every cell where a rival is ahead is fixed, or stated on the page with the reason",
-      "needs": ["device-code polling, at about a third of the fastest rival's rate, fixed or stated with the reason", "every other performance cell checked the same way"]
+      "needs": ["publish the measured device polling gap with its explanation, then verify or explain every other performance difference"]
     },
     {
       "id": "G5.4",

@@ -137,11 +137,13 @@
     - [Kubernetes operator](../operator/README.md)
     - [Performance under load](performance.md)
     - [Interoperability](interoperability.md)
+    - [Compare discovery support](comparison.md)
     - [Benchmarks](../tools/bench/README.md)
     - [Benchmarks at scale](../tools/bench/scale/README.md)
     - [Tracing](tracing.md)
     - [Monitoring](../deploy/monitoring/README.md)
     - [Pinning a release to its schema](schema-pinning.md)
+    - [Rebuild a release](rebuilding.md)
 - ## Security
     - [Security model](security-model.md)
     - [Security inventories](security-inventories.md)

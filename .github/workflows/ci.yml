@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   engine:
+    outputs:
+      coverage: ${{ steps.measure.outputs.total }}
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -61,8 +63,19 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update -q
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod +x /usr/sbin/policy-rc.d
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils krb5-kdc krb5-admin-server
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils freeradius-utils krb5-kdc krb5-admin-server
           sudo rm /usr/sbin/policy-rc.d
+      - name: Record external LDAP and RADIUS clients against the protocol listeners
+        env:
+          REQUIRE_RADCLIENT: "1"
+        run: |
+          command -v ldapsearch
+          command -v ldapwhoami
+          command -v radclient
+          dpkg-query -W ldap-utils freeradius-utils
+          ldapsearch -VV
+          radclient -v
+          go test -count=1 -v -run '^(TestOpenLDAPClientInterop|TestARADIUSOutpostAnswersThroughItsCore)$' ./internal/ldapd ./internal/outpost
       # jose, which interop/verify.mjs checks the engine's tokens with: a JOSE
       # implementation sharing no code, language or author with the engine's. Its
       # test skips without it, and until this step it always did here.
@@ -112,9 +125,13 @@ jobs:
           pkgs=$(go list ./... | grep -v -e '/storetest$' -e '/ldaptest$' -e '/mdoctest$' -e '/rac/harness$' | paste -sd, -)
           go test -exec "$GITHUB_WORKSPACE/scripts/ci-package-db.sh" -timeout 45m -count=1 -coverpkg="$pkgs" -coverprofile="$RUNNER_TEMP/engine-cover.out" ./...
       - name: Coverage
+        id: measure
         run: |
           total=$(go tool cover -func="$RUNNER_TEMP/engine-cover.out" | awk '/^total:/ {print $NF}')
           echo "Engine statement coverage: $total"
+          value=$(printf '%s' "$total" | tr -d '[:space:]')
+          [[ "$value" =~ ^([0-9]{1,2}([.][0-9]+)?|100([.]0+)?)%$ ]] || { echo "Missing coverage percentage"; exit 1; }
+          echo "total=$value" >> "$GITHUB_OUTPUT"
           echo "Engine statement coverage: **$total**" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -128,6 +145,60 @@ jobs:
       # own fixtures.
       - name: Test (race detector)
         run: go test -exec "$GITHUB_WORKSPACE/scripts/ci-package-db.sh" -race -timeout 30m -count=1 ./internal/store/... ./internal/safedial/ ./internal/federation/ ./internal/rac/ ./internal/ratelimit/ ./internal/directory/
+
+  coverage:
+    needs: [engine, console]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Binary-ly/signari'
+    concurrency:
+      group: publish-coverage
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Publish statement coverage from the same revision
+        env:
+          ENGINE: ${{ needs.engine.outputs.coverage }}
+          CONSOLE: ${{ needs.console.outputs.coverage }}
+        run: |
+          set -euo pipefail
+          # A rerun of an old commit must never replace a newer report.
+          head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "Skipped a superseded revision"
+            exit 0
+          fi
+          for total in "$ENGINE" "$CONSOLE"; do
+            [[ "$total" =~ ^([0-9]{1,2}([.][0-9]+)?|100([.]0+)?)%$ ]] || exit 1
+          done
+          report=$(git ls-remote origin refs/heads/coverage)
+          if [[ -n "$report" ]]; then
+            git fetch --depth 1 origin refs/heads/coverage
+            git switch -c coverage FETCH_HEAD
+          else
+            git switch --orphan coverage
+          fi
+          run="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          {
+            echo '# Statement coverage'
+            echo
+            echo "| Engine | PHP console |"
+            echo "| --- | --- |"
+            echo "| $ENGINE | $CONSOLE |"
+            echo
+            echo "[Test run]($run) for [${GITHUB_SHA:0:8}](https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)"
+            echo
+            echo "These figures measure the statements reached by each suite. They do not measure branch coverage."
+          } > README.md
+          jq -n --arg sha "$GITHUB_SHA" --arg url "$run" --arg e "${ENGINE%\%}" --arg c "${CONSOLE%\%}" \
+            '{commit:$sha,run:$url,statement_percent:{engine:($e|tonumber),php_console:($c|tonumber)}}' > coverage.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- README.md coverage.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Record statement coverage for ${GITHUB_SHA:0:8}"
+          git push origin HEAD:refs/heads/coverage
 
   provider:
     runs-on: ubuntu-24.04
@@ -145,6 +216,8 @@ jobs:
       - run: go test ./...
 
   console:
+    outputs:
+      coverage: ${{ steps.measure.outputs.total }}
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -204,10 +277,14 @@ jobs:
           set -o pipefail
           php artisan test --coverage | tee "$RUNNER_TEMP/console-test.txt"
       - name: Coverage
+        id: measure
         working-directory: admin
         run: |
           total=$(grep -E '^ *Total:' "$RUNNER_TEMP/console-test.txt" | tail -1 | sed -E 's/^ *Total: *//')
           echo "Console statement coverage: $total"
+          value=$(printf '%s' "$total" | tr -d '[:space:]')
+          [[ "$value" =~ ^([0-9]{1,2}([.][0-9]+)?|100([.]0+)?)%$ ]] || { echo "Missing coverage percentage"; exit 1; }
+          echo "total=$value" >> "$GITHUB_OUTPUT"
           echo "Console statement coverage: **$total**" >> "$GITHUB_STEP_SUMMARY"
       # Laravel's code style (PSR-12 and Laravel's preset), as gofmt is the engine's.
       - name: Format
@@ -261,6 +338,16 @@ jobs:
       - name: Test
         working-directory: admin-go
         run: go test -race -count=1 ./...
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Require a second factor in the real console sign-in
+        timeout-minutes: 8
+        run: |
+          npm ci --ignore-scripts --prefix interop
+          python3 -B -m unittest discover -s tools/bench
+          bash interop/console-passkey.sh
 
   # The release gate's own tests, among them that release/v1.json names only CI jobs and
   # steps that exist, so renaming one fails here rather than on release day.
@@ -332,7 +419,7 @@ jobs:
         working-directory: engine
         run: |
           go build -o "$RUNNER_TEMP/signari-examples" ./cmd/signari
-          go test -count=1 -v -run '^TestDocumentedExamples$' ./internal/docsync -args -example-binary="$RUNNER_TEMP/signari-examples"
+          go test -count=1 -v -run '^Test(DocumentedExamples|FirstApplicationRunsWhatReadersSee|TheDocsFollowTheHouseStyle|EveryDocumentLinkResolvesForAReader|EveryEnvVarIsDocumented|NoCompetitorIsNamedInAPublishedFile|Comparison.*)$' ./internal/docsync -args -example-binary="$RUNNER_TEMP/signari-examples"
       # The configuration, flow and policy files the last release's docs show, each read
       # by this change as signari plan, flow test and policy test read them.
       - name: Files the last release documented are read

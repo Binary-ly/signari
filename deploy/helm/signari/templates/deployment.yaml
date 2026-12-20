@@ -47,6 +47,10 @@ spec:
               containerPort: {{ .Values.metrics.port }}
             {{- end }}
           env:
+            {{- if and (not .Values.tls.certSecretName) (not (hasKey (.Values.extraEnv | default dict) "SIGNARI_ALLOW_HTTP")) }}
+            - name: SIGNARI_ALLOW_HTTP
+              value: "1"
+            {{- end }}
             - name: SIGNARI_ISSUER
               value: {{ .Values.issuer | quote }}
             - name: SIGNARI_SHUTDOWN_DRAIN

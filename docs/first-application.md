@@ -92,7 +92,10 @@ Your browser does not know who issued it.
 
 Check that you started the example yourself and that the address is exactly
 `https://localhost:8099/readyz`. If your browser offers a temporary exception,
-limit it to that address. If it blocks the connection, leave the protection
+limit it to that address. Chrome can label the choice **Proceed to localhost (unsafe)**.
+If you use that choice for this local demo, use a disposable browser profile
+and delete it when you finish. Never install the demo certificate in your
+computer's trust store. If your browser blocks the connection, leave the protection
 in place. Use the [server installation](installation.md) with a trusted
 certificate instead.
 
@@ -328,13 +331,22 @@ command from step 1 and sign in with your existing account.
 
 ## If something goes wrong
 
-- **Docker reports exit code 1.** In `deploy`, run `docker compose logs demo-client`
-  and `docker compose logs engine`. If Docker cannot find `/demo/client.yaml`,
+- **Docker reports exit code 1.** In `deploy`, run `docker compose --profile first-run --profile demo ps -a`.
+  Find the first service that failed. If PostgreSQL stopped, run `docker compose logs postgres`.
+  Services waiting for it may have empty logs. For the engine or demo client,
+  use `docker compose logs engine` or `docker compose logs demo-client`.
+  If Docker cannot find `/demo/client.yaml`,
   [check which folders Docker can read](troubleshooting.md#docker-cannot-find-the-demo-files).
   The same problem can cause a database password error.
 - **The browser cannot connect or keeps showing `not_ready`.** Check the services in step 1
   and run `docker compose logs engine`. Return to [the readiness check](#2-accept-the-development-certificate)
   once the engine is listening.
+- **Express refuses the connection.** Run `docker compose logs demo-express`.
+  A container can start and then restart before the application accepts requests.
+  For a permission error, check that the application can read the files named in the error.
+- **A build cannot verify a certificate.** If your network uses a proxy, ask
+  your administrator for the trusted certificate bundle for container builds.
+  Keep certificate verification enabled.
 - **The invitation is missing.** If you already used it, use the account
   you created. Restarting with the same database keeps your account.
 - **The application shows a sign-in error.** Find the message in

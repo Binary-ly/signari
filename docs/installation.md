@@ -89,8 +89,7 @@ the service, and installs a certbot hook. After each renewal, the hook copies
 the new certificate and restarts the service. When you give files of your own,
 restart the service after you renew them.
 
-With `none`, setup writes no TLS setting. Signari serves plain HTTP until you add
-a certificate or a proxy.
+With `none`, use a loopback address such as `127.0.0.1:8080`. Only programs on this computer can reach it.
 
 A proxy on another machine cannot reach `127.0.0.1`. Give Signari an address that
 machine can reach with `-addr`, and name the proxy with `-trusted-proxies`:
@@ -101,6 +100,10 @@ signari setup -tls proxy -addr 10.0.0.4:8080 -trusted-proxies 10.0.0.5
 
 In this example, `10.0.0.4` is this server's private address and `10.0.0.5` is the
 proxy's. The installer passes `--addr` on to setup as well.
+For a remote proxy, choose `-tls proxy` explicitly. Setup then writes
+`SIGNARI_ALLOW_HTTP=1`. Restrict access to
+the private port to your proxy. Anyone who can read that connection can
+see the data it carries.
 
 ### What it does
 

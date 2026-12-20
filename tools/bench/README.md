@@ -50,6 +50,12 @@ cd tools/bench && go build .
 | `authzen` | one AuthZEN access evaluation |
 | `post-json` | a fixed JSON body, from the file `-post-body`, POSTed to `-post-url` with `-post-token` as a bearer token if given, answered `200`: a batch of authorization questions, for one, to any endpoint that takes a batch. Whether the answers are right is for the caller to check once beforehand; this times the asking |
 
+For discovery comparisons, supply `-discovery-version` with an exact release or commit
+and `-repeat 5`. This mode requires verified HTTPS and a warm-up. It checks the
+issuer and endpoint addresses before each round. The recording includes the
+version, warm-up and requested duration. See [Compare discovery support](../../docs/comparison.md)
+for the commands and the checks on the result.
+
 Each scenario runs a warm-up (`-warmup`, default 5 s), then a measured window
 (`-d`, default 20 s) with `-c` workers, each with its own cookie jar and
 connection. The output has the operation count, throughput, nearest-rank p50,

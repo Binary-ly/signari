@@ -19,6 +19,8 @@ shows what a binary is pinned to.
 > If Signari refuses to start after an upgrade, compare [the schema
 > versions](schema-versions.md) with [the upgrade order](upgrading.md#the-order).
 
+To check a published binary against its source, see [Rebuild a release](rebuilding.md).
+
 ## Building a pinned release
 
 Build a pinned binary, or a pinned image and a tag as well, and check what a

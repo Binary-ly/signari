@@ -193,3 +193,30 @@ func TestShellExamplePlaceholders(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The commands are maintained separately from the workflow. A pull request
+// can change a guide, but none of its text becomes executable input.
+func TestFirstApplicationRunsWhatReadersSee(t *testing.T) {
+	root := repoRoot(t)
+	page := readRaw(t, filepath.Join(root, "docs/first-application.md"))
+	job := readRaw(t, filepath.Join(root, ".github/workflows/quickstarts.yml"))
+	normal := func(s string) string {
+		return strings.Join(strings.Fields(strings.ReplaceAll(s, "\\\n", " ")), " ")
+	}
+	doc, ci := normal(page), normal(strings.ReplaceAll(job, "compose exec -T ", "compose exec "))
+	for _, part := range []string{
+		"docker compose --profile first-run --profile demo up -d demo",
+		"docker compose --profile first-run --profile demo ps -a",
+		"https://localhost:8099/readyz", "http://localhost:8097/login",
+		"docker compose exec engine /signari client create -client-id my-first-app -name \"My first application\" -redirect http://localhost:8090/callback",
+		"docker compose --profile first-run --profile demo up -d demo-express",
+		"http://localhost:8091/login", "docker compose --profile first-run --profile demo down",
+	} {
+		if !strings.Contains(doc+" ", part+" ") && !strings.Contains(doc, "("+part+")") {
+			t.Errorf("missing tutorial step %q", part)
+		}
+		if !strings.Contains(ci+" ", part+" ") && !strings.Contains(ci, part+")") {
+			t.Errorf("missing live check for %q", part)
+		}
+	}
+}

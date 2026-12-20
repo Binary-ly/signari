@@ -20,7 +20,41 @@ testing](../deploy/conformance/README.md).
 The artifact run took place on 3 November 2026 and the sign-out run on
 13 November 2026. For artifact resolution, configure the provider to sign
 with RSA and SHA-256 and use SHA-256 for the digest. The initial request
-used SHA-1 and Signari refused it.
+used SHA-1 and Signari refused it. Shibboleth validated the response and the
+assertion signatures after the change. For sign-out, the test registered
+the application's metadata, ended the active session and checked the same
+browser against the protected page. These runs predate the first release.
+The exact engine revisions were not recorded.
+
+## Recorded client checks
+
+On 20 December 2026, we checked two external clients against
+[Signari revision 24e2db1d](https://github.com/Binary-ly/signari/commit/24e2db1dcb17d6e7b76bbf67515591aa19d9103b)
+on Ubuntu 24.04. The [client test log](https://github.com/Binary-ly/signari/actions/runs/50624467623/job/156209210277)
+records the package versions and the results. Both tests finished before a later push cancelled the full job.
+
+| Client | What worked | What was refused |
+|---|---|---|
+| OpenLDAP 2.6.10 | A correct bind, paged searches, filters and group membership | An incorrect password and an anonymous directory search |
+| FreeRADIUS radclient 3.2.5 | The outpost returned `Access-Accept` for the correct password | The outpost returned `Access-Reject` for the wrong password |
+
+Both clients spoke to actual Signari listeners on the test machine.
+The [directory](../engine/internal/ldapd/openldap_interop_test.go) used test entries.
+The [outpost](../engine/internal/outpost/radius_test.go) used a test service to check passwords.
+A network appliance, a Windows client and a production directory still need separate runs.
+
+## Account provisioning and console access
+
+The [20 December browser and provisioning run](https://github.com/Binary-ly/signari/actions/runs/50627289059/job/156218061999)
+used Signari revision `284a62a4`, PostgreSQL 17 and the Laravel Go v0.4.0 console.
+Chrome used a virtual authenticator. A password alone left the owner on the sign-in page.
+After signing out and signing in with a passkey, the owner could open the `Users` screen.
+
+The [provisioning check](../interop/scim-examples.py) sent the documented account changes
+to the running engine. It read each result back. All five deactivations worked.
+Each of the three group removal examples kept the other member.
+An invalid change left the account active. This run used a test client.
+Live directory checks remain open.
 
 ## Checks you can repeat
 
@@ -29,7 +63,14 @@ used SHA-1 and Signari refused it.
 | SAML | [Fetching a response by artifact](../engine/internal/httpapi/samlartifact_test.go) and [sign-out by artifact](../engine/internal/httpapi/samlartifactlogout_test.go) | Repeat the exchange with your application's metadata and signing keys. |
 | LDAP | [Search through an outpost](../engine/internal/httpapi/outpostsearch_test.go) | Verify group lookup and paging with your directory clients. |
 | [Remote Authentication Dial-In User Service (RADIUS)](radius.md) | [An outpost answering a test client over UDP](../engine/internal/outpost/radius_test.go) | Confirm access and refusal on a network device and test a Windows sign-in. |
-| [System for Cross-domain Identity Management (SCIM)](scim-source.md) | [Changes to accounts](../engine/internal/scim/patch_test.go) and [protection of privileged accounts](../engine/internal/httpapi/scimprivileged_test.go) | Verify creation, group changes and deactivation against live Microsoft Entra and Google Workspace organisations. |
+| [System for Cross-domain Identity Management (SCIM)](scim-source.md) | [Changes to accounts](../engine/internal/scim/patch_test.go) and [protection of privileged accounts](../engine/internal/httpapi/scimprivileged_test.go) | Verify provisioning from a live Microsoft Entra directory. Check [directory sync](directory-sync.md) separately for Microsoft Entra and Google Workspace. |
+
+## Record a deployment
+
+Use a dedicated test organisation. Start with two ordinary test accounts in one group.
+Create both accounts, remove one from the group and check that the other remains.
+Deactivate an account and confirm it can no longer sign in. Check that the directory
+cannot change an administrator account. Use the directory preview before applying changes.
 
 Record the versions on both sides, the settings that affected the result and
 the date. Include a refusal as well as a successful exchange. Remove personal

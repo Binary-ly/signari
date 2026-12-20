@@ -14,6 +14,8 @@
 
 <a href="https://openid.net/certification/"><img src="https://openid.net/wordpress-content/uploads/2016/05/oid-l-certification-mark-l-cmyk-150dpi-90mm.jpg" width="126" alt="OpenID Certified by Binary for Signari v0.5.1 (OpenID Connect) and v0.3.0 (FAPI 2.0)"></a>
 
+[Latest test coverage](https://github.com/Binary-ly/signari/tree/coverage) · [Rebuild a release](https://signari.dev/docs/rebuilding)
+
 Signari is an identity provider you run yourself. It checks who is signing in
 so your applications can share one account per person. You run one program
 and a PostgreSQL database. The web console is optional.

@@ -49,7 +49,7 @@ const serveRootKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 // serveVars is every setting serve reads that a test here might otherwise
 // inherit from the environment the suite runs in.
 var serveVars = []string{
-	"SIGNARI_DSN", "SIGNARI_ADDR", "SIGNARI_ISSUER", "SIGNARI_ADDITIONAL_ISSUERS",
+	"SIGNARI_DSN", "SIGNARI_ADDR", "SIGNARI_ALLOW_HTTP", "SIGNARI_ISSUER", "SIGNARI_ADDITIONAL_ISSUERS",
 	"SIGNARI_ROOT_KEY", "SIGNARI_ROOT_KEY_FILE", "SIGNARI_ROOT_KEY_REF", "SIGNARI_ACCEPTED_ROOT_KEY",
 	"SIGNARI_ACCEPTED_ROOT_KEY_FILE", "SIGNARI_PKCS11_MODULE", "SIGNARI_VAULT_ADDR",
 	"SIGNARI_TLS_CERT", "SIGNARI_TLS_KEY", "SIGNARI_TLS_CLIENT_CA", "SIGNARI_TLS_ECH_KEYS",
@@ -845,6 +845,8 @@ func TestServeRefusesEachMisconfigurationBeforeItServes(t *testing.T) {
 			nil, []string{"RADIUS listener:"}},
 		{"Encrypted Client Hello with no certificate", map[string]string{"SIGNARI_TLS_ECH_KEYS": "/nonexistent/ech.pem"},
 			nil, []string{"SIGNARI_TLS_ECH_KEYS is set and the listener has no -tls-cert"}},
+		{"non-local plaintext listener", nil, []string{"-addr", ":0"}, []string{"refusing plain HTTP", "SIGNARI_ALLOW_HTTP=1"}},
+		{"half of TLS is never plaintext", map[string]string{"SIGNARI_ALLOW_HTTP": "1"}, []string{"-tls-cert", "unused.pem"}, []string{"both -tls-cert and -tls-key"}},
 		{"the public port already taken", nil, []string{"-addr", busy.Addr().String()},
 			[]string{"HTTP listener:"}},
 	} {

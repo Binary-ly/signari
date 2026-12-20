@@ -100,7 +100,8 @@ signari setup -tls proxy -addr 10.0.0.4:8080 -trusted-proxies 10.0.0.5
 
 In this example, `10.0.0.4` is this server's private address and `10.0.0.5` is the
 proxy's. The installer passes `--addr` on to setup as well.
-For a remote proxy, setup writes `SIGNARI_ALLOW_HTTP=1`. Restrict access to
+For a remote proxy, choose `-tls proxy` explicitly. Setup then writes
+`SIGNARI_ALLOW_HTTP=1`. Restrict access to
 the private port to your proxy. Anyone who can read that connection can
 see the data it carries.
 

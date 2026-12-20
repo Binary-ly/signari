@@ -111,11 +111,22 @@ async function main() {
     const ws = new WebSocket(wsURL, { maxPayload: 256 * 1024 * 1024 });
     await new Promise((res, rej) => { ws.once("open", res); ws.once("error", rej); });
     const cdp = new CDP(ws);
+    // Record only fixture paths and response codes, never redirect queries,
+    // cookies, headers, user names, credential identifiers or bodies.
+    if (CONSOLE) ws.on("message", raw => {
+      const {method, params} = JSON.parse(raw);
+      if (method !== "Network.requestWillBeSent" || params.type !== "Document") return;
+      const url = new URL(params.request.url);
+      if (url.origin === BASE || url.origin === CONSOLE) {
+        console.log("Document", params.redirectResponse?.status || "-", url.pathname);
+      }
+    });
 
     const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
     const S = (m, p) => cdp.send(m, p, sessionId);
 
+    if (CONSOLE) await S("Network.enable");
     await S("Page.enable");
     await S("Runtime.enable");
 
@@ -151,23 +162,39 @@ async function main() {
     // Verify the same protected screen before and after the real OIDC flow.
     // Never log the redirect query, which can contain a code or state.
     const consoleAccess = async (expected) => {
-      await goto(CONSOLE + "/signari/redirect");
+      // Start from the console itself, as a person does. This establishes
+      // the console session before the browser leaves for the issuer.
+      await goto(CONSOLE + "/sign-in");
+      const started = await evalJS(`(() => {
+        const link = document.querySelector('a[href="/signari/redirect"]');
+        if (!link) return false;
+        link.click();
+        return true;
+      })()`);
+      if (!started) throw new Error("Console did not offer Signari sign-in");
       const view = () => evalJS(`({
         origin: location.origin, path: location.pathname,
         signOut: !!document.querySelector('form[action$="/sign-out"]'),
         signIn: !!document.querySelector('[href$="/signari/redirect"]'),
         challenge: !!document.querySelector('input[name="code"],input[name="username"]'),
+        error: document.querySelector('[role=alert]')?.textContent?.trim() || "",
         person: document.body.innerText.includes(${JSON.stringify(EMAIL)})
       })`);
       let page;
       for (let i = 0; i < 40; i++) {
         try { page = await view(); } catch { page = null; }
-        if (page && ((page.origin === CONSOLE && (page.signOut || page.path === "/sign-in" || page.signIn))
+        if (page && ((page.origin === CONSOLE && (page.signOut || page.error))
             || (!expected && page.origin === BASE && page.challenge))) break;
         await sleep(250);
       }
       if (!page) throw new Error("No response to console sign-in");
-      console.log("Console sign-in returned", page.origin, page.path);
+      const outcome = ["Signari did not sign you in", "Signari did not sign a person in", "Signari cannot be reached", "Signari refused the sign-in",
+        "You hold no administrative role", "That sign-in was not started here", "Your Signari sign-in has ended"]
+        .find(prefix => page.error.startsWith(prefix));
+      console.log("Console sign-in returned", page.origin, page.path, outcome || (page.error ? "other error" : ""));
+      if (page.origin === CONSOLE && !expected && (!outcome || !["Signari did not sign you in", "Signari did not sign a person in", "Signari refused the sign-in"].includes(outcome))) {
+        throw new Error("A broken redirect or a service failure cannot prove second-factor enforcement");
+      }
       if (expected && !(page.origin === CONSOLE && page.signOut)) throw new Error("Console rejected the passkey session");
       if (!expected && !(page.origin === BASE && page.challenge ||
           page.origin === CONSOLE && !page.signOut && (page.signIn || page.path === "/sign-in"))) {
@@ -247,12 +274,15 @@ async function main() {
       await sleep(400);
       try { signedInByPasskey = await isSignedIn(evalJS); } catch { /* mid-reload */ }
     }
-    check("usernameless passkey sign-in (conditional UI)", signedInByPasskey);
+    if (!signedInByPasskey) throw new Error("A fresh engine passkey session was not established");
+    check("usernameless passkey sign-in (conditional UI)", true);
 
     const after = await S("WebAuthn.getCredentials", { authenticatorId });
     check("authenticator signed a fresh assertion", after.credentials.some(c =>
       c.credentialId === creds.credentials[0].credentialId && c.signCount > creds.credentials[0].signCount));
-    if (CONSOLE) await consoleAccess(true);
+    if (CONSOLE) {
+      await consoleAccess(true);
+    }
     await S("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
     ws.close();
   } finally {

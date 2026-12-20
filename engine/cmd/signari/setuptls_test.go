@@ -150,6 +150,18 @@ func TestTheTLSQuestionFollowsWhatIsHere(t *testing.T) {
 		t.Errorf("-tls with an http:// address: %v", err)
 	}
 
+	remote := setupFlags{issuer: "https://login.example.com", addr: "10.0.0.4:8080"}
+	if _, err := answer(remote, h, prior); exitCode(err) != 2 || !strings.Contains(err.Error(), "-tls proxy") {
+		t.Fatalf("implicit remote proxy accepted or wrong error: %v", err)
+	}
+	remote.tls = tlsProxy
+	if a := must(remote, h); a.tls != tlsProxy || a.addr != remote.addr {
+		t.Fatal("explicit remote proxy was not kept")
+	}
+	remote.tls = tlsNone
+	if _, err := answer(remote, h, prior); exitCode(err) != 2 {
+		t.Fatal("plain remote HTTP accepted without a proxy")
+	}
 	https := setupFlags{issuer: "https://login.example.com"}
 	a := must(https, h)
 	if env := a.tlsEnv(); a.tls != tlsProxy || a.addr != "127.0.0.1:8080" ||

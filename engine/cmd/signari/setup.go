@@ -452,9 +452,11 @@ func resolveAnswers(f setupFlags, h setupHost, prior envFile, ask prompter, allo
 	if a.from["addr"] == "default" {
 		a.addr = setupDefault("addr", h, a)
 	}
-	if a.tls == tlsNone && prior.values["SIGNARI_ALLOW_HTTP"] != "1" {
-		if _, err := publicListener(a.addr, "", "", ""); err != nil {
-			return a, nil, usageError{fmt.Errorf("setup with -tls none requires a loopback address: %w", err)}
+	// A detected web server or a suggested default is not permission to
+	// expose an HTTP port. The operator has to choose the proxy explicitly.
+	if a.tls != tlsFiles && prior.values["SIGNARI_ALLOW_HTTP"] != "1" {
+		if _, err := publicListener(a.addr, "", "", ""); err != nil && (a.tls != tlsProxy || a.from["tls"] == "default") {
+			return a, nil, usageError{fmt.Errorf("choose -tls proxy explicitly for a remote proxy, or use a loopback address: %w", err)}
 		}
 	}
 	return a, missing, nil

@@ -69,6 +69,13 @@ failed=0
 SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
   env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 110 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1
 
+if [[ $failed == 1 ]]; then
+  # No identifiers or tokens. Confirm whether the engine recorded a second
+  # factor on an active session before investigating the console callback.
+  psql -X -qAt -v ON_ERROR_STOP=1 "$db" -c \
+    "SELECT 'Live test sessions with MFA: ' || count(*) FROM core.sessions WHERE 'mfa' = ANY(amr) AND revoked_at IS NULL AND not_after > now()"
+fi
+
 # Reuse the disposable engine with its own source and ordinary test users.
 "$work/signari" scim-source add -org "$org" -slug docs -name "Guide checks" |
   awk '$1=="bearer" && $2=="token" {print $4}' | python3 interop/scim-examples.py || failed=1

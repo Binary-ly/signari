@@ -45,10 +45,10 @@ A network appliance, a Windows client and a production directory still need sepa
 
 ## Account provisioning and console access
 
-The [20 December browser and provisioning run](https://github.com/Binary-ly/signari/actions/runs/50626913806/job/156216889515)
-used Signari revision `3972ce93`, PostgreSQL 17 and the Laravel Go v0.4.0 console.
+The [20 December browser and provisioning run](https://github.com/Binary-ly/signari/actions/runs/50627289059/job/156218061999)
+used Signari revision `284a62a4`, PostgreSQL 17 and the Laravel Go v0.4.0 console.
 Chrome used a virtual authenticator. A password alone left the owner on the sign-in page.
-After signing out and signing in with a passkey, the owner could read the Users screen.
+After signing out and signing in with a passkey, the owner could open the `Users` screen.
 
 The [provisioning check](../interop/scim-examples.py) sent the documented account changes
 to the running engine. It read each result back. All five deactivations worked.

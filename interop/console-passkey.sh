@@ -34,6 +34,7 @@ person=owner@example.test
 cli() { "$work/signari" "$@" >/dev/null; }
 cli migrate up
 cli instance create -issuer "$SIGNARI_ISSUER" -name "Browser test"
+cli instance webauthn -issuer "$SIGNARI_ISSUER" -rp-id localhost -name "Browser test"
 org=$(PGOPTIONS='-c role=signari_maintenance' psql -X -qAt -v ON_ERROR_STOP=1 "$db" -c \
   "INSERT INTO core.organizations (instance_id, slug, display_name) SELECT id, 'browser', 'Browser' FROM core.instances RETURNING id")
 cli user create -org "$org" -email "$person" -password "$SIGNARI_TEST_PASSWORD"
@@ -49,6 +50,7 @@ cli client set-first-party -client-id console
   -tls-cert deploy/tls/engine.crt -tls-key deploy/tls/engine.key >"$work/engine.log" 2>&1 &
 engine_pid=$!
 wait_for "$SIGNARI_ISSUER/readyz"
+
 (
   unset SIGNARI_DSN SIGNARI_ROOT_KEY CONSOLE_MAINTENANCE_URL SIGNARI_TEST_PASSWORD
   export APP_ENV=local APP_URL=http://localhost:8000 SERVER_HOST=127.0.0.1 SERVER_PORT=8000 SESSION_SECURE_COOKIE=false
@@ -63,6 +65,17 @@ console_pid=$!
 wait_for http://localhost:8000/up
 # Trust only the local test leaf for this disposable browser profile.
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
-unset SIGNARI_ROOT_KEY SIGNARI_DSN CONSOLE_MAINTENANCE_URL DATABASE_URL
 SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
-  timeout 110 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person"
+  env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 110 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person"
+
+# Reuse the disposable engine with its own source and ordinary test users.
+"$work/signari" scim-source add -org "$org" -slug docs -name "Guide checks" |
+  awk '$1=="bearer" && $2=="token" {print $4}' | python3 interop/scim-examples.py
+# A short run verifies the measurement procedure, not a performance ranking.
+echo "Development revision $GITHUB_SHA on $(uname -sm), $(nproc) logical CPUs"
+awk '/^MemTotal:/{print}' /proc/meminfo
+go -C tools/bench build -o "$work/bench" .
+SSL_CERT_FILE="$PWD/deploy/tls/ca.crt" "$work/bench" run -issuer "$SIGNARI_ISSUER" \
+  -discovery-version "$GITHUB_SHA" -c 2 -warmup 1s -d 2s -repeat 5 discovery > "$work/discovery.jsonl"
+python3 tools/bench/check_discovery.py "$work/discovery.jsonl" "$GITHUB_SHA"
+cat "$work/discovery.jsonl"

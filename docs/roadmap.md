@@ -22,6 +22,12 @@ applies to the version shown.
 
 ## What Signari intends to do
 
+### Compare identity providers
+
+Start with [Compare discovery support](comparison.md). Each implementation has a version and a link to its source or tests.
+The next steps are to cover more features, run the same workloads on the same machine,
+explain performance gaps and repeat the checks every quarter.
+
 ### Certification and outside checks
 
 - **Remaining OpenID profiles.** The [v1 release criteria](../release/v1.json)
@@ -59,8 +65,8 @@ These cases still need a real deployment:
 
 - Remote desktop to Windows, and to any host that requires Network Level
   Authentication. So far it has been tried only against xrdp.
-- Directory sync and provisioning against live Google Workspace and Microsoft Entra
-  directories. So far they are tested against stand-in servers.
+- Directory sync against live Google Workspace and Microsoft Entra directories.
+  Automatic provisioning from Microsoft Entra also needs a live run.
 - A Windows network sign-in using Protected Extensible Authentication Protocol
   (PEAP). So far it is tested against a peer written for the test.
 

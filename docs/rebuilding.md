@@ -49,3 +49,4 @@ If the files differ, keep both files in the evidence directory printed at startu
 Record the date, system, Go version, release tag, full commit, command and both digests.
 Share a link to your own build log after removing account details and credentials.
 An independent check comes from someone outside the release process who built the binary in their own environment.
+The [project rehearsal](https://github.com/Binary-ly/signari/actions/runs/50625076757/job/156211123356) shows what a matching run looks like.

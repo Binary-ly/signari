@@ -29,6 +29,7 @@ type scenario struct {
 
 // discovery is the part of the provider's metadata the scenarios read.
 type discovery struct {
+	Issuer                string `json:"issuer"`
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	UserinfoEndpoint      string `json:"userinfo_endpoint"`
@@ -68,6 +69,11 @@ func newEnv(ctx context.Context, c *config, needsDiscovery bool) (*env, error) {
 	}
 	if err := json.Unmarshal(body, &e.md); err != nil {
 		return nil, fmt.Errorf("discovery is not JSON: %w", err)
+	}
+	if c.DiscoveryVersion != "" {
+		if err := checkDiscovery(c.Issuer, e.md); err != nil {
+			return nil, err
+		}
 	}
 	return e, nil
 }

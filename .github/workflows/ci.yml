@@ -346,6 +346,7 @@ jobs:
         timeout-minutes: 8
         run: |
           npm ci --ignore-scripts --prefix interop
+          python3 -B -m unittest discover -s tools/bench
           bash interop/console-passkey.sh
 
   # The release gate's own tests, among them that release/v1.json names only CI jobs and
@@ -418,7 +419,7 @@ jobs:
         working-directory: engine
         run: |
           go build -o "$RUNNER_TEMP/signari-examples" ./cmd/signari
-          go test -count=1 -v -run '^TestDocumentedExamples$' ./internal/docsync -args -example-binary="$RUNNER_TEMP/signari-examples"
+          go test -count=1 -v -run '^Test(DocumentedExamples|FirstApplicationRunsWhatReadersSee|TheDocsFollowTheHouseStyle|EveryDocumentLinkResolvesForAReader|EveryEnvVarIsDocumented|NoCompetitorIsNamedInAPublishedFile|Comparison.*)$' ./internal/docsync -args -example-binary="$RUNNER_TEMP/signari-examples"
       # The configuration, flow and policy files the last release's docs show, each read
       # by this change as signari plan, flow test and policy test read them.
       - name: Files the last release documented are read

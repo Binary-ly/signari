@@ -87,9 +87,9 @@ jobs:
           docker compose --profile first-run --profile demo ps -a
           curl --retry 20 --retry-delay 2 --retry-connrefused --max-time 10 --fail --silent --show-error \
             --cacert tls/ca.crt https://localhost:8099/readyz | jq -e '.status == "ready"'
-          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS -o /dev/null http://localhost:8097/
+          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS -o /dev/null http://localhost:8097/login
           docker compose --profile first-run --profile demo up -d demo-express
-          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS -o /dev/null http://localhost:8091/
+          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS -o /dev/null http://localhost:8091/login
           docker compose --profile first-run --profile demo up -d
 
       # Each quickstart reads the engine's discovery document as it starts, and those

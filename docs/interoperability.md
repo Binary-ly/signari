@@ -22,6 +22,23 @@ The artifact run took place on 3 November 2026 and the sign-out run on
 with RSA and SHA-256 and use SHA-256 for the digest. The initial request
 used SHA-1 and Signari refused it.
 
+## Recorded client checks
+
+On 20 December 2026, we checked two external clients against
+[Signari revision 24e2db1d](https://github.com/Binary-ly/signari/commit/24e2db1dcb17d6e7b76bbf67515591aa19d9103b)
+on Ubuntu 24.04. The [client test log](https://github.com/Binary-ly/signari/actions/runs/50624467623/job/156209210277)
+records the package versions and the results. Both tests finished before a later push cancelled the full job.
+
+| Client | What worked | What was refused |
+|---|---|---|
+| OpenLDAP 2.6.10 | A correct bind, paged searches, filters and group membership | An incorrect password and an anonymous directory search |
+| FreeRADIUS radclient 3.2.5 | The outpost returned `Access-Accept` for the correct password | The outpost returned `Access-Reject` for the wrong password |
+
+Both clients spoke to actual Signari listeners on the test machine.
+The [directory](../engine/internal/ldapd/openldap_interop_test.go) used test entries.
+The [outpost](../engine/internal/outpost/radius_test.go) used a test service to check passwords.
+A network appliance, a Windows client and a production directory still need separate runs.
+
 ## Checks you can repeat
 
 | Protocol | Evidence in the test suite | What remains to check |
@@ -29,7 +46,14 @@ used SHA-1 and Signari refused it.
 | SAML | [Fetching a response by artifact](../engine/internal/httpapi/samlartifact_test.go) and [sign-out by artifact](../engine/internal/httpapi/samlartifactlogout_test.go) | Repeat the exchange with your application's metadata and signing keys. |
 | LDAP | [Search through an outpost](../engine/internal/httpapi/outpostsearch_test.go) | Verify group lookup and paging with your directory clients. |
 | [Remote Authentication Dial-In User Service (RADIUS)](radius.md) | [An outpost answering a test client over UDP](../engine/internal/outpost/radius_test.go) | Confirm access and refusal on a network device and test a Windows sign-in. |
-| [System for Cross-domain Identity Management (SCIM)](scim-source.md) | [Changes to accounts](../engine/internal/scim/patch_test.go) and [protection of privileged accounts](../engine/internal/httpapi/scimprivileged_test.go) | Verify creation, group changes and deactivation against live Microsoft Entra and Google Workspace organisations. |
+| [System for Cross-domain Identity Management (SCIM)](scim-source.md) | [Changes to accounts](../engine/internal/scim/patch_test.go) and [protection of privileged accounts](../engine/internal/httpapi/scimprivileged_test.go) | Verify provisioning from a live Microsoft Entra tenant. Check [directory sync](directory-sync.md) separately for Microsoft Entra and Google Workspace. |
+
+## Record a deployment
+
+Use a dedicated test organisation. Start with two ordinary test accounts in one group.
+Create both accounts, remove one from the group and check that the other remains.
+Deactivate an account and confirm it can no longer sign in. Check that the directory
+cannot change an administrator account. Use the directory preview before applying changes.
 
 Record the versions on both sides, the settings that affected the result and
 the date. Include a refusal as well as a successful exchange. Remove personal

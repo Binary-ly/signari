@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// No competitive comparison may reach a file that gets published.
+// Only the versioned comparison guide may name products for comparison.
 //
 // Studying other implementations is how several real defects here were found and
 // is not in question. What must not happen is the *result* of that study landing
@@ -128,7 +128,7 @@ func TestNoCompetitorIsNamedInAPublishedFile(t *testing.T) {
 				// page later is still caught.
 				continue
 			}
-			if m := competitor.FindString(line); m != "" {
+			if m := competitor.FindString(line); m != "" && !comparisonPage(rel) {
 				found = append(found, rel+":"+itoa(i+1)+"  "+m+"  |  "+strings.TrimSpace(line))
 				continue
 			}
@@ -170,6 +170,20 @@ func publishedFiles(t *testing.T, root string) []string {
 		t.Fatalf("git listed only %d files to publish, so the scan would see almost nothing", len(files))
 	}
 	return files
+}
+
+// Match exactly. The advisory scan also applies to this page.
+func comparisonPage(rel string) bool { return rel == "docs/comparison.md" }
+
+func TestComparisonExceptionIsOneExactPath(t *testing.T) {
+	if !comparisonPage("docs/comparison.md") {
+		t.Fatal("comparison page blocked")
+	}
+	for _, p := range []string{"docs/comparison.md.bak", "docs/comparison.md/other.md", "docs/comparison-other.md", "docs/roadmap.md", "engine/cmd/signari/main.go", "engine/internal/httpapi/server.go"} {
+		if comparisonPage(p) {
+			t.Errorf("allowed comparison at %s", p)
+		}
+	}
 }
 
 func hasAnyPrefix(s string, prefixes []string) bool {

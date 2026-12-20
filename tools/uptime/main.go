@@ -29,6 +29,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -46,11 +47,14 @@ const (
 	notProbed = 30 * time.Minute
 	// ninetyDays is the claim's span: G4.4 in release/v1.json.
 	ninetyDays = 90 * 24 * time.Hour
+	// Alert once on the third timeout, even if the outage continues.
+	timeoutThreshold = 3
 )
 
 func main() {
 	issuer := flag.String("issuer", "", "the deployment's issuer")
 	record := flag.String("record", "", "the record's directory")
+	report := flag.String("runner-report", "", "optional encrypted runner diagnostic for a failed probe")
 	flag.Parse()
 	if *issuer == "" || *record == "" {
 		fmt.Fprintln(os.Stderr, "usage: uptime -issuer https://login.example.com -record DIR")
@@ -65,6 +69,14 @@ func main() {
 	if err := keep(*record, *issuer, p); err != nil {
 		fmt.Fprintln(os.Stderr, "keeping the probe:", err)
 		os.Exit(1)
+	}
+	// Diagnostics must never replace the observation or prevent its publication.
+	if !p.OK && *report != "" {
+		client := probeClient()
+		client.Timeout = 4 * time.Second
+		if err := writeRunnerReport(client, *report, p.At); err != nil {
+			fmt.Fprintln(os.Stderr, "runner diagnostic unavailable:", err)
+		}
 	}
 }
 
@@ -161,7 +173,12 @@ func send(hc *http.Client, req *http.Request) (*http.Response, error) {
 	}
 	resp, err := hc.Do(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", phase.Load(), err)
+		where := phase.Load().(string)
+		var networkError net.Error
+		if where == "TCP connect" && errors.As(err, &networkError) && networkError.Timeout() {
+			where = "TCP connect timeout"
+		}
+		return nil, fmt.Errorf("%s: %w", where, err)
 	}
 	return resp, nil
 }
@@ -285,6 +302,8 @@ type Summary struct {
 	LastOK          bool       `json:"last_ok"`
 	LastStep        string     `json:"last_step,omitempty"`
 	LastDetail      string     `json:"last_detail,omitempty"`
+	ConnectTimeouts int        `json:"consecutive_connect_timeouts"`
+	Alert           bool       `json:"alert"`
 	Days            int        `json:"days"`
 	ObservedSeconds int64      `json:"observed_seconds"`
 	NinetyDays      bool       `json:"ninety_days"`
@@ -312,6 +331,20 @@ type Gap struct {
 	To   time.Time `json:"to"`
 }
 
+func (p Probe) connectTimeout() bool {
+	if p.OK {
+		return false
+	}
+	if strings.HasPrefix(p.Detail, "TCP connect timeout:") {
+		return true
+	}
+	// Before the explicit timeout label the CSV included only the phase
+	// and Go's error. Keep a streak across the upgrade without changing rows.
+	detail, ok := strings.CutPrefix(p.Detail, "TCP connect: ")
+	return ok && (detail == "timeout" || strings.Contains(detail, "context deadline exceeded") ||
+		strings.HasSuffix(detail, "i/o timeout") || strings.HasSuffix(detail, "connection timed out"))
+}
+
 func summarise(issuer string, probes []Probe) Summary {
 	s := Summary{Issuer: issuer, Incidents: []Incident{}, NotProbed: []Gap{}}
 	if len(probes) == 0 {
@@ -335,6 +368,7 @@ func summarise(issuer string, probes []Probe) Summary {
 			if gap := p.At.Sub(prev); gap <= notProbed {
 				observed += gap
 			} else {
+				s.ConnectTimeouts = 0
 				if open != nil {
 					open.Interrupted = true
 					open.Minutes = int(prev.Sub(open.Start).Round(time.Minute) / time.Minute)
@@ -343,6 +377,11 @@ func summarise(issuer string, probes []Probe) Summary {
 				}
 				s.NotProbed = append(s.NotProbed, Gap{From: prev, To: p.At})
 			}
+		}
+		if p.connectTimeout() {
+			s.ConnectTimeouts++
+		} else {
+			s.ConnectTimeouts = 0
 		}
 		if !p.OK {
 			s.Failed++
@@ -365,6 +404,7 @@ func summarise(issuer string, probes []Probe) Summary {
 		s.Incidents = append(s.Incidents, *open)
 	}
 	s.ObservedSeconds = int64(observed / time.Second)
+	s.Alert = !s.LastOK && (s.ConnectTimeouts == 0 || s.ConnectTimeouts == timeoutThreshold)
 	s.NinetyDays = observed >= ninetyDays
 	s.UptimePercent = float64(int(float64(s.Probes-s.Failed)/float64(s.Probes)*100000)) / 1000
 	return s

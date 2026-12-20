@@ -39,7 +39,15 @@ jobs:
           go-version-file: engine/go.mod
           cache: false
       - name: Probe the public deployment
-        run: go -C tools/uptime run . -issuer https://conformance.signari.dev -record "$GITHUB_WORKSPACE/record"
+        id: sample
+        env:
+          UPTIME_REPORT_PUBLIC_KEY: ${{ vars.UPTIME_REPORT_PUBLIC_KEY }}
+        run: |
+          go -C tools/uptime run . -issuer https://conformance.signari.dev \
+            -record "$GITHUB_WORKSPACE/record" -runner-report "$RUNNER_TEMP/runner-ip.enc"
+          if test -s "$RUNNER_TEMP/runner-ip.enc"; then
+            echo "report=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Keep the probe on the uptime branch
         working-directory: record
         run: |
@@ -53,26 +61,44 @@ jobs:
           done
           exit 1
 
-      # Fail only after the sample is durable. The workflow status must distinguish
-      # a successful write from a healthy deployment.
+      # The repository is public. Upload only the encrypted file, including
+      # on the first two timeouts. A missing diagnostic must not change alerts.
+      - name: Retain the encrypted runner address
+        if: steps.sample.outputs.report == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runner-ip-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runner-ip.enc
+          retention-days: 14
+          if-no-files-found: error
+
+      # The record is authoritative. The job conclusion controls notifications.
       - name: Check the recorded result
         working-directory: record
         run: |
-          jq '{last, last_ok, last_step, last_detail, observed_seconds, probes, failed, gaps: (.not_probed | length)}' summary.json |
+          jq '{last, last_ok, last_step, last_detail, consecutive_connect_timeouts, alert, observed_seconds, probes, failed, gaps: (.not_probed | length)}' summary.json |
             sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
           if jq -e '.not_probed[-1].to == .last' summary.json >/dev/null; then
             echo "::warning::No probe in over 30 minutes. Check the external timer."
           fi
-          if ! jq -e '.last_ok == true' summary.json >/dev/null; then
-            if jq -e '.last_step == "discovery" and (.last_detail | startswith("TCP connect:"))' summary.json >/dev/null; then
-              echo "::error title=Public sign-in connectivity::The runner could not establish a TCP connection to conformance.signari.dev. Check runner region and network reachability."
-              # A second HTTP client on this runner helps distinguish a persistent
-              # connection failure from a transient one. Never replace the sample.
-              curl --silent --show-error --max-time 15 --output /dev/null \
-                --write-out 'Diagnostic GET: HTTP %{http_code}, DNS %{time_namelookup}s, TCP %{time_connect}s, TLS %{time_appconnect}s, first byte %{time_starttransfer}s\n' \
-                https://conformance.signari.dev/.well-known/openid-configuration >> "$GITHUB_STEP_SUMMARY" || true
-            else
-              echo "::error title=Public sign-in monitor::The public sign-in probe failed. See the job summary for the failing step."
-            fi
-            exit 1
+          if jq -e '.last_ok == true' summary.json >/dev/null; then
+            exit 0
           fi
+          if ! test -s "$RUNNER_TEMP/runner-ip.enc"; then
+            echo "Runner IP unavailable. See the probe log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if jq -e '.consecutive_connect_timeouts > 0' summary.json >/dev/null; then
+            # Never count the diagnostic retry as a second sample.
+            curl --silent --show-error --max-time 15 --output /dev/null \
+              --write-out 'Diagnostic GET: HTTP %{http_code}, DNS %{time_namelookup}s, TCP %{time_connect}s, TLS %{time_appconnect}s, first byte %{time_starttransfer}s\n' \
+              https://conformance.signari.dev/.well-known/openid-configuration >> "$GITHUB_STEP_SUMMARY" || true
+            if jq -e '.alert == false' summary.json >/dev/null; then
+              echo "Timeout recorded. Only the third consecutive timeout triggers an alert." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error title=Public sign-in connectivity::Three consecutive TCP connection timeouts. Check the encrypted runner reports."
+          else
+            echo "::error title=Public sign-in monitor::The public sign-in probe failed. See the job summary for the failing step."
+          fi
+          exit 1

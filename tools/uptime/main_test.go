@@ -1,16 +1,87 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestTimeoutDuringDial(t *testing.T) {
+	client := probeClient()
+	client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		httptrace.ContextClientTrace(req.Context()).ConnectStart("tcp", "example.test:443")
+		return nil, context.DeadlineExceeded
+	})
+	p := probe(client, "https://example.test", time.Now())
+	if !p.connectTimeout() || p.Step != "discovery" {
+		t.Fatalf("dial timeout misclassified: %+v", p)
+	}
+}
+
+func TestTimeoutAlertsFromTheSavedRecord(t *testing.T) {
+	dir := t.TempDir()
+	// A new command reads the previous CSVs on each run, even across months.
+	start := time.Date(2026, 12, 31, 23, 50, 0, 0, time.UTC)
+	const timeout = "TCP connect timeout: context deadline exceeded"
+	const legacy = `TCP connect: Get "https://id.example": context deadline exceeded (Client.Timeout exceeded while awaiting headers)`
+	failed := 0
+	for i, tc := range []struct {
+		minute int
+		detail string
+		streak int
+		alert  bool
+	}{
+		{0, legacy, 1, false},
+		{5, timeout, 2, false},
+		{10, timeout, 3, true},
+		{15, timeout, 4, false},
+		{20, "", 0, false},
+		{25, timeout, 1, false},
+		{30, "503 Service Unavailable", 0, true},
+		{35, timeout, 1, false},
+		{40, timeout, 2, false},
+		{71, timeout, 1, false}, // A gap interrupts the previous incident.
+		{101, timeout, 2, false},
+		{106, timeout, 3, true},
+		{111, "TCP connect: connection refused", 0, true},
+		{116, "DNS lookup: i/o timeout", 0, true},
+		{121, "TLS handshake: context deadline exceeded", 0, true},
+		{126, "waiting for response: context deadline exceeded", 0, true},
+	} {
+		p := Probe{At: start.Add(time.Duration(tc.minute) * time.Minute), OK: tc.detail == "", Detail: tc.detail}
+		if !p.OK {
+			p.Step = "discovery"
+			failed++
+		}
+		if err := keep(dir, "https://id.example", p); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, "summary.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s Summary
+		if err := json.Unmarshal(raw, &s); err != nil {
+			t.Fatal(err)
+		}
+		if s.Alert != tc.alert || s.ConnectTimeouts != tc.streak || s.LastOK != p.OK ||
+			s.Probes != i+1 || s.Failed != failed || s.LastDetail != tc.detail {
+			t.Fatalf("sample %d (%+v): %s", i, tc, raw)
+		}
+	}
+}
 
 // fake is a deployment that answers as Signari does, with one part broken on request.
 func fake(t *testing.T, broken string) *httptest.Server {

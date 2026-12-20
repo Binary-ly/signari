@@ -61,4 +61,8 @@ Alternate the order of deployments on the same machine. Keep the five records, i
 Report the spread across rounds. The 99th percentile shows how long 99% of successful requests took at most.
 A fast discovery response says nothing about the time a person waits to sign in.
 
+The [Signari rehearsal](https://github.com/Binary-ly/signari/actions/runs/50626913806/job/156216889515)
+shows all five records on a Linux runner, including the settings, processor count and memory.
+It checks the method on a single test instance.
+
 See [Performance under load](performance.md) for measurements of other operations.

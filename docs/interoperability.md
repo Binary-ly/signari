@@ -20,7 +20,11 @@ testing](../deploy/conformance/README.md).
 The artifact run took place on 3 November 2026 and the sign-out run on
 13 November 2026. For artifact resolution, configure the provider to sign
 with RSA and SHA-256 and use SHA-256 for the digest. The initial request
-used SHA-1 and Signari refused it.
+used SHA-1 and Signari refused it. Shibboleth validated the response and the
+assertion signatures after the change. For sign-out, the test registered
+the application's metadata, ended the active session and checked the same
+browser against the protected page. These runs predate the first release.
+The exact engine revisions were not recorded.
 
 ## Recorded client checks
 
@@ -38,6 +42,19 @@ Both clients spoke to actual Signari listeners on the test machine.
 The [directory](../engine/internal/ldapd/openldap_interop_test.go) used test entries.
 The [outpost](../engine/internal/outpost/radius_test.go) used a test service to check passwords.
 A network appliance, a Windows client and a production directory still need separate runs.
+
+## Account provisioning and console access
+
+The [20 December browser and provisioning run](https://github.com/Binary-ly/signari/actions/runs/50626913806/job/156216889515)
+used Signari revision `3972ce93`, PostgreSQL 17 and the Laravel Go v0.4.0 console.
+Chrome used a virtual authenticator. A password alone left the owner on the sign-in page.
+After signing out and signing in with a passkey, the owner could read the Users screen.
+
+The [provisioning check](../interop/scim-examples.py) sent the documented account changes
+to the running engine. It read each result back. All five deactivations worked.
+Each of the three group removal examples kept the other member.
+An invalid change left the account active. This run used a test client.
+Live directory checks remain open.
 
 ## Checks you can repeat
 

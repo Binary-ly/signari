@@ -268,6 +268,21 @@ async function main() {
     if (await sessionStatus(evalJS) !== 401) throw new Error("Expected 401 after confirmed sign-out");
     check("session cleared before the passkey attempt", true);
 
+    // Simulate one user gesture. The login page reloads after an assertion
+    // and its new conditional prompt must not trigger a second sign-in.
+    let assertions = 0;
+    let stopPresence;
+    const onAssertion = raw => {
+      const message = JSON.parse(raw);
+      if (message.method !== "WebAuthn.credentialAsserted" ||
+          message.params.authenticatorId !== authenticatorId) return;
+      if (++assertions === 1) {
+        stopPresence = S("WebAuthn.setAutomaticPresenceSimulation", {
+          authenticatorId, enabled: false,
+        }).catch(e => e);
+      }
+    };
+    ws.on("message", onAssertion);
     await goto(`${BASE}/login`);
     let signedInByPasskey = false;
     for (let i = 0; i < 20 && !signedInByPasskey; i++) {
@@ -277,12 +292,14 @@ async function main() {
     if (!signedInByPasskey) throw new Error("A fresh engine passkey session was not established");
     check("usernameless passkey sign-in (conditional UI)", true);
 
+    const stopped = await stopPresence;
+    if (stopped instanceof Error) throw stopped;
+    ws.off("message", onAssertion);
+    if (assertions !== 1) throw new Error("Expected exactly one passkey assertion, got " + assertions);
     const after = await S("WebAuthn.getCredentials", { authenticatorId });
     check("authenticator signed a fresh assertion", after.credentials.some(c =>
       c.credentialId === creds.credentials[0].credentialId && c.signCount > creds.credentials[0].signCount));
-    if (CONSOLE) {
-      await consoleAccess(true);
-    }
+    if (CONSOLE) await consoleAccess(true);
     await S("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
     ws.close();
   } finally {

@@ -1,16 +1,16 @@
 {
   "issuer": "https://conformance.signari.dev",
   "since": "2026-12-11T15:48:36Z",
-  "last": "2026-12-20T16:10:31Z",
+  "last": "2026-12-20T16:15:35Z",
   "last_ok": true,
   "consecutive_connect_timeouts": 0,
   "alert": false,
   "days": 9,
-  "observed_seconds": 106646,
+  "observed_seconds": 106950,
   "ninety_days": false,
-  "probes": 379,
+  "probes": 380,
   "failed": 105,
-  "uptime_percent": 72.295,
+  "uptime_percent": 72.368,
   "incidents": [
     {
       "start": "2026-12-12T07:54:20Z",

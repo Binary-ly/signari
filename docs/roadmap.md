@@ -69,7 +69,8 @@ These cases still need a real deployment:
 - Directory sync against live Google Workspace and Microsoft Entra directories.
   Automatic provisioning from Microsoft Entra also needs a live run.
 - A Windows network sign-in using Protected Extensible Authentication Protocol
-  (PEAP). So far it is tested against a peer written for the test.
+  (PEAP). Signari uses a [password prompt inside the tunnel](eap-tls.md#eap-ttls-and-peap-a-password-inside-the-tunnel).
+  Windows needs an additional module for this method. [Microsoft lists the built-in methods](https://learn.microsoft.com/en-us/windows-server/networking/technologies/extensible-authentication-protocol/network-access).
 
 ### Distribution
 

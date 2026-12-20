@@ -43,9 +43,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Signed in iff an endpoint that requires a live session accepts us. Reading the
 // cookie is not enough: a stale cookie the server no longer honours would look
 // like a session and prove nothing.
-const isSignedIn = async (evalJS) => (await evalJS(
+const sessionStatus = evalJS => evalJS(
   `fetch('/account/passkeys/begin', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r => r.status)`
-)) === 200;
+);
+const isSignedIn = async evalJS => (await sessionStatus(evalJS)) === 200;
 
 // --- minimal CDP client -----------------------------------------------------
 class CDP {
@@ -223,16 +224,21 @@ async function main() {
     // conditional UI immediately, which signs the user straight back in -- so
     // asserting "signed out" there races the very feature under test and fails
     // for the best possible reason.
-    await goto(BASE + "/oauth2/logout");
-    const confirmed = await evalJS(`(() => {
-      const form = document.querySelector('form[method="post"][action="/oauth2/logout"]');
+    // Keep the caller on the account page. The signed-out page has a
+    // different content policy and cannot make the session probe.
+    const confirmed = await evalJS(`(async () => {
+      const page = await fetch('/oauth2/logout', {redirect: 'error'});
+      if (!page.ok) return false;
+      const html = new DOMParser().parseFromString(await page.text(), 'text/html');
+      const form = html.querySelector('form[method="post"][action="/oauth2/logout"]');
       if (!form || !form.querySelector('input[name="csrf_token"]')) return false;
-      form.requestSubmit();
-      return true;
+      const response = await fetch('/oauth2/logout', {
+        method: 'POST', body: new URLSearchParams(new FormData(form)), redirect: 'error'
+      });
+      return response.ok;
     })()`);
-    if (!confirmed) throw new Error("Missing sign-out confirmation");
-    await sleep(700);
-    if (await isSignedIn(evalJS)) throw new Error("Engine session survived confirmed sign-out");
+    if (!confirmed) throw new Error("Sign-out confirmation failed");
+    if (await sessionStatus(evalJS) !== 401) throw new Error("Expected 401 after confirmed sign-out");
     check("session cleared before the passkey attempt", true);
 
     await goto(`${BASE}/login`);

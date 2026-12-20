@@ -65,12 +65,13 @@ console_pid=$!
 wait_for http://localhost:8000/up
 # Trust only the local test leaf for this disposable browser profile.
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
+failed=0
 SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
-  env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 110 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person"
+  env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 110 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1
 
 # Reuse the disposable engine with its own source and ordinary test users.
 "$work/signari" scim-source add -org "$org" -slug docs -name "Guide checks" |
-  awk '$1=="bearer" && $2=="token" {print $4}' | python3 interop/scim-examples.py
+  awk '$1=="bearer" && $2=="token" {print $4}' | python3 interop/scim-examples.py || failed=1
 # A short run verifies the measurement procedure, not a performance ranking.
 echo "Development revision $GITHUB_SHA on $(uname -sm), $(nproc) logical CPUs"
 awk '/^MemTotal:/{print}' /proc/meminfo
@@ -79,3 +80,4 @@ SSL_CERT_FILE="$PWD/deploy/tls/ca.crt" "$work/bench" run -issuer "$SIGNARI_ISSUE
   -discovery-version "$GITHUB_SHA" -c 2 -warmup 1s -d 2s -repeat 5 discovery > "$work/discovery.jsonl"
 python3 tools/bench/check_discovery.py "$work/discovery.jsonl" "$GITHUB_SHA"
 cat "$work/discovery.jsonl"
+exit "$failed"

@@ -346,7 +346,6 @@ jobs:
         timeout-minutes: 8
         run: |
           npm ci --ignore-scripts --prefix interop
-          python3 -B -m unittest discover -s tools/bench
           bash interop/console-passkey.sh
 
   # The release gate's own tests, among them that release/v1.json names only CI jobs and
@@ -376,6 +375,7 @@ jobs:
       - name: Check benchmark measurements and repeated rounds
         working-directory: tools/bench
         run: |
+          python3 -B -m unittest discover
           test -z "$(gofmt -l .)"
           go vet ./...
           go test -race -count=1 ./...

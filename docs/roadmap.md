@@ -25,8 +25,9 @@ applies to the version shown.
 ### Compare identity providers
 
 [Compare identity providers](comparison.md) covers sign-in, directories, provisioning, access control and deployment.
-Each linked answer points to a specific release. The next steps are to verify the unknowns, run the same workloads on the same machine,
-explain performance gaps and repeat the checks every quarter.
+The [first performance results](comparison.md#performance-results) cover discovery, public keys and client credentials across five releases.
+Each result links to the recorded rounds. The next steps are to measure complete sign-ins,
+investigate differences and repeat the checks every quarter.
 
 ### Certification and outside checks
 

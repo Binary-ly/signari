@@ -174,9 +174,9 @@
       "claim": "A published capability table",
       "proof": "One row per capability against each rival, each Signari cell linked to the test that shows it and each rival cell to their docs or code at a pinned version",
       "evidence": [
-        {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests"}
-      ],
-      "needs": ["verify the unknown cells in the published feature table and check the remaining capabilities against pinned sources"]
+        {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests"},
+        {"kind": "document", "path": "docs/comparison.md", "sha256": "3fc8884c21a8538a83486339c9751b03a7a8b9de637ba2f7c8f59eca923b6608"}
+      ]
     },
     {
       "id": "G5.2",
@@ -184,9 +184,9 @@
       "claim": "A published performance table",
       "proof": "tools/bench runs against each rival's latest release on the same machine, five rounds with intervals, scripts published",
       "evidence": [
-        {"kind": "workflow", "workflow": "ci.yml", "job": "v1check", "step": "Check benchmark measurements and repeated rounds"}
-      ],
-      "needs": ["the performance table as one page, linked to its recorded runs"]
+        {"kind": "workflow", "workflow": "ci.yml", "job": "v1check", "step": "Check benchmark measurements and repeated rounds"},
+        {"kind": "document", "path": "tools/bench/results/2026-12-20.jsonl", "sha256": "d30067c654f5cbb2428f6a917d96fc57edc2ef4db75d7d4a80d814ad5794cbed"}
+      ]
     },
     {
       "id": "G5.3",

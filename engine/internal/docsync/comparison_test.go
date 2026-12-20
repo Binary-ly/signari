@@ -81,9 +81,6 @@ func comparisonEvidence(page string) error {
 		}
 		seen[row[0]] = true
 		for j, cell := range row[1:] {
-			if j > 0 && cell == "Unknown" {
-				continue
-			}
 			pin := pinnedSource.FindStringSubmatch(cell)
 			if pin == nil || pin[1] != pins[headers[j+1]] {
 				return fmt.Errorf("%s needs a pinned source for %s", row[0], headers[j+1])
@@ -103,11 +100,12 @@ func TestComparisonEvidence(t *testing.T) {
 	}
 	row := comparisonRows(page, "| Feature |")[1]
 	for name, broken := range map[string]string{
-		"missing test":      strings.Replace(page, "_test.go#L", ".go#L", 1),
-		"wrong product":     strings.Replace(page, row[2], row[3], 1),
-		"unsupported claim": strings.Replace(page, row[2], "Yes", 1),
-		"missing version":   regexp.MustCompile(`\| v?[0-9]+\.[0-9]+\.[0-9]+ \|`).ReplaceAllString(page, "| latest |"),
-		"unpinned revision": strings.Replace(page, "/blob/", "/tree/", 1),
+		"unresolved feature": strings.Replace(page, row[2], "Unknown", 1),
+		"missing test":       strings.Replace(page, "_test.go#L", ".go#L", 1),
+		"wrong product":      strings.Replace(page, row[2], row[3], 1),
+		"unsupported claim":  strings.Replace(page, row[2], "Yes", 1),
+		"missing version":    regexp.MustCompile(`\| v?[0-9]+\.[0-9]+\.[0-9]+ \|`).ReplaceAllString(page, "| latest |"),
+		"unpinned revision":  strings.Replace(page, "/blob/", "/tree/", 1),
 	} {
 		if comparisonEvidence(broken) == nil {
 			t.Errorf("accepted %s", name)

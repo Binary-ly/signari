@@ -190,3 +190,48 @@ enrolled once is not enrolled again: give each run people of its own with `-peop
   load, `ANALYZE` first, as the table's owner: anybody else is skipped with a warning.
 - **Take turns.** To compare two builds, alternate them, and run each more than
   once. One run here read a quarter of the others, for nothing in the code.
+
+## Five local providers
+
+The `compare` command reads an array of five deployments from standard input.
+Use a private file with mode 0600 outside your checkout. Give each entry
+a release number in `version`, its exact `issuer`, a confidential `client`
+and `secret`, and an optional `scope` for the client credentials grant.
+This is the shape of one entry:
+
+```json
+{"version":"v1.2.3","issuer":"https://a.test","client":"example","secret":"replace-me","scope":"profile"}
+```
+
+Use `a.test` through `e.test` in order with the issuer paths in the
+[comparison guide](../../docs/comparison.md). Run a TLS proxy on loopback
+port 443 and trust its test certificate. The client always dials 127.0.0.1,
+ignores HTTP proxies and refuses endpoints outside the issuer's origin.
+Each server must issue signed RS256 access tokens with a 2048-bit key
+and publish its matching public key. The sample check verifies the
+signature and expiry to identify the workload. It does not implement
+access control for an application.
+
+From this directory, build once and check all five setups before measuring:
+
+```sh
+go build -o ./bench .
+./bench compare -check < "$FIXTURES"
+./bench compare < "$FIXTURES" > rounds.jsonl
+python3 check_comparison.py rounds.jsonl "$A" "$B" "$C" "$D" "$E"
+```
+
+Set `A` through `E` to the five release numbers. Each of five rounds
+measures discovery, the published key set and client credentials.
+The provider that goes first moves to the back each round. Each
+window uses four workers, two seconds of warm-up and five seconds of
+measurement. Keep the machine idle apart from the test deployments
+and driver. Record the hardware, storage, settings and software revisions.
+
+The checker requires all 75 windows in order and a consistent method.
+It reports the minimum, median and maximum rates of successful operations,
+the median of the five p99 latencies and the total HTTP 429 count.
+A rate with throttling describes the configured limit. Do not rank
+unrestricted capacity from that rate. The evidence excludes client
+details and response bodies. Keep failed records for diagnosis and
+repeat the whole run after changing any setting.

@@ -1,0 +1,8 @@
+{
+  "commit": "fdb9c487123003fbcd1b9a0470707d1c299433e8",
+  "run": "https://github.com/Binary-ly/signari/actions/runs/50630709171/attempts/1",
+  "statement_percent": {
+    "engine": 81.0,
+    "php_console": 85.0
+  }
+}

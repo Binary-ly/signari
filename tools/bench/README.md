@@ -53,7 +53,7 @@ cd tools/bench && go build .
 For discovery comparisons, supply `-discovery-version` with an exact release or commit
 and `-repeat 5`. This mode requires verified HTTPS and a warm-up. It checks the
 issuer and endpoint addresses before each round. The recording includes the
-version, warm-up and requested duration. See [Compare discovery support](../../docs/comparison.md)
+version, warm-up and requested duration. See [Reproduce the check](../../docs/comparison.md#reproduce-the-check)
 for the commands and the checks on the result.
 
 Each scenario runs a warm-up (`-warmup`, default 5 s), then a measured window

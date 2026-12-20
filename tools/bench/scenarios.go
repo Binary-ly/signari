@@ -75,6 +75,11 @@ func newEnv(ctx context.Context, c *config, needsDiscovery bool) (*env, error) {
 			return nil, err
 		}
 	}
+	if c.LocalComparison {
+		if err := checkOrigin(c.Issuer, e.md); err != nil {
+			return nil, err
+		}
+	}
 	return e, nil
 }
 

@@ -56,9 +56,11 @@ func main() {
 
 func dispatch(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("give a command: run, seed, upstream or scenarios")
+		return fmt.Errorf("give a command: run, compare, seed, upstream or scenarios")
 	}
 	switch args[0] {
+	case "compare":
+		return compare(args[1:])
 	case "run":
 		return runCommand(args[1:])
 	case "seed":
@@ -90,7 +92,7 @@ func dispatch(args []string) error {
 	if command, ok := commands[args[0]]; ok {
 		return command(args[1:])
 	}
-	return fmt.Errorf("unknown command %q: run, seed, upstream or scenarios", args[0])
+	return fmt.Errorf("unknown command %q: run, compare, seed, upstream or scenarios", args[0])
 }
 
 // commands are further commands a file of its own adds at init, as a driver of another
@@ -102,6 +104,7 @@ const signariAdminList = "/admin/users?limit=100"
 
 // config is everything a scenario may need. Most use a handful of fields.
 type config struct {
+	LocalComparison bool
 	// Driver names the product whose sign-in pages a scenario fills in (signin.go).
 	Driver                                             string
 	Issuer, ClientID, ClientSecret, RedirectURI, Scope string
@@ -310,6 +313,9 @@ func httpClient(c *config) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.MaxIdleConnsPerHost = c.Concurrency * 2
+	if c.LocalComparison {
+		localTransport(tr)
+	}
 	if c.Insecure {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- asked for by -insecure
 	}

@@ -17,12 +17,12 @@ Each path starts at the public address of the installed service.
 | Software | Version | Discovery path | Evidence |
 |---|---|---|---|
 | Signari | v0.5.1 | `/.well-known/openid-configuration` | [Engine test](https://github.com/Binary-ly/signari/blob/3f9131bb118dee53b8b81614b010e679c7c4206b/engine/internal/httpapi/discoverycache_test.go#L19-L47) |
-| Keycloak | 26.8.3 | `/realms/example/.well-known/openid-configuration` | [Issuer and endpoints for a realm](https://github.com/keycloak/keycloak/blob/877a59c2b810b774b743818e805d132983803b0c/services/src/main/java/org/keycloak/protocol/oidc/OIDCWellKnownProvider.java#L111-L134) |
+| Keycloak | 26.8.3 | `/realms/example/.well-known/openid-configuration` | [Issuer and endpoints](https://github.com/keycloak/keycloak/blob/877a59c2b810b774b743818e805d132983803b0c/services/src/main/java/org/keycloak/protocol/oidc/OIDCWellKnownProvider.java#L111-L134) |
 | authentik | 2026.11.1 | `/application/o/example/.well-known/openid-configuration` | [Application route](https://github.com/goauthentik/authentik/blob/c306447fdeff77b34c2600f70bc0c47d5edec516/authentik/providers/oauth2/urls.py#L59-L63) |
 | ZITADEL | v4.22.1 | `/.well-known/openid-configuration` | [Issuer domain](https://github.com/zitadel/zitadel/blob/1b27e35f3973b17da0ce04e6bbef114264401837/apps/docs/content/apis/openidoauth/endpoints.mdx#L10-L15) |
 | Ory Hydra | v26.2.0 | `/.well-known/openid-configuration` | [Public route](https://github.com/ory/hydra/blob/0b84568fffccf151dc5e6c7955fdfb738555bf4b/oauth2/handler.go#L115-L118) |
 
-For Keycloak, `example` names a realm. For authentik, it names an application.
+For Keycloak, `example` is the value of `realm-name`. For authentik, it names an application.
 Check the configured issuer before measuring. If the published issuer and the address used to find the document differ, the check below stops.
 
 ## Reproduce the check
@@ -31,14 +31,14 @@ Use your own isolated test deployment. Never run a load test against a public si
 Set `TEST_ISSUER` to the exact issuer and `TEST_VERSION` to the software version you installed.
 Your machine must trust the test server's certificate.
 
-From the repository root, run five rounds with two workers.
+Run five rounds with two workers from the repository root:
 
 ```sh
 go -C tools/bench run . run -issuer "$TEST_ISSUER" -discovery-version "$TEST_VERSION" \
   -c 2 -warmup 1s -d 2s -repeat 5 discovery > discovery.jsonl
 ```
 
-Check the five records using the same version.
+Verify the recorded method and all five rounds:
 
 ```sh
 python3 tools/bench/check_discovery.py discovery.jsonl "$TEST_VERSION"

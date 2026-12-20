@@ -55,6 +55,7 @@ explain performance gaps and repeat the checks every quarter.
 ### Safer defaults
 
 The development branch restricts plain HTTP to the local machine by default.
+For a remote proxy, configure Transport Layer Security (TLS) on the proxy.
 The [upgrade guide](upgrading.md#check-the-listening-address) covers existing proxies.
 The change will ship in a future release.
 

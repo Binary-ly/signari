@@ -223,8 +223,17 @@ async function main() {
     // conditional UI immediately, which signs the user straight back in -- so
     // asserting "signed out" there races the very feature under test and fails
     // for the best possible reason.
-    await evalJS(`fetch('/oauth2/logout', { credentials:'same-origin' })`);
-    check("signed out", !(await isSignedIn(evalJS)), "session cleared before the passkey attempt");
+    await goto(BASE + "/oauth2/logout");
+    const confirmed = await evalJS(`(() => {
+      const form = document.querySelector('form[method="post"][action="/oauth2/logout"]');
+      if (!form || !form.querySelector('input[name="csrf_token"]')) return false;
+      form.requestSubmit();
+      return true;
+    })()`);
+    if (!confirmed) throw new Error("Missing sign-out confirmation");
+    await sleep(700);
+    if (await isSignedIn(evalJS)) throw new Error("Engine session survived confirmed sign-out");
+    check("session cleared before the passkey attempt", true);
 
     await goto(`${BASE}/login`);
     let signedInByPasskey = false;
@@ -234,6 +243,9 @@ async function main() {
     }
     check("usernameless passkey sign-in (conditional UI)", signedInByPasskey);
 
+    const after = await S("WebAuthn.getCredentials", { authenticatorId });
+    check("authenticator signed a fresh assertion", after.credentials.some(c =>
+      c.credentialId === creds.credentials[0].credentialId && c.signCount > creds.credentials[0].signCount));
     if (CONSOLE) await consoleAccess(true);
     await S("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
     ws.close();

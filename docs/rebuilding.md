@@ -16,7 +16,7 @@ The build needs an empty PostgreSQL database to calculate the [schema fingerprin
 Use a private test machine. The build script starts a temporary database using Docker.
 Never point it at an existing deployment.
 
-Download the helper and install the same three build tools the release uses.
+Download Signari and install its release tools:
 
 ```sh
 git clone https://github.com/Binary-ly/signari.git
@@ -29,7 +29,7 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 
 ## Compare the files
 
-Run the helper from the repository root.
+From the repository root, rebuild and compare the two files:
 
 ```sh
 scripts/rebuild-release.sh v0.5.1

@@ -343,7 +343,7 @@ command from step 1 and sign in with your existing account.
   once the engine is listening.
 - **Express refuses the connection.** Run `docker compose logs demo-express`.
   A container can start and then restart before the application accepts requests.
-  For a permission error, check that the container user can read the files the error names.
+  For a permission error, check that the application can read the files named in the error.
 - **A build cannot verify a certificate.** If your network uses a proxy, ask
   your administrator for the trusted certificate bundle for container builds.
   Keep certificate verification enabled.

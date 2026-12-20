@@ -46,7 +46,7 @@ A network appliance, a Windows client and a production directory still need sepa
 | SAML | [Fetching a response by artifact](../engine/internal/httpapi/samlartifact_test.go) and [sign-out by artifact](../engine/internal/httpapi/samlartifactlogout_test.go) | Repeat the exchange with your application's metadata and signing keys. |
 | LDAP | [Search through an outpost](../engine/internal/httpapi/outpostsearch_test.go) | Verify group lookup and paging with your directory clients. |
 | [Remote Authentication Dial-In User Service (RADIUS)](radius.md) | [An outpost answering a test client over UDP](../engine/internal/outpost/radius_test.go) | Confirm access and refusal on a network device and test a Windows sign-in. |
-| [System for Cross-domain Identity Management (SCIM)](scim-source.md) | [Changes to accounts](../engine/internal/scim/patch_test.go) and [protection of privileged accounts](../engine/internal/httpapi/scimprivileged_test.go) | Verify provisioning from a live Microsoft Entra tenant. Check [directory sync](directory-sync.md) separately for Microsoft Entra and Google Workspace. |
+| [System for Cross-domain Identity Management (SCIM)](scim-source.md) | [Changes to accounts](../engine/internal/scim/patch_test.go) and [protection of privileged accounts](../engine/internal/httpapi/scimprivileged_test.go) | Verify provisioning from a live Microsoft Entra directory. Check [directory sync](directory-sync.md) separately for Microsoft Entra and Google Workspace. |
 
 ## Record a deployment
 

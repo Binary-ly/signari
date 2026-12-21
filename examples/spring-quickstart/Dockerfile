@@ -2,7 +2,7 @@
 # profile, at http://localhost:8094/. Built with Maven against pom.xml's Spring Boot
 # 4.1.2, run on Java 17; both bases pinned by digest, as every image here is
 # (TestEveryBaseImageIsPinnedByDigest).
-FROM maven:3.9.16-eclipse-temurin-17-noble@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584 AS build
+FROM maven:3.10.2-eclipse-temurin-25-noble@sha256:db9554e1ea4a75d085d4bd2b66ea3d637cdf71c964823a1302d18b21bd60a558 AS build
 WORKDIR /src
 COPY pom.xml ./
 COPY src ./src

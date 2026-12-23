@@ -1,18 +1,18 @@
 {
   "issuer": "https://conformance.signari.dev",
   "since": "2026-12-11T15:48:36Z",
-  "last": "2026-12-23T02:40:35Z",
+  "last": "2026-12-23T02:45:33Z",
   "last_ok": false,
   "last_step": "discovery",
   "last_detail": "TCP connect timeout: Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
-  "consecutive_connect_timeouts": 1,
+  "consecutive_connect_timeouts": 2,
   "alert": false,
   "days": 11,
-  "observed_seconds": 314935,
+  "observed_seconds": 315233,
   "ninety_days": false,
-  "probes": 1077,
-  "failed": 307,
-  "uptime_percent": 71.494,
+  "probes": 1078,
+  "failed": 308,
+  "uptime_percent": 71.428,
   "incidents": [
     {
       "start": "2026-12-12T07:54:20Z",
@@ -1812,8 +1812,8 @@
     {
       "start": "2026-12-23T02:40:35Z",
       "end": null,
-      "minutes": 0,
-      "probes": 1,
+      "minutes": 5,
+      "probes": 2,
       "step": "discovery",
       "detail": "TCP connect timeout: Get \"https://conformance.signari.dev/.well-known/openid-configuration\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
     }

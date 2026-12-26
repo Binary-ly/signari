@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/jackc/pgx/v5"
 
@@ -17,13 +15,6 @@ import (
 	"signari.dev/engine/internal/store"
 	"signari.dev/engine/internal/tokens"
 )
-
-var userinfoBufPool = sync.Pool{
-	New: func() any {
-		b := make([]byte, 0, 512)
-		return &b
-	},
-}
 
 func (s *Server) handleUserinfo(w http.ResponseWriter, r *http.Request) {
 	w.Header()["Cache-Control"] = hdrNoStore
@@ -194,30 +185,6 @@ func (s *Server) answerUserinfoResolved(w http.ResponseWriter, r *http.Request,
 	hasRoles := person.ClientOfOrg && person.RolesClaim != ""
 	hasMappers := s.root != nil && person.HasMappers
 	hasProvider := person.ClientOfOrg && person.HasProvider
-	if !person.AsJWT && !hasGroups && !hasRoles && !hasMappers && !hasProvider {
-		bp := userinfoBufPool.Get().(*[]byte)
-		buf, err := tokens.AppendUserinfoJSON((*bp)[:0], claims.Presented(), person.ReleasedScope(claims.Scope))
-		if err != nil {
-			if cap(*bp) <= 16384 {
-				*bp = (*bp)[:0]
-				userinfoBufPool.Put(bp)
-			}
-			s.log.ErrorContext(ctx, "releasing the standard claims", "err", err, "correlation_id", correlationID(ctx))
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
-		h := w.Header()
-		h["Content-Type"] = hdrJSONContentType
-		h["Content-Length"] = []string{strconv.Itoa(len(buf))}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(buf)
-		if cap(buf) <= 16384 {
-			*bp = buf[:0]
-			userinfoBufPool.Put(bp)
-		}
-		return
-	}
-
 	out := map[string]any{"sub": claims.Presented()}
 
 	// Claims are released strictly by granted scope. `profile` and `email` are

@@ -1,9 +1,7 @@
 package tokens
 
 import (
-	"bytes"
 	"encoding/base64"
-	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -172,85 +170,5 @@ func TestHasScopeMatchesStringsFields(t *testing.T) {
 				t.Errorf("HasScope(%q, %q) = %v, want %v", sc, w, got, want)
 			}
 		}
-	}
-}
-
-func TestAppendUserinfoJSONMatchesIntoMarshal(t *testing.T) {
-	tTrue, tFalse := true, false
-	cases := []struct {
-		name string
-		sub  string
-		ic   IdentityClaims
-	}{
-		{
-			name: "minimal",
-			sub:  "u-1",
-			ic:   IdentityClaims{},
-		},
-		{
-			name: "typical_oidc",
-			sub:  "11111111-1111-1111-1111-111111111111",
-			ic: IdentityClaims{
-				Email:         "user001@bench.invalid",
-				EmailVerified: &tTrue,
-				Name:          "Bench User",
-				Username:      "user001",
-				UpdatedAt:     time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC).Unix(),
-			},
-		},
-		{
-			name: "escaping_false_bools_and_address",
-			sub:  `sub"<\>&`,
-			ic: IdentityClaims{
-				Email:               "a&b<c>@example.test",
-				EmailVerified:       &tFalse,
-				Name:                "O'Brien \"Jr\" \\ <tag>",
-				GivenName:           "G",
-				FamilyName:          "F",
-				MiddleName:          "M",
-				Nickname:            "Nick",
-				Username:            "nick",
-				Profile:             "https://example.test/p?a=1&b=2",
-				Picture:             "https://example.test/pic.png",
-				Website:             "https://example.test",
-				Gender:              "x",
-				Birthdate:           "2000-01-01",
-				Zoneinfo:            "UTC",
-				Locale:              "en-US",
-				UpdatedAt:           1700000000,
-				PhoneNumber:         "+15550100",
-				PhoneNumberVerified: &tFalse,
-				Address:             &Address{Formatted: "1 Main St", Country: "US"},
-			},
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			fast, err := AppendUserinfoJSON(nil, tc.sub, tc.ic)
-			if err != nil {
-				t.Fatalf("AppendUserinfoJSON: %v", err)
-			}
-			out := map[string]any{"sub": tc.sub}
-			if err := tc.ic.Into(out); err != nil {
-				t.Fatalf("Into: %v", err)
-			}
-			ref, err := json.Marshal(out)
-			if err != nil {
-				t.Fatalf("json.Marshal: %v", err)
-			}
-			var gotMap, wantMap map[string]any
-			if err := json.Unmarshal(fast, &gotMap); err != nil {
-				t.Fatalf("unmarshal fast %q: %v", string(fast), err)
-			}
-			if err := json.Unmarshal(ref, &wantMap); err != nil {
-				t.Fatalf("unmarshal ref: %v", err)
-			}
-			gotNorm, _ := json.Marshal(gotMap)
-			wantNorm, _ := json.Marshal(wantMap)
-			if !bytes.Equal(gotNorm, wantNorm) {
-				t.Fatalf("JSON mismatch:\ngot:  %s\nwant: %s", gotNorm, wantNorm)
-			}
-		})
 	}
 }

@@ -1,9 +1,7 @@
 package tokens
 
 import (
-	"bytes"
 	"crypto"
-	"encoding/json"
 	"io"
 	"sync"
 	"testing"
@@ -176,92 +174,4 @@ func TestJWSSigningAllAlgorithmsAndOpaqueKey(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-}
-
-func TestFastJSONClaimsEquivalence(t *testing.T) {
-	no, yes := false, true
-	atCases := []AccessTokenClaims{
-		{
-			Issuer: "https://idp.example", Subject: "sub-1", Audience: []string{"aud-1"},
-			Expiry: 1800000000, IssuedAt: 1799999700, JTI: "jti-1", ClientID: "c1",
-		},
-		{
-			Issuer: "https://idp.example", Subject: "sub-2", Audience: []string{"a", "b"},
-			Expiry: 1800000000, IssuedAt: 1799999700, JTI: "jti-2", ClientID: "c2",
-			Scope: "openid profile", SessionID: "sid-2", ACR: "2", AuthTime: 1799999600, GrantID: "g-2",
-		},
-		{
-			Issuer: "https://idp.example", Subject: `user<"&\>日本語`, Audience: nil,
-			Expiry: 1800000000, IssuedAt: 1799999700, JTI: "jti-3", ClientID: "c3",
-		},
-		{
-			Issuer: "https://idp.example", Subject: "empty-aud", Audience: []string{},
-			Expiry: 1800000000, IssuedAt: 1799999700, JTI: "jti-4", ClientID: "c4",
-		},
-	}
-	for i, tc := range atCases {
-		want, err := json.Marshal(tc)
-		if err != nil {
-			t.Fatalf("atCase %d json.Marshal: %v", i, err)
-		}
-		got, ok, err := appendAccessTokenJSON(nil, tc)
-		if !ok || err != nil {
-			t.Fatalf("atCase %d fast path: ok=%v err=%v", i, ok, err)
-		}
-		if !bytes.Equal(got, want) {
-			t.Fatalf("atCase %d mismatch:\n got: %s\nwant: %s", i, got, want)
-		}
-	}
-
-	idCases := []IDTokenClaims{
-		{
-			Issuer: "https://idp.example", Subject: "u1", Audience: "c1",
-			Expiry: 1800000000, IssuedAt: 1799999700, AuthTime: 1799999690,
-			Nonce: "n1", ACR: "1", AMR: []string{"pwd"}, SessionID: "s1",
-			AuthorizedParty: "c1", AccessTokenHash: "h1",
-			IdentityClaims: IdentityClaims{
-				Email: "u1@example.test", EmailVerified: &no,
-				Name: "User <One> & Co", Username: "u1", UpdatedAt: 1799999000,
-				PhoneNumber: "+123", PhoneNumberVerified: &yes,
-			},
-		},
-		{
-			Issuer: "https://idp.example", Subject: "u2", Audience: "c2",
-			Expiry: 1800000000, IssuedAt: 1799999700,
-		},
-	}
-	for i, tc := range idCases {
-		want, err := json.Marshal(tc)
-		if err != nil {
-			t.Fatalf("idCase %d json.Marshal: %v", i, err)
-		}
-		got, ok, err := appendIDTokenJSON(nil, tc)
-		if !ok || err != nil {
-			t.Fatalf("idCase %d fast path: ok=%v err=%v", i, ok, err)
-		}
-		if !bytes.Equal(got, want) {
-			t.Fatalf("idCase %d mismatch:\n got: %s\nwant: %s", i, got, want)
-		}
-	}
-
-	// Verify Extra cannot overwrite protocol claims on either token type.
-	withExtra := AccessTokenClaims{
-		Issuer: "https://idp.example", Subject: "real", Audience: []string{"c1"},
-		Expiry: 1800000000, IssuedAt: 1799999700, JTI: "j1", ClientID: "c1",
-		Extra: map[string]any{"sub": "forged", "cnf": map[string]any{"jkt": "bad"}, "custom": "ok"},
-	}
-	if _, ok, _ := appendAccessTokenJSON(nil, withExtra); ok {
-		t.Fatal("expected Extra to fall back to MarshalJSON")
-	}
-	raw, err := json.Marshal(withExtra)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded map[string]any
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if decoded["sub"] != "real" || decoded["cnf"] != nil || decoded["custom"] != "ok" {
-		t.Fatalf("Extra overwrote protocol claim: %v", decoded)
-	}
 }

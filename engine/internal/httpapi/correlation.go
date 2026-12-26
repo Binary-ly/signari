@@ -3,11 +3,13 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"io"
+	"net"
 	"net/http"
+	"sync"
 
 	"signari.dev/engine/internal/audit"
+	"signari.dev/engine/internal/clientip"
 	"signari.dev/engine/internal/logging"
 )
 
@@ -38,9 +40,40 @@ func (s *Server) withCorrelation(next http.Handler) http.Handler {
 		// Echoed so an operator reading a proxy log or a client's network trace
 		// can find the same request. Safe to expose: it identifies a request,
 		// not a principal, and it is unguessable.
-		w.Header().Set("X-Correlation-Id", id)
+		w.Header()["X-Correlation-Id"] = []string{id}
 
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// withEdgeContext resolves the client address and adds the correlation ID
+// with one request copy. All budgets and network rules read that address.
+func (s *Server) withEdgeContext(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxied := s.clientIPs.Source() != clientip.Socket
+		var remoteAddr string
+		if !proxied {
+			s.warnIfBehindAnUnnamedProxy(r)
+		} else {
+			ip := s.clientIPs.ClientIP(r)
+			if len(ip) > 0 && ip[0] != '[' && !hasColon(ip) {
+				remoteAddr = ip + ":0"
+			} else {
+				remoteAddr = net.JoinHostPort(ip, "0")
+			}
+		}
+		id := newCorrelationID()
+		if id == "" {
+			writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
+			return
+		}
+		ctx := logging.WithCorrelation(r.Context(), id)
+		w.Header()["X-Correlation-Id"] = []string{id}
+		r2 := r.WithContext(ctx)
+		if proxied {
+			r2.RemoteAddr = remoteAddr
+		}
+		next.ServeHTTP(w, r2)
 	})
 }
 
@@ -96,18 +129,68 @@ func (s *Server) auditDetached(ctx context.Context, e audit.Event) {
 	}
 }
 
+const hexDigits = "0123456789abcdef"
+
+type corrRandChunk struct {
+	buf [4096]byte
+	off int
+}
+
+var corrRandPool = sync.Pool{
+	New: func() any {
+		return &corrRandChunk{off: 4096}
+	},
+}
+
 // newCorrelationID returns a RFC 4122 version 4 uuid.
 //
-// Written out rather than pulled from a dependency: the column is a uuid, this
-// is sixteen random bytes with six bits set, and a module for that is a supply
-// chain edge on a security product for no benefit.
+// Drawn in 4 KiB chunks from crypto/rand.Reader per pooled buffer so every HTTP
+// request gets 122 bits of CSPRNG trace entropy without paying a getrandom
+// syscall and five intermediate string allocations per request. Bearer secrets
+// (sessions, codes, jtis) still read directly from crypto/rand.Reader per call.
 func newCorrelationID() string {
-	b := make([]byte, 16)
-	if _, err := io.ReadFull(rand.Reader, b); err != nil {
-		return ""
+	ch := corrRandPool.Get().(*corrRandChunk)
+	if ch.off+16 > len(ch.buf) {
+		if _, err := io.ReadFull(rand.Reader, ch.buf[:]); err != nil {
+			ch.off = len(ch.buf)
+			corrRandPool.Put(ch)
+			return ""
+		}
+		ch.off = 0
 	}
+	var b [16]byte
+	copy(b[:], ch.buf[ch.off:ch.off+16])
+	ch.off += 16
+	corrRandPool.Put(ch)
+
 	b[6] = (b[6] & 0x0f) | 0x40 // version 4
 	b[8] = (b[8] & 0x3f) | 0x80 // variant 10
-	h := hex.EncodeToString(b)
-	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
+
+	var dst [36]byte
+	writeHexPair := func(di, si int) {
+		v := b[si]
+		dst[di] = hexDigits[v>>4]
+		dst[di+1] = hexDigits[v&0x0f]
+	}
+	writeHexPair(0, 0)
+	writeHexPair(2, 1)
+	writeHexPair(4, 2)
+	writeHexPair(6, 3)
+	dst[8] = '-'
+	writeHexPair(9, 4)
+	writeHexPair(11, 5)
+	dst[13] = '-'
+	writeHexPair(14, 6)
+	writeHexPair(16, 7)
+	dst[18] = '-'
+	writeHexPair(19, 8)
+	writeHexPair(21, 9)
+	dst[23] = '-'
+	writeHexPair(24, 10)
+	writeHexPair(26, 11)
+	writeHexPair(28, 12)
+	writeHexPair(30, 13)
+	writeHexPair(32, 14)
+	writeHexPair(34, 15)
+	return string(dst[:])
 }

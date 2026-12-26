@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -62,15 +63,10 @@ func OrgMessages(ctx context.Context, q interface {
 	return out, rows.Err()
 }
 
-// OrgWords is an organisation's wording in one language, by key, for a printer.
-func OrgWords(ctx context.Context, q interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, orgID, locale string) (map[string]string, error) {
-	rows, err := q.Query(ctx, `SELECT key, body FROM core.org_messages
-		WHERE org_id = $1::uuid AND locale = $2`, orgID, locale)
-	if err != nil {
-		return nil, err
-	}
+const orgWordsStatement = `SELECT key, body FROM core.org_messages
+		WHERE org_id = $1::uuid AND locale = $2`
+
+func scanOrgWords(rows pgx.Rows) (map[string]string, error) {
 	defer rows.Close()
 	var out map[string]string
 	for rows.Next() {
@@ -84,6 +80,29 @@ func OrgWords(ctx context.Context, q interface {
 		out[key] = body
 	}
 	return out, rows.Err()
+}
+
+// OrgWords is an organisation's wording in one language, by key, for a printer.
+func OrgWords(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, orgID, locale string) (map[string]string, error) {
+	rows, err := q.Query(ctx, orgWordsStatement, orgID, locale)
+	if err != nil {
+		return nil, err
+	}
+	return scanOrgWords(rows)
+}
+
+// QueueOrgWords queues OrgWords on b so the sign-in page reads wording in the
+// same round trip as its other settings.
+func QueueOrgWords(b *pgx.Batch, orgID, locale string) func() (map[string]string, error) {
+	var out map[string]string
+	err := errors.New("the batch holding the organisation's words was not sent")
+	b.Queue(orgWordsStatement, orgID, locale).Query(func(rows pgx.Rows) error {
+		out, err = scanOrgWords(rows)
+		return nil
+	})
+	return func() (map[string]string, error) { return out, err }
 }
 
 // OrgSlug reads an organisation's slug, "" when there is no such organisation.

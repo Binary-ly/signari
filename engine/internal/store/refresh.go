@@ -124,6 +124,44 @@ func IssueRefreshToken(ctx context.Context, tx pgx.Tx, familyID string, hash []b
 	return nil
 }
 
+// NewRefreshFamilyWithToken starts a refresh-token lineage and stores its
+// initial refresh token in one SQL statement inside tx, saving a round trip on
+// first offline_access issuance while keeping identical family deadlines.
+func NewRefreshFamilyWithToken(ctx context.Context, tx pgx.Tx, orgID, clientID, userID, sid string,
+	details []byte, dpopJKT, certThumb string, tokenHash []byte,
+	scopes, resources []string, ttl time.Duration) (string, error) {
+	if sid == "" {
+		return "", fmt.Errorf("a refresh token family must name the session that " +
+			"authorized it: its deadlines are what give the lineage an absolute expiration")
+	}
+	if resources == nil {
+		resources = []string{}
+	}
+	var id string
+	err := tx.QueryRow(ctx, `
+		WITH fam AS (
+			INSERT INTO core.refresh_token_families (org_id, client_id, user_id, sid,
+			                                         authorization_details, dpop_jkt,
+			                                         cert_thumbprint, offline_not_after)
+			SELECT o.id, $2, $3, s.sid, $5, NULLIF($6,''), NULLIF($7,''),
+			       CASE WHEN o.offline_lifetime_s > 0 AND s.impersonator_id IS NULL
+			            THEN now() + make_interval(secs => o.offline_lifetime_s) END
+			  FROM core.organizations o, core.sessions s
+			 WHERE o.id = $1::uuid AND s.sid = $4
+			RETURNING id
+		), tok AS (
+			INSERT INTO core.refresh_tokens (token_hash, family_id, scopes, resources, expires_at)
+			SELECT $8, fam.id, $9, $10, now() + $11::interval FROM fam
+		)
+		SELECT id::text FROM fam`,
+		orgID, clientID, userID, sid, details, dpopJKT, certThumb,
+		tokenHash, scopes, resources, ttl.String()).Scan(&id)
+	if err != nil {
+		return "", fmt.Errorf("creating refresh family and token: %w", err)
+	}
+	return id, nil
+}
+
 // RotateRefreshToken atomically consumes a refresh token and returns its grant.
 //
 // Same technique as authorization codes: the single-use guarantee lives in the

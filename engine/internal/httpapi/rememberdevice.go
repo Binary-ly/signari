@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"signari.dev/engine/internal/audit"
-	"signari.dev/engine/internal/flow"
 	"signari.dev/engine/internal/store"
 )
 
@@ -152,13 +151,6 @@ func (s *Server) handleDevicesForget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/account/devices", http.StatusSeeOther)
-}
-
-// deviceSkipsMFA is the walk's rule for the mfa stage, asked before the walk
-// by the password path: a remembered device, and no client requiring more.
-func (s *Server) deviceSkipsMFA(ctx context.Context, r *http.Request, orgID, userID, authzQuery string) bool {
-	facts := &signInFacts{s: s, ctx: ctx, db: s.db, orgID: orgID, userID: userID, authzQuery: authzQuery}
-	return !facts.Holds(string(flow.CondClientRequiresMFA)) && s.deviceRemembered(ctx, r, s.db, orgID, userID)
 }
 
 // deviceRemembered reports whether the browser presents a device userID

@@ -133,6 +133,7 @@ type Client struct {
 	// each was a statement on every token or every authorization. Read with the
 	// client, so on the request as anything security-negative is, not cached.
 	TokenBudget         *int
+	SignInBudget        *int
 	HasClaimMappers     bool
 	HasTokenHook        bool
 	HasAccessPolicy     bool
@@ -306,9 +307,23 @@ func QueueLookup(b *pgx.Batch, clientID string) func() (*Client, error) {
 	return func() (*Client, error) { return c, err }
 }
 
-// lookupStatement is Lookup's one statement, read per request as every decision that can
-// refuse a client is (ADR-007).
-const lookupStatement = `
+// LookupWithTwoRates reads the client row and two core.rate_limits failure
+// counters in a single SQL statement, avoiding a two-statement batch and
+// unnest/ORDER BY overhead on the high-concurrency client-auth path.
+func LookupWithTwoRates(ctx context.Context, q Querier, clientID, key1 string, win1Sec float64,
+	key2 string, win2Sec float64) (*Client, int, int, error) {
+	var count1, count2 int
+	c, err := scanLookupExtra(q.QueryRow(ctx, lookupWithTwoRatesStatement,
+		clientID, key1, win1Sec, key2, win2Sec), clientID, &count1, &count2)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return c, count1, count2, nil
+}
+
+// lookupSelectColumns are the columns Lookup scans, kept with the leading
+// SELECT org_id::text, display_name, client_type prefix.
+const lookupSelectColumns = `
 		SELECT org_id::text, display_name, client_type, client_secret_hash, enabled,
 		       grant_types, response_types, scopes, require_pkce,
 		       id_token_signed_alg, COALESCE(access_token_signed_alg, ''), COALESCE(roles_claim, ''),
@@ -316,9 +331,11 @@ const lookupStatement = `
 		       -- The alias only while it is still claimed: past its retirement a
 		       -- token minted under it carries an issuer this deployment no longer
 		       -- accepts, so the client gets the instance's own.
-		       (SELECT a.issuer FROM core.instance_issuer_aliases a
-		         WHERE a.issuer = core.clients.issuer_alias
-		           AND (a.retire_after IS NULL OR a.retire_after > now())),
+		       CASE WHEN issuer_alias IS NOT NULL THEN
+		         (SELECT a.issuer FROM core.instance_issuer_aliases a
+		           WHERE a.issuer = core.clients.issuer_alias
+		             AND (a.retire_after IS NULL OR a.retire_after > now()))
+		       END,
 		       may_exchange, exchange_audiences, jwt_bearer_providers,
 		       tls_subject_dn, tls_san_dns, tls_san_uri, tls_san_ip, tls_san_email,
 		       tls_thumbprint, tls_bound_tokens,
@@ -340,31 +357,65 @@ const lookupStatement = `
 		                       OR authorization_encrypted_response_alg IS NOT NULL
 		                       OR introspection_encrypted_response_alg IS NOT NULL THEN jwks::text END, ''),
 		       federation_expires_at, require_state, minimum_acr, admin_api,
-		       -- store.OrgInService's question, which this package cannot import.
-		       NOT EXISTS (SELECT 1 FROM core.organizations o
-		                    WHERE o.id = core.clients.org_id AND o.status = 'active'),
-		       (SELECT o.instance_id::text FROM core.organizations o
-		         WHERE o.id = core.clients.org_id),
+		       -- store.OrgInService's question, which this package cannot import,
+		       -- joined once via LATERAL so core.organizations is probed once.
+		       NOT COALESCE(org.active, false),
+		       COALESCE(org.instance_id, ''),
 		       COALESCE((SELECT array_agg(r.redirect_uri ORDER BY r.redirect_uri) FROM core.client_redirect_uris r
 		                  WHERE r.client_id = core.clients.client_id), ARRAY[]::text[]),
 		       -- What a token for this client will need to know, so that it asks
 		       -- nothing further of a deployment that has none of it.
-		       (SELECT o.token_budget_per_minute FROM core.organizations o WHERE o.id = core.clients.org_id),
+		       org.token_budget_per_minute,
 		       EXISTS (SELECT 1 FROM core.claim_mappers m WHERE m.org_id = core.clients.org_id),
-		       EXISTS (SELECT 1 FROM core.providers p WHERE p.org_id = core.clients.org_id AND p.hook = 'token_issue'),
+		       COALESCE(prov.has_token_hook, false),
 		       EXISTS (SELECT 1 FROM core.access_policies a WHERE a.org_id = core.clients.org_id),
-		       EXISTS (SELECT 1 FROM core.providers p WHERE p.org_id = core.clients.org_id AND p.hook = 'client_access'),
-		       COALESCE(login_ui_url, ''), NOT scope_claims_in_id_token
+		       COALESCE(prov.has_client_access_hook, false),
+		       COALESCE(login_ui_url, ''), NOT scope_claims_in_id_token,
+		       org.signin_budget_per_minute`
+
+const lookupFromWhere = `
 		FROM core.clients
+		LEFT JOIN LATERAL (
+			SELECT o.status = 'active' AS active,
+			       o.instance_id::text AS instance_id,
+			       o.token_budget_per_minute,
+			       o.signin_budget_per_minute
+			  FROM core.organizations o
+			 WHERE o.id = core.clients.org_id
+		) org ON true
+		LEFT JOIN LATERAL (
+			SELECT bool_or(p.hook = 'token_issue') AS has_token_hook,
+			       bool_or(p.hook = 'client_access') AS has_client_access_hook
+			  FROM core.providers p
+			 WHERE p.org_id = core.clients.org_id
+			   AND p.hook IN ('token_issue', 'client_access')
+		) prov ON true
 		WHERE client_id = $1`
+
+// lookupStatement is Lookup's one statement, read per request as every decision that can
+// refuse a client is (ADR-007).
+const lookupStatement = lookupSelectColumns + lookupFromWhere
+
+const lookupWithTwoRatesStatement = lookupSelectColumns + `,
+		       COALESCE((SELECT r.count FROM core.rate_limits r
+		                  WHERE r.bucket_key = $2
+		                    AND r.window_start = to_timestamp(floor(extract(epoch FROM now()) / $3) * $3)), 0),
+		       COALESCE((SELECT r.count FROM core.rate_limits r
+		                  WHERE r.bucket_key = $4
+		                    AND r.window_start = to_timestamp(floor(extract(epoch FROM now()) / $5) * $5)), 0)` +
+	lookupFromWhere
 
 // scanLookup reads lookupStatement's row into a client.
 func scanLookup(row pgx.Row, clientID string) (*Client, error) {
+	return scanLookupExtra(row, clientID)
+}
+
+func scanLookupExtra(row pgx.Row, clientID string, extra ...any) (*Client, error) {
 	c := &Client{ClientID: clientID}
 	var secret *string
 	var alias *string
 	var tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail *string
-	err := row.Scan(&c.OrgID, &c.DisplayName, &c.Type, &secret, &c.Enabled,
+	dests := []any{&c.OrgID, &c.DisplayName, &c.Type, &secret, &c.Enabled,
 		&c.GrantTypes, &c.ResponseTypes, &c.Scopes, &c.RequirePKCE,
 		&c.IDTokenAlg, &c.AccessAlg, &c.RolesClaim, &c.AccessFormat, &c.SubjectType, &c.Sector,
 		&c.SecurityProfile, &c.RefreshTTL, &c.FirstParty, &alias,
@@ -384,7 +435,11 @@ func scanLookup(row pgx.Row, clientID string) (*Client, error) {
 		&c.IntrospectionEncryption.Alg, &c.IntrospectionEncryption.Enc, &c.EncryptionKeys,
 		&c.FederationExpiry, &c.RequireState, &c.MinimumACR, &c.AdminAPI,
 		&c.OrgSuspended, &c.InstanceID, &c.RedirectURIs, &c.TokenBudget, &c.HasClaimMappers, &c.HasTokenHook,
-		&c.HasAccessPolicy, &c.HasClientAccessHook, &c.LoginUI, &c.ScopeClaimsOutOfIDToken)
+		&c.HasAccessPolicy, &c.HasClientAccessHook, &c.LoginUI, &c.ScopeClaimsOutOfIDToken, &c.SignInBudget}
+	if len(extra) > 0 {
+		dests = append(dests, extra...)
+	}
+	err := row.Scan(dests...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

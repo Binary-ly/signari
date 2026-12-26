@@ -47,6 +47,11 @@ func EnforceSessionLimit(ctx context.Context, tx pgx.Tx, orgID, userID string) (
 	if err != nil {
 		return nil, fmt.Errorf("reading the session limit: %w", err)
 	}
+	return EnforceSessionLimitWith(ctx, tx, orgID, userID, lim)
+}
+
+// EnforceSessionLimitWith applies an already-read SessionLimit inside tx.
+func EnforceSessionLimitWith(ctx context.Context, tx pgx.Tx, orgID, userID string, lim SessionLimit) ([]string, error) {
 	if lim.Max <= 0 {
 		return nil, nil // unlimited: the default, and the common case
 	}

@@ -38,12 +38,19 @@ func VerifyFastSecret(stored, presented string) (bool, error) {
 	if !IsFastSecret(stored) {
 		return false, fmt.Errorf("not a fast-format secret hash")
 	}
-	want, err := base64.RawStdEncoding.DecodeString(stored[len(FastSecretPrefix):])
-	if err != nil || len(want) != sha256.Size {
+	enc := stored[len(FastSecretPrefix):]
+	if len(enc) != base64.RawStdEncoding.EncodedLen(sha256.Size) {
+		return false, fmt.Errorf("the stored secret hash is malformed")
+	}
+	var src [43]byte
+	copy(src[:], enc)
+	var want [36]byte
+	n, err := base64.RawStdEncoding.Decode(want[:], src[:])
+	if err != nil || n != sha256.Size {
 		return false, fmt.Errorf("the stored secret hash is malformed")
 	}
 	got := sha256.Sum256([]byte(presented))
 	// Constant time. A fast hash that answered in variable time would hand back
 	// through the clock exactly what it was meant to protect.
-	return subtle.ConstantTimeCompare(want, got[:]) == 1, nil
+	return subtle.ConstantTimeCompare(want[:sha256.Size], got[:]) == 1, nil
 }

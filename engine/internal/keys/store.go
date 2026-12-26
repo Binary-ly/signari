@@ -360,8 +360,28 @@ func newKID() string {
 }
 
 // MarshalJWKS renders the public key set as the bytes served at the jwks_uri.
+// The encoded bytes are memoised on the immutable setState and replaced atomically
+// whenever Replace swaps the key set.
 func (s *Set) MarshalJWKS() ([]byte, error) {
-	return json.Marshal(s.JWKS())
+	st := s.state.Load()
+	if st == nil {
+		return json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{}})
+	}
+	st.jwksMu.Lock()
+	defer st.jwksMu.Unlock()
+	if st.jwksRaw != nil {
+		return st.jwksRaw, nil
+	}
+	out := jose.JSONWebKeySet{Keys: make([]jose.JSONWebKey, 0, len(st.keys))}
+	for _, k := range st.keys {
+		out.Keys = append(out.Keys, k.PublicJWK())
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	st.jwksRaw = b
+	return b, nil
 }
 
 var _ = jose.JSONWebKeySet{}

@@ -137,6 +137,14 @@ func usableRate(key string, limit int, window time.Duration) error {
 	return nil
 }
 
+const chargeRateStatement = `
+		INSERT INTO core.rate_limits (bucket_key, window_start, count)
+		VALUES ($1, to_timestamp(floor(extract(epoch FROM now()) / $2) * $2), $3)
+		ON CONFLICT (bucket_key, window_start)
+		DO UPDATE SET count = core.rate_limits.count + $3
+		RETURNING count,
+		          to_timestamp(floor(extract(epoch FROM now()) / $2) * $2 + $2) - now()`
+
 // chargeRate counts n requests against key in one statement, and returns the count
 // after them and how long their window has left. n of 1 is one request, as it always
 // was; more is RateCombiner's group, which the row counts exactly as n requests one
@@ -146,18 +154,32 @@ func chargeRate(ctx context.Context, q interface {
 }, key string, n int, window time.Duration) (count int, retryAfter time.Duration, err error) {
 	// The window start is derived from the clock, not stored per caller, so
 	// every instance agrees on which window it is in without coordinating.
-	err = q.QueryRow(ctx, `
-		INSERT INTO core.rate_limits (bucket_key, window_start, count)
-		VALUES ($1, to_timestamp(floor(extract(epoch FROM now()) / $2) * $2), $3)
-		ON CONFLICT (bucket_key, window_start)
-		DO UPDATE SET count = core.rate_limits.count + $3
-		RETURNING count,
-		          to_timestamp(floor(extract(epoch FROM now()) / $2) * $2 + $2) - now()`,
-		key, window.Seconds(), n).Scan(&count, &retryAfter)
+	err = q.QueryRow(ctx, chargeRateStatement, key, window.Seconds(), n).Scan(&count, &retryAfter)
 	if err != nil {
 		return 0, 0, fmt.Errorf("checking the rate limit for %q: %w", key, err)
 	}
 	return count, retryAfter, nil
+}
+
+// QueueAllowRate queues AllowRate on b so a transaction can issue a code and
+// record its PKCE challenge in one round trip.
+func QueueAllowRate(b *pgx.Batch, key string, limit int, window time.Duration) func() (RateResult, error) {
+	if err := usableRate(key, limit, window); err != nil {
+		return func() (RateResult, error) { return RateResult{}, err }
+	}
+	res := RateResult{Limit: limit}
+	err := errors.New("the batch charging the rate limit was not sent")
+	b.Queue(chargeRateStatement, key, window.Seconds(), 1).QueryRow(func(row pgx.Row) error {
+		serr := row.Scan(&res.Count, &res.RetryAfter)
+		if serr != nil {
+			err = fmt.Errorf("checking the rate limit for %q: %w", key, serr)
+			return nil
+		}
+		res.Allowed = res.Count <= limit
+		err = nil
+		return nil
+	})
+	return func() (RateResult, error) { return res, err }
 }
 
 // MaxRateWindow is the longest window a limit may use, and how far back

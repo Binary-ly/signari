@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // TerminationReason is why a session ended. Every reason routes through the same
@@ -392,6 +393,39 @@ type BrowserSession struct {
 	AMR      []string
 }
 
+var resolveBrowserSessionStatement = `
+		WITH found AS (
+			SELECT s.sid, s.user_id, s.org_id, s.auth_time, s.amr,
+			       o.session_idle_s,
+			       s.revoked_at IS NULL AND s.not_after > now() AND u.status = 'active'
+			       AND CASE WHEN u.org_id = s.org_id THEN o.status = 'active'
+			                ELSE ` + OrgInService("u.org_id") + ` END AS live
+			FROM core.sessions s
+			JOIN core.users u ON u.id = s.user_id
+			JOIN core.organizations o ON o.id = s.org_id
+			WHERE s.cookie_hash = $1
+			  AND ($2::text = '' OR o.instance_id::text = $2)),
+		touched AS (
+			UPDATE core.sessions t
+			   SET last_seen_at = now(),
+			       not_after = CASE WHEN f.session_idle_s IS NULL THEN t.absolute_not_after
+			                        ELSE least(t.absolute_not_after, now() + make_interval(secs => f.session_idle_s)) END
+			  FROM found f
+			 WHERE t.sid = f.sid AND f.live AND ` + touchDue + `)
+		SELECT sid, user_id::text, org_id::text, auth_time, amr, live FROM found`
+
+func scanBrowserSession(row pgx.Row) (BrowserSession, error) {
+	var found BrowserSession
+	err := row.Scan(&found.SID, &found.UserID, &found.OrgID, &found.AuthTime, &found.AMR, &found.Live)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return BrowserSession{}, nil
+	}
+	if err != nil {
+		return BrowserSession{}, err
+	}
+	return found, nil
+}
+
 // ResolveBrowserSession finds the session a browser's cookie names, among the
 // sessions of instanceID's organisations: another instance's session is
 // no session here, as its cookie is never sent here by a browser that was not
@@ -402,28 +436,20 @@ func ResolveBrowserSession(ctx context.Context, q interface {
 	// A browser presenting its cookie is a use of the session, recorded in the
 	// same statement (see sessionlifetime.go): liveness is decided from the
 	// row as it was, and the deadline moves for a live one only.
+	return scanBrowserSession(q.QueryRow(ctx, resolveBrowserSessionStatement, cookieHash, instanceID))
+}
+
+// QueueResolveBrowserSession queues ResolveBrowserSession on b so an
+// authorization request carrying a session cookie resolves the client and
+// session in one round trip.
+func QueueResolveBrowserSession(b *pgx.Batch, cookieHash []byte, instanceID string) func() (BrowserSession, error) {
 	var found BrowserSession
-	err := q.QueryRow(ctx, `
-		WITH found AS (
-			SELECT s.sid, s.user_id, s.org_id, s.auth_time, s.amr,
-			       s.revoked_at IS NULL AND s.not_after > now() AND u.status = 'active'
-			       AND `+OrgInService("u.org_id")+` AS live
-			FROM core.sessions s
-			JOIN core.users u ON u.id = s.user_id
-			WHERE s.cookie_hash = $1 AND `+InInstance("s.org_id", "$2")+`),
-		touched AS (
-			UPDATE core.sessions t SET `+touchSet+`
-			  FROM core.organizations o, found f
-			 WHERE t.sid = f.sid AND f.live AND o.id = t.org_id AND `+touchDue+`)
-		SELECT sid, user_id::text, org_id::text, auth_time, amr, live FROM found`, cookieHash, instanceID).
-		Scan(&found.SID, &found.UserID, &found.OrgID, &found.AuthTime, &found.AMR, &found.Live)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return BrowserSession{}, nil
-	}
-	if err != nil {
-		return BrowserSession{}, err
-	}
-	return found, nil
+	err := errors.New("the batch holding the browser session was not sent")
+	b.Queue(resolveBrowserSessionStatement, cookieHash, instanceID).QueryRow(func(row pgx.Row) error {
+		found, err = scanBrowserSession(row)
+		return nil
+	})
+	return func() (BrowserSession, error) { return found, err }
 }
 
 // ResolveSessionCookie is ResolveBrowserSession for a caller that wants only
@@ -435,13 +461,25 @@ func ResolveSessionCookie(ctx context.Context, q interface {
 	return found.SID, found.Live, err
 }
 
+const touchSessionClientStatement = `
+		INSERT INTO core.session_clients (sid, client_id) VALUES ($1, $2)
+		ON CONFLICT (sid, client_id) DO NOTHING`
+
 // TouchSessionClient records that a relying party saw this session, so logout can
 // enumerate it later. Idempotent.
 func TouchSessionClient(ctx context.Context, tx pgx.Tx, sid, clientID string) error {
-	_, err := tx.Exec(ctx, `
-		INSERT INTO core.session_clients (sid, client_id) VALUES ($1, $2)
-		ON CONFLICT (sid, client_id) DO NOTHING`, sid, clientID)
+	_, err := tx.Exec(ctx, touchSessionClientStatement, sid, clientID)
 	return err
+}
+
+// QueueTouchSessionClient queues TouchSessionClient on b.
+func QueueTouchSessionClient(b *pgx.Batch, sid, clientID string) func() error {
+	err := errors.New("the batch holding the session client record was not sent")
+	b.Queue(touchSessionClientStatement, sid, clientID).Exec(func(_ pgconn.CommandTag) error {
+		err = nil
+		return nil
+	})
+	return func() error { return err }
 }
 
 // SweepExpiredSessions ends sessions past not_after, through the same single

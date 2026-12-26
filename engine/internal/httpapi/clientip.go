@@ -8,25 +8,13 @@ import (
 	"signari.dev/engine/internal/clientip"
 )
 
-// withClientIP resolves the client address once, at the edge, and puts it in
-// r.RemoteAddr.
-//
-// Every per-address decision in this package reads r.RemoteAddr or clientIP(r):
-// the sign-in, client-secret and second-factor budgets, the captcha counter,
-// access-policy network rules and the log lines. Rewriting it here is what
-// makes them agree. Resolving it in each caller would be ten places to forget
-// the proxy, and the captcha already had.
-func (s *Server) withClientIP(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.clientIPs.Source() == clientip.Socket {
-			s.warnIfBehindAnUnnamedProxy(r)
-			next.ServeHTTP(w, r)
-			return
+func hasColon(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] == ':' {
+			return true
 		}
-		r2 := r.WithContext(r.Context()) // a shallow copy is all RemoteAddr needs
-		r2.RemoteAddr = net.JoinHostPort(s.clientIPs.ClientIP(r), "0")
-		next.ServeHTTP(w, r2)
-	})
+	}
+	return false
 }
 
 // budgetIP is ip as a per-address budget counts it: an IPv6 address's /64

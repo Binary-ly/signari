@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"signari.dev/engine/internal/oauth"
 )
@@ -49,10 +50,15 @@ func HashToken(v string) []byte {
 	return sum[:]
 }
 
-// IssueCode stores an authorization code.
-func IssueCode(ctx context.Context, tx pgx.Tx, orgID, clientID, sid, userID string,
-	g oauth.GrantRecord, hash []byte, resources []string, details []byte) error {
+const issueCodeStatement = `
+		INSERT INTO core.authorization_codes
+			(code_hash, org_id, client_id, sid, user_id, redirect_uri, scopes,
+			 code_challenge, code_challenge_method, nonce, resources, expires_at,
+			 dpop_jkt, authorization_details, acr, grant_action, client_grant, id_token_claims)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`
 
+func issueCodeArgs(orgID, clientID, sid, userID string, g oauth.GrantRecord, hash []byte,
+	resources []string, details []byte) []any {
 	// A nil slice marshals to SQL NULL, which overrides the column's DEFAULT '{}'
 	// and trips the NOT NULL constraint. "No resources requested" is an empty
 	// array, not an absent value.
@@ -63,23 +69,84 @@ func IssueCode(ctx context.Context, tx pgx.Tx, orgID, clientID, sid, userID stri
 	if idTokenClaims == nil {
 		idTokenClaims = []string{}
 	}
-
-	_, err := tx.Exec(ctx, `
-		INSERT INTO core.authorization_codes
-			(code_hash, org_id, client_id, sid, user_id, redirect_uri, scopes,
-			 code_challenge, code_challenge_method, nonce, resources, expires_at,
-			 dpop_jkt, authorization_details, acr, grant_action, client_grant, id_token_claims)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+	return []any{
 		hash, orgID, clientID, sid, userID, g.RedirectURI, g.Scopes,
 		// NULL, not "", when the client did not use PKCE. The database enforces
 		// that the challenge and its method are both present or both absent.
 		nullIfEmpty(g.CodeChallenge), nullIfEmpty(g.CodeChallengeMethod),
 		nullIfEmpty(g.Nonce), resources, g.ExpiresAt, nullIfEmpty(g.DPoPJKT), details, nullIfEmpty(g.ACR),
-		nullIfEmpty(g.GrantAction), nullIfEmpty(g.GrantID), idTokenClaims)
+		nullIfEmpty(g.GrantAction), nullIfEmpty(g.GrantID), idTokenClaims,
+	}
+}
+
+// IssueCode stores an authorization code.
+func IssueCode(ctx context.Context, tx pgx.Tx, orgID, clientID, sid, userID string,
+	g oauth.GrantRecord, hash []byte, resources []string, details []byte) error {
+	_, err := tx.Exec(ctx, issueCodeStatement, issueCodeArgs(orgID, clientID, sid, userID, g, hash, resources, details)...)
 	if err != nil {
 		return fmt.Errorf("issuing authorization code: %w", err)
 	}
 	return nil
+}
+
+// QueueIssueCode queues IssueCode on b.
+func QueueIssueCode(b *pgx.Batch, orgID, clientID, sid, userID string,
+	g oauth.GrantRecord, hash []byte, resources []string, details []byte) func() error {
+	err := errors.New("the batch issuing the authorization code was not sent")
+	b.Queue(issueCodeStatement, issueCodeArgs(orgID, clientID, sid, userID, g, hash, resources, details)...).Exec(
+		func(_ pgconn.CommandTag) error {
+			err = nil
+			return nil
+		})
+	return func() error { return err }
+}
+
+// IssueCodeAtomic inserts an authorization code, records the relying party on
+// the session (session_clients), and increments the PKCE challenge reuse
+// counter (when pkceKey is non-empty) in a single atomic autocommit statement.
+// Any constraint or FK error aborts all three writes together. Returns the
+// updated PKCE reuse count (0 when pkceKey is empty).
+func IssueCodeAtomic(ctx context.Context, q rowQuerier, orgID, clientID, sid, userID string,
+	g oauth.GrantRecord, hash []byte, resources []string, details []byte,
+	pkceKey string, pkceWindow time.Duration) (int, error) {
+	if pkceKey != "" {
+		if err := usableRate(pkceKey, 1, pkceWindow); err != nil {
+			return 0, err
+		}
+	}
+	args := issueCodeArgs(orgID, clientID, sid, userID, g, hash, resources, details)
+	winSec := pkceWindow.Seconds()
+	if winSec <= 0 {
+		winSec = 60
+	}
+	args = append(args, pkceKey, winSec)
+	var pkceCount int
+	err := q.QueryRow(ctx, `
+		WITH issued AS (
+			INSERT INTO core.authorization_codes
+				(code_hash, org_id, client_id, sid, user_id, redirect_uri, scopes,
+				 code_challenge, code_challenge_method, nonce, resources, expires_at,
+				 dpop_jkt, authorization_details, acr, grant_action, client_grant, id_token_claims)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+			RETURNING sid, client_id
+		), touched AS (
+			INSERT INTO core.session_clients (sid, client_id)
+			SELECT sid, client_id FROM issued
+			ON CONFLICT (sid, client_id) DO NOTHING
+		), pkce AS (
+			INSERT INTO core.rate_limits (bucket_key, window_start, count)
+			SELECT $19, to_timestamp(floor(extract(epoch FROM now()) / $20) * $20), 1
+			  FROM issued
+			 WHERE $19 <> ''
+			ON CONFLICT (bucket_key, window_start)
+			DO UPDATE SET count = core.rate_limits.count + 1
+			RETURNING count
+		)
+		SELECT COALESCE((SELECT count FROM pkce), 0)`, args...).Scan(&pkceCount)
+	if err != nil {
+		return 0, fmt.Errorf("issuing authorization code: %w", err)
+	}
+	return pkceCount, nil
 }
 
 // ConsumedCode is what a successful redemption yields.
@@ -156,6 +223,104 @@ func ConsumeCode(ctx context.Context, tx pgx.Tx, hash []byte) (*ConsumedCode, er
 		c.DPoPJKT = *jkt
 	}
 	return &c, nil
+}
+
+// ConsumeCodeWithContext atomically consumes an authorization code and reads
+// its session token facts and active person claims in the same SQL statement,
+// saving two round trips inside the token-exchange transaction while preserving
+// exact single-use and deactivated-account semantics.
+func ConsumeCodeWithContext(ctx context.Context, tx pgx.Tx, hash []byte) (
+	*ConsumedCode, SessionTokenFacts, bool, PersonClaims, bool, error) {
+
+	var (
+		c                                                        ConsumedCode
+		challenge, method, nonce, jkt, acr, grantAction, grantID *string
+		sFound                                                   bool
+		sf                                                       SessionTokenFacts
+		sAuthTime                                                *time.Time
+		sACR                                                     *string
+		uFound                                                   bool
+		person                                                   PersonClaims
+		uUpdatedAt                                               *time.Time
+	)
+	err := tx.QueryRow(ctx, `
+		WITH spent AS (
+			UPDATE core.authorization_codes
+			SET consumed_at = now()
+			WHERE code_hash = $1 AND consumed_at IS NULL
+			RETURNING org_id, client_id, sid, user_id, redirect_uri, scopes,
+			          code_challenge, code_challenge_method, nonce, resources, expires_at,
+			          dpop_jkt, authorization_details, acr, grant_action, client_grant, id_token_claims
+		)
+		SELECT c.org_id::text, c.client_id, c.sid, c.user_id::text, c.redirect_uri, c.scopes,
+		       c.code_challenge, c.code_challenge_method, c.nonce, c.resources, c.expires_at,
+		       c.dpop_jkt, c.authorization_details, c.acr, c.grant_action, c.client_grant, c.id_token_claims,
+		       s.sid IS NOT NULL, s.impersonator_id::text, s.auth_time, s.acr, s.amr,
+		       u.id IS NOT NULL,
+		       COALESCE(u.email, ''), COALESCE(u.username, ''), u.email_verified_at IS NOT NULL,
+		       COALESCE(u.display_name, ''), COALESCE(u.given_name, ''), COALESCE(u.surname, ''),
+		       COALESCE(u.middle_name, ''), COALESCE(u.nickname, ''), COALESCE(u.profile_url, ''),
+		       COALESCE(u.picture_url, ''), COALESCE(u.website_url, ''), COALESCE(u.gender, ''),
+		       COALESCE(u.birthdate, ''), COALESCE(u.zoneinfo, ''), COALESCE(u.locale, ''), u.updated_at,
+		       COALESCE(u.phone_number, ''), u.phone_number_verified_at IS NOT NULL, u.address
+		  FROM spent c
+		  LEFT JOIN core.sessions s ON s.sid = c.sid
+		  LEFT JOIN core.users u ON u.id = c.user_id AND u.status = 'active'`, hash).
+		Scan(&c.OrgID, &c.ClientID, &c.SessionID, &c.UserID, &c.RedirectURI, &c.Scopes,
+			&challenge, &method, &nonce, &c.Resources, &c.ExpiresAt, &jkt, &c.Details, &acr, &grantAction, &grantID,
+			&c.IDTokenClaims,
+			&sFound, &sf.Impersonator, &sAuthTime, &sACR, &sf.AMR,
+			&uFound,
+			&person.Email, &person.Username, &person.EmailVerified, &person.Name, &person.Given, &person.Family,
+			&person.Middle, &person.Nickname, &person.Profile, &person.Picture, &person.Website, &person.Gender,
+			&person.Birthdate, &person.Zoneinfo, &person.Locale, &uUpdatedAt,
+			&person.Phone, &person.PhoneVerified, &person.Address)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		var exists bool
+		if e := tx.QueryRow(ctx,
+			`SELECT true FROM core.authorization_codes WHERE code_hash = $1`, hash).
+			Scan(&exists); e == nil && exists {
+			return nil, SessionTokenFacts{}, false, PersonClaims{}, false, ErrCodeReused
+		}
+		return nil, SessionTokenFacts{}, false, PersonClaims{}, false, ErrCodeUnknown
+	}
+	if err != nil {
+		return nil, SessionTokenFacts{}, false, PersonClaims{}, false, fmt.Errorf("consuming authorization code: %w", err)
+	}
+	if acr != nil {
+		c.ACR = *acr
+	}
+	if grantAction != nil {
+		c.GrantAction = *grantAction
+	}
+	if grantID != nil {
+		c.GrantID = *grantID
+	}
+	if challenge != nil {
+		c.CodeChallenge = *challenge
+	}
+	if method != nil {
+		c.CodeChallengeMethod = *method
+	}
+	if nonce != nil {
+		c.Nonce = *nonce
+	}
+	if jkt != nil {
+		c.DPoPJKT = *jkt
+	}
+	if sFound {
+		if sAuthTime != nil {
+			sf.AuthTime = *sAuthTime
+		}
+		if sACR != nil {
+			sf.ACR = *sACR
+		}
+	}
+	if uFound && uUpdatedAt != nil {
+		person.UpdatedAt = *uUpdatedAt
+	}
+	return &c, sf, sFound, person, uFound, nil
 }
 
 // PeekCode reads an unspent code without consuming it, from the pool.

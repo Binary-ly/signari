@@ -120,36 +120,61 @@ func (r *Resolver) Source() Source {
 // reads the socket. It is "" when a trusted proxy's Forwarded header cannot be
 // parsed because a client left a quoted string open in it.
 func (r *Resolver) ClientIP(req *http.Request) string {
-	peer, ok := addrOf(req.RemoteAddr)
+	peer, peerRaw, ok := addrOfWithRaw(req.RemoteAddr)
 	if !ok {
 		return hostOnly(req.RemoteAddr)
 	}
 	if r == nil || r.source == Socket || !r.isTrusted(peer) {
-		return peer.String()
+		return canonicalIP(peer, peerRaw)
+	}
+
+	if r.source == XForwardedFor {
+		// Walk right to left across X-Forwarded-For headers without splitting
+		// into an intermediate slice. Semantics are identical to building the
+		// chain left-to-right and scanning backwards.
+		last, lastRaw := peer, peerRaw
+		vals := req.Header["X-Forwarded-For"]
+		for hi := len(vals) - 1; hi >= 0; hi-- {
+			v := vals[hi]
+			for {
+				comma := strings.LastIndexByte(v, ',')
+				var hop string
+				if comma >= 0 {
+					hop = v[comma+1:]
+					v = v[:comma]
+				} else {
+					hop = v
+				}
+				a, raw, ok := addrOfWithRaw(hop)
+				if !ok {
+					return canonicalIP(peer, peerRaw)
+				}
+				if !r.isTrusted(a) {
+					return canonicalIP(a, raw)
+				}
+				last, lastRaw = a, raw
+				if comma < 0 {
+					break
+				}
+			}
+		}
+		return canonicalIP(last, lastRaw)
 	}
 
 	var chain []string
-	if r.source == XForwardedFor {
-		for _, v := range req.Header.Values("X-Forwarded-For") {
-			for _, hop := range strings.Split(v, ",") {
-				chain = append(chain, strings.TrimSpace(hop))
-			}
+	for _, v := range req.Header.Values("Forwarded") {
+		hops, ok := forwardedFor(v)
+		if !ok {
+			// A quote left open may hold the hop our proxy appended, so
+			// nothing on the line can be placed. Unknown, NOT the peer: the
+			// client chose to be unplaceable, and the peer is the proxy's
+			// own, usually internal, address -- answering it would hand
+			// anyone who sends this header whatever a from_networks rule
+			// grants the proxy's range. Every per-address decision treats
+			// "" as unknown: budgets share one bucket, network rules fail.
+			return ""
 		}
-	} else {
-		for _, v := range req.Header.Values("Forwarded") {
-			hops, ok := forwardedFor(v)
-			if !ok {
-				// A quote left open may hold the hop our proxy appended, so
-				// nothing on the line can be placed. Unknown, NOT the peer: the
-				// client chose to be unplaceable, and the peer is the proxy's
-				// own, usually internal, address -- answering it would hand
-				// anyone who sends this header whatever a from_networks rule
-				// grants the proxy's range. Every per-address decision treats
-				// "" as unknown: budgets share one bucket, network rules fail.
-				return ""
-			}
-			chain = append(chain, hops...)
-		}
+		chain = append(chain, hops...)
 	}
 
 	// Right to left. Each trusted proxy appended the address it received from;
@@ -238,16 +263,53 @@ func splitQuoted(s string, sep rune) (parts []string, ok bool) {
 
 // addrOf parses an address that may carry a port or IPv6 brackets.
 func addrOf(s string) (netip.Addr, bool) {
+	a, _, ok := addrOfWithRaw(s)
+	return a, ok
+}
+
+// addrOfWithRaw parses an address and also returns its trimmed canonical IPv4
+// substring when s was already a plain canonical IPv4 (optionally with :port),
+// avoiding an a.String() allocation on the common IPv4 path.
+func addrOfWithRaw(s string) (netip.Addr, string, bool) {
 	s = strings.TrimSpace(s)
-	if a, err := netip.ParseAddr(strings.Trim(s, "[]")); err == nil {
-		return a.Unmap(), true
+	if ap, err := netip.ParseAddrPort(s); err == nil {
+		raw := ""
+		a := ap.Addr()
+		if a.Is4() {
+			if colon := strings.LastIndexByte(s, ':'); colon > 0 {
+				raw = s[:colon]
+			}
+		}
+		return a.Unmap(), raw, true
+	}
+	trimmed := strings.Trim(s, "[]")
+	if a, err := netip.ParseAddr(trimmed); err == nil {
+		raw := ""
+		if a.Is4() {
+			raw = trimmed
+		}
+		return a.Unmap(), raw, true
 	}
 	if host, _, err := net.SplitHostPort(s); err == nil {
 		if a, err := netip.ParseAddr(host); err == nil {
-			return a.Unmap(), true
+			raw := ""
+			if a.Is4() {
+				raw = host
+			}
+			return a.Unmap(), raw, true
 		}
 	}
-	return netip.Addr{}, false
+	return netip.Addr{}, "", false
+}
+
+// canonicalIP returns raw when it is already the exact canonical dotted-quad
+// representation of an IPv4 address (guaranteed by netip.ParseAddr), and falls
+// back to a.String() for IPv6 or unmapped IPv4-in-IPv6 forms.
+func canonicalIP(a netip.Addr, raw string) string {
+	if raw != "" && a.Is4() {
+		return raw
+	}
+	return a.String()
 }
 
 // Budget is the key a per-address budget counts ip under: an IPv6 address's
@@ -264,13 +326,23 @@ func addrOf(s string) (netip.Addr, bool) {
 // Only for budgets. A network rule judges the address as it is, and logs
 // record it whole.
 func Budget(ip string) string {
-	a, ok := addrOf(ip)
+	if a, err := netip.ParseAddr(ip); err == nil {
+		if a.Is4() {
+			return ip
+		}
+		a = a.Unmap()
+		if a.Is4() {
+			return a.String()
+		}
+		return netip.PrefixFrom(a, 64).Masked().String()
+	}
+	a, raw, ok := addrOfWithRaw(ip)
 	switch {
 	case !ok:
 		return ip
 	case a.Is4():
 		// Unmapped, so ::ffff:192.0.2.7 and 192.0.2.7 are one budget.
-		return a.String()
+		return canonicalIP(a, raw)
 	}
 	return netip.PrefixFrom(a, 64).Masked().String()
 }

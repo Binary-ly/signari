@@ -73,9 +73,10 @@ var declaredCaches = []declaredCache{
 	{
 		symbol: "jwksCache",
 		delays: false,
-		why: "jwksBody calls MarshalJWKS on every request and uses the cache " +
-			"only to hand back one allocation when the ETag is unchanged. " +
-			"Never stale, so it carries no propagation delay.",
+		why: "jwksDocument caches the marshalled and gzipped key set keyed by " +
+			"keys.Set.Version(), which increments atomically on every Replace. " +
+			"Rebuilt on the first request after any rotation, so it carries no " +
+			"propagation delay.",
 	},
 	{
 		symbol: "discoveryCache",

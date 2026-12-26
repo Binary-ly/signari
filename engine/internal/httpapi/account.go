@@ -47,6 +47,22 @@ type loginOrgMemo struct {
 	asked      bool
 	query, org string
 
+	// Sign-in budget read alongside the client or organisation on this request.
+	hasSignInBudget bool
+	signInBudget    *int
+
+	// Credentials prefetched in allowSignInAttempt's batch for (credIdentifier, credOrg).
+	hasCreds       bool
+	credIdentifier string
+	credOrg        string
+	creds          []credential
+
+	// Organisation wording fetched in readSignInPage's batch for (wordsOrg, wordsLang).
+	hasWords  bool
+	wordsOrg  string
+	wordsLang string
+	words     map[string]string
+
 	// And the instance's first organisation, defaultOrg's answer: the page's
 	// recovery link and its sign-up link each asked it, a statement each.
 	defaultAsked bool
@@ -56,6 +72,35 @@ type loginOrgMemo struct {
 
 func withLoginOrgMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, loginOrgKey{}, &loginOrgMemo{})
+}
+
+func withSeededLoginOrgMemo(ctx context.Context, query, orgID string, signInBudget *int) context.Context {
+	return context.WithValue(ctx, loginOrgKey{}, &loginOrgMemo{
+		asked:           true,
+		query:           query,
+		org:             orgID,
+		hasSignInBudget: true,
+		signInBudget:    signInBudget,
+	})
+}
+
+func clientIDFromAuthz(authzQuery string) string {
+	if authzQuery == "" {
+		return ""
+	}
+	q, err := url.ParseQuery(authzQuery)
+	if err != nil {
+		return ""
+	}
+	if id := q.Get("client_id"); id != "" {
+		return id
+	}
+	if dest, ok := parkedReturn(authzQuery); ok {
+		if u, err := url.Parse(dest); err == nil {
+			return u.Query().Get("client_id")
+		}
+	}
+	return ""
 }
 
 func (s *Server) findLoginOrg(ctx context.Context, authzQuery string) string {
@@ -101,19 +146,7 @@ func (s *Server) pageOrg(r *http.Request) string {
 // clientOrg is the organisation of the client an authorization query names,
 // directly or through a parked return.
 func (s *Server) clientOrg(ctx context.Context, authzQuery string) string {
-	clientID := ""
-	if q, err := url.ParseQuery(authzQuery); err == nil {
-		clientID = q.Get("client_id")
-		if clientID == "" {
-			// A parked return, which for an authorization request is the
-			// /authorize URL with the client in it.
-			if dest, ok := parkedReturn(authzQuery); ok {
-				if u, err := url.Parse(dest); err == nil {
-					clientID = u.Query().Get("client_id")
-				}
-			}
-		}
-	}
+	clientID := clientIDFromAuthz(authzQuery)
 	if clientID != "" {
 		// Only which organisation's page to show; the authorization it came
 		// from refuses a disabled client.

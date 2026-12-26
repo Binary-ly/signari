@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -324,73 +325,104 @@ func checkSignerMatchesAlg(alg Algorithm, signer crypto.Signer) error {
 	return nil
 }
 
+// setState is an immutable snapshot of a Set's keys and lookup tables.
+type setState struct {
+	version uint64
+	keys    []Key
+	byKID   map[string]Key
+	active  map[Algorithm]Key
+	algs    []Algorithm
+	jwksMu  sync.Mutex
+	jwksRaw []byte
+}
+
 // Set is the engine's live view of its keys for one instance.
 type Set struct {
-	// mu guards keys, which is REPLACED while requests are in flight.
-	//
-	// A set read once at startup and never again defeated the whole rotation
-	// design. Rotation publishes a `next` key first so relying parties cache it
-	// before anything is signed with it, then promotes it a day later. With no
-	// reload, running instances never published the new key at all -- so the
-	// waiting period protected nothing, and after a restart they would begin
-	// signing with a key no relying party had ever seen.
-	//
-	// Found by rotating against two running instances and reading their JWKS:
-	// the new kid was in the database and in neither response.
-	mu   sync.RWMutex
-	keys []Key
-	now  func() time.Time
+	// mu serialises Replace; readers load state lock-free.
+	mu      sync.Mutex
+	version uint64
+	state   atomic.Pointer[setState]
+	now     func() time.Time
+}
+
+func buildSetState(keys []Key, version uint64) (*setState, error) {
+	copied := make([]Key, len(keys))
+	copy(copied, keys)
+	byKID := make(map[string]Key, len(copied))
+	active := make(map[Algorithm]Key, len(copied))
+	var algs []Algorithm
+	for _, k := range copied {
+		if _, dup := byKID[k.KID()]; dup {
+			return nil, fmt.Errorf("duplicate kid %q", k.KID())
+		}
+		byKID[k.KID()] = k
+		if k.State() == StateActive {
+			if prev, ok := active[k.Algorithm()]; ok {
+				return nil, fmt.Errorf(
+					"two active keys for %s (%q and %q): signing would be non-deterministic",
+					k.Algorithm(), prev.KID(), k.KID())
+			}
+			active[k.Algorithm()] = k
+			algs = append(algs, k.Algorithm())
+		}
+	}
+	return &setState{
+		version: version,
+		keys:    copied,
+		byKID:   byKID,
+		active:  active,
+		algs:    algs,
+	}, nil
 }
 
 // Replace swaps the keys this set serves.
 //
-// The set is shared by every request in flight, so the swap is behind a lock
-// rather than by handing out a new pointer: call sites hold the *Set itself,
-// and asking each of them to re-read an indirection is a rule that will be
-// broken exactly once.
+// The set is shared by every request in flight, so the swap updates an atomic
+// snapshot pointer on *Set: call sites hold the *Set itself, and readers observe
+// the replacement without taking a lock.
 //
-// The replacement is VALIDATED first, by building a candidate set. A reload
+// The replacement is VALIDATED first, by building a candidate state. A reload
 // that found two active keys for one algorithm, or a duplicate kid, must not
 // replace a good set with a bad one -- the running configuration is the one
 // thing known to work.
 func (s *Set) Replace(next ...Key) error {
-	candidate, err := NewSet(next...)
+	candidate, err := buildSetState(next, 0)
 	if err != nil {
 		return fmt.Errorf("refusing to load an unsafe key set: %w", err)
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.keys = candidate.keys
+	s.version++
+	candidate.version = s.version
+	s.state.Store(candidate)
+	s.mu.Unlock()
 	return nil
 }
 
-// snapshot returns the current keys under a read lock.
+// Version monotonically increases whenever Replace swaps the key set.
+func (s *Set) Version() uint64 {
+	if st := s.state.Load(); st != nil {
+		return st.version
+	}
+	return 0
+}
+
+// snapshot returns the current keys from the atomic state.
 func (s *Set) snapshot() []Key {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.keys
+	if st := s.state.Load(); st != nil {
+		return st.keys
+	}
+	return nil
 }
 
 // NewSet builds a key set, rejecting any arrangement that would be unsafe to
 // serve: more than one active key per algorithm, or a duplicate kid.
 func NewSet(keys ...Key) (*Set, error) {
-	s := &Set{keys: keys, now: func() time.Time { return time.Now().UTC() }}
-	seen := make(map[string]struct{}, len(keys))
-	active := make(map[Algorithm]string)
-	for _, k := range keys {
-		if _, dup := seen[k.KID()]; dup {
-			return nil, fmt.Errorf("duplicate kid %q", k.KID())
-		}
-		seen[k.KID()] = struct{}{}
-		if k.State() == StateActive {
-			if prev, ok := active[k.Algorithm()]; ok {
-				return nil, fmt.Errorf(
-					"two active keys for %s (%q and %q): signing would be non-deterministic",
-					k.Algorithm(), prev, k.KID())
-			}
-			active[k.Algorithm()] = k.KID()
-		}
+	st, err := buildSetState(keys, 1)
+	if err != nil {
+		return nil, err
 	}
+	s := &Set{version: 1, now: func() time.Time { return time.Now().UTC() }}
+	s.state.Store(st)
 	return s, nil
 }
 
@@ -451,8 +483,8 @@ func withDemotedAt(k Key, at time.Time) Key {
 
 // Active returns the key currently signing for alg.
 func (s *Set) Active(alg Algorithm) (Key, error) {
-	for _, k := range s.snapshot() {
-		if k.Algorithm() == alg && k.State() == StateActive {
+	if st := s.state.Load(); st != nil {
+		if k, ok := st.active[alg]; ok {
 			return k, nil
 		}
 	}
@@ -462,10 +494,9 @@ func (s *Set) Active(alg Algorithm) (Key, error) {
 // ByKID finds any published key, whatever its state. Verification must accept
 // passive keys -- that is the entire point of the passive state.
 func (s *Set) ByKID(kid string) (Key, bool) {
-	for _, k := range s.snapshot() {
-		if k.KID() == kid {
-			return k, true
-		}
+	if st := s.state.Load(); st != nil {
+		k, ok := st.byKID[kid]
+		return k, ok
 	}
 	return nil, false
 }
@@ -489,14 +520,12 @@ func (s *Set) JWKS() jose.JSONWebKeySet {
 // implementations fail OIDF Config OP certification: the metadata claims
 // something the server does not honour.
 func (s *Set) Algorithms() []Algorithm {
-	seen := map[Algorithm]bool{}
-	var out []Algorithm
-	for _, k := range s.snapshot() {
-		if k.State() == StateActive && !seen[k.Algorithm()] {
-			seen[k.Algorithm()] = true
-			out = append(out, k.Algorithm())
-		}
+	st := s.state.Load()
+	if st == nil || len(st.algs) == 0 {
+		return nil
 	}
+	out := make([]Algorithm, len(st.algs))
+	copy(out, st.algs)
 	return out
 }
 

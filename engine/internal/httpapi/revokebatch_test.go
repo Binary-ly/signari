@@ -54,27 +54,31 @@ func TestRevokingItsOwnAccessTokenIsOneStatementAndItsRecord(t *testing.T) {
 		t.Fatalf("revoking its own access token answered %d: %v", status, got)
 	}
 	trips.mu.Lock()
-	var denylisted, recorded int
+	var clients, denylisted, recorded int
 	for _, s := range trips.what {
 		switch {
-		case s == "batch:" || strings.HasPrefix(s, "in the batch: "):
+		case strings.HasPrefix(s, "SELECT org_id::text, display_name, client_type, client_secret_hash,"):
+			clients++
 		case strings.HasPrefix(s, "INSERT INTO core.revoked_jtis"):
 			denylisted++
 		case strings.HasPrefix(s, "SELECT core.audit_append("):
 			recorded++
-		case s == "begin" || s == "commit" || strings.HasPrefix(s, "SELECT $1::jsonb::text"):
-			// The record's own transaction, and its canonical form.
+		case s == "begin" || s == "commit":
+			// The audit record is canonicalized locally for this simple event.
 		default:
 			t.Errorf("revoking its own access token also ran %q", s)
 		}
 	}
 	trips.mu.Unlock()
+	if clients != 1 {
+		t.Errorf("expected one client and rate lookup, got %d", clients)
+	}
 	if denylisted != 1 || recorded != 1 {
 		t.Errorf("the jti was denylisted %d times and the revocation recorded %d:%s", denylisted, recorded, trips)
 	}
-	if got := trips.n.Load(); got != 6 {
-		t.Errorf("revoking its own access token took %d round trips, want 6 (the client, the denylist, "+
-			"the record's four):%s", got, trips)
+	if got := trips.n.Load(); got != 5 {
+		t.Errorf("revoking its own access token took %d round trips, want 5 (the client, the denylist, "+
+			"the record's three):%s", got, trips)
 	}
 	if code := userinfoStatus(t, f, access); code == http.StatusOK {
 		t.Error("a revoked access token is still accepted at userinfo")

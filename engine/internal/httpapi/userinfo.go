@@ -17,19 +17,17 @@ import (
 )
 
 func (s *Server) handleUserinfo(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	// The person is asked in the round trip that asks the token's standing: asked
-	// after it, a userinfo waited on two round trips one after the other, where a provider
-	// that caches both waits on none. Read before the standing is known, and used only once
-	// it is good.
-	var person func() (store.UserinfoPerson, error)
-	claims, ok := s.acceptedTokenAsking(w, r, "openid", "userinfo", func(b *pgx.Batch, c *tokens.AccessTokenClaims) {
-		person = store.QueueUserinfoPersonOf(b, c.Subject, c.ClientID)
-	})
-	if !ok {
-		return
+	w.Header()["Cache-Control"] = hdrNoStore
+	var profile liveProfile
+	claims, ok := s.acceptedTokenAsking(w, r, "openid", "userinfo", &profile)
+	if ok {
+		s.answerUserinfoResolved(w, r, claims, profile.person, profile.found)
 	}
-	s.answerUserinfo(w, r, claims, person)
+}
+
+type liveProfile struct {
+	person store.UserinfoPerson
+	found  bool
 }
 
 // acceptedToken takes the access token on a request to an endpoint this server is
@@ -41,11 +39,10 @@ func (s *Server) acceptedToken(w http.ResponseWriter, r *http.Request, scope, wh
 	return s.acceptedTokenAsking(w, r, scope, where, nil)
 }
 
-// acceptedTokenAsking is acceptedToken, asking the token's standing in one batch with
-// whatever also queues once the token is known to be this server's and to carry the
-// scope; with also nil the standing is asked alone. Every refusal is the same either way.
+// acceptedTokenAsking always checks current standing before returning claims.
+// UserInfo requests read the profile in the same statement and snapshot.
 func (s *Server) acceptedTokenAsking(w http.ResponseWriter, r *http.Request, scope, where string,
-	also func(*pgx.Batch, *tokens.AccessTokenClaims)) (claims *tokens.AccessTokenClaims, ok bool) {
+	profile *liveProfile) (claims *tokens.AccessTokenClaims, ok bool) {
 	ctx := r.Context()
 	raw, scheme := bearerTokenAndScheme(r)
 	if raw == "" {
@@ -61,10 +58,11 @@ func (s *Server) acceptedTokenAsking(w http.ResponseWriter, r *http.Request, sco
 			`Bearer realm="signari", `+s.resourceMetadataChallenge()+
 				`, DPoP realm="signari", algs="`+dpop.SupportedAlgs()+`"`)
 		w.WriteHeader(http.StatusUnauthorized)
-		return
+		return nil, false
 	}
 
-	claims, err := s.verifyAccepted(ctx, raw)
+	var err error
+	claims, err = s.verifyAccepted(ctx, raw)
 	if err != nil {
 		// Logged with the reason, returned without it.
 		s.log.InfoContext(ctx, "a token was rejected", "where", where, "err", err)
@@ -72,7 +70,7 @@ func (s *Server) acceptedTokenAsking(w http.ResponseWriter, r *http.Request, sco
 			`Bearer realm="signari", `+s.resourceMetadataChallenge()+
 				`, error="invalid_token", error_description="The access token is invalid"`)
 		w.WriteHeader(http.StatusUnauthorized)
-		return
+		return nil, false
 	}
 
 	// RFC 9700 §2.3: a resource server "MUST refuse to serve the respective
@@ -86,31 +84,38 @@ func (s *Server) acceptedTokenAsking(w http.ResponseWriter, r *http.Request, sco
 			`Bearer realm="signari", error="invalid_token", error_description="`+
 				`The access token was issued for a different resource"`)
 		w.WriteHeader(http.StatusUnauthorized)
-		return
+		return nil, false
 	}
 
 	if !tokens.HasScope(claims.Scope, scope) {
 		w.Header().Set("WWW-Authenticate",
 			`Bearer realm="signari", error="insufficient_scope", scope="`+scope+`"`)
 		w.WriteHeader(http.StatusForbidden)
-		return
+		return nil, false
 	}
-
-	// An explicitly revoked token must stop working here immediately. This is the
-	// endpoint where /revoke earns its 200: we are the resource server, so there
-	// is no excuse for honouring a token the client told us to drop. The session
-	// must still be live, and the client the token was issued to still enabled.
 	var standing store.TokenStanding
-	if also == nil {
+	if profile == nil {
 		standing = s.standing(ctx, claims, where)
 	} else {
-		standing = s.standingWith(ctx, claims, where, also)
+		var batch pgx.Batch
+		read := store.QueueUserinfoStandingAndPerson(&batch, claims)
+		err = s.db.SendBatch(ctx, &batch).Close()
+		if err == nil {
+			standing, profile.person, profile.found, err = read()
+		}
+		if err != nil {
+			s.log.ErrorContext(ctx, "reading token standing and profile", "where", where, "err", err,
+				"correlation_id", correlationID(ctx))
+			w.Header().Set("WWW-Authenticate", `Bearer realm="signari", error="invalid_token"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return nil, false
+		}
 	}
 	if ended := endedDescription(standing); ended != "" {
 		w.Header().Set("WWW-Authenticate",
 			`Bearer realm="signari", error="invalid_token", error_description="`+ended+`"`)
 		w.WriteHeader(http.StatusUnauthorized)
-		return
+		return nil, false
 	}
 
 	// # Enforcement
@@ -129,35 +134,20 @@ func (s *Server) acceptedTokenAsking(w http.ResponseWriter, r *http.Request, sco
 			"correlation_id", correlationID(ctx))
 		w.Header().Set("WWW-Authenticate", dpopChallenge("invalid_token", perr.Error()))
 		w.WriteHeader(http.StatusUnauthorized)
-		return
+		return nil, false
 	}
 
 	// The proof for a DPoP-bound token, the certificate for one bound to it.
 	if s.boundTokenRefused(w, r, raw, claims.Cnf, where, standing.HeldToProfile) {
-		return
+		return nil, false
 	}
 	return claims, true
 }
 
-// answerUserinfo says what a token that was accepted may hear.
-func (s *Server) answerUserinfo(w http.ResponseWriter, r *http.Request, claims *tokens.AccessTokenClaims,
-	asked func() (store.UserinfoPerson, error)) {
+func (s *Server) answerUserinfoResolved(w http.ResponseWriter, r *http.Request,
+	claims *tokens.AccessTokenClaims, person store.UserinfoPerson, found bool) {
 	ctx := r.Context()
-	out := map[string]any{"sub": claims.Presented()}
-
-	// Claims are released strictly by granted scope. `profile` and `email` are
-	// separate grants and must not leak into each other.
-	//
-	// The person as the standing's batch read it. A batch that could not be sent never
-	// gets here: the standing it carried reads as ended, and the token was refused.
-	var person store.UserinfoPerson
-	var err error
-	if asked != nil {
-		person, err = asked()
-	} else {
-		person, err = store.UserinfoPersonOf(ctx, s.db, claims.Subject, claims.ClientID)
-	}
-	if err != nil {
+	if !found {
 		// A token for a user who no longer exists or is deactivated.
 		w.Header().Set("WWW-Authenticate",
 			`Bearer realm="signari", error="invalid_token", error_description="The subject is not active"`)
@@ -165,6 +155,14 @@ func (s *Server) answerUserinfo(w http.ResponseWriter, r *http.Request, claims *
 		return
 	}
 
+	hasGroups := tokens.HasScope(claims.Scope, "groups")
+	hasRoles := person.ClientOfOrg && person.RolesClaim != ""
+	hasMappers := s.root != nil && person.HasMappers
+	hasProvider := person.ClientOfOrg && person.HasProvider
+	out := map[string]any{"sub": claims.Presented()}
+
+	// Claims are released strictly by granted scope. `profile` and `email` are
+	// separate grants and must not leak into each other.
 	// The standard claims, by the scopes the token carries (OIDC Core §5.4), through
 	// the one function the ID token releases them by.
 	if err := person.Released(strings.Fields(claims.Scope)).Into(out); err != nil {
@@ -175,7 +173,7 @@ func (s *Server) answerUserinfo(w http.ResponseWriter, r *http.Request, claims *
 	// Same two gates as the ID token, and read fresh for the same reason: a
 	// long-lived access token must not keep asserting a group after the
 	// membership is gone.
-	if tokens.HasScope(claims.Scope, "groups") {
+	if hasGroups {
 		groups, err := store.GroupsForUser(ctx, s.db, claims.Subject, claims.ClientID)
 		if err != nil {
 			s.log.ErrorContext(ctx, "loading group membership for userinfo", "err", err)
@@ -186,7 +184,7 @@ func (s *Server) answerUserinfo(w http.ResponseWriter, r *http.Request, claims *
 
 	// Roles in the application, read fresh for the same reason, under the claim the
 	// client named. A failure to read them is logged and leaves them out, as above.
-	if person.ClientOfOrg && person.RolesClaim != "" {
+	if hasRoles {
 		roles, rerr := store.ApplicationRoles(ctx, s.db, person.OrgID, claims.Subject, claims.ClientID)
 		if rerr != nil {
 			s.log.ErrorContext(ctx, "loading roles for userinfo", "err", rerr)
@@ -203,7 +201,7 @@ func (s *Server) answerUserinfo(w http.ResponseWriter, r *http.Request, claims *
 	// loop refuses to overwrite anything already released above. Between them a
 	// mapper can only ADD, which means no configuration change can alter the
 	// meaning of a claim a relying party already trusts.
-	if s.root != nil && person.HasMappers {
+	if hasMappers {
 		mapped, merr := store.MappedClaims(ctx, s.db, claims.Subject, person.OrgID,
 			claims.ClientID, store.ClaimInUserInfo, claims.Scope, s.root)
 		if merr != nil {
@@ -218,7 +216,7 @@ func (s *Server) answerUserinfo(w http.ResponseWriter, r *http.Request, claims *
 
 	// The operator's provider, last, so what it adds cannot take a name already
 	// released, and a refusal is a refusal of the whole answer.
-	if person.ClientOfOrg && person.HasProvider {
+	if hasProvider {
 		hook := s.askHook(ctx, s.db, person.OrgID, provider.HookUserinfo, store.UserinfoHookRequest{
 			Subject: claims.Subject, ClientID: claims.ClientID, Scopes: strings.Fields(claims.Scope), OrgID: person.OrgID})
 		if hook.Vetoed {

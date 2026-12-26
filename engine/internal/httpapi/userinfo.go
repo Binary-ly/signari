@@ -179,22 +179,6 @@ func (s *Server) checkAcceptedStandingAndBinding(w http.ResponseWriter, r *http.
 	return true
 }
 
-// answerUserinfo says what a token that was accepted may hear.
-func (s *Server) answerUserinfo(w http.ResponseWriter, r *http.Request, claims *tokens.AccessTokenClaims,
-	asked func() (store.UserinfoPerson, error)) {
-	ctx := r.Context()
-	// The person as the standing's batch read it. A batch that could not be sent never
-	// gets here: the standing it carried reads as ended, and the token was refused.
-	var person store.UserinfoPerson
-	var err error
-	if asked != nil {
-		person, err = asked()
-	} else {
-		person, err = store.UserinfoPersonOf(ctx, s.db, claims.Subject, claims.ClientID)
-	}
-	s.answerUserinfoResolved(w, r, claims, person, err == nil)
-}
-
 func (s *Server) answerUserinfoResolved(w http.ResponseWriter, r *http.Request,
 	claims *tokens.AccessTokenClaims, person store.UserinfoPerson, found bool) {
 	ctx := r.Context()

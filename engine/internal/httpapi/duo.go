@@ -311,18 +311,3 @@ func (s *Server) recordDuoFailOpen(ctx context.Context, tx pgx.Tx, orgID, userID
 	s.log.WarnContext(ctx, "signing in WITHOUT a second factor because Duo is unreachable",
 		"user_id", userID, "correlation_id", correlationID(ctx))
 }
-
-// mfaWaivedKey marks a request whose mfa stage was already answered by Duo
-// failing open, so the walk that completeSignIn starts does not ask Duo again.
-// Unexported and set in exactly one place (handleLoginPost); nothing outside
-// this package can put it on a request.
-type mfaWaivedKey struct{}
-
-func withMFAWaivedByFailOpen(r *http.Request) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), mfaWaivedKey{}, true))
-}
-
-func mfaWaivedByFailOpen(ctx context.Context) bool {
-	v, _ := ctx.Value(mfaWaivedKey{}).(bool)
-	return v
-}

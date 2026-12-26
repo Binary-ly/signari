@@ -80,21 +80,8 @@ func (p *pendingClaims) attemptOf() []byte {
 	return []byte(p.Attempt)
 }
 
-// beginMFAChallenge issues the pending token and renders the code prompt.
-//
-// It reports failedOpen when Duo is unreachable, the deployment fails open and
-// the person has nothing else to present. Nothing has been written to the
-// response then: the caller records it (recordDuoFailOpen) and carries on to the
-// session in its own transaction, without a second factor and without saying it
-// had one.
-func (s *Server) beginMFAChallenge(w http.ResponseWriter, r *http.Request,
-	userID, orgID, authzQuery string, amr []string) (failedOpen bool) {
-	return s.challengeMFA(w, r, s.probeDuo(r.Context(), s.db, userID, orgID),
-		userID, orgID, authzQuery, amr)
-}
-
-// challengeMFA is beginMFAChallenge with Duo already probed, for a caller that
-// probed while holding a transaction and has since released it.
+// challengeMFA acts on the Duo probe made during the flow transaction,
+// after releasing the connection. It can also present the code prompt.
 func (s *Server) challengeMFA(w http.ResponseWriter, r *http.Request, p duoProbe,
 	userID, orgID, authzQuery string, amr []string) (failedOpen bool) {
 

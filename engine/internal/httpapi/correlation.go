@@ -46,9 +46,8 @@ func (s *Server) withCorrelation(next http.Handler) http.Handler {
 	})
 }
 
-// withEdgeContext applies withClientIP followed by withCorrelation using a
-// single http.Request shallow copy instead of two. Individual withClientIP and
-// withCorrelation methods remain unchanged for direct callers and tests.
+// withEdgeContext resolves the client address and adds the correlation ID
+// with one request copy. All budgets and network rules read that address.
 func (s *Server) withEdgeContext(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		proxied := s.clientIPs.Source() != clientip.Socket

@@ -649,9 +649,9 @@ func (s *Server) advanceSignIn(w http.ResponseWriter, r *http.Request, tx pgx.Tx
 		facts.prefetch(fl, tx)
 	}
 
-	// Whether Duo already failed open for this sign-in -- on the password path,
-	// before this walk began, or at an earlier mfa stage of this walk.
-	waived := mfaWaivedByFailOpen(ctx)
+	// Once Duo has failed open and the decision is audited, a later MFA
+	// stage in this same walk must not ask Duo a second time.
+	waived := false
 
 	c := fl.Cursor()
 	for {

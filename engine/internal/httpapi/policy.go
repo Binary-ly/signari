@@ -254,7 +254,7 @@ func (s *Server) evaluateAccessPolicy(ctx context.Context, q dbReader, r *http.R
 
 // clientIP extracts the caller's address for a network condition or a budget.
 //
-// From r.RemoteAddr, which withClientIP has already resolved: the socket, or,
+// From r.RemoteAddr, which withEdgeContext has already resolved: the socket, or,
 // behind a proxy the operator named in SIGNARI_TRUSTED_PROXIES, the rightmost
 // hop of the forwarding chain that is not one of those proxies. Never a header
 // read here. A header any caller can set is not a location, and honouring it

@@ -254,7 +254,7 @@ type Server struct {
 	// The zero value allows any country under the default ceilings.
 	smsPolicy sms.Policy
 
-	// clientIPs decides which address a request came from (see withClientIP).
+	// clientIPs decides which address a request came from (see withEdgeContext).
 	// nil reads the socket, which is right when nothing is in front.
 	clientIPs *clientip.Resolver
 	// unconfiguredProxyWarning fires the warning about forwarding headers
@@ -520,7 +520,7 @@ func (s *Server) Routes() http.Handler {
 		// small next to labels that are always "other".
 		inner = s.metrics.Middleware(inner)
 	}
-	// withClientIP outermost, so the correlation log line, the recovery log
+	// withEdgeContext outermost, so the correlation log line, the recovery log
 	// line and everything inside them name the same client. The access log
 	// inside correlation, so its line carries the id, and outside recovery, so
 	// a panic's 500 is logged as the response it was.
@@ -983,7 +983,7 @@ const (
 func (s *Server) allowSignInAttempt(w http.ResponseWriter, r *http.Request) bool {
 	ctx := r.Context()
 
-	// The address withClientIP resolved, never a header read here.
+	// The address withEdgeContext resolved, never a header read here.
 	// X-Forwarded-For is set by whoever sends it, so honouring it from anyone but
 	// a named proxy would let an attacker spend somebody else's budget and keep
 	// their own.
@@ -2029,13 +2029,4 @@ func (s *Server) jwksDocument() (*jwksDoc, error) {
 	}
 	s.jwksCache.Store(doc)
 	return doc, nil
-}
-
-// jwksBody returns the marshalled key set and its ETag.
-func (s *Server) jwksBody() ([]byte, string, error) {
-	doc, err := s.jwksDocument()
-	if err != nil {
-		return nil, "", err
-	}
-	return doc.body, doc.etag, nil
 }

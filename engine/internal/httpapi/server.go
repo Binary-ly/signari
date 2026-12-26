@@ -1588,11 +1588,8 @@ func ifNoneMatch(headerValues []string, etag string) bool {
 				}
 				return false
 			}
-			cand := s
 			// If-None-Match compares the opaque tag for both weak and strong validators.
-			if strings.HasPrefix(cand, "W/") {
-				cand = cand[2:]
-			}
+			cand := strings.TrimPrefix(s, "W/")
 			if len(cand) == 0 || cand[0] != '"' {
 				// Skip malformed token up to next comma outside quotes.
 				comma := strings.IndexByte(s, ',')

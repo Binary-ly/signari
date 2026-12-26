@@ -89,7 +89,7 @@ Each provider used its own password settings. [Check the results](../tools/bench
 ### Discovery addresses
 
 Applications use these paths to find the sign-in and token addresses.
-Replace `example` with your realm in Keycloak or your application name in authentik.
+For Keycloak, replace `example` with the value of `realm-name`. For authentik, use the application's `slug`.
 
 | Software | Version | Discovery path | Evidence |
 |---|---|---|---|

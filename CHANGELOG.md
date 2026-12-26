@@ -6,6 +6,7 @@ and its entry says how.
 
 ## Unreleased
 
+- The [provider comparison](docs/comparison.md#performance-results) now covers password sign-in, mixed traffic and token checks, with downloadable measurements.
 - The public listener requires HTTPS outside loopback unless you set
   `SIGNARI_ALLOW_HTTP=1` for a trusted proxy. Give both TLS files or neither.
   [Check the listening address](docs/upgrading.md#check-the-listening-address) before upgrading.

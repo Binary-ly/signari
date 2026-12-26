@@ -53,8 +53,13 @@ cd tools/bench && go build .
 For discovery comparisons, supply `-discovery-version` with an exact release or commit
 and `-repeat 5`. This mode requires verified HTTPS and a warm-up. It checks the
 issuer and endpoint addresses before each round. The recording includes the
-version, warm-up and requested duration. See [Reproduce the check](../../docs/comparison.md#reproduce-the-check)
-for the commands and the checks on the result.
+version, warm-up and requested duration. Use a local test issuer. Verify the five rounds before comparing them.
+
+```sh
+go run . run -issuer "$TEST_ISSUER" -discovery-version "$TEST_VERSION" \
+  -c 2 -warmup 1s -d 2s -repeat 5 discovery > discovery.jsonl
+python3 check_discovery.py discovery.jsonl "$TEST_VERSION"
+```
 
 Each scenario runs a warm-up (`-warmup`, default 5 s), then a measured window
 (`-d`, default 20 s) with `-c` workers, each with its own cookie jar and
@@ -190,6 +195,33 @@ enrolled once is not enrolled again: give each run people of its own with `-peop
   load, `ANALYZE` first, as the table's owner: anybody else is skipped with a warning.
 - **Take turns.** To compare two builds, alternate them, and run each more than
   once. One run here read a quarter of the others, for nothing in the code.
+
+## Check the published measurements
+
+Run `python3 check_visits.py` in this directory. The checker reads the dated
+JSONL file and regenerates both tables in the [comparison](../../docs/comparison.md).
+It checks each pair of visits, the order of the providers, timing, worker
+counts, outcome totals and the version of each column. No running services are needed.
+
+The file uses A through E in column order. The service workload ran on
+one machine, the password workloads on two more, one per pair. Each
+provider went first in one direction and last in the other within each
+password pair. Use the two visits to see how much a number moved with order.
+`ops` counts successes. `errors` counts failures, `shed` counts HTTP 429
+responses and `overdue` counts late starts. The measured time includes the
+last requests finishing. Every throughput figure divides successes by that
+time. The aggregate records include extra fixed-rate and mixed workloads.
+Subtract `error_5xx` from `errors` to count timeouts in this dataset.
+
+For service requests we raised the sign-in and token budgets for the test
+organisation to 1,000,000 per minute. For sign-in tests we used 30,000 per
+minute. Both settings apply only to Signari. The public key limit stayed
+at 5,000 requests per second. A short window can include an initial burst.
+The sign-in workload used the provider's own password settings and ended
+after token validation and a successful profile request. With two visits, small
+differences may come from the test order or other load on the host.
+The public tables show the mean of the two rates and the mean of the two
+p99 values. The setup below describes a separate five-round check.
 
 ## Five local providers
 

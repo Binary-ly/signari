@@ -25,9 +25,9 @@ applies to the version shown.
 ### Compare identity providers
 
 [Compare identity providers](comparison.md) covers sign-in, directories, provisioning, access control and deployment.
-The [first performance results](comparison.md#performance-results) cover discovery, public keys and client credentials across five releases.
-Each result links to the recorded rounds. The next steps are to measure complete sign-ins,
-investigate differences and repeat the checks every quarter.
+The [latest measurements](comparison.md#performance-results) cover full sign-ins for four providers
+and discovery, public keys and token requests for five. We plan to investigate the differences
+and repeat the checks every quarter.
 
 ### Certification and outside checks
 

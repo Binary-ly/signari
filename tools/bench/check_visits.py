@@ -1,30 +1,27 @@
-"""Recompute the December 25 comparison from the public, aggregate visit records."""
+"""Recompute the latest comparison from the public, aggregate visit records."""
 import json
 import math
 from pathlib import Path
 from statistics import mean
 
 HERE = Path(__file__).resolve().parent
-RESULTS = HERE / 'results/2026-12-25.jsonl'
+RESULTS = HERE / 'results/2026-12-26.jsonl'
 PAGE = HERE.parents[1] / 'docs/comparison.md'
 PASSWORD = 'primary_password_12w_reused'
 FRESH = 'password_12w_fresh_tls'
 MIXED = 'mixed_oidc_paced_45rps'
 CONDITIONAL = 'jwks_paced_120rps_conditional'
-INTROSPECT = 'introspect_paced_35rps'
-# Workers, warm-up seconds, nominal measurement seconds, offered requests/s (0 = closed loop).
+# Workers, warm-up seconds, measurement seconds and offered rate (0 = continuous).
 MACHINE = {
-    MIXED: (8, 15, 70, 45),
-    'cc_paced_35rps_reused': (8, 8, 35, 35),
-    'cc_paced_35rps_fresh_tls': (8, 8, 35, 35),
-    'discovery_paced_120rps': (4, 5, 32, 120),
-    'jwks_paced_120rps_full': (4, 5, 32, 120),
-    CONDITIONAL: (4, 5, 32, 120),
-    'cc_saturation_4w': (4, 8, 35, 0),
-    'discovery_saturation_4w': (4, 8, 32, 0),
-    'jwks_saturation_4w': (4, 8, 32, 0),
-    'cc_stress_12w': (12, 8, 35, 0),
-    INTROSPECT: (4, 5, 32, 35),
+    MIXED: (8, 10, 40, 45),
+    'jwks_paced_120rps_full': (4, 5, 25, 120),
+    CONDITIONAL: (4, 5, 25, 120),
+    'discovery_saturation_4w': (4, 8, 25, 0),
+    'jwks_saturation_4w': (4, 8, 25, 0),
+    'cc_saturation_4w': (4, 8, 30, 0),
+    'cc_stress_8w': (8, 8, 30, 0),
+    'cc_stress_12w': (12, 8, 30, 0),
+    'cc_stress_32w': (32, 8, 30, 0),
 }
 LANES = {'password-code+userinfo': 1, 'session-code+userinfo': 3, 'userinfo': 15, 'client-credentials': 10}
 FIELDS = set('case target host order position version workers warmup_s duration_s seconds rate fresh ops '
@@ -40,16 +37,12 @@ def schedule():
     for host, group in [('five', 'ABCDE'), ('pair', 'AB'), ('peers', 'CD')]:
         rate = 116 if host == 'pair' else 29
         cases = MACHINE if host == 'five' else {
-            PASSWORD: (12, 180, 1200, 0), FRESH: (12, 10, 65, 0),
+            PASSWORD: (12, 120, 360, 0), FRESH: (12, 10, 65, 0),
             f'mixed_interactive_paced_{rate}rps': (12, 15, 65, rate)}
         for case, settings in cases.items():
-            targets = 'AC' if case == INTROSPECT else group
-            for order in (targets, targets[::-1]):
-                name = order
-                if case == INTROSPECT:
-                    name = 'forward' if order == 'AC' else 'reverse'
+            for order in (group, group[::-1]):
                 for index, target in enumerate(order, 1):
-                    yield (host, case, target, name, index), settings
+                    yield (host, case, target, order, index), settings
 
 
 def counts(*numbers):
@@ -76,12 +69,19 @@ def validate(records, versions):
         # Time is recorded to milliseconds and throughput to hundredths. Include drain time.
         require(elapsed >= row['duration_s'] - .001 and math.isfinite(elapsed) and latency(row), label)
         require(ok / (elapsed + .0005) - .005 <= rate <= ok / (elapsed - .0005) + .005, label + ' throughput')
-        require(row['errors'] == row['error_5xx'] and not row['overdue'], label + ' outcomes')
+        # Only the 32-worker runs for E had timeouts. In all other visits
+        # every error was an HTTP 5xx. HTTP 429 has a separate count.
+        timeouts = row['errors'] - row['error_5xx']
+        if (case, target) == ('cc_stress_32w', 'E'):
+            require(timeouts == {'ABCDE': 64, 'EDCBA': 62}[row['order']], label + ' timeouts')
+        else:
+            require(timeouts == 0, label + ' outcomes')
+        require(not row['overdue'], label + ' late starts')
         extra = set()
         if case == PASSWORD:
             extra = {'minutes', 'memory_kib', 'stages'}
-            require(len(row['memory_kib']) == 20 and counts(*row['memory_kib']) and min(row['memory_kib']) > 0, label)
-            require(len(row['minutes']) == 20 and counts(*row['minutes']) and sum(row['minutes']) == ok, label)
+            require(len(row['memory_kib']) == row['duration_s'] // 60 and counts(*row['memory_kib']) and min(row['memory_kib']) > 0, label)
+            require(len(row['minutes']) == row['duration_s'] // 60 and counts(*row['minutes']) and sum(row['minutes']) == ok, label)
             require(set(row['stages']) == {'auth_form', 'token_verify', 'userinfo'}, label)
             for s in row['stages'].values():
                 require(set(s) == {'p50_ms', 'p99_ms'} and 0 < s['p50_ms'] <= s['p99_ms'] < math.inf, label)
@@ -116,66 +116,22 @@ def tables(records, releases):
     def start(title):
         output.append([line(title, releases), line('---', ['---'] * 5)])
 
-    def row(label, metric, missing='—'):
-        cells = []
-        for p in ids:
-            case = scenario
-            if case == 'interactive':
-                case = 'mixed_interactive_paced_116rps' if p in 'AB' else 'mixed_interactive_paced_29rps'
-            v = pairs.get((case, p))
-            cells.append(metric(v) if v else missing)
-        output[-1].append(line(label, cells))
-
-    def value(field, digits=2):
-        return lambda v: f'{mean(item[field] for item in v):,.{digits}f}'
-
-    def span(v):
-        rates = [item['per_second'] for item in v]
-        return f'{min(rates):,.2f}–{max(rates):,.2f}'
+    def measurement(label, case):
+        visits = [pairs.get((case, p)) for p in ids]
+        for field, heading in [('per_second', f'**{label}**'), ('p99_ms', 'p99 in ms')]:
+            missing = 'External' if field == 'per_second' else '—'
+            cells = [f"{mean(v[field] for v in group):,.2f}" if group else missing for group in visits]
+            output[-1].append(line(heading, cells))
 
     start('Password sign-in')
-    scenario = PASSWORD
-    row('**Sign-ins per second**', value('per_second'), 'External')
-    row('Low to high', span)
-    row('Successful sign-ins', lambda v: f"{sum(x['ops'] for x in v):,}")
-    for stat in ('p50', 'p95', 'p99'):
-        row(stat + ' in ms', value(stat + '_ms'))
-    row('Server errors', lambda v: str(sum(x['error_5xx'] for x in v)))
-    row('HTTP 429 responses', lambda v: str(sum(x['shed'] for x in v)))
-    for stage, title in [('auth_form', 'Sign-in form'), ('token_verify', 'Token exchange and checks'),
-                         ('userinfo', 'Profile request')]:
-        row(title + ' p99 in ms', lambda v: f"{mean(x['stages'][stage]['p99_ms'] for x in v):,.2f}")
-    scenario = FRESH
-    row('**Sign-ins/s, new connection**', value('per_second'), 'External')
-    row('p99 in ms', value('p99_ms'))
-    start('Mixed sign-in traffic')
-    scenario = 'interactive'
-    row('**Target requests/s**', value('rate', 0), 'External')
-    for name, title in zip(LANES, ['Password', 'Existing session', 'Profile request', 'Client credentials']):
-        row(title + ' p99 in ms', lambda v: f"{mean(x['lanes'][name]['p99_ms'] for x in v):,.2f}")
-
-    start('Fixed request rate')
-    for scenario, title in zip([MIXED, 'cc_paced_35rps_reused', 'cc_paced_35rps_fresh_tls',
-                                'discovery_paced_120rps', 'jwks_paced_120rps_full', CONDITIONAL, INTROSPECT], [
-            'Mixed traffic', 'Token, reused connection', 'Token, new connection',
-            'Discovery', 'Public keys', 'Check for key changes', 'Token introspection']):
-        row(f'**{title}**', value('per_second'), 'Not tested')
-        row('p50 in ms', value('p50_ms'))
-        row('p95 in ms', value('p95_ms'))
-        row('p99 in ms', value('p99_ms'))
-        if scenario == CONDITIONAL:
-            row('HTTP 304 responses', lambda v: f"{sum(x['conditional']['not_modified_304'] for x in v):,}")
-            row('Response bodies in MiB', lambda v: f"{sum(x['conditional']['body_bytes'] for x in v) / 2**20:.1f}")
-
-    start('Continuous requests')
-    for scenario, title in [('discovery_saturation_4w', 'Discovery'), ('jwks_saturation_4w', 'Public keys'),
-                            ('cc_saturation_4w', 'Tokens with 4 workers'), ('cc_stress_12w', 'Tokens with 12 workers')]:
-        row(f'**{title} per second**', value('per_second'))
-        row('Low to high', span)
-        row('p50 in ms', value('p50_ms'))
-        row('p95 in ms', value('p95_ms'))
-        row('p99 in ms', value('p99_ms'))
-        row('HTTP 429 responses', lambda v: f"{sum(x['shed'] for x in v):,}")
+    measurement('Reused connection', PASSWORD)
+    measurement('New connection', FRESH)
+    start('Service requests')
+    measurement('Discovery', 'discovery_saturation_4w')
+    measurement('Public keys', 'jwks_saturation_4w')
+    measurement('Tokens, 4 workers', 'cc_saturation_4w')
+    for workers in (8, 12, 32):
+        measurement(f'Tokens, {workers} workers', f'cc_stress_{workers}w')
     return ['\n'.join(section) for section in output]
 
 
@@ -185,11 +141,28 @@ def verify(page, records):
     for table in tables(records, releases):
         title = table.splitlines()[0]
         require(page.count(title) == 1 and title + page.split(title, 1)[1].split('\n\n', 1)[0] == table, title)
-    require(sum(x['ops'] for x in records) == 2_999_829, 'successful operations')
-    require(sum(x['errors'] for x in records) == 3 and sum(x['shed'] for x in records) == 204330, 'outcome totals')
+    require(page.count('../tools/bench/results/') == 1 and '../tools/bench/results/' + RESULTS.name in page,
+            'expected one current dataset')
+    require([sum(row[field] for row in records) for field in ('ops', 'errors', 'shed', 'overdue')] ==
+            [2622443, 129, 149342, 0], 'outcome totals')
+    # Keep the public caveats tied to the right provider and workload.
+    affected = {}
+    for row in records:
+        if row['shed'] or row['errors']:
+            key = (row['target'], row['case'])
+            counts_by_kind = affected.setdefault(key, [0, 0, 0])
+            for i, field in enumerate(('shed', 'error_5xx', 'errors')):
+                counts_by_kind[i] += row[field]
+    require(affected == {
+        ('A', 'jwks_saturation_4w'): [149342, 0, 0],
+        ('C', 'cc_stress_12w'): [0, 1, 1],
+        ('E', 'cc_stress_32w'): [0, 2, 128],
+    }, 'unexpected refusals or errors')
+    require(sum(r['ops'] for r in records if r['case'] == 'cc_stress_32w' and r['target'] == 'E') == 13,
+            'unexpected success count under load')
 
 
 if __name__ == '__main__':
     visits = [json.loads(line) for line in RESULTS.read_text().splitlines()]
     verify(PAGE.read_text(), visits)
-    print(f'Checked {len(visits)} visits and four published tables.')
+    print(f'Checked {len(visits)} visits and two published tables.')

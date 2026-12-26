@@ -3,7 +3,7 @@
 ## Introduction
 
 Compare Signari, Keycloak, authentik, ZITADEL and Ory Hydra side by side.
-[See the performance results](#performance-results) for three operations on the same machine.
+Compare [password sign-in times](#password-sign-in) or [performance under load](#performance-results).
 Select a linked answer to see the test, code or documentation for that release.
 The table covers the self-hosted releases below. A separate service or plugin may add other features.
 
@@ -29,11 +29,174 @@ The table covers the self-hosted releases below. A separate service or plugin ma
 
 ## Performance results
 
-The test on 20 December 2026 ran three operations on the same machine.
-Discovery fetches the addresses an application needs for sign-in.
-An application fetches the public keys to check signed tokens.
-With client credentials, one service asks for an access token to call another service.
-None of the three measures how long a person waits to sign in.
+[Password sign-in](#password-sign-in) measures the whole trip from the sign-in form to the profile.
+[Service requests](#service-requests-at-a-fixed-rate) measure jobs such as getting a token or checking a public key.
+If you want to know how much work each installation handled, see [continuous requests](#continuous-requests).
+
+On 25 December 2026 we tested each workload twice, reversing the order of the providers.
+Each rate is the average of the two successful rates.
+For timing, p50 is the median, and p99 is the time within which 99% of successful requests finished.
+We averaged the two results for each percentile. All times are in milliseconds (ms).
+
+### Password sign-in
+
+A test application opened a fresh sign-in form, submitted a password, exchanged the code and checked the tokens.
+It then fetched the person's profile from `UserInfo`. Twelve clients repeated the trip with 2,400 test accounts.
+Each provider ran twice for 20 minutes after three minutes of warm-up per run.
+
+**Compare the pairs separately.** Signari and Keycloak shared one machine. On that machine Keycloak completed more sign-ins per second in both runs.
+On a second machine, ZITADEL completed slightly more than authentik. Ory Hydra needs an external sign-in application, so we left it out of this test.
+
+| Password sign-in | Signari v0.5.1 | Keycloak 26.8.3 | authentik 2026.11.1 | ZITADEL v4.22.1 | Ory Hydra v26.2.0 |
+| --- | --- | --- | --- | --- | --- |
+| **Sign-ins per second** | 108.88 | 126.44 | 5.38 | 5.75 | External |
+| Low to high | 108.28–109.49 | 122.75–130.14 | 5.38–5.38 | 5.71–5.79 | — |
+| Successful sign-ins | 261,341 | 303,486 | 12,929 | 13,820 | — |
+| p50 in ms | 105.40 | 91.75 | 2,231.07 | 2,029.81 | — |
+| p95 in ms | 154.00 | 135.13 | 2,653.72 | 2,676.81 | — |
+| p99 in ms | 188.15 | 159.33 | 2,863.78 | 2,881.42 | — |
+| Server errors | 0 | 0 | 3 | 0 | — |
+| HTTP 429 responses | 0 | 0 | 0 | 0 | — |
+| Sign-in form p99 in ms | 160.93 | 143.00 | 2,456.31 | 2,737.67 | — |
+| Token exchange and checks p99 in ms | 38.70 | 20.08 | 335.51 | 443.74 | — |
+| User profile p99 in ms | 13.17 | 9.62 | 206.56 | 113.08 | — |
+| **Sign-ins/s, new connection** | 102.47 | 123.14 | 5.42 | 5.70 | External |
+| p99 in ms | 199.57 | 151.82 | 2,638.10 | 2,882.10 | — |
+
+The main test reused network connections. We also tried a new connection for each sign-in. That test ran for 65 seconds after ten seconds of warm-up.
+The last two rows show that shorter test. Neither provider pair had a failure in it.
+Times for the individual steps describe the main test. You cannot add their p99 values to get the p99 for the whole trip.
+
+### Mixed sign-in traffic
+
+What happens when some people return with a session while others enter a password?
+For every password sign-in we ran three sign-ins with a session, 15 profile requests and ten requests for a service token.
+Each run lasted 65 seconds after 15 seconds of warm-up. We used a lower request rate on the second machine.
+
+| Mixed sign-in traffic | Signari v0.5.1 | Keycloak 26.8.3 | authentik 2026.11.1 | ZITADEL v4.22.1 | Ory Hydra v26.2.0 |
+| --- | --- | --- | --- | --- | --- |
+| **Target requests/s** | 116 | 116 | 29 | 29 | External |
+| Password p99 in ms | 122.70 | 55.11 | 1,330.04 | 1,212.32 | — |
+| Existing session p99 in ms | 44.50 | 15.54 | 379.59 | 101.48 | — |
+| User profile p99 in ms | 4.03 | 3.41 | 110.64 | 12.21 | — |
+| Client credentials p99 in ms | 15.93 | 6.45 | 159.92 | 25.61 | — |
+
+### Service requests at a fixed rate
+
+All five providers ran on the same machine for these tests. The first row of each group shows successful requests per second.
+Timing starts when a request was due to start, so it includes any wait for a free worker.
+
+- **Mixed traffic** sent 45 requests per second. For every 20 requests, 12 asked for a service token, five for public keys and three for discovery.
+- **Token** tests sent 35 requests per second, first reusing connections and then opening a new connection for every request.
+- **Discovery and public keys** each sent 120 requests per second. Discovery returns the addresses an application needs to sign people in.
+- **Token introspection** asks the provider whether a token is active. Two installations passed the setup check. We tested them at 35 requests per second. A missing result says nothing about support in another configuration.
+
+| Fixed request rate | Signari v0.5.1 | Keycloak 26.8.3 | authentik 2026.11.1 | ZITADEL v4.22.1 | Ory Hydra v26.2.0 |
+| --- | --- | --- | --- | --- | --- |
+| **Mixed traffic** | 45.00 | 45.00 | 44.97 | 45.00 | 45.00 |
+| p50 in ms | 5.99 | 6.78 | 66.83 | 15.75 | 19.20 |
+| p95 in ms | 7.19 | 8.82 | 95.07 | 20.34 | 20.57 |
+| p99 in ms | 7.61 | 10.37 | 122.00 | 21.36 | 23.37 |
+| **Token, reused connection** | 35.00 | 35.00 | 34.88 | 35.00 | 35.00 |
+| p50 in ms | 6.46 | 7.34 | 103.81 | 19.17 | 21.11 |
+| p95 in ms | 7.33 | 9.24 | 171.54 | 21.79 | 22.87 |
+| p99 in ms | 7.76 | 10.73 | 222.14 | 22.66 | 25.48 |
+| **Token, new connection** | 35.00 | 35.00 | 34.92 | 35.00 | 35.00 |
+| p50 in ms | 18.22 | 16.57 | 140.67 | 27.28 | 40.18 |
+| p95 in ms | 19.65 | 20.42 | 330.74 | 41.88 | 42.74 |
+| p99 in ms | 20.59 | 22.26 | 420.66 | 43.06 | 43.87 |
+| **Discovery** | 120.00 | 120.00 | 94.94 | 120.00 | 120.00 |
+| p50 in ms | 1.60 | 2.01 | 2,865.58 | 2.29 | 4.09 |
+| p95 in ms | 2.07 | 2.52 | 7,552.25 | 2.78 | 4.74 |
+| p99 in ms | 2.21 | 2.84 | 8,247.55 | 3.01 | 7.20 |
+| **Public keys** | 120.00 | 120.00 | 119.68 | 120.00 | 120.00 |
+| p50 in ms | 1.43 | 1.92 | 97.00 | 2.61 | 4.05 |
+| p95 in ms | 1.90 | 2.43 | 505.49 | 3.12 | 4.81 |
+| p99 in ms | 2.02 | 2.73 | 598.11 | 3.32 | 6.85 |
+| **Check for key changes** | 120.00 | 120.00 | 112.66 | 120.00 | 120.00 |
+| p50 in ms | 1.51 | 2.05 | 1,223.03 | 2.79 | 4.14 |
+| p95 in ms | 2.01 | 2.62 | 2,109.71 | 3.40 | 5.11 |
+| p99 in ms | 2.15 | 2.87 | 2,315.36 | 3.69 | 7.29 |
+| HTTP 304 responses | 7,680 | 0 | 0 | 0 | 0 |
+| Response bodies in MiB | 0.0 | 21.4 | 12.3 | 6.3 | 9.0 |
+| **Token introspection** | 35.00 | Not tested | 35.00 | Not tested | Not tested |
+| p50 in ms | 4.01 | — | 25.69 | — | — |
+| p95 in ms | 4.71 | — | 59.70 | — | — |
+| p99 in ms | 5.55 | — | 80.70 | — | — |
+
+Signari had the lowest p99 in both runs for mixed traffic and both token tests.
+At 120 requests per second, requests queued up on authentik. The timing includes that backlog.
+
+An application can ask whether public keys changed by sending an earlier `ETag` in `If-None-Match`.
+Signari returned HTTP 304 with no body for all 7,680 checks.
+The other installations supplied no `ETag`, so the application fetched the full keys each time.
+The size row totals the response bodies in mebibytes (MiB), excluding headers.
+
+### Continuous requests
+
+Each worker sent another request as soon as the previous one finished.
+Four workers fetched discovery documents or public keys. We tested service tokens with four workers, then with twelve.
+Each token request included the time to check the signature.
+
+| Continuous requests | Signari v0.5.1 | Keycloak 26.8.3 | authentik 2026.11.1 | ZITADEL v4.22.1 | Ory Hydra v26.2.0 |
+| --- | --- | --- | --- | --- | --- |
+| **Discovery per second** | 5,618.59 | 3,991.37 | 93.20 | 3,134.86 | 612.84 |
+| Low to high | 5,485.37–5,751.81 | 3,823.17–4,159.56 | 89.58–96.83 | 3,032.97–3,236.75 | 606.44–619.23 |
+| p50 in ms | 0.66 | 0.88 | 39.07 | 1.18 | 6.32 |
+| p95 in ms | 0.92 | 1.46 | 76.49 | 1.63 | 9.25 |
+| p99 in ms | 1.42 | 3.80 | 89.54 | 3.04 | 10.97 |
+| HTTP 429 responses | 0 | 0 | 0 | 0 | 0 |
+| **Public keys per second** | 5,005.12 | 4,315.09 | 113.06 | 2,582.54 | 1,417.40 |
+| Low to high | 5,005.10–5,005.14 | 4,105.99–4,524.20 | 111.38–114.74 | 2,457.35–2,707.73 | 1,364.77–1,470.04 |
+| p50 in ms | 0.45 | 0.83 | 31.37 | 1.46 | 2.59 |
+| p95 in ms | 0.71 | 1.26 | 70.74 | 1.91 | 4.49 |
+| p99 in ms | 1.72 | 2.88 | 80.09 | 3.95 | 5.95 |
+| HTTP 429 responses | 204,330 | 0 | 0 | 0 | 0 |
+| **Tokens with 4 workers per second** | 845.59 | 850.23 | 30.46 | 258.21 | 253.78 |
+| Low to high | 840.81–850.36 | 814.92–885.55 | 29.14–31.78 | 251.03–265.40 | 247.82–259.73 |
+| p50 in ms | 4.49 | 4.45 | 130.30 | 15.11 | 15.47 |
+| p95 in ms | 6.89 | 6.87 | 172.39 | 19.22 | 19.85 |
+| p99 in ms | 8.57 | 9.96 | 198.18 | 24.32 | 22.45 |
+| HTTP 429 responses | 0 | 0 | 0 | 0 | 0 |
+| **Tokens with 12 workers per second** | 1,522.62 | 1,632.24 | 46.33 | 508.47 | 383.96 |
+| Low to high | 1,473.31–1,571.93 | 1,476.71–1,787.76 | 43.97–48.68 | 451.74–565.20 | 346.45–421.47 |
+| p50 in ms | 7.52 | 6.86 | 253.45 | 23.13 | 31.00 |
+| p95 in ms | 12.33 | 12.93 | 374.51 | 33.68 | 42.70 |
+| p99 in ms | 15.39 | 16.99 | 447.03 | 40.01 | 50.43 |
+| HTTP 429 responses | 0 | 0 | 0 | 0 | 0 |
+
+Signari returned the most discovery documents per second. For service tokens, the ranges for Signari and Keycloak overlapped at both worker counts.
+Signari asked the client to slow down 204,330 times on public keys. Those HTTP 429 responses do not count as successes.
+
+### Check the December 25 results
+
+[Download the 128 measurements](../tools/bench/results/2026-12-25.jsonl) or [check the four tables](../tools/bench/check_visits.py).
+From the repository root, run `python3 tools/bench/check_visits.py` with Python 3.11 or later.
+The checker matches the release numbers, order, counts, timing and every cell above. It runs offline.
+
+The file uses A through E in the same order as the columns. Each line covers one provider and one run.
+The 128 runs recorded 2,999,829 successes. We counted the three server errors on authentik and the HTTP 429 responses separately.
+
+We used three Linux machines, each with 16 virtual cores and 32 GB of memory.
+Eight virtual cores ran the test application. The other eight ran the providers, nginx and PostgreSQL 16.
+Only one provider received test traffic at a time.
+
+- **First sign-in pair** (`pair`, AMD EPYC 7713). Signari used Argon2id with 19 MiB and two passes. Keycloak used 7 MiB and five passes. We set Signari's organisation budgets to 30,000 sign-ins and 30,000 tokens per minute.
+- **Second sign-in pair** (`peers`, AMD EPYC 7702P). All five services were running. The server cores were already 31% busy before the test. We used the built-in first-generation sign-in page on ZITADEL. We kept the installed password settings for both products.
+- **Service requests** (`five`, another AMD EPYC 7702P). All five services were running. We used the [five service configurations](#repeat-the-comparison), including Signari's higher token budget and its usual public-key limit.
+
+The defaults in Signari are 1,200 sign-ins and 6,000 tokens per minute.
+The higher test budgets let us measure busy installations. The results do not predict the capacity of a default installation or rank security.
+
+For fixed rates we used eight workers for mixed traffic and tokens, and four workers for the other requests.
+Mixed traffic ran for 70 seconds after 15 seconds of warm-up. Service tokens ran for 35 seconds after eight seconds of warm-up.
+The other tests ran for 32 seconds after five seconds of warm-up.
+Continuous requests used eight seconds of warm-up and the same measurement times as the corresponding fixed-rate tests.
+
+### Earlier results from December 20
+
+The original test ran on a different machine. It checked a sample token before timing each run.
+The December 25 tests checked each service token during the timed run. Compare providers within each test.
 
 The bold rows give the median number of successful requests per second across five rounds.
 The range shows the lowest and highest rates. The p99 row gives the median of the five 99th percentiles.
@@ -165,6 +328,7 @@ The latter counts requests the service asked the client to slow down.
 
 ## Repeat the comparison
 
+These steps reproduce the three operations measured on 20 December 2026.
 We used one Linux machine with 16 virtual cores and 32 GB of memory on an AMD EPYC 9655P.
 All five services, nginx and PostgreSQL 16.16 shared four physical cores with two threads each.
 The load generator had four other physical cores. Only one provider received benchmark traffic at a time.

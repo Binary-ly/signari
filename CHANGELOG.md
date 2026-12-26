@@ -9,7 +9,7 @@ and its entry says how.
 - Sign-in and token requests now group related database reads. The engine keeps
   the authorization code available for a retry if token signing fails.
   Public keys and discovery documents refresh when their source changes.
-- The [provider comparison](docs/comparison.md#performance-results) now covers password sign-in, mixed traffic and token checks, with downloadable measurements.
+- The [provider comparison](docs/comparison.md#performance-results) shows the latest five-provider measurements and the exact build tested.
 - The public listener requires HTTPS outside loopback unless you set
   `SIGNARI_ALLOW_HTTP=1` for a trusted proxy. Give both TLS files or neither.
   [Check the listening address](docs/upgrading.md#check-the-listening-address) before upgrading.

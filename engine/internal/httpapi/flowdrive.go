@@ -473,9 +473,9 @@ func (f *signInFacts) setPrompts(ps []prompts.Prompt, missing []store.Attribute)
 // code this request just took reads as proved. Nothing the walk writes before reaching
 // a fact bears on it; the only write it makes on the way, Duo failing open, is an audit
 // record.
-func (f *signInFacts) prefetch(fl *flow.Flow, db interface {
-	SendBatch(context.Context, *pgx.Batch) pgx.BatchResults
-}) {
+// queuePrefetch queues the flow's condition reads onto b and returns an apply
+// callback to populate f once b has been sent.
+func (f *signInFacts) queuePrefetch(fl *flow.Flow, b *pgx.Batch) func() {
 	reads := map[flow.Condition]bool{}
 	for _, name := range fl.Conditions() {
 		reads[flow.Condition(name)] = true
@@ -499,7 +499,6 @@ func (f *signInFacts) prefetch(fl *flow.Flow, db interface {
 		}
 	}
 
-	b := &pgx.Batch{}
 	var obligations func() (store.Obligations, error)
 	if (reads[flow.CondPasswordChangeRequired] || reads[flow.CondEmailVerificationPending]) && !f.obligationsKnown {
 		obligations = store.QueueAccountObligations(b, f.userID)
@@ -514,6 +513,30 @@ func (f *signInFacts) prefetch(fl *flow.Flow, db interface {
 	if reads[flow.CondPromptsPending] && !f.promptsOnce {
 		pending = store.QueuePendingPrompts(b, f.orgID, f.userID)
 	}
+	return func() {
+		if obligations != nil {
+			if o, err := obligations(); err == nil {
+				f.setObligations(o)
+			}
+		}
+		if factor != nil {
+			if has, err := factor(); err == nil {
+				f.setKnown(flow.CondHasSecondFactor, has)
+			}
+		}
+		if pending != nil {
+			if ps, missing, err := pending(); err == nil {
+				f.setPrompts(ps, missing)
+			}
+		}
+	}
+}
+
+func (f *signInFacts) prefetch(fl *flow.Flow, db interface {
+	SendBatch(context.Context, *pgx.Batch) pgx.BatchResults
+}) {
+	b := &pgx.Batch{}
+	apply := f.queuePrefetch(fl, b)
 	if b.Len() < 2 {
 		return
 	}
@@ -523,21 +546,26 @@ func (f *signInFacts) prefetch(fl *flow.Flow, db interface {
 		f.s.log.WarnContext(f.ctx, "reading a sign-in's facts in one batch", "err", err,
 			"correlation_id", correlationID(f.ctx))
 	}
-	if obligations != nil {
-		if o, err := obligations(); err == nil {
-			f.setObligations(o)
-		}
+	apply()
+}
+
+type prefetchedWalkKey struct{}
+
+type prefetchedWalk struct {
+	fl    *flow.Flow
+	facts *signInFacts
+}
+
+func withPrefetchedWalk(ctx context.Context, fl *flow.Flow, facts *signInFacts) context.Context {
+	return context.WithValue(ctx, prefetchedWalkKey{}, prefetchedWalk{fl: fl, facts: facts})
+}
+
+func prefetchedWalkFrom(ctx context.Context) (*flow.Flow, *signInFacts, bool) {
+	pw, ok := ctx.Value(prefetchedWalkKey{}).(prefetchedWalk)
+	if !ok || pw.fl == nil || pw.facts == nil {
+		return nil, nil, false
 	}
-	if factor != nil {
-		if has, err := factor(); err == nil {
-			f.setKnown(flow.CondHasSecondFactor, has)
-		}
-	}
-	if pending != nil {
-		if ps, missing, err := pending(); err == nil {
-			f.setPrompts(ps, missing)
-		}
-	}
+	return pw.fl, pw.facts, true
 }
 
 // signInReader is what signInState reads through: the open transaction during
@@ -601,22 +629,25 @@ func (s *Server) advanceSignIn(w http.ResponseWriter, r *http.Request, tx pgx.Tx
 	userID, orgID string, amr []string, authzQuery string) signInDecision {
 
 	ctx := r.Context()
-	fl := s.flowFor(ctx, tx, orgID, flow.Authentication)
-	if fl == nil {
-		// No flow at all, not even the built-in one. Fall through to the session:
-		// the subject has already been proved by the time this is called, so
-		// refusing here would lock out a deployment over a configuration read.
-		s.log.ErrorContext(ctx, "no authentication flow is available; issuing the session")
-		return decisionSession
-	}
+	fl, facts, preloaded := prefetchedWalkFrom(ctx)
+	if !preloaded {
+		fl = s.flowFor(ctx, tx, orgID, flow.Authentication)
+		if fl == nil {
+			// No flow at all, not even the built-in one. Fall through to the session:
+			// the subject has already been proved by the time this is called, so
+			// refusing here would lock out a deployment over a configuration read.
+			s.log.ErrorContext(ctx, "no authentication flow is available; issuing the session")
+			return decisionSession
+		}
 
-	facts := &signInFacts{s: s, ctx: ctx, db: tx, orgID: orgID, userID: userID, authzQuery: authzQuery,
-		amr: amr, ip: clientIP(r)}
-	// Settled at the sign-in form, before the flow is walked, which is why
-	// Parse lets it guard nothing but the captcha stage.
-	facts.setKnown(flow.CondCaptchaRequired, false)
-	// What the walk will read, in one round trip rather than one each.
-	facts.prefetch(fl, tx)
+		facts = &signInFacts{s: s, ctx: ctx, db: tx, orgID: orgID, userID: userID, authzQuery: authzQuery,
+			amr: amr, ip: clientIP(r)}
+		// Settled at the sign-in form, before the flow is walked, which is why
+		// Parse lets it guard nothing but the captcha stage.
+		facts.setKnown(flow.CondCaptchaRequired, false)
+		// What the walk will read, in one round trip rather than one each.
+		facts.prefetch(fl, tx)
+	}
 
 	// Whether Duo already failed open for this sign-in -- on the password path,
 	// before this walk began, or at an earlier mfa stage of this walk.

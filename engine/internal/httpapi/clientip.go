@@ -23,10 +23,25 @@ func (s *Server) withClientIP(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		r2 := r.WithContext(r.Context()) // a shallow copy is all RemoteAddr needs
-		r2.RemoteAddr = net.JoinHostPort(s.clientIPs.ClientIP(r), "0")
+		r2 := new(http.Request)
+		*r2 = *r
+		ip := s.clientIPs.ClientIP(r)
+		if len(ip) > 0 && ip[0] != '[' && !hasColon(ip) {
+			r2.RemoteAddr = ip + ":0"
+		} else {
+			r2.RemoteAddr = net.JoinHostPort(ip, "0")
+		}
 		next.ServeHTTP(w, r2)
 	})
+}
+
+func hasColon(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] == ':' {
+			return true
+		}
+	}
+	return false
 }
 
 // budgetIP is ip as a per-address budget counts it: an IPv6 address's /64

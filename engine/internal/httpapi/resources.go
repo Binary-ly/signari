@@ -77,15 +77,35 @@ const challengeReuseWindow = 24 * time.Hour
 // PKCE in name only. A signal and not a refusal, since a person reloading a page can
 // repeat one honestly, and that must not stop them signing in. In the transaction that
 // issued the code, so a code rolled back leaves no record.
-func (s *Server) noteChallengeReuse(ctx context.Context, tx pgx.Tx, orgID, clientID, userID, challenge string) error {
+func pkceChallengeRateKey(clientID, challenge string) string {
 	if challenge == "" {
-		return nil
+		return ""
 	}
 	sum := sha256.Sum256([]byte(clientID + "\x00" + challenge))
-	seen, err := store.AllowRate(ctx, tx, "pkce:"+base64.RawURLEncoding.EncodeToString(sum[:]), 1, challengeReuseWindow)
+	return "pkce:" + base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func (s *Server) noteChallengeReuse(ctx context.Context, tx pgx.Tx, orgID, clientID, userID, challenge string) error {
+	key := pkceChallengeRateKey(clientID, challenge)
+	if key == "" {
+		return nil
+	}
+	seen, err := store.AllowRate(ctx, tx, key, 1, challengeReuseWindow)
 	if err != nil {
 		return err
 	}
+	return s.recordChallengeReuseResult(ctx, tx, orgID, clientID, userID, seen)
+}
+
+func queueChallengeReuse(b *pgx.Batch, clientID, challenge string) func() (store.RateResult, error) {
+	key := pkceChallengeRateKey(clientID, challenge)
+	if key == "" {
+		return nil
+	}
+	return store.QueueAllowRate(b, key, 1, challengeReuseWindow)
+}
+
+func (s *Server) recordChallengeReuseResult(ctx context.Context, tx pgx.Tx, orgID, clientID, userID string, seen store.RateResult) error {
 	if seen.Allowed {
 		return nil
 	}

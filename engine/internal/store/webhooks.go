@@ -321,12 +321,9 @@ func queueDelivery(ctx context.Context, tx pgx.Tx, subscriptionID, url string, e
 	return err
 }
 
-// PublishEvent fans an event out to every subscriber that wants it.
-//
-// Takes the transaction the event itself was written in. That is the whole point
-// of an outbox: the event and the intent to deliver it commit together, so there
-// is no window where one exists without the other.
-func PublishEvent(ctx context.Context, tx pgx.Tx, env EventEnvelope) (int, error) {
+type subscriptionTarget struct{ id, url string }
+
+func matchingSubscriptions(ctx context.Context, tx pgx.Tx, orgID, eventType string) ([]subscriptionTarget, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id::text, url
 		  FROM core.event_subscriptions
@@ -337,28 +334,30 @@ func PublishEvent(ctx context.Context, tx pgx.Tx, env EventEnvelope) (int, error
 		   AND (cardinality(event_types) = 0 OR $2 = ANY (event_types)
 		        OR EXISTS (SELECT 1 FROM unnest(event_types) AS pattern
 		                    WHERE pattern LIKE '%.*' AND starts_with($2, left(pattern, -1))))`,
-		env.OrgID, env.Type)
+		orgID, eventType)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	type target struct{ id, url string }
-	var targets []target
+	var targets []subscriptionTarget
 	for rows.Next() {
-		var t target
+		var t subscriptionTarget
 		if err := rows.Scan(&t.id, &t.url); err != nil {
 			rows.Close()
-			return 0, err
+			return nil, err
 		}
 		targets = append(targets, t)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return nil, err
 	}
+	return targets, nil
+}
+
+func enqueueSubscriptionDeliveries(ctx context.Context, tx pgx.Tx, targets []subscriptionTarget, env EventEnvelope) (int, error) {
 	if len(targets) == 0 {
 		return 0, nil
 	}
-
 	// A savepoint, since a statement that fails ends the transaction it is in, and
 	// this transaction is somebody signing in: audit.Write says a delivery that
 	// cannot be queued does not stop what is being recorded, and without this it
@@ -377,6 +376,19 @@ func PublishEvent(ctx context.Context, tx pgx.Tx, env EventEnvelope) (int, error
 		return 0, err
 	}
 	return len(targets), nil
+}
+
+// PublishEvent fans an event out to every subscriber that wants it.
+//
+// Takes the transaction the event itself was written in. That is the whole point
+// of an outbox: the event and the intent to deliver it commit together, so there
+// is no window where one exists without the other.
+func PublishEvent(ctx context.Context, tx pgx.Tx, env EventEnvelope) (int, error) {
+	targets, err := matchingSubscriptions(ctx, tx, env.OrgID, env.Type)
+	if err != nil || len(targets) == 0 {
+		return 0, err
+	}
+	return enqueueSubscriptionDeliveries(ctx, tx, targets, env)
 }
 
 // PendingWebhook is one delivery the worker should attempt.

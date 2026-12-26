@@ -43,11 +43,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"sort"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Event types. Constants rather than free strings so a typo is a compile error
@@ -255,12 +259,153 @@ func prepare(ctx context.Context, e Event) (Event, error) {
 	return e, nil
 }
 
+// isCanonicalUUID reports whether s is empty or already in PostgreSQL's exact
+// canonical uuid::text format (36 lowercase hex chars with hyphens at 8,13,18,23).
+func isCanonicalUUID(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) != 36 {
+		return false
+	}
+	for i := 0; i < 36; i++ {
+		c := s[i]
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if c != '-' {
+				return false
+			}
+			continue
+		}
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+func isSimpleJSONString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c >= 0x80 || c == '"' || c == '\\' {
+			return false
+		}
+	}
+	return true
+}
+
+func appendPGJSONBValue(dst []byte, v any) ([]byte, bool) {
+	switch x := v.(type) {
+	case nil:
+		return append(dst, "null"...), true
+	case bool:
+		if x {
+			return append(dst, "true"...), true
+		}
+		return append(dst, "false"...), true
+	case string:
+		if !isSimpleJSONString(x) {
+			return nil, false
+		}
+		dst = append(dst, '"')
+		dst = append(dst, x...)
+		return append(dst, '"'), true
+	case int:
+		return strconv.AppendInt(dst, int64(x), 10), true
+	case int64:
+		return strconv.AppendInt(dst, x, 10), true
+	case int32:
+		return strconv.AppendInt(dst, int64(x), 10), true
+	case []string:
+		if x == nil {
+			return append(dst, "null"...), true
+		}
+		dst = append(dst, '[')
+		for i, s := range x {
+			if i > 0 {
+				dst = append(dst, ", "...)
+			}
+			if !isSimpleJSONString(s) {
+				return nil, false
+			}
+			dst = append(dst, '"')
+			dst = append(dst, s...)
+			dst = append(dst, '"')
+		}
+		return append(dst, ']'), true
+	case map[string]any:
+		return appendPGJSONBObject(dst, x)
+	default:
+		return nil, false
+	}
+}
+
+// appendPGJSONBObject encodes m in PostgreSQL jsonb::text canonical form:
+// keys ordered by (byte length ascending, lexicographical byte order ascending),
+// `": "` between key and value, `", "` between entries. Returns false for any
+// non-simple type or non-ASCII/escaped string so PostgreSQL handles edge cases.
+func appendPGJSONBObject(dst []byte, m map[string]any) ([]byte, bool) {
+	if len(m) == 0 {
+		return append(dst, "{}"...), true
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		if !isSimpleJSONString(k) {
+			return nil, false
+		}
+		keys = append(keys, k)
+	}
+	if len(keys) > 1 {
+		sort.Slice(keys, func(i, j int) bool {
+			if len(keys[i]) != len(keys[j]) {
+				return len(keys[i]) < len(keys[j])
+			}
+			return keys[i] < keys[j]
+		})
+	}
+	dst = append(dst, '{')
+	for i, k := range keys {
+		if i > 0 {
+			dst = append(dst, ", "...)
+		}
+		dst = append(dst, '"')
+		dst = append(dst, k...)
+		dst = append(dst, `": `...)
+		var ok bool
+		dst, ok = appendPGJSONBValue(dst, m[k])
+		if !ok {
+			return nil, false
+		}
+	}
+	return append(dst, '}'), true
+}
+
+// tryCanonicalLocal produces the exact PostgreSQL jsonb::text and uuid::text
+// representation locally when all UUID fields are already canonical and all
+// detail entries are simple JSON values, saving a round trip inside audited
+// transactions. Any non-canonical UUID or complex detail value falls back to SQL.
+func tryCanonicalLocal(e Event) (record, bool) {
+	if !isCanonicalUUID(e.OrgID) || !isCanonicalUUID(e.SubjectID) ||
+		!isCanonicalUUID(e.ActorID) || !isCanonicalUUID(e.CorrelationID) ||
+		!isCanonicalUUID(e.AdminTokenID) {
+		return record{}, false
+	}
+	var buf [256]byte
+	out, ok := appendPGJSONBObject(buf[:0], e.Detail)
+	if !ok {
+		return record{}, false
+	}
+	return record{e: e, detail: string(out)}, true
+}
+
 // canonical is e made a record: its detail and ids in the form PostgreSQL stores, asked
 // of q. A pure expression, so any connection answers it the same, inside a transaction or
 // not.
 func canonical(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, e Event) (record, error) {
+	if r, ok := tryCanonicalLocal(e); ok {
+		return r, nil
+	}
 	raw, err := json.Marshal(e.Detail)
 	if err != nil {
 		return record{}, fmt.Errorf("audit: encoding detail: %w", err)
@@ -433,6 +578,45 @@ func SetPublisher(p Publisher) { publish = p }
 type Observer func(e Event)
 
 var observe Observer
+
+// QueueAppendNoFanOut prepares e locally and queues core.audit_append onto b
+// so a transaction that has already verified within the same transaction that
+// the organisation has no active event subscriptions can batch its session
+// write and audit append in one round trip. Returns ok=false when local
+// canonicalisation declines (non-canonical UUID or complex JSON detail) so the
+// caller falls back to audit.Write. The caller must call NotifyObserver(ev)
+// after the batch succeeds and rollback tx on any error.
+func QueueAppendNoFanOut(ctx context.Context, b *pgx.Batch, e Event) (func() error, Event, bool) {
+	prep, err := prepare(ctx, e)
+	if err != nil {
+		return nil, Event{}, false
+	}
+	r, ok := tryCanonicalLocal(prep)
+	if !ok {
+		return nil, Event{}, false
+	}
+	body, tail := hashParts(hashVersion, r.e, r.detail)
+	qerr := errors.New("the batch appending the audit record was not sent")
+	b.Queue(`
+		SELECT core.audit_append($1, $2::uuid, $3, $4::uuid, $5::uuid, $6, $7::uuid, $8, $9::jsonb,
+		                         $10::uuid, $11, $12, $13, $14)`,
+		auditChainLock, nullIfEmpty(r.e.OrgID), r.e.Type, nullIfEmpty(r.e.SubjectID), nullIfEmpty(r.e.ActorID),
+		nullIfEmpty(r.e.ClientID), nullIfEmpty(r.e.CorrelationID), r.e.Retention, r.detail,
+		nullIfEmpty(r.e.AdminTokenID), r.e.OccurredAt, int16(hashVersion), body, tail).Exec(
+		func(_ pgconn.CommandTag) error {
+			qerr = nil
+			return nil
+		})
+	return func() error { return qerr }, r.e, true
+}
+
+// NotifyObserver delivers an already-appended event to the registered observer
+// (if any), matching Write's observer notification.
+func NotifyObserver(e Event) {
+	if observe != nil {
+		observe(e)
+	}
+}
 
 // SetObserver installs the observer. Called once, at startup.
 func SetObserver(o Observer) { observe = o }

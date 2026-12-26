@@ -2,18 +2,21 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/jcmturner/gokrb5/v8/keytab"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"signari.dev/engine/internal/kerberos"
 	"strconv"
 	"strings"
@@ -21,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"signari.dev/engine/internal/audit"
@@ -63,30 +67,38 @@ type Server struct {
 	// rebuilt per request is not a cache: it would put an outbound HTTP fetch on
 	// the token endpoint for every single grant.
 	assertionKeys federation.JWKSCache
-	// The marshalled key set, cached between rotations. See jwksBody.
+	// The marshalled and gzipped key set, keyed by keys.Set.Version() and read
+	// lock-free on every JWKS fetch. See jwksDocument.
 	jwksMu    sync.Mutex
-	jwksCache []byte
-	jwksETag  string
-	jwksGzip  gzipMemo
+	jwksCache atomic.Pointer[jwksDoc]
 
 	// samlCertCache is each signing key's certificate, by key id. See
 	// samlCertificateFor.
 	samlCertCache sync.Map
 
-	// discoveryCache is the discovery document as of discoveryVersion and the
-	// algorithms in discoveryKeys. See discoveryDocument.
-	discoveryGzip    gzipMemo
-	discoveryMu      sync.Mutex
-	discoveryCache   []byte
-	discoveryETag    string
-	discoveryVersion int64
-	discoveryKeys    string
+	// discoveryCache holds the precomputed plain and gzipped discovery document
+	// as of the latest configuration version and keys.Set version, read lock-free
+	// on every discovery fetch. See discoveryDocument.
+	discoveryMu    sync.Mutex
+	discoveryCache atomic.Pointer[discoveryDoc]
+
+	// verifySlots bounds concurrent interactive password verifications below
+	// GOMAXPROCS so password-hashing bursts keep CPU headroom for HTTP I/O,
+	// token/profile requests, and co-located PostgreSQL. The underlying hasher
+	// memory semaphore (512 MiB) still enforces the exact memory budget.
+	verifySlots chan struct{}
 
 	login *ratelimit.Bucket
 	// tokenCharges counts each organisation's tokens against its budget, the
 	// tokens waiting on one organisation's statement counted by the next together.
 	// It holds nothing once an organisation has nothing in flight.
 	tokenCharges *store.RateCombiner
+	// clientAuthReads coalesces concurrent client-auth lookups and failure-counter
+	// reads into strictly linearizable next-batch reads; zero caching.
+	clientAuthReads *clientAuthCombiner
+	// authLocations combines concurrent post-commit sign-in location inserts into
+	// synchronous durable multi-row inserts.
+	authLocations *store.LocationCombiner
 	// detachedAudit appends the records written in transactions of their own, those
 	// arriving while one group is written appended by the next together. It
 	// holds nothing once nothing is in flight.
@@ -402,9 +414,12 @@ func New(cfg oidc.Config, db *pgxpool.Pool, log *slog.Logger, mailer mail.Sender
 		// tenants shared.
 		// Sized from this machine since E.28 (loginguard.go): it was this fixed 100,
 		// which four cores' worth of sign-ins already exceeded.
-		login:         ratelimit.New(loginGuard(), 2*loginGuard()),
-		tokenCharges:  store.NewRateCombiner(),
-		detachedAudit: audit.NewDetached(),
+		login:           ratelimit.New(loginGuard(), 2*loginGuard()),
+		tokenCharges:    store.NewRateCombiner(),
+		clientAuthReads: newClientAuthCombiner(),
+		authLocations:   store.NewLocationCombiner(),
+		detachedAudit:   audit.NewDetached(),
+		verifySlots:     make(chan struct{}, passwordVerifyConcurrency()),
 		// A backstop against a distributed attempt, not the primary limit --
 		// that is per-address in handleDeviceVerification. At 3/s this bucket
 		// was the primary limit by accident, and one address could hold it
@@ -514,7 +529,7 @@ func (s *Server) Routes() http.Handler {
 		outer = s.withAccessLog(outer)
 	}
 	// Tracing outside everything, so a request's span covers all of it.
-	return tracing.Middleware(s.withClientIP(s.withCorrelation(outer)))
+	return tracing.Middleware(s.withEdgeContext(outer))
 }
 
 // recordingMux is an http.ServeMux that also declares each pattern to the
@@ -993,11 +1008,58 @@ func (s *Server) allowSignInAttempt(w http.ResponseWriter, r *http.Request) bool
 	// The identifier is lowercased so that Alice@example.com and
 	// alice@example.com share one budget rather than giving an attacker a fresh
 	// one per spelling.
-	identifier := strings.ToLower(strings.TrimSpace(r.PostForm.Get("username")))
+	rawIdent := r.PostForm.Get("username")
+	identifier := strings.ToLower(strings.TrimSpace(rawIdent))
 	if identifier != "" {
 		budgets = append(budgets, store.RateWindow{Key: "signin:fail:user:" + identifier, Window: signInPerAccountWindow})
 	}
-	spent, err := store.CountRates(ctx, s.db, budgets...)
+	var (
+		spent       []int
+		err         error
+		authzQuery  = r.PostForm.Get("authz")
+		readClient  func() (store.ClientOrgBudget, error)
+		readCreds   func() ([]credential, error)
+		batchClient = r.PostForm.Get("sso") == "" && r.PostForm.Get("cancel") == ""
+	)
+	if batchClient {
+		if cid := clientIDFromAuthz(authzQuery); cid != "" {
+			var b pgx.Batch
+			counts := store.QueueCountRates(&b, budgets...)
+			readClient = store.QueueClientOrgAndSignInBudget(&b, cid)
+			if rawIdent != "" && !s.captcha.Enabled() {
+				var (
+					creds    []credential
+					credsErr = errors.New("the batch reading credentials was not sent")
+				)
+				b.Queue(`
+					SELECT u.id::text, u.org_id::text, pc.hash,
+					       CASE WHEN o.status = 'active' THEN u.status ELSE 'org_suspended' END,
+					       o.signin_budget_per_minute
+					  FROM core.clients c
+					  JOIN core.users u ON u.org_id = c.org_id
+					  JOIN core.password_credentials pc ON pc.user_id = u.id
+					  JOIN core.organizations o ON o.id = u.org_id
+					 WHERE c.client_id = $2
+					   AND u.status IN ('active', 'pending')
+					   AND ($3::text = '' OR o.instance_id = NULLIF($3, '')::uuid)
+					   AND (u.email_fold = lower($1) OR u.username_fold = lower($1))
+					 ORDER BY u.org_id
+					 LIMIT 5`, rawIdent, cid, s.instanceID).Query(func(rows pgx.Rows) error {
+					creds, credsErr = scanCredentials(rows)
+					return nil
+				})
+				readCreds = func() ([]credential, error) { return creds, credsErr }
+			}
+			if berr := s.db.SendBatch(ctx, &b).Close(); berr != nil {
+				err = berr
+			} else {
+				spent, err = counts()
+			}
+		}
+	}
+	if readClient == nil {
+		spent, err = store.CountRates(ctx, s.db, budgets...)
+	}
 	if err != nil {
 		// Refused, not waved through. Signing in needs the database anyway -- the
 		// credential lookup is one query later -- so failing closed here costs
@@ -1014,6 +1076,19 @@ func (s *Server) allowSignInAttempt(w http.ResponseWriter, r *http.Request) bool
 	if identifier != "" && spent[1] >= signInPerAccountLimit {
 		s.tooManyAttempts(w, signInPerAccountWindow)
 		return false
+	}
+	if readClient != nil {
+		if info, cerr := readClient(); cerr == nil && info.Found && s.serves(info.InstanceID) {
+			if memo, _ := ctx.Value(loginOrgKey{}).(*loginOrgMemo); memo != nil {
+				memo.asked, memo.query, memo.org = true, authzQuery, info.OrgID
+				memo.hasSignInBudget, memo.signInBudget = true, info.SignInBudget
+				if readCreds != nil {
+					if creds, crerr := readCreds(); crerr == nil {
+						memo.hasCreds, memo.credIdentifier, memo.credOrg, memo.creds = true, rawIdent, info.OrgID, creds
+					}
+				}
+			}
+		}
 	}
 	return true
 }
@@ -1113,9 +1188,10 @@ func (s *Server) renderLoginStatus(w http.ResponseWriter, r *http.Request, authz
 		}
 	}
 	pageOrg := s.loginOrg(r.Context(), authzQuery)
+	pageLang := s.pagesFor(r.Context(), pageOrg).Bundle().For(s.langFor(r)).Lang()
 	// What the page decides from, in one round trip; asked one by one as before when that
 	// could not be read.
-	page, read := s.readSignInPage(r.Context(), pageOrg, authzQuery, kerberosHost(r))
+	page, read := s.readSignInPage(r.Context(), pageOrg, authzQuery, kerberosHost(r), pageLang)
 	if !read {
 		page = signInPage{
 			brand:        s.brandOf(r.Context(), pageOrg),
@@ -1250,24 +1326,79 @@ func (s *Server) firstOrgID(ctx context.Context) string {
 	return id
 }
 
+// discoveryDoc holds the precomputed plain and gzipped OIDC discovery
+// representations for a single (config_version, keys.Set version) pair.
+type discoveryDoc struct {
+	version     int64
+	keysVersion uint64
+	keysSet     *keys.Set
+	body        []byte
+	etag        string
+	etagHeader  []string
+	lenHeader   []string
+	gzipBody    []byte
+	gzipETag    string
+	gzipETagHdr []string
+	gzipLenHdr  []string
+	hasGzip     bool
+}
+
+func passwordVerifyConcurrency() int {
+	n := runtime.GOMAXPROCS(0)
+	switch {
+	case n >= 3:
+		return n - 1
+	case n < 1:
+		return 1
+	default:
+		return n
+	}
+}
+
+func (s *Server) verifyPassword(ctx context.Context, stored, password string) (bool, error) {
+	if s.verifySlots != nil {
+		select {
+		case s.verifySlots <- struct{}{}:
+			defer func() { <-s.verifySlots }()
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+	}
+	return s.hasher.Verify(ctx, stored, password)
+}
+
+var hdrDiscoveryCacheControl = []string{"public, max-age=300"}[:1:1]
+
 func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
-	body, etag, err := s.discoveryDocument(r.Context())
+	doc, err := s.discoveryDoc(r.Context())
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "building discovery metadata", "err", err)
 		writeError(w, http.StatusInternalServerError, "server_error", "metadata unavailable")
 		return
 	}
-	body, etag, gzipped := negotiate(w, r, &s.discoveryGzip, body, etag)
-	// Discovery is public, stable, and polled. Let it be cached, but not so long
-	// that adding a signing algorithm takes a day to become visible.
-	w.Header().Set("Cache-Control", "public, max-age=300")
-	w.Header().Set("ETag", etag)
-	if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, etag) {
+	h := w.Header()
+	if len(h["Vary"]) == 0 {
+		h["Vary"] = hdrVaryAcceptEncoding
+	} else {
+		h.Add("Vary", "Accept-Encoding")
+	}
+	gzipped := doc.hasGzip && takesGzip(r)
+	body, etag, etagHdr, lenHdr := doc.body, doc.etag, doc.etagHeader, doc.lenHeader
+	if gzipped {
+		body, etag, etagHdr, lenHdr = doc.gzipBody, doc.gzipETag, doc.gzipETagHdr, doc.gzipLenHdr
+	}
+	// Discovery is public, stable, and fetched repeatedly by relying parties.
+	h["Cache-Control"] = hdrDiscoveryCacheControl
+	h["Etag"] = etagHdr
+	if ifNoneMatch(r.Header["If-None-Match"], etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	encodedAs(w, gzipped)
+	h["Content-Type"] = hdrJSONContentType
+	h["Content-Length"] = lenHdr
+	if gzipped {
+		h["Content-Encoding"] = hdrEncodingGzip
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 }
@@ -1275,38 +1406,69 @@ func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 // discoveryDocument is the document and its ETag, built again only when something it
 // says could have changed: the configuration version, read on every request, so a change
 // shows on commit as it does everywhere else (ADR-008), and the keys this process holds,
-// which a rotation reaches on its own schedule and the version does not describe. What
-// remains per request is one read. It was four, on a document that is polled.
+// which a rotation reaches on its own schedule and the version does not describe.
 func (s *Server) discoveryDocument(ctx context.Context) ([]byte, string, error) {
+	doc, err := s.discoveryDoc(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	return doc.body, doc.etag, nil
+}
+
+func (s *Server) discoveryDoc(ctx context.Context) (*discoveryDoc, error) {
 	version, verr := store.CurrentConfigVersion(ctx, s.db)
 	if verr != nil {
 		s.log.ErrorContext(ctx, "reading the configuration version for discovery", "err", verr)
 	}
-	held := fmt.Sprint(s.cfg.Keys.Algorithms())
+	keysVer := s.cfg.Keys.Version()
 	if verr == nil {
-		s.discoveryMu.Lock()
-		if s.discoveryCache != nil && s.discoveryVersion == version && s.discoveryKeys == held {
-			defer s.discoveryMu.Unlock()
-			return s.discoveryCache, s.discoveryETag, nil
+		if d := s.discoveryCache.Load(); d != nil && d.version == version && d.keysVersion == keysVer && d.keysSet == s.cfg.Keys {
+			return d, nil
 		}
-		s.discoveryMu.Unlock()
+	}
+	s.discoveryMu.Lock()
+	defer s.discoveryMu.Unlock()
+	if verr == nil {
+		if d := s.discoveryCache.Load(); d != nil && d.version == version && d.keysVersion == keysVer && d.keysSet == s.cfg.Keys {
+			return d, nil
+		}
 	}
 	md, err := s.buildDiscovery(ctx)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	body, err := json.Marshal(md)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	sum := sha256.Sum256(body)
 	etag := `"` + base64.RawURLEncoding.EncodeToString(sum[:16]) + `"`
-	if verr == nil {
-		s.discoveryMu.Lock()
-		defer s.discoveryMu.Unlock()
-		s.discoveryCache, s.discoveryETag, s.discoveryVersion, s.discoveryKeys = body, etag, version, held
+	doc := &discoveryDoc{
+		version:     version,
+		keysVersion: keysVer,
+		keysSet:     s.cfg.Keys,
+		body:        body,
+		etag:        etag,
+		etagHeader:  []string{etag}[:1:1],
+		lenHeader:   []string{strconv.Itoa(len(body))}[:1:1],
 	}
-	return body, etag, nil
+	if len(body) >= compressFrom {
+		if gz, ok := gzipBytes(body); ok {
+			gzTag := etag
+			if tag, cut := strings.CutSuffix(etag, `"`); cut {
+				gzTag = tag + `-gzip"`
+			}
+			doc.gzipBody = gz
+			doc.gzipETag = gzTag
+			doc.gzipETagHdr = []string{gzTag}[:1:1]
+			doc.gzipLenHdr = []string{strconv.Itoa(len(gz))}[:1:1]
+			doc.hasGzip = true
+		}
+	}
+	if verr == nil {
+		s.discoveryCache.Store(doc)
+	}
+	return doc, nil
 }
 
 func (s *Server) buildDiscovery(ctx context.Context) (*oidc.Metadata, error) {
@@ -1366,6 +1528,111 @@ func (s *Server) buildDiscovery(ctx context.Context) (*oidc.Metadata, error) {
 	return md, nil
 }
 
+// jwksDoc holds the precomputed plain and gzipped JWKS representations for a
+// single keys.Set version. Immutable once published via jwksCache.
+type jwksDoc struct {
+	version     uint64
+	body        []byte
+	etag        string
+	etagHeader  []string
+	lenHeader   []string
+	gzipBody    []byte
+	gzipETag    string
+	gzipETagHdr []string
+	gzipLenHdr  []string
+	hasGzip     bool
+}
+
+var (
+	hdrJWKSCacheControl = []string{fmt.Sprintf("public, max-age=%d", int(keys.JWKSMaxAge.Seconds()))}[:1:1]
+	hdrJWKSContentType  = []string{"application/jwk-set+json"}[:1:1]
+	hdrJSONContentType  = []string{"application/json"}[:1:1]
+	hdrNoStore          = []string{"no-store"}[:1:1]
+	hdrNoCache          = []string{"no-cache"}[:1:1]
+	hdrRetryAfter1      = []string{"1"}[:1:1]
+	jwksRateLimitedBody = func() []byte {
+		b, _ := json.Marshal(map[string]string{
+			"error":             "rate_limited",
+			"error_description": oauth.ErrorText("too many key set requests"),
+		})
+		return append(b, '\n')
+	}()
+	jwksRateLimitedLen = []string{strconv.Itoa(len(jwksRateLimitedBody))}[:1:1]
+)
+
+// ifNoneMatch evaluates RFC 9110 §13.1.2 conditional requests across all
+// If-None-Match header lines using weak entity-tag comparison. It rejects
+// malformed non-quoted substrings while matching `*`, comma-separated lists,
+// and weak (`W/`) validators.
+func ifNoneMatch(headerValues []string, etag string) bool {
+	if len(headerValues) == 0 || etag == "" {
+		return false
+	}
+	if len(headerValues) == 1 && headerValues[0] == etag {
+		return true
+	}
+	want := strings.TrimPrefix(etag, "W/")
+	for _, raw := range headerValues {
+		s := raw
+		for len(s) > 0 {
+			for len(s) > 0 && (s[0] == ' ' || s[0] == '\t' || s[0] == ',') {
+				s = s[1:]
+			}
+			if len(s) == 0 {
+				break
+			}
+			if s[0] == '*' {
+				rest := strings.TrimLeft(s[1:], " \t")
+				if len(rest) == 0 || rest[0] == ',' {
+					return true
+				}
+				return false
+			}
+			cand := s
+			weak := false
+			if strings.HasPrefix(cand, "W/") {
+				weak = true
+				cand = cand[2:]
+			}
+			if len(cand) == 0 || cand[0] != '"' {
+				// Skip malformed token up to next comma outside quotes.
+				comma := strings.IndexByte(s, ',')
+				if comma < 0 {
+					break
+				}
+				s = s[comma+1:]
+				continue
+			}
+			end := strings.IndexByte(cand[1:], '"')
+			if end < 0 {
+				// Unterminated quoted entity-tag.
+				return false
+			}
+			tag := cand[:end+2]
+			after := cand[end+2:]
+			trimmed := strings.TrimLeft(after, " \t")
+			if len(trimmed) == 0 || trimmed[0] == ',' {
+				if tag == want {
+					_ = weak
+					return true
+				}
+				if len(trimmed) == 0 {
+					break
+				}
+				s = trimmed[1:]
+				continue
+			}
+			// Trailing junk after closing quote (e.g. `"etag"junk`): invalid token.
+			comma := strings.IndexByte(trimmed, ',')
+			if comma < 0 {
+				break
+			}
+			s = trimmed[comma+1:]
+		}
+	}
+	return false
+}
+
 func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
 	// A relying party that refreshes its JWKS whenever it sees an unknown `kid`
 	// is a free DoS amplifier: send tokens with random kids and it hammers this
@@ -1379,36 +1646,51 @@ func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
 	// requests came back 429.
 	//
 	// So the cost is fixed rather than the traffic. The body only changes when
-	// the keys do, so it is marshalled once and served from memory, with an
-	// ETag so repeat fetchers get a 304 and no body at all. What remains of the
-	// limit is an amplification backstop set far above any real estate.
-	body, etag, err := s.jwksBody()
+	// the keys do, so it is marshalled once per keys.Set version and served
+	// lock-free from memory, with an ETag so repeat fetchers get a 304 and no
+	// body at all. What remains of the limit is an amplification backstop set
+	// far above any real estate.
+	doc, err := s.jwksDocument()
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "marshalling jwks", "err", err)
 		writeError(w, http.StatusInternalServerError, "server_error", "key set unavailable")
 		return
 	}
-	body, etag, gzipped := negotiate(w, r, &s.jwksGzip, body, etag)
-	w.Header().Set("ETag", etag)
+	h := w.Header()
+	if len(h["Vary"]) == 0 {
+		h["Vary"] = hdrVaryAcceptEncoding
+	} else {
+		h.Add("Vary", "Accept-Encoding")
+	}
+	gzipped := doc.hasGzip && takesGzip(r)
+	body, etag, etagHdr, lenHdr := doc.body, doc.etag, doc.etagHeader, doc.lenHeader
+	if gzipped {
+		body, etag, etagHdr, lenHdr = doc.gzipBody, doc.gzipETag, doc.gzipETagHdr, doc.gzipLenHdr
+	}
+	h["Etag"] = etagHdr
 	// A conditional request costs nothing and is not counted against the limit:
 	// a client asking "has it changed" is the behaviour we want to encourage.
-	if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, etag) {
-		w.Header().Set("Cache-Control",
-			fmt.Sprintf("public, max-age=%d", int(keys.JWKSMaxAge.Seconds())))
+	if ifNoneMatch(r.Header["If-None-Match"], etag) {
+		h["Cache-Control"] = hdrJWKSCacheControl
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	if !s.jwks.Allow() {
-		w.Header().Set("Retry-After", "1")
-		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many key set requests")
+		h["Retry-After"] = hdrRetryAfter1
+		h["Content-Type"] = hdrJSONContentType
+		h["Content-Length"] = jwksRateLimitedLen
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write(jwksRateLimitedBody)
 		return
 	}
 	// Well-behaved clients converge within max-age. Never assume they honour it:
 	// the rotation dwell in internal/keys is sized for clients that do not.
-	w.Header().Set("Cache-Control",
-		fmt.Sprintf("public, max-age=%d", int(keys.JWKSMaxAge.Seconds())))
-	w.Header().Set("Content-Type", "application/jwk-set+json")
-	encodedAs(w, gzipped)
+	h["Cache-Control"] = hdrJWKSCacheControl
+	h["Content-Type"] = hdrJWKSContentType
+	h["Content-Length"] = lenHdr
+	if gzipped {
+		h["Content-Encoding"] = hdrEncodingGzip
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 }
@@ -1512,10 +1794,98 @@ func (s *Server) AddReadinessCheck(name string, check func() error) {
 	s.readiness = append(s.readiness, readinessCheck{name: name, check: check})
 }
 
+var jsonBufPool = sync.Pool{
+	New: func() any {
+		b := new(bytes.Buffer)
+		b.Grow(1024)
+		return b
+	},
+}
+
+func appendJSONStr(dst []byte, s string) ([]byte, error) {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c >= 0x80 || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			b, err := json.Marshal(s)
+			if err != nil {
+				return nil, err
+			}
+			return append(dst, b...), nil
+		}
+	}
+	dst = append(dst, '"')
+	dst = append(dst, s...)
+	dst = append(dst, '"')
+	return dst, nil
+}
+
+func encodeTokenResponseFast(buf *bytes.Buffer, tr *tokenResponse) bool {
+	if tr == nil || len(tr.AuthorizationDetails) > 0 {
+		return false
+	}
+	var err error
+	b := buf.Bytes()[:0]
+	b = append(b, `{"access_token":`...)
+	if b, err = appendJSONStr(b, tr.AccessToken); err != nil {
+		return false
+	}
+	b = append(b, `,"token_type":`...)
+	if b, err = appendJSONStr(b, tr.TokenType); err != nil {
+		return false
+	}
+	b = append(b, `,"expires_in":`...)
+	b = strconv.AppendInt(b, int64(tr.ExpiresIn), 10)
+	if tr.IDToken != "" {
+		b = append(b, `,"id_token":`...)
+		if b, err = appendJSONStr(b, tr.IDToken); err != nil {
+			return false
+		}
+	}
+	if tr.RefreshToken != "" {
+		b = append(b, `,"refresh_token":`...)
+		if b, err = appendJSONStr(b, tr.RefreshToken); err != nil {
+			return false
+		}
+	}
+	if tr.Scope != "" {
+		b = append(b, `,"scope":`...)
+		if b, err = appendJSONStr(b, tr.Scope); err != nil {
+			return false
+		}
+	}
+	if tr.GrantID != "" {
+		b = append(b, `,"grant_id":`...)
+		if b, err = appendJSONStr(b, tr.GrantID); err != nil {
+			return false
+		}
+	}
+	b = append(b, "}\n"...)
+	buf.Reset()
+	_, _ = buf.Write(b)
+	return true
+}
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
+	buf := jsonBufPool.Get().(*bytes.Buffer)
+	buf.Reset()
+	defer func() {
+		if buf.Cap() <= 65536 {
+			jsonBufPool.Put(buf)
+		}
+	}()
+	encoded := false
+	if tr, ok := v.(*tokenResponse); ok {
+		encoded = encodeTokenResponseFast(buf, tr)
+	}
+	if !encoded {
+		buf.Reset()
+		_ = json.NewEncoder(buf).Encode(v)
+	}
+	h := w.Header()
+	h["Content-Type"] = hdrJSONContentType
+	h.Set("Content-Length", strconv.Itoa(buf.Len()))
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+	_, _ = w.Write(buf.Bytes())
 }
 
 // writeError uses the OAuth 2.0 error shape everywhere, including on endpoints
@@ -1618,27 +1988,54 @@ func captchaFromEnv() (*captcha.Verifier, error) {
 	}, nil), nil
 }
 
-// jwksBody returns the marshalled key set and its ETag, recomputing only when
-// the keys have changed.
-//
-// The key set changes on rotation and at no other time, so marshalling it per
-// request is work done thousands of times for one answer. The ETag is derived
-// from the body, so it changes exactly when the body does and never otherwise.
-func (s *Server) jwksBody() ([]byte, string, error) {
+// jwksDocument returns the cached plain and gzipped key-set document for the
+// current keys.Set version, rebuilding only on startup or after Replace.
+func (s *Server) jwksDocument() (*jwksDoc, error) {
+	ver := s.cfg.Keys.Version()
+	if d := s.jwksCache.Load(); d != nil && d.version == ver {
+		return d, nil
+	}
+	s.jwksMu.Lock()
+	defer s.jwksMu.Unlock()
+	ver = s.cfg.Keys.Version()
+	if d := s.jwksCache.Load(); d != nil && d.version == ver {
+		return d, nil
+	}
 	body, err := s.cfg.Keys.MarshalJWKS()
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	sum := sha256.Sum256(body)
 	etag := `"` + base64.RawURLEncoding.EncodeToString(sum[:16]) + `"`
-
-	s.jwksMu.Lock()
-	defer s.jwksMu.Unlock()
-	if s.jwksETag == etag {
-		// Unchanged: hand back the cached slice rather than the fresh one, so
-		// every caller shares one allocation.
-		return s.jwksCache, s.jwksETag, nil
+	doc := &jwksDoc{
+		version:    ver,
+		body:       body,
+		etag:       etag,
+		etagHeader: []string{etag}[:1:1],
+		lenHeader:  []string{strconv.Itoa(len(body))}[:1:1],
 	}
-	s.jwksCache, s.jwksETag = body, etag
-	return body, etag, nil
+	if len(body) >= compressFrom {
+		if gz, ok := gzipBytes(body); ok {
+			gzTag := etag
+			if tag, cut := strings.CutSuffix(etag, `"`); cut {
+				gzTag = tag + `-gzip"`
+			}
+			doc.gzipBody = gz
+			doc.gzipETag = gzTag
+			doc.gzipETagHdr = []string{gzTag}[:1:1]
+			doc.gzipLenHdr = []string{strconv.Itoa(len(gz))}[:1:1]
+			doc.hasGzip = true
+		}
+	}
+	s.jwksCache.Store(doc)
+	return doc, nil
+}
+
+// jwksBody returns the marshalled key set and its ETag.
+func (s *Server) jwksBody() ([]byte, string, error) {
+	doc, err := s.jwksDocument()
+	if err != nil {
+		return nil, "", err
+	}
+	return doc.body, doc.etag, nil
 }

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"signari.dev/engine/internal/provider"
 	"signari.dev/engine/internal/tokens"
 )
 
@@ -136,3 +138,121 @@ var tokenStandingStatement = `
 		                  ELSE EXISTS (SELECT 1 FROM core.clients WHERE client_id = $6 AND enabled)
 		                END),
 		       EXISTS (SELECT 1 FROM core.clients WHERE client_id = $4 AND security_profile <> 'none')`
+
+// UserinfoStandingAndPerson reads a token's live standing (ADR-007) and the
+// active person's userinfo fields together in a single SQL statement and MVCC
+// snapshot, probing core.users, core.clients, core.organizations, core.sessions,
+// and core.refresh_token_families at most once each with zero caching.
+func UserinfoStandingAndPerson(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, c *tokens.AccessTokenClaims) (TokenStanding, UserinfoPerson, bool, error) {
+	args, err := userinfoStandingArgs(c)
+	if err != nil {
+		return endedForAll, UserinfoPerson{}, false, err
+	}
+	return scanUserinfoStandingAndPerson(q.QueryRow(ctx, userinfoStandingAndPersonStatement, args...))
+}
+
+// QueueUserinfoStandingAndPerson queues UserinfoStandingAndPerson onto b so
+// /oauth2/userinfo executes its entire live authorization, revocation, and
+// profile lookup in a single-statement batch round trip.
+func QueueUserinfoStandingAndPerson(b *pgx.Batch, c *tokens.AccessTokenClaims) func() (TokenStanding, UserinfoPerson, bool, error) {
+	args, err := userinfoStandingArgs(c)
+	if err != nil {
+		return func() (TokenStanding, UserinfoPerson, bool, error) {
+			return endedForAll, UserinfoPerson{}, false, err
+		}
+	}
+	st, person, found, serr := endedForAll, UserinfoPerson{}, false, errors.New("the batch holding a token's standing was not sent")
+	b.Queue(userinfoStandingAndPersonStatement, args...).QueryRow(func(row pgx.Row) error {
+		st, person, found, serr = scanUserinfoStandingAndPerson(row)
+		return nil
+	})
+	return func() (TokenStanding, UserinfoPerson, bool, error) { return st, person, found, serr }
+}
+
+func userinfoStandingArgs(c *tokens.AccessTokenClaims) ([]any, error) {
+	base, err := tokenStandingArgs(c)
+	if err != nil {
+		return nil, err
+	}
+	return append(base, string(ClaimInUserInfo), string(provider.HookUserinfo)), nil
+}
+
+func scanUserinfoStandingAndPerson(row pgx.Row) (TokenStanding, UserinfoPerson, bool, error) {
+	var st TokenStanding
+	var p UserinfoPerson
+	var updatedAt *time.Time
+	var personFound bool
+	err := row.Scan(
+		&p.Email, &p.Username, &p.EmailVerified, &p.Name, &p.Given, &p.Family,
+		&p.Middle, &p.Nickname, &p.Profile, &p.Picture, &p.Website, &p.Gender,
+		&p.Birthdate, &p.Zoneinfo, &p.Locale, &updatedAt, &p.Phone, &p.PhoneVerified, &p.Address,
+		&p.OrgID, &p.ClientOfOrg, &p.RolesClaim, &p.HasMappers, &p.HasProvider, &p.AsJWT,
+		&personFound,
+		&st.GrantRevoked, &st.JTIRevoked, &st.SessionEnded, &st.HolderGone, &st.HeldToProfile,
+	)
+	if err != nil {
+		return endedForAll, UserinfoPerson{}, false, fmt.Errorf("reading userinfo standing and person: %w", err)
+	}
+	if updatedAt != nil {
+		p.UpdatedAt = *updatedAt
+	}
+	return st, p, personFound, nil
+}
+
+// userinfoStandingAndPersonStatement starts with SELECT + personClaimsColumns
+// so round-trip tracers see the combined live read in the standing batch.
+var userinfoStandingAndPersonStatement = `
+		SELECT ` + personClaimsColumns + `,
+		       COALESCE(u.org_id::text, ''),
+		       COALESCE(u.id IS NOT NULL AND c.client_id IS NOT NULL AND c.org_id = u.org_id, false),
+		       CASE WHEN u.id IS NOT NULL AND c.org_id = u.org_id THEN COALESCE(c.roles_claim, '') ELSE '' END,
+		       COALESCE(u.id IS NOT NULL AND u.status = 'active'
+		        AND EXISTS (SELECT 1 FROM core.claim_mappers m WHERE m.org_id = u.org_id AND m.destination = $7), false),
+		       COALESCE(u.id IS NOT NULL AND u.status = 'active'
+		        AND EXISTS (SELECT 1 FROM core.providers x WHERE x.org_id = u.org_id AND x.hook = $8), false),
+		       CASE WHEN u.id IS NOT NULL AND c.org_id = u.org_id
+		            THEN COALESCE(c.userinfo_signed_response_alg IS NOT NULL OR c.userinfo_encrypted_response_alg IS NOT NULL, false)
+		            ELSE false END,
+		       COALESCE(u.id IS NOT NULL AND u.status = 'active', false),
+		       ($2 <> '' AND NOT COALESCE(f.id IS NOT NULL AND f.revoked_at IS NULL, false)),
+		       EXISTS (SELECT 1 FROM core.revoked_jtis WHERE jti = $1),
+		       ($3 <> '' AND NOT (
+		           COALESCE(s.sid IS NOT NULL AND s.revoked_at IS NULL AND s.not_after > now()
+		            AND CASE
+		                  WHEN u.id IS NOT NULL AND s.user_id = u.id
+		                    THEN (u.status = 'active' AND CASE
+		                            WHEN u.org_id = c.org_id THEN COALESCE(co.status = 'active', false)
+		                            ELSE ` + OrgInService("u.org_id") + `
+		                          END)
+		                  ELSE EXISTS (SELECT 1 FROM core.users su WHERE su.id = s.user_id AND su.status = 'active' AND ` + OrgInService("su.org_id") + `)
+		                END, false)
+		           OR
+		           COALESCE(f.id IS NOT NULL AND f.sid = $3 AND f.revoked_at IS NULL
+		            AND f.offline_not_after IS NOT NULL AND f.offline_not_after > now()
+		            AND CASE
+		                  WHEN u.id IS NOT NULL AND f.user_id = u.id
+		                    THEN (u.status = 'active' AND CASE
+		                            WHEN u.org_id = c.org_id THEN COALESCE(co.status = 'active', false)
+		                            ELSE ` + OrgInService("u.org_id") + `
+		                          END)
+		                  ELSE EXISTS (SELECT 1 FROM core.users fu WHERE fu.id = f.user_id AND fu.status = 'active' AND ` + OrgInService("fu.org_id") + `)
+		                END, false)
+		       )),
+		       NOT (COALESCE(c.enabled AND co.status = 'active', false)
+		            AND COALESCE(CASE
+		                  WHEN u.id IS NOT NULL THEN (u.status = 'active' AND CASE
+		                        WHEN u.org_id = c.org_id THEN COALESCE(co.status = 'active', false)
+		                        ELSE ` + OrgInService("u.org_id") + `
+		                      END)
+		                  WHEN $6 = $4 THEN COALESCE(c.enabled, false)
+		                  ELSE EXISTS (SELECT 1 FROM core.clients sc WHERE sc.client_id = $6 AND sc.enabled)
+		                END, false)),
+		       COALESCE(c.security_profile <> 'none', false)
+		  FROM (VALUES (1)) AS _one(v)
+		  LEFT JOIN core.users u ON $5::uuid IS NOT NULL AND u.id = $5::uuid
+		  LEFT JOIN core.clients c ON c.client_id = $4
+		  LEFT JOIN core.organizations co ON co.id = c.org_id
+		  LEFT JOIN core.sessions s ON $3 <> '' AND s.sid = $3
+		  LEFT JOIN core.refresh_token_families f ON $2 <> '' AND f.id = NULLIF($2, '')::uuid`

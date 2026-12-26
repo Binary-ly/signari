@@ -27,6 +27,14 @@ import (
 // policy must apply to all subdomains as well".
 const hstsMaxAge = "max-age=31536000; includeSubDomains"
 
+// Pre-allocated single-element header slices (cap == 1 so Header.Add cannot
+// mutate the shared backing array) for the headers set on every HTTP response.
+var (
+	hdrNoSniff    = []string{"nosniff"}[:1:1]
+	hdrNoReferrer = []string{"no-referrer"}[:1:1]
+	hdrHSTS       = []string{hstsMaxAge}[:1:1]
+)
+
 // withSecurityHeaders sets the response headers that apply to every route.
 //
 // Set here rather than per handler because the requirement is "all responses",
@@ -49,7 +57,7 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 		// may decide a JSON body is HTML and render it, which turns an echoed
 		// parameter into script execution on the issuer's own origin -- the
 		// origin holding the session cookie.
-		h.Set("X-Content-Type-Options", "nosniff")
+		h["X-Content-Type-Options"] = hdrNoSniff
 
 		// V3.4.5 (L2): a referrer policy, "to prevent leakage of technically
 		// sensitive data to third-party services via the 'Referer' request
@@ -62,7 +70,7 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 		// would send it onward in a header, and the browser default
 		// (`strict-origin-when-cross-origin`) still sends the full URL to the
 		// same origin. There is no flow here that needs a Referer.
-		h.Set("Referrer-Policy", "no-referrer")
+		h["Referrer-Policy"] = hdrNoReferrer
 
 		// V3.4.1 (L1/L2): HSTS with a maximum age of at least one year, applying
 		// to subdomains at L2.
@@ -74,7 +82,7 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 		// silently does nothing is worse documentation than one that is absent
 		// for a stated reason.
 		if secure {
-			h.Set("Strict-Transport-Security", hstsMaxAge)
+			h["Strict-Transport-Security"] = hdrHSTS
 		}
 
 		next.ServeHTTP(w, r)

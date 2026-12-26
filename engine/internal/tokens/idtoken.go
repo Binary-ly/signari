@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -113,23 +115,133 @@ func (c IdentityClaims) Only(names []string) IdentityClaims {
 	return out
 }
 
-// Into adds the claims c releases to out, each as the bytes an ID token carries
-// it as, and none whose name out already holds.
-func (c IdentityClaims) Into(out map[string]any) error {
-	raw, err := json.Marshal(c)
+var (
+	jsonRawTrue  = json.RawMessage("true")
+	jsonRawFalse = json.RawMessage("false")
+)
+
+func putJSONStringClaim(out map[string]any, name, val string) error {
+	if val == "" {
+		return nil
+	}
+	if _, taken := out[name]; taken {
+		return nil
+	}
+	b, err := appendJSONString(make([]byte, 0, len(val)+2), val)
 	if err != nil {
 		return err
 	}
-	var each map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &each); err != nil {
-		return err
+	out[name] = json.RawMessage(b)
+	return nil
+}
+
+func putJSONBoolClaim(out map[string]any, name string, val *bool) {
+	if val == nil {
+		return
 	}
-	for name, value := range each {
-		if _, taken := out[name]; !taken {
-			out[name] = value
+	if _, taken := out[name]; taken {
+		return
+	}
+	if *val {
+		out[name] = jsonRawTrue
+	} else {
+		out[name] = jsonRawFalse
+	}
+}
+
+// Into adds the claims c releases to out, each as the bytes an ID token carries
+// it as, and none whose name out already holds.
+func (c IdentityClaims) Into(out map[string]any) error {
+	for _, f := range []struct{ k, v string }{
+		{"email", c.Email},
+		{"name", c.Name},
+		{"given_name", c.GivenName},
+		{"family_name", c.FamilyName},
+		{"middle_name", c.MiddleName},
+		{"nickname", c.Nickname},
+		{"preferred_username", c.Username},
+		{"profile", c.Profile},
+		{"picture", c.Picture},
+		{"website", c.Website},
+		{"gender", c.Gender},
+		{"birthdate", c.Birthdate},
+		{"zoneinfo", c.Zoneinfo},
+		{"locale", c.Locale},
+		{"phone_number", c.PhoneNumber},
+	} {
+		if err := putJSONStringClaim(out, f.k, f.v); err != nil {
+			return err
+		}
+	}
+	putJSONBoolClaim(out, "email_verified", c.EmailVerified)
+	putJSONBoolClaim(out, "phone_number_verified", c.PhoneNumberVerified)
+	if c.UpdatedAt != 0 {
+		if _, taken := out["updated_at"]; !taken {
+			out["updated_at"] = json.RawMessage(strconv.AppendInt(make([]byte, 0, 20), c.UpdatedAt, 10))
+		}
+	}
+	if c.Address != nil {
+		if _, taken := out["address"]; !taken {
+			raw, err := json.Marshal(c.Address)
+			if err != nil {
+				return err
+			}
+			out["address"] = json.RawMessage(raw)
 		}
 	}
 	return nil
+}
+
+// AppendUserinfoJSON encodes a standard userinfo JSON response (sub plus the
+// released IdentityClaims) directly into dst without allocating a map[string]any
+// or invoking reflection for the common string/bool/int fields.
+func AppendUserinfoJSON(dst []byte, sub string, c IdentityClaims) ([]byte, error) {
+	var err error
+	dst = append(dst, `{"sub":`...)
+	if dst, err = appendJSONString(dst, sub); err != nil {
+		return nil, err
+	}
+	if dst, err = appendOptStr(dst, `"email":`, c.Email); err != nil {
+		return nil, err
+	}
+	dst = appendOptBool(dst, `"email_verified":`, c.EmailVerified)
+	for _, f := range []struct{ k, v string }{
+		{`"name":`, c.Name},
+		{`"given_name":`, c.GivenName},
+		{`"family_name":`, c.FamilyName},
+		{`"middle_name":`, c.MiddleName},
+		{`"nickname":`, c.Nickname},
+		{`"preferred_username":`, c.Username},
+		{`"profile":`, c.Profile},
+		{`"picture":`, c.Picture},
+		{`"website":`, c.Website},
+		{`"gender":`, c.Gender},
+		{`"birthdate":`, c.Birthdate},
+		{`"zoneinfo":`, c.Zoneinfo},
+		{`"locale":`, c.Locale},
+	} {
+		if dst, err = appendOptStr(dst, f.k, f.v); err != nil {
+			return nil, err
+		}
+	}
+	if c.UpdatedAt != 0 {
+		dst = append(dst, `,"updated_at":`...)
+		dst = strconv.AppendInt(dst, c.UpdatedAt, 10)
+	}
+	if dst, err = appendOptStr(dst, `"phone_number":`, c.PhoneNumber); err != nil {
+		return nil, err
+	}
+	dst = appendOptBool(dst, `"phone_number_verified":`, c.PhoneNumberVerified)
+	if c.Address != nil {
+		raw, err := json.Marshal(c.Address)
+		if err != nil {
+			return nil, err
+		}
+		dst = append(dst, `,"address":`...)
+		dst = append(dst, raw...)
+	}
+	dst = append(dst, "}\n"...)
+	return dst, nil
 }
 
 // IDTokenClaims is the OIDC ID token payload.
@@ -314,6 +426,204 @@ func (s *Signer) joseAlg() (jose.SignatureAlgorithm, error) {
 	}
 }
 
+var payloadBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 0, 512)
+		return &b
+	},
+}
+
+func appendJSONString(dst []byte, s string) ([]byte, error) {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c >= 0x80 || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			b, err := json.Marshal(s)
+			if err != nil {
+				return nil, err
+			}
+			return append(dst, b...), nil
+		}
+	}
+	dst = append(dst, '"')
+	dst = append(dst, s...)
+	dst = append(dst, '"')
+	return dst, nil
+}
+
+func appendJSONStringSlice(dst []byte, ss []string) ([]byte, error) {
+	if ss == nil {
+		return append(dst, "null"...), nil
+	}
+	dst = append(dst, '[')
+	for i, s := range ss {
+		if i > 0 {
+			dst = append(dst, ',')
+		}
+		var err error
+		dst, err = appendJSONString(dst, s)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return append(dst, ']'), nil
+}
+
+func appendOptStr(dst []byte, key, val string) ([]byte, error) {
+	if val == "" {
+		return dst, nil
+	}
+	dst = append(dst, ',')
+	dst = append(dst, key...)
+	return appendJSONString(dst, val)
+}
+
+func appendOptBool(dst []byte, key string, val *bool) []byte {
+	if val == nil {
+		return dst
+	}
+	dst = append(dst, ',')
+	dst = append(dst, key...)
+	if *val {
+		return append(dst, "true"...)
+	}
+	return append(dst, "false"...)
+}
+
+// appendAccessTokenJSON encodes standard AccessTokenClaims directly without
+// reflection; claims with optional complex fields fall back to json.Marshal.
+func appendAccessTokenJSON(dst []byte, c AccessTokenClaims) ([]byte, bool, error) {
+	if c.Act != nil || c.Cnf != nil || len(c.AuthorizationDetails) > 0 || len(c.MayAct) > 0 || len(c.Extra) > 0 {
+		return nil, false, nil
+	}
+	var err error
+	dst = append(dst, `{"iss":`...)
+	if dst, err = appendJSONString(dst, c.Issuer); err != nil {
+		return nil, true, err
+	}
+	dst = append(dst, `,"sub":`...)
+	if dst, err = appendJSONString(dst, c.Subject); err != nil {
+		return nil, true, err
+	}
+	dst = append(dst, `,"aud":`...)
+	if dst, err = appendJSONStringSlice(dst, c.Audience); err != nil {
+		return nil, true, err
+	}
+	dst = append(dst, `,"exp":`...)
+	dst = strconv.AppendInt(dst, c.Expiry, 10)
+	dst = append(dst, `,"iat":`...)
+	dst = strconv.AppendInt(dst, c.IssuedAt, 10)
+	dst = append(dst, `,"jti":`...)
+	if dst, err = appendJSONString(dst, c.JTI); err != nil {
+		return nil, true, err
+	}
+	dst = append(dst, `,"client_id":`...)
+	if dst, err = appendJSONString(dst, c.ClientID); err != nil {
+		return nil, true, err
+	}
+	if dst, err = appendOptStr(dst, `"scope":`, c.Scope); err != nil {
+		return nil, true, err
+	}
+	if dst, err = appendOptStr(dst, `"sid":`, c.SessionID); err != nil {
+		return nil, true, err
+	}
+	if dst, err = appendOptStr(dst, `"acr":`, c.ACR); err != nil {
+		return nil, true, err
+	}
+	if c.AuthTime != 0 {
+		dst = append(dst, `,"auth_time":`...)
+		dst = strconv.AppendInt(dst, c.AuthTime, 10)
+	}
+	if dst, err = appendOptStr(dst, `"gid":`, c.GrantID); err != nil {
+		return nil, true, err
+	}
+	dst = append(dst, '}')
+	return dst, true, nil
+}
+
+// appendIDTokenJSON encodes standard IDTokenClaims directly without reflection;
+// claims with optional complex fields fall back to json.Marshal.
+func appendIDTokenJSON(dst []byte, c IDTokenClaims) ([]byte, bool, error) {
+	if c.CodeHash != "" || c.BackchannelAuthReqID != "" || c.RefreshTokenHash != "" ||
+		c.Actor != nil || c.Address != nil || len(c.Groups) > 0 || len(c.Extra) > 0 {
+		return nil, false, nil
+	}
+	var err error
+	dst = append(dst, `{"iss":`...)
+	if dst, err = appendJSONString(dst, c.Issuer); err != nil {
+		return nil, true, err
+	}
+	dst = append(dst, `,"sub":`...)
+	if dst, err = appendJSONString(dst, c.Subject); err != nil {
+		return nil, true, err
+	}
+	dst = append(dst, `,"aud":`...)
+	if dst, err = appendJSONString(dst, c.Audience); err != nil {
+		return nil, true, err
+	}
+	dst = append(dst, `,"exp":`...)
+	dst = strconv.AppendInt(dst, c.Expiry, 10)
+	dst = append(dst, `,"iat":`...)
+	dst = strconv.AppendInt(dst, c.IssuedAt, 10)
+	if c.AuthTime != 0 {
+		dst = append(dst, `,"auth_time":`...)
+		dst = strconv.AppendInt(dst, c.AuthTime, 10)
+	}
+	if dst, err = appendOptStr(dst, `"nonce":`, c.Nonce); err != nil {
+		return nil, true, err
+	}
+	if dst, err = appendOptStr(dst, `"acr":`, c.ACR); err != nil {
+		return nil, true, err
+	}
+	if len(c.AMR) > 0 {
+		dst = append(dst, `,"amr":`...)
+		if dst, err = appendJSONStringSlice(dst, c.AMR); err != nil {
+			return nil, true, err
+		}
+	}
+	if dst, err = appendOptStr(dst, `"sid":`, c.SessionID); err != nil {
+		return nil, true, err
+	}
+	if dst, err = appendOptStr(dst, `"azp":`, c.AuthorizedParty); err != nil {
+		return nil, true, err
+	}
+	if dst, err = appendOptStr(dst, `"at_hash":`, c.AccessTokenHash); err != nil {
+		return nil, true, err
+	}
+	if dst, err = appendOptStr(dst, `"email":`, c.Email); err != nil {
+		return nil, true, err
+	}
+	dst = appendOptBool(dst, `"email_verified":`, c.EmailVerified)
+	for _, f := range []struct{ k, v string }{
+		{`"name":`, c.Name},
+		{`"given_name":`, c.GivenName},
+		{`"family_name":`, c.FamilyName},
+		{`"middle_name":`, c.MiddleName},
+		{`"nickname":`, c.Nickname},
+		{`"preferred_username":`, c.Username},
+		{`"profile":`, c.Profile},
+		{`"picture":`, c.Picture},
+		{`"website":`, c.Website},
+		{`"gender":`, c.Gender},
+		{`"birthdate":`, c.Birthdate},
+		{`"zoneinfo":`, c.Zoneinfo},
+		{`"locale":`, c.Locale},
+	} {
+		if dst, err = appendOptStr(dst, f.k, f.v); err != nil {
+			return nil, true, err
+		}
+	}
+	if c.UpdatedAt != 0 {
+		dst = append(dst, `,"updated_at":`...)
+		dst = strconv.AppendInt(dst, c.UpdatedAt, 10)
+	}
+	if dst, err = appendOptStr(dst, `"phone_number":`, c.PhoneNumber); err != nil {
+		return nil, true, err
+	}
+	dst = appendOptBool(dst, `"phone_number_verified":`, c.PhoneNumberVerified)
+	dst = append(dst, '}')
+	return dst, true, nil
+}
+
 // SignIDToken mints a signed ID token.
 func (s *Signer) SignIDToken(c IDTokenClaims) (string, error) {
 	if c.Issuer == "" || c.Subject == "" || c.Audience == "" {
@@ -321,6 +631,21 @@ func (s *Signer) SignIDToken(c IDTokenClaims) (string, error) {
 	}
 	if c.Expiry == 0 || c.IssuedAt == 0 {
 		return "", fmt.Errorf("exp and iat are required")
+	}
+	bp := payloadBufPool.Get().(*[]byte)
+	buf := (*bp)[:0]
+	defer func() {
+		if cap(buf) <= 16384 {
+			*bp = buf[:0]
+			payloadBufPool.Put(bp)
+		}
+	}()
+	if fast, ok, err := appendIDTokenJSON(buf, c); ok {
+		if err != nil {
+			return "", err
+		}
+		buf = fast
+		return s.sign(buf, TypIDToken)
 	}
 	payload, err := json.Marshal(c)
 	if err != nil {
@@ -343,6 +668,76 @@ func (s *Signer) SignRaw(payload []byte, typ string) (string, error) {
 }
 
 func (s *Signer) SignJSON(payload any, typ string) (string, error) {
+	switch v := payload.(type) {
+	case AccessTokenClaims:
+		bp := payloadBufPool.Get().(*[]byte)
+		buf := (*bp)[:0]
+		defer func() {
+			if cap(buf) <= 16384 {
+				*bp = buf[:0]
+				payloadBufPool.Put(bp)
+			}
+		}()
+		if fast, ok, err := appendAccessTokenJSON(buf, v); ok {
+			if err != nil {
+				return "", err
+			}
+			buf = fast
+			return s.sign(buf, typ)
+		}
+	case *AccessTokenClaims:
+		if v != nil {
+			bp := payloadBufPool.Get().(*[]byte)
+			buf := (*bp)[:0]
+			defer func() {
+				if cap(buf) <= 16384 {
+					*bp = buf[:0]
+					payloadBufPool.Put(bp)
+				}
+			}()
+			if fast, ok, err := appendAccessTokenJSON(buf, *v); ok {
+				if err != nil {
+					return "", err
+				}
+				buf = fast
+				return s.sign(buf, typ)
+			}
+		}
+	case IDTokenClaims:
+		bp := payloadBufPool.Get().(*[]byte)
+		buf := (*bp)[:0]
+		defer func() {
+			if cap(buf) <= 16384 {
+				*bp = buf[:0]
+				payloadBufPool.Put(bp)
+			}
+		}()
+		if fast, ok, err := appendIDTokenJSON(buf, v); ok {
+			if err != nil {
+				return "", err
+			}
+			buf = fast
+			return s.sign(buf, typ)
+		}
+	case *IDTokenClaims:
+		if v != nil {
+			bp := payloadBufPool.Get().(*[]byte)
+			buf := (*bp)[:0]
+			defer func() {
+				if cap(buf) <= 16384 {
+					*bp = buf[:0]
+					payloadBufPool.Put(bp)
+				}
+			}()
+			if fast, ok, err := appendIDTokenJSON(buf, *v); ok {
+				if err != nil {
+					return "", err
+				}
+				buf = fast
+				return s.sign(buf, typ)
+			}
+		}
+	}
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return "", err

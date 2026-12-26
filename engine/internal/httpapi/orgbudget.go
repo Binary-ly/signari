@@ -32,6 +32,15 @@ func (s *Server) tokenBudgetSpent(ctx context.Context, w http.ResponseWriter, c 
 	return s.budgetAnswer(ctx, w, c.OrgID, store.BudgetTokens, res, err)
 }
 
+// signInBudgetSpent is orgBudgetSpent for a sign-in whose organisation budget
+// was already read alongside the client or account, counted through the same
+// durable RateCombiner keyed by org:<id>:signins.
+func (s *Server) signInBudgetSpent(ctx context.Context, w http.ResponseWriter, orgID string, limit *int) (bool, error) {
+	res, err := store.ChargeOrgBudget(ctx, s.tokenCharges, s.db, orgID, store.BudgetSignIns,
+		store.OrgBudgets{SignInsPerMinute: limit})
+	return s.budgetAnswer(ctx, w, orgID, store.BudgetSignIns, res, err)
+}
+
 func (s *Server) budgetAnswer(ctx context.Context, w http.ResponseWriter, orgID string, kind store.BudgetKind, res store.RateResult,
 	err error) (spent bool, _ error) {
 	if err != nil {

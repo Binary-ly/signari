@@ -54,23 +54,45 @@ func gzipBytes(body []byte) ([]byte, bool) {
 	return buf.Bytes(), true
 }
 
-// takesGzip reads Accept-Encoding for gzip. A weight of zero is a refusal, and an
-// asterisk is not taken for it: a client that has not named gzip gets what it has
-// always got.
+var (
+	hdrVaryAcceptEncoding = []string{"Accept-Encoding"}[:1:1]
+	hdrEncodingGzip       = []string{"gzip"}[:1:1]
+)
+
+// takesGzip reads Accept-Encoding for gzip without allocating a split slice.
+// A weight of zero is a refusal, and an asterisk is not taken for it: a client
+// that has not named gzip gets what it has always got.
 func takesGzip(r *http.Request) bool {
-	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
-		coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if !strings.EqualFold(strings.TrimSpace(coding), "gzip") {
-			continue
-		}
-		if q, ok := strings.CutPrefix(strings.TrimSpace(params), "q="); ok {
-			if weight, err := strconv.ParseFloat(q, 64); err != nil || weight == 0 {
-				return false
-			}
-		}
+	ae := r.Header.Get("Accept-Encoding")
+	if ae == "" {
+		return false
+	}
+	if ae == "gzip" {
 		return true
 	}
-	return false
+	for rest := ae; ; {
+		var part string
+		comma := strings.IndexByte(rest, ',')
+		if comma >= 0 {
+			part = rest[:comma]
+			rest = rest[comma+1:]
+		} else {
+			part = rest
+			rest = ""
+		}
+		coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if strings.EqualFold(strings.TrimSpace(coding), "gzip") {
+			if q, ok := strings.CutPrefix(strings.TrimSpace(params), "q="); ok {
+				if weight, err := strconv.ParseFloat(q, 64); err != nil || weight == 0 {
+					return false
+				}
+			}
+			return true
+		}
+		if comma < 0 {
+			return false
+		}
+	}
 }
 
 // negotiate chooses the form of a public document a request is answered with, and
@@ -85,7 +107,12 @@ func takesGzip(r *http.Request) bool {
 // gzip, which no client could read (0.110), at the moment after a rotation when
 // relying parties refetch at once and the refusal is the answer most of them get.
 func negotiate(w http.ResponseWriter, r *http.Request, memo *gzipMemo, body []byte, etag string) ([]byte, string, bool) {
-	w.Header().Add("Vary", "Accept-Encoding")
+	h := w.Header()
+	if len(h["Vary"]) == 0 {
+		h["Vary"] = hdrVaryAcceptEncoding
+	} else {
+		h.Add("Vary", "Accept-Encoding")
+	}
 	if len(body) < compressFrom || !takesGzip(r) {
 		return body, etag, false
 	}
@@ -108,6 +135,6 @@ func negotiate(w http.ResponseWriter, r *http.Request, memo *gzipMemo, body []by
 // encodedAs marks the response about to carry a negotiated body with its coding.
 func encodedAs(w http.ResponseWriter, gzipped bool) {
 	if gzipped {
-		w.Header().Set("Content-Encoding", "gzip")
+		w.Header()["Content-Encoding"] = hdrEncodingGzip
 	}
 }

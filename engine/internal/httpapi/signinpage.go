@@ -30,7 +30,7 @@ type signInPage struct {
 //
 // read is false when anything in the batch failed, and the caller then asks each the way
 // it always has, logging as each does: a failure here is never more than a slower page.
-func (s *Server) readSignInPage(ctx context.Context, orgID, authzQuery, host string) (page signInPage, read bool) {
+func (s *Server) readSignInPage(ctx context.Context, orgID, authzQuery, host, lang string) (page signInPage, read bool) {
 	if s.db == nil {
 		return page, false
 	}
@@ -43,6 +43,7 @@ func (s *Server) readSignInPage(ctx context.Context, orgID, authzQuery, host str
 	unasked := errors.New("not asked")
 	orgBrand := func() (*brand.Brand, error) { return nil, nil }
 	singleSignOn := func() (bool, error) { return false, nil }
+	var orgWords func() (map[string]string, error)
 	providersErr, persistentErr, passkeysErr := error(nil), error(nil), error(nil)
 	if orgID != "" {
 		orgBrand = store.QueueOrgBrand(b, orgID)
@@ -60,6 +61,9 @@ func (s *Server) readSignInPage(ctx context.Context, orgID, authzQuery, host str
 			passkeysErr = row.Scan(&page.passkeys)
 			return nil
 		})
+		if lang != "" {
+			orgWords = store.QueueOrgWords(b, orgID, lang)
+		}
 	}
 	if err := s.db.SendBatch(ctx, b).Close(); err != nil {
 		return signInPage{}, false
@@ -94,6 +98,11 @@ func (s *Server) readSignInPage(ctx context.Context, orgID, authzQuery, host str
 	page.singleSignOn = sso
 	if memo, _ := ctx.Value(loginOrgKey{}).(*loginOrgMemo); memo != nil {
 		memo.defaultAsked, memo.defaultOrg, memo.defaultErr = true, first, ferr
+		if orgWords != nil {
+			if words, werr := orgWords(); werr == nil {
+				memo.hasWords, memo.wordsOrg, memo.wordsLang, memo.words = true, orgID, lang, words
+			}
+		}
 	}
 	page.kerberos = s.kerberosLinkWith(ctx, orgID, authzQuery, hostOrg, first, true)
 	return page, true

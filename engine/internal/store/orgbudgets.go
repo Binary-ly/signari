@@ -109,3 +109,37 @@ func ChargeOrgBudget(ctx context.Context, rc *RateCombiner, q interface {
 func orgBudgetKey(orgID string, kind BudgetKind) string {
 	return "org:" + orgID + ":" + string(kind)
 }
+
+// ClientOrgBudget holds the organisation id, instance id and sign-in budget for
+// a client, read lightly on the sign-in form path where nothing is granted.
+type ClientOrgBudget struct {
+	OrgID        string
+	InstanceID   string
+	SignInBudget *int
+	Found        bool
+}
+
+// QueueClientOrgAndSignInBudget queues a narrow read of a client's organisation
+// and sign-in budget so POST /login avoids a full 64-column client lookup just
+// to identify the page's organisation and its sign-in rate limit.
+func QueueClientOrgAndSignInBudget(b *pgx.Batch, clientID string) func() (ClientOrgBudget, error) {
+	var out ClientOrgBudget
+	err := errors.New("the batch holding the client's organisation was not sent")
+	b.Queue(`
+		SELECT c.org_id::text, COALESCE(o.instance_id::text, ''), o.signin_budget_per_minute
+		  FROM core.clients c
+		  LEFT JOIN core.organizations o ON o.id = c.org_id
+		 WHERE c.client_id = $1`, clientID).QueryRow(func(row pgx.Row) error {
+		serr := row.Scan(&out.OrgID, &out.InstanceID, &out.SignInBudget)
+		if errors.Is(serr, pgx.ErrNoRows) {
+			err = nil
+			return nil
+		}
+		if serr == nil {
+			out.Found = true
+		}
+		err = serr
+		return nil
+	})
+	return func() (ClientOrgBudget, error) { return out, err }
+}

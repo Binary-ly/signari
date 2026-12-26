@@ -2,11 +2,13 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -182,19 +184,31 @@ func UnlockAccount(ctx context.Context, tx pgx.Tx, userID string) (cleared int, 
 	return cleared + int(tag.RowsAffected()), nil
 }
 
+const clearLoginThrottleStatement = `
+		UPDATE core.password_credentials
+		SET failed_attempts = 0, throttled_until = NULL, last_failure_at = NULL
+		WHERE user_id = $1::uuid AND (failed_attempts <> 0 OR throttled_until IS NOT NULL)`
+
 // ClearLoginThrottle resets everything after a successful sign-in.
 //
 // A correct password is proof the person is who they say they are, so carrying
 // their earlier typos forward would throttle the one user we now know is
 // legitimate.
 func ClearLoginThrottle(ctx context.Context, db *pgxpool.Pool, userID string) error {
-	_, err := db.Exec(ctx, `
-		UPDATE core.password_credentials
-		SET failed_attempts = 0, throttled_until = NULL, last_failure_at = NULL
-		WHERE user_id = $1::uuid AND (failed_attempts <> 0 OR throttled_until IS NOT NULL)`,
-		userID)
+	_, err := db.Exec(ctx, clearLoginThrottleStatement, userID)
 	if err != nil {
 		return fmt.Errorf("clearing login throttle: %w", err)
 	}
 	return nil
+}
+
+// QueueClearLoginThrottle queues ClearLoginThrottle on b so the reset commits
+// inside the sign-in transaction without an extra round trip or WAL flush.
+func QueueClearLoginThrottle(b *pgx.Batch, userID string) func() error {
+	err := errors.New("the batch clearing the login throttle was not sent")
+	b.Queue(clearLoginThrottleStatement, userID).Exec(func(_ pgconn.CommandTag) error {
+		err = nil
+		return nil
+	})
+	return func() error { return err }
 }

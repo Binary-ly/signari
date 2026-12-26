@@ -46,17 +46,13 @@ func LoadProvider(ctx context.Context, q providerReader, root *keys.RootKey, org
 	return ps[0], nil
 }
 
-// LoadProviders returns a hook's enabled providers in the order they are asked.
-func LoadProviders(ctx context.Context, q providerReader, root *keys.RootKey, orgID string,
-	hook provider.Hook) ([]*provider.Provider, error) {
-	rows, err := q.Query(ctx, `
+const loadProvidersStatement = `
 		SELECT name, position, url, mode, timeout_ms, token_wrapped, allowed_claims
 		  FROM core.providers
 		 WHERE org_id = $1::uuid AND hook = $2 AND enabled
-		 ORDER BY position, name`, orgID, string(hook))
-	if err != nil {
-		return nil, fmt.Errorf("loading the %s providers: %w", hook, err)
-	}
+		 ORDER BY position, name`
+
+func scanProviders(rows pgx.Rows, root *keys.RootKey, hook provider.Hook) ([]*provider.Provider, error) {
 	defer rows.Close()
 	var out []*provider.Provider
 	for rows.Next() {
@@ -96,6 +92,28 @@ func LoadProviders(ctx context.Context, q providerReader, root *keys.RootKey, or
 		out = append(out, &p)
 	}
 	return out, rows.Err()
+}
+
+// LoadProviders returns a hook's enabled providers in the order they are asked.
+func LoadProviders(ctx context.Context, q providerReader, root *keys.RootKey, orgID string,
+	hook provider.Hook) ([]*provider.Provider, error) {
+	rows, err := q.Query(ctx, loadProvidersStatement, orgID, string(hook))
+	if err != nil {
+		return nil, fmt.Errorf("loading the %s providers: %w", hook, err)
+	}
+	return scanProviders(rows, root, hook)
+}
+
+// QueueLoadProviders queues LoadProviders on b.
+func QueueLoadProviders(b *pgx.Batch, root *keys.RootKey, orgID string,
+	hook provider.Hook) func() ([]*provider.Provider, error) {
+	var out []*provider.Provider
+	err := errors.New("the batch loading providers was not sent")
+	b.Queue(loadProvidersStatement, orgID, string(hook)).Query(func(rows pgx.Rows) error {
+		out, err = scanProviders(rows, root, hook)
+		return nil
+	})
+	return func() ([]*provider.Provider, error) { return out, err }
 }
 
 // ErrProviderAmbiguous is a change that names a hook with several providers and not

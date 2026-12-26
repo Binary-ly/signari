@@ -82,6 +82,28 @@ func (s *Server) newDeviceSignIn(ctx context.Context, r *http.Request, tx pgx.Tx
 		orgID).Scan(&on); err != nil || !on {
 		return family, false
 	}
+	return s.newDeviceSignInWith(ctx, r, tx, userID, orgID, on)
+}
+
+func (s *Server) newDeviceSignInWith(ctx context.Context, r *http.Request, tx pgx.Tx,
+	userID, orgID string, noticeOn bool) (string, bool) {
+	family := deviceFamily(r.UserAgent())
+	if family == "" || !noticeOn {
+		return family, false
+	}
+	// Fast O(1) short-circuit: if this exact User-Agent has already been seen
+	// for this user in the last 90 days, its device family is necessarily known.
+	// Prevents scanning hundreds of historical sessions on repeat sign-ins.
+	var exactSeen bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM core.sessions
+			 WHERE user_id = $1::uuid
+			   AND created_at > now() - make_interval(secs => $2)
+			   AND user_agent = $3
+		)`, userID, int(newDeviceWindow.Seconds()), r.UserAgent()).Scan(&exactSeen); err == nil && exactSeen {
+		return family, false
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT DISTINCT user_agent FROM core.sessions
 		 WHERE user_id = $1::uuid AND created_at > now() - make_interval(secs => $2)

@@ -11,9 +11,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"signari.dev/engine/internal/audit"
 	"signari.dev/engine/internal/clientauth"
@@ -135,8 +137,35 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 
 	s.admitMetadataClient(r, req.ClientID)
 	// In any state, so ValidateAuthz can tell the person the client is
-	// disabled; it refuses one before anything else is read.
-	c, lookupErr := s.lookupClientAnyState(ctx, req.ClientID)
+	// disabled; it refuses one before anything else is read. When the browser
+	// already carries a session cookie and is not entering create/select_account,
+	// resolve the client and browser session together in one round trip.
+	var (
+		c               *clients.Client
+		lookupErr       error
+		session         store.BrowserSession
+		sessionResolved bool
+		sessionErr      error
+	)
+	if cookie := sessionCookie(r); cookie != "" && req.ClientID != "" &&
+		!oauth.HasPrompt(req.Prompt, oauth.PromptCreate) &&
+		!oauth.HasPrompt(req.Prompt, oauth.PromptSelectAccount) {
+		var b pgx.Batch
+		readClient := clients.QueueLookup(&b, req.ClientID)
+		readSession := store.QueueResolveBrowserSession(&b, store.HashToken(cookie), s.instanceID)
+		if berr := s.db.SendBatch(ctx, &b).Close(); berr != nil {
+			lookupErr = berr
+		} else {
+			c, lookupErr = readClient()
+			if lookupErr == nil {
+				c, lookupErr = s.ourClient(ctx, c)
+			}
+			session, sessionErr = readSession()
+			sessionResolved = true
+		}
+	} else {
+		c, lookupErr = s.lookupClientAnyState(ctx, req.ClientID)
+	}
 	if authzErr := oauth.ValidateAuthz(req, c, lookupErr); authzErr != nil {
 		s.writeAuthzError(w, r, req, c, authzErr)
 		return
@@ -262,8 +291,15 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var session store.BrowserSession
-	if cookie := sessionCookie(r); cookie != "" {
+	if sessionResolved {
+		if sessionErr != nil {
+			s.log.ErrorContext(ctx, "checking session", "err", sessionErr)
+			s.writeAuthzError(w, r, req, c,
+				&oauth.AuthzError{Code: "server_error", Description: "could not verify session",
+					Disposition: oauth.DispositionRedirect})
+			return
+		}
+	} else if cookie := sessionCookie(r); cookie != "" {
 		var err error
 		// The cookie is a bearer secret; the sid it maps to is the public
 		// identifier. Never treat the cookie value as the sid.
@@ -433,6 +469,9 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, loginUIRedirect(c.LoginUI, r.URL.RawQuery), http.StatusSeeOther)
 			return
 		}
+		// Seed loginOrgMemo with the client we already loaded so renderLogin does
+		// not repeat the full client lookup to identify the organisation.
+		r = r.WithContext(withSeededLoginOrgMemo(r.Context(), r.URL.RawQuery, c.OrgID, c.SignInBudget))
 		s.renderLogin(w, r, r.URL.RawQuery, loginMsg)
 		return
 	}
@@ -581,13 +620,6 @@ func (s *Server) issueCodeAndRedirect(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
 	grant := oauth.GrantRecord{
 		ClientID:            c.ClientID,
 		RedirectURI:         req.RedirectURI,
@@ -609,23 +641,6 @@ func (s *Server) issueCodeAndRedirect(w http.ResponseWriter, r *http.Request,
 		// keeping scope claims out of its ID tokens is still given there.
 		IDTokenClaims: oauth.IDTokenClaimNames(req.Claims),
 	}
-	// §5.4: a grant named has to be this client's for this person, which is the first
-	// point a person is known, and before anything is spent on a request that fails.
-	if req.GrantID != "" {
-		held, herr := store.ClientGrantHeld(ctx, tx, req.GrantID, c.ClientID, session.UserID)
-		if herr != nil {
-			s.log.ErrorContext(ctx, "reading a grant", "err", herr)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		}
-		if !held {
-			_ = tx.Rollback(ctx)
-			s.writeAuthzError(w, r, req, c, &oauth.AuthzError{Code: "invalid_grant_id",
-				Description: "that grant_id is not one this client holds for this person",
-				Disposition: oauth.DispositionRedirect})
-			return
-		}
-	}
 	// RFC 9396 §7 requires the token response to return the details "as granted
 	// by the resource owner", so they are carried on the code rather than
 	// re-derived at the token endpoint from a parameter the client resends. A
@@ -636,56 +651,118 @@ func (s *Server) issueCodeAndRedirect(w http.ResponseWriter, r *http.Request,
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	// A pushed request gives one code. Spent here and in this transaction, so of two
-	// racing for it one has none, and an issuance that fails leaves it good.
-	if handle := r.URL.Query().Get("request_uri"); handle != "" {
-		spent, serr := store.SpendPushedRequest(ctx, tx, pushedHash(handle))
-		if serr != nil {
-			s.log.ErrorContext(ctx, "spending a pushed request", "err", serr)
+
+	requestURI := r.URL.Query().Get("request_uri")
+	wantedCreds := credentialAskOf(req, c, session.UserID)
+	if req.GrantID == "" && requestURI == "" && len(wantedCreds.Configurations) == 0 {
+		pkceKey := pkceChallengeRateKey(c.ClientID, req.CodeChallenge)
+		pkceCount, ierr := store.IssueCodeAtomic(ctx, s.db, session.OrgID, c.ClientID, session.SID,
+			session.UserID, grant, hash, req.Resources, details, pkceKey, challengeReuseWindow)
+		if ierr != nil {
+			s.log.ErrorContext(ctx, "issuing code", "err", ierr)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		if !spent {
-			_ = tx.Rollback(ctx)
-			s.renderAuthzFailure(w, r, errPushedRequestSpent.Error())
-			return
+		if pkceCount > 1 {
+			if aerr := s.auditChallengeReuse(ctx, session.OrgID, c.ClientID, session.UserID, pkceCount); aerr != nil {
+				s.log.ErrorContext(ctx, "noting a PKCE challenge", "err", aerr)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
 		}
-	}
-	// Asked again, because an offer can have been spent or lapsed while the consent
-	// screen stood, and spent here for the same reason as the pushed request.
-	if wanted := credentialAskOf(req, c, session.UserID); len(wanted.Configurations) > 0 {
-		spent, serr := store.SpendCredentialOffer(ctx, tx, wanted)
-		if serr != nil {
-			s.log.ErrorContext(ctx, "spending a credential offer", "err", serr)
+	} else {
+		tx, err := s.db.Begin(ctx)
+		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		if !spent {
-			_ = tx.Rollback(ctx)
-			s.writeAuthzError(w, r, req, c, credentialNotOpen())
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		// §5.4: a grant named has to be this client's for this person, which is the first
+		// point a person is known, and before anything is spent on a request that fails.
+		if req.GrantID != "" {
+			held, herr := store.ClientGrantHeld(ctx, tx, req.GrantID, c.ClientID, session.UserID)
+			if herr != nil {
+				s.log.ErrorContext(ctx, "reading a grant", "err", herr)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			if !held {
+				_ = tx.Rollback(ctx)
+				s.writeAuthzError(w, r, req, c, &oauth.AuthzError{Code: "invalid_grant_id",
+					Description: "that grant_id is not one this client holds for this person",
+					Disposition: oauth.DispositionRedirect})
+				return
+			}
+		}
+		// A pushed request gives one code. Spent here and in this transaction, so of two
+		// racing for it one has none, and an issuance that fails leaves it good.
+		if requestURI != "" {
+			spent, serr := store.SpendPushedRequest(ctx, tx, pushedHash(requestURI))
+			if serr != nil {
+				s.log.ErrorContext(ctx, "spending a pushed request", "err", serr)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			if !spent {
+				_ = tx.Rollback(ctx)
+				s.renderAuthzFailure(w, r, errPushedRequestSpent.Error())
+				return
+			}
+		}
+		// Asked again, because an offer can have been spent or lapsed while the consent
+		// screen stood, and spent here for the same reason as the pushed request.
+		if len(wantedCreds.Configurations) > 0 {
+			spent, serr := store.SpendCredentialOffer(ctx, tx, wantedCreds)
+			if serr != nil {
+				s.log.ErrorContext(ctx, "spending a credential offer", "err", serr)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			if !spent {
+				_ = tx.Rollback(ctx)
+				s.writeAuthzError(w, r, req, c, credentialNotOpen())
+				return
+			}
+		}
+		ib := &pgx.Batch{}
+		issueRes := store.QueueIssueCode(ib, session.OrgID, c.ClientID, session.SID, session.UserID, grant, hash,
+			req.Resources, details)
+		pkceRes := queueChallengeReuse(ib, c.ClientID, req.CodeChallenge)
+		touchRes := store.QueueTouchSessionClient(ib, session.SID, c.ClientID)
+		if err := tx.SendBatch(ctx, ib).Close(); err != nil {
+			s.log.ErrorContext(ctx, "issuing code", "err", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-	}
-	if err := store.IssueCode(ctx, tx, session.OrgID, c.ClientID, session.SID, session.UserID, grant, hash,
-		req.Resources, details); err != nil {
-		s.log.ErrorContext(ctx, "issuing code", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	if err := s.noteChallengeReuse(ctx, tx, session.OrgID, c.ClientID, session.UserID, req.CodeChallenge); err != nil {
-		s.log.ErrorContext(ctx, "noting a PKCE challenge", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	// Record that this relying party saw the session, so logout can enumerate it.
-	if err := store.TouchSessionClient(ctx, tx, session.SID, c.ClientID); err != nil {
-		s.log.ErrorContext(ctx, "recording session client", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	if err := tx.Commit(ctx); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
+		if err := issueRes(); err != nil {
+			s.log.ErrorContext(ctx, "issuing code", "err", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		if pkceRes != nil {
+			seen, err := pkceRes()
+			if err != nil {
+				s.log.ErrorContext(ctx, "noting a PKCE challenge", "err", err)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			if err := s.recordChallengeReuseResult(ctx, tx, session.OrgID, c.ClientID, session.UserID, seen); err != nil {
+				s.log.ErrorContext(ctx, "noting a PKCE challenge", "err", err)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+		}
+		// Record that this relying party saw the session, so logout can enumerate it.
+		if err := touchRes(); err != nil {
+			s.log.ErrorContext(ctx, "recording session client", "err", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
 	}
 
 	// RFC 9207's iss is the issuer as this client knows it, so a client pinned
@@ -712,6 +789,19 @@ func (s *Server) issueCodeAndRedirect(w http.ResponseWriter, r *http.Request,
 	}
 
 	s.deliverAuthzResponse(w, r, req, c, out)
+}
+
+func (s *Server) auditChallengeReuse(ctx context.Context, orgID, clientID, userID string, count int) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := s.recordChallengeReuseResult(ctx, tx, orgID, clientID, userID,
+		store.RateResult{Allowed: false, Count: count, Limit: 1}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // withRoles adds a person's roles in the application to a token's claims, when the
@@ -894,8 +984,9 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// Token responses must never be cached: they carry bearer credentials.
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Pragma", "no-cache")
+	h := w.Header()
+	h["Cache-Control"] = hdrNoStore
+	h["Pragma"] = hdrNoCache
 
 	if err := r.ParseForm(); err != nil {
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_request",
@@ -938,6 +1029,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			Description: "unknown client", Status: http.StatusUnauthorized})
 		return
 	}
+	r = r.WithContext(ctx)
 	if aerr := oauth.RequireClientAuth(c, req); aerr != nil {
 		writeTokenError(w, aerr)
 		return
@@ -1077,6 +1169,9 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// A single transaction owns the code and the token it identifies. Fetch
+	// claims with the code, but keep the update uncommitted until both tokens
+	// have been signed. A failed signer must leave the code available to retry.
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
@@ -1085,7 +1180,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	hash := store.HashToken(req.Code)
-	consumed, cerr := store.ConsumeCode(ctx, tx, hash)
+	consumed, sessFacts, hasSessFacts, personClaims, hasPersonClaims, cerr := store.ConsumeCodeWithContext(ctx, tx, hash)
 
 	if errors.Is(cerr, store.ErrCodeReused) {
 		// Reuse is theft until proven otherwise. Reject AND kill the lineage,
@@ -1202,6 +1297,13 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		ctx = withClientGrant(ctx, grantID)
 	}
 
+	if hasSessFacts {
+		ctx = withSessionFacts(ctx, consumed.SessionID, sessFacts)
+	}
+	if hasPersonClaims {
+		ctx = withPersonClaims(ctx, consumed.UserID, personClaims)
+	}
+
 	resp, err := s.mintTokens(ctx, tx, c, consumed)
 	if err != nil {
 		s.log.ErrorContext(ctx, "minting tokens", "err", err)
@@ -1227,7 +1329,118 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.GrantID = grantID
 
-	writeJSON(w, http.StatusOK, resp)
+	writeTokenResponse(w, resp)
+}
+
+var tokenRespBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 0, 2048)
+		return &b
+	},
+}
+
+func appendTokenJSONString(dst []byte, s string) ([]byte, error) {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c >= 0x80 || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			b, err := json.Marshal(s)
+			if err != nil {
+				return nil, err
+			}
+			return append(dst, b...), nil
+		}
+	}
+	dst = append(dst, '"')
+	dst = append(dst, s...)
+	dst = append(dst, '"')
+	return dst, nil
+}
+
+// writeTokenResponse serializes a standard tokenResponse directly into a pooled
+// buffer with an explicit Content-Length, falling back to writeJSON when
+// authorization_details are present.
+func writeTokenResponse(w http.ResponseWriter, resp *tokenResponse) {
+	if resp == nil || len(resp.AuthorizationDetails) > 0 {
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	bp := tokenRespBufPool.Get().(*[]byte)
+	buf := (*bp)[:0]
+	var err error
+	buf = append(buf, `{"access_token":`...)
+	if buf, err = appendTokenJSONString(buf, resp.AccessToken); err != nil {
+		if cap(*bp) <= 32768 {
+			*bp = (*bp)[:0]
+			tokenRespBufPool.Put(bp)
+		}
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	buf = append(buf, `,"token_type":`...)
+	if buf, err = appendTokenJSONString(buf, resp.TokenType); err != nil {
+		if cap(*bp) <= 32768 {
+			*bp = (*bp)[:0]
+			tokenRespBufPool.Put(bp)
+		}
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	buf = append(buf, `,"expires_in":`...)
+	buf = strconv.AppendInt(buf, int64(resp.ExpiresIn), 10)
+	if resp.IDToken != "" {
+		buf = append(buf, `,"id_token":`...)
+		if buf, err = appendTokenJSONString(buf, resp.IDToken); err != nil {
+			if cap(*bp) <= 32768 {
+				*bp = (*bp)[:0]
+				tokenRespBufPool.Put(bp)
+			}
+			writeJSON(w, http.StatusOK, resp)
+			return
+		}
+	}
+	if resp.RefreshToken != "" {
+		buf = append(buf, `,"refresh_token":`...)
+		if buf, err = appendTokenJSONString(buf, resp.RefreshToken); err != nil {
+			if cap(*bp) <= 32768 {
+				*bp = (*bp)[:0]
+				tokenRespBufPool.Put(bp)
+			}
+			writeJSON(w, http.StatusOK, resp)
+			return
+		}
+	}
+	if resp.Scope != "" {
+		buf = append(buf, `,"scope":`...)
+		if buf, err = appendTokenJSONString(buf, resp.Scope); err != nil {
+			if cap(*bp) <= 32768 {
+				*bp = (*bp)[:0]
+				tokenRespBufPool.Put(bp)
+			}
+			writeJSON(w, http.StatusOK, resp)
+			return
+		}
+	}
+	if resp.GrantID != "" {
+		buf = append(buf, `,"grant_id":`...)
+		if buf, err = appendTokenJSONString(buf, resp.GrantID); err != nil {
+			if cap(*bp) <= 32768 {
+				*bp = (*bp)[:0]
+				tokenRespBufPool.Put(bp)
+			}
+			writeJSON(w, http.StatusOK, resp)
+			return
+		}
+	}
+	buf = append(buf, "}\n"...)
+	h := w.Header()
+	h["Content-Type"] = hdrJSONContentType
+	h["Content-Length"] = []string{strconv.Itoa(len(buf))}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(buf)
+	if cap(buf) <= 32768 {
+		*bp = buf[:0]
+		tokenRespBufPool.Put(bp)
+	}
 }
 
 // tokenHookRequest is what the operator's token provider is told about a
@@ -1404,6 +1617,10 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	// Under a managed grant there is always one, refresh token or none, because a
 	// lineage is what revoking the grant reaches an access token through.
 	managed := clientGrantFrom(ctx)
+	var (
+		preIssuedRT     string
+		preIssuedRTHash []byte
+	)
 	if familyID == "" && (containsScope(scopes, "offline_access") || managed != "") {
 		// Details go on the FAMILY, not the token: they belong to the
 		// authorization, and every rotation in the lineage inherits the same
@@ -1413,19 +1630,36 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 		if derr != nil {
 			return nil, nil, derr
 		}
-		familyID, err = store.NewRefreshFamily(ctx, tx, orgID, c.ClientID, userID, sid,
-			familyDetails, jkt, certThumb)
-		if err != nil {
-			return nil, nil, err
-		}
-		if managed != "" {
-			if err := store.AttachFamilyToGrant(ctx, tx, familyID, managed); err != nil {
+		_, rotating := replacingFrom(ctx)
+		if containsScope(scopes, "offline_access") && managed == "" &&
+			len(idTokenClaimsFrom(ctx)) == 0 && !refreshKeptFrom(ctx) && !rotating {
+			rt, rerr := newSID()
+			if rerr != nil {
+				return nil, nil, rerr
+			}
+			rtHash := store.HashToken(rt)
+			ttl := time.Duration(c.RefreshTokenTTLSeconds()) * time.Second
+			familyID, err = store.NewRefreshFamilyWithToken(ctx, tx, orgID, c.ClientID, userID, sid,
+				familyDetails, jkt, certThumb, rtHash, scopes, resources, ttl)
+			if err != nil {
 				return nil, nil, err
 			}
-		}
-		if asked := idTokenClaimsFrom(ctx); len(asked) > 0 {
-			if err := store.SetFamilyIDTokenClaims(ctx, tx, familyID, asked); err != nil {
+			preIssuedRT, preIssuedRTHash = rt, rtHash
+		} else {
+			familyID, err = store.NewRefreshFamily(ctx, tx, orgID, c.ClientID, userID, sid,
+				familyDetails, jkt, certThumb)
+			if err != nil {
 				return nil, nil, err
+			}
+			if managed != "" {
+				if err := store.AttachFamilyToGrant(ctx, tx, familyID, managed); err != nil {
+					return nil, nil, err
+				}
+			}
+			if asked := idTokenClaimsFrom(ctx); len(asked) > 0 {
+				if err := store.SetFamilyIDTokenClaims(ctx, tx, familyID, asked); err != nil {
+					return nil, nil, err
+				}
 			}
 		}
 	}
@@ -1580,6 +1814,10 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	if !containsScope(scopes, "offline_access") || refreshKeptFrom(ctx) {
 		return resp, nil, nil
 	}
+	if preIssuedRT != "" {
+		resp.RefreshToken = preIssuedRT
+		return resp, preIssuedRTHash, nil
+	}
 
 	rt, err := newSID()
 	if err != nil {
@@ -1692,6 +1930,25 @@ func containsScope(scopes []string, want string) bool {
 // A user who no longer exists or is deactivated is an ERROR, not an empty claim
 // set: minting an authentication statement about a deactivated account is the
 // one outcome that must not happen quietly.
+type personClaimsKey struct{}
+
+type carriedPersonClaims struct {
+	userID string
+	claims store.PersonClaims
+}
+
+func withPersonClaims(ctx context.Context, userID string, p store.PersonClaims) context.Context {
+	return context.WithValue(ctx, personClaimsKey{}, carriedPersonClaims{userID: userID, claims: p})
+}
+
+func personClaimsFrom(ctx context.Context, userID string) (store.PersonClaims, bool) {
+	c, ok := ctx.Value(personClaimsKey{}).(carriedPersonClaims)
+	if !ok || c.userID != userID || userID == "" {
+		return store.PersonClaims{}, false
+	}
+	return c.claims, true
+}
+
 func (s *Server) addProfileClaims(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	claims *tokens.IDTokenClaims, userID string, scopes []string) error {
 
@@ -1704,9 +1961,13 @@ func (s *Server) addProfileClaims(ctx context.Context, tx pgx.Tx, c *clients.Cli
 		return nil
 	}
 
-	person, err := store.PersonClaimsOf(ctx, tx, userID)
-	if err != nil {
-		return err
+	person, carried := personClaimsFrom(ctx, userID)
+	if !carried {
+		var err error
+		person, err = store.PersonClaimsOf(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
 	}
 	released := person.Released(scopes)
 	if c.ScopeClaimsOutOfIDToken {
@@ -1869,7 +2130,7 @@ func (s *Server) handleClientCredentialsGrant(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	writeJSON(w, http.StatusOK, &tokenResponse{
+	writeTokenResponse(w, &tokenResponse{
 		AccessToken: at,
 		TokenType:   bearerOrDPoP(ccJKT),
 		ExpiresIn:   int(c.AccessTokenTTL().Seconds()),
@@ -2277,7 +2538,18 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		if budgetOrg == "" {
 			budgetOrg = orgID
 		}
-		if spent, berr := s.orgBudgetSpent(ctx, w, budgetOrg, store.BudgetSignIns); berr != nil || spent {
+		var (
+			spent bool
+			berr  error
+		)
+		if memo, _ := ctx.Value(loginOrgKey{}).(*loginOrgMemo); memo != nil && memo.hasSignInBudget && memo.org == budgetOrg {
+			spent, berr = s.signInBudgetSpent(ctx, w, budgetOrg, memo.signInBudget)
+		} else if ok && cred.orgID == budgetOrg {
+			spent, berr = s.signInBudgetSpent(ctx, w, budgetOrg, cred.signInBudget)
+		} else {
+			spent, berr = s.orgBudgetSpent(ctx, w, budgetOrg, store.BudgetSignIns)
+		}
+		if berr != nil || spent {
 			if berr != nil {
 				s.renderLogin(w, r, authzQuery, "Something went wrong. Please try again.")
 				return
@@ -2301,7 +2573,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 
 	if ambiguous {
 		// Same cost and the same answer as a wrong password.
-		_, _ = s.hasher.Verify(ctx, dummyHash, password)
+		_, _ = s.verifyPassword(ctx, dummyHash, password)
 		s.auditDetached(ctx, audit.Event{
 			Type:          audit.EventLoginFailed,
 			CorrelationID: correlationID(ctx),
@@ -2324,7 +2596,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 
 		// Still spend the hashing budget so a missing user is not measurably
 		// faster than a wrong password.
-		_, _ = s.hasher.Verify(ctx, dummyHash, password)
+		_, _ = s.verifyPassword(ctx, dummyHash, password)
 		// No subject recorded: there is no account, and writing the submitted
 		// identifier would put an attacker-chosen string -- often someone else's
 		// email -- into an append-only table.
@@ -2368,7 +2640,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	needsRehash, verr := s.hasher.Verify(ctx, stored, password)
+	needsRehash, verr := s.verifyPassword(ctx, stored, password)
 	if verr != nil {
 		s.captcha.RecordFailure(ctx, r.RemoteAddr)
 		s.recordSignInFailure(ctx, r)
@@ -2383,19 +2655,27 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A correct password clears the throttle: we now know who this is, and
-	// carrying their earlier typos forward would penalise the one user we have
-	// just positively identified.
 	// A correct password clears the address's pressure: the next person on that
 	// office NAT should not inherit a challenge from somebody who mistyped.
 	s.captcha.Clear(ctx, r.RemoteAddr)
-	if err := store.ClearLoginThrottle(ctx, s.db, userID); err != nil {
-		s.log.ErrorContext(ctx, "clearing login throttle", "err", err)
+	// Defer clearing the per-account login throttle into completeSignIn's
+	// transaction on the normal path (no lazy rehash, no MFA detour), eliminating
+	// a separate WAL commit while still clearing on any rollback or early exit.
+	throttleCleared := false
+	clearThrottleNow := func() {
+		if throttleCleared {
+			return
+		}
+		throttleCleared = true
+		if err := store.ClearLoginThrottle(ctx, s.db, userID); err != nil {
+			s.log.ErrorContext(ctx, "clearing login throttle", "err", err)
+		}
 	}
 
 	// Lazy rehash, before either branch: a successful password check upgrades a
 	// foreign or below-policy hash whether or not a second factor follows.
 	if needsRehash {
+		clearThrottleNow()
 		if fresh, herr := s.hasher.Hash(ctx, password); herr == nil {
 			if _, err := s.db.Exec(ctx, `
 				UPDATE core.password_credentials
@@ -2463,64 +2743,23 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// A correct password does NOT create a session when a second factor is
-	// enrolled. It creates a pending authentication that can do nothing but
-	// present a code -- otherwise a stolen password alone has already produced
-	// something usable, which is the whole thing MFA exists to prevent.
-	// Which is now the flow's decision rather than a hardcoded `if enrolled`.
-	// The built-in flow writes `when: user_has_second_factor`, so a deployment
-	// that has not written a flow file gets exactly this behaviour.
-	demanded, enrolled := s.FlowDemandsMFA(ctx, s.db, orgID, userID, authzQuery,
-		[]string{oauth.AMRPassword})
-	// A remembered device, where no client requires more: the walk passes the
-	// mfa stage for the same reason (rememberdevice.go), so it is not begun.
-	if demanded && s.deviceSkipsMFA(ctx, r, orgID, userID, authzQuery) {
-		demanded = false
-	}
-	// Nothing enrolled, and the flow enrols a factor: the walk does that, and
-	// refuses there if its mfa stage comes first. Refusing here would turn
-	// away exactly the people an enrol_mfa stage was written for.
-	if demanded && !enrolled && s.flowEnrols(ctx, orgID, userID, authzQuery) {
-		demanded = false
-	}
-	if demanded && !enrolled {
-		// The flow requires a second factor of everybody and this account has
-		// none. Refused rather than waved through: silently skipping would mean
-		// the requirement holds for every account except the ones it was written
-		// to catch.
-		s.auditDetached(ctx, audit.Event{
-			Type: audit.EventLoginFailed, OrgID: orgID, SubjectID: userID,
-			CorrelationID: correlationID(ctx),
-			Detail:        map[string]any{"reason": "mfa_required_but_not_enrolled"},
-		})
-		s.renderLogin(w, r, authzQuery,
-			"This account needs a second factor before it can be used to sign in. "+
-				"Please contact your administrator.")
-		return
-	}
-	failedOpen := false
-	if demanded {
-		if !s.beginMFAChallenge(w, r, userID, orgID, authzQuery, []string{oauth.AMRPassword}) {
-			return
-		}
-		// Duo is unreachable, the deployment fails open, and this person has
-		// nothing else to present: the sign-in carries on, on a password alone.
-		failedOpen = true
+	// Second-factor enforcement (including Duo fail-open, remembered devices,
+	// enrol_mfa, and mfa_required_but_not_enrolled) runs authoritatively inside
+	// completeSignIn -> advanceSignIn using the HasSecondFactor read prefetched
+	// in completeSignIn's batch, avoiding a duplicate round trip on every
+	// password sign-in.
+	if !throttleCleared {
+		r = withDeferredThrottleClear(r, userID)
 	}
 
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
+		clearThrottleNow()
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if failedOpen {
-		s.recordDuoFailOpen(ctx, tx, orgID, userID)
-		// So the walk completeSignIn starts does not reach the mfa stage, find
-		// a password-only amr, and ask Duo again.
-		r = withMFAWaivedByFailOpen(r)
-	}
 	s.completeSignIn(w, r, tx, userID, orgID, []string{oauth.AMRPassword}, authzQuery)
 }
 
@@ -2555,6 +2794,35 @@ func authorizeParams(r *http.Request) (url.Values, error) {
 	return r.PostForm, nil
 }
 
+type deferredThrottleClearKey struct{}
+
+func withDeferredThrottleClear(r *http.Request, userID string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), deferredThrottleClearKey{}, userID))
+}
+
+func deferredThrottleClearFrom(ctx context.Context) string {
+	uid, _ := ctx.Value(deferredThrottleClearKey{}).(string)
+	return uid
+}
+
+func (s *Server) clearDeferredThrottle(ctx context.Context) {
+	if uid := deferredThrottleClearFrom(ctx); uid != "" {
+		if err := store.ClearLoginThrottle(context.WithoutCancel(ctx), s.db, uid); err != nil {
+			s.log.ErrorContext(ctx, "clearing login throttle", "err", err)
+		}
+	}
+}
+
+const insertSessionStatement = `
+		INSERT INTO core.sessions (sid, cookie_hash, org_id, user_id, acr, amr, auth_time, not_after,
+		                           absolute_not_after, last_seen_at, user_agent, ip_hash, persistent,
+		                           risk, device_managed, device_compliant)
+		SELECT $1, $2, o.id, $4, $5, $6, now(),
+		       now() + make_interval(secs => least(o.session_lifetime_s, coalesce(o.session_idle_s, o.session_lifetime_s))),
+		       now() + make_interval(secs => o.session_lifetime_s), now(), $7, $8, $9 AND o.persistent_sessions,
+		       $10, $11, $12
+		  FROM core.organizations o WHERE o.id = $3::uuid`
+
 // completeSignIn creates the session once every required factor is proven.
 //
 // Shared by the password-only path and the second-factor path so there is ONE
@@ -2568,28 +2836,79 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 
 	ctx := r.Context()
 
-	// Only an active account is signed in, decided here for every way in
-	// rather than by each lookup remembering. A provider's sign-in found its
-	// account by the link alone and came here for a deactivated one, which
-	// wrote a session and a login.succeeded that the per-request check then
-	// treated as nobody (ADR-007). A self-sign-up waiting for approval
-	// has proved its own credential, so it is told why. An account of a
-	// suspended organisation is refused the same way, recorded as such.
-	// And an account of another instance, which no way in should have
-	// found here; this is where one that did is stopped.
-	var status, locale string
-	if err := tx.QueryRow(ctx, `
+	// Read account status/locale, organisation session & device settings, the
+	// sign-in flow's condition facts, and authenticate hooks in one batch
+	// inside tx instead of five sequential round trips.
+	fl := s.flowFor(ctx, tx, orgID, flow.Authentication)
+	var facts *signInFacts
+	if fl != nil {
+		facts = &signInFacts{s: s, ctx: ctx, db: tx, orgID: orgID, userID: userID, authzQuery: authzQuery,
+			amr: amr, ip: clientIP(r)}
+		facts.setKnown(flow.CondCaptchaRequired, false)
+	}
+
+	var (
+		status, locale  string
+		statusErr       = errors.New("the batch reading the account's status was not sent")
+		sessionLim      store.SessionLimit
+		newDeviceNotice bool
+		orgFieldsRead   bool
+		hasEventSubs    bool
+		applyFacts      func()
+		readAuthProvs   func() ([]*provider.Provider, error)
+	)
+	rb := &pgx.Batch{}
+	rb.Queue(`
 		SELECT CASE WHEN NOT `+store.InInstance("u.org_id", "$2")+` THEN 'other_instance'
 		            WHEN `+store.OrgInService("u.org_id")+` THEN u.status ELSE 'org_suspended' END,
-		       COALESCE(u.locale, '')
-		  FROM core.users u WHERE u.id = $1::uuid`,
-		userID, s.instanceID).Scan(&status, &locale); err != nil {
+		       COALESCE(u.locale, ''),
+		       COALESCE(o.max_concurrent_sessions, 0),
+		       COALESCE(o.session_limit_behaviour, ''),
+		       COALESCE(o.new_device_notice, false),
+		       o.id IS NOT NULL,
+		       o.id IS NOT NULL AND EXISTS (
+		           SELECT 1 FROM core.event_subscriptions es
+		            WHERE es.org_id = o.id AND es.enabled AND es.disabled_at IS NULL
+		       )
+		  FROM core.users u
+		  LEFT JOIN core.organizations o ON o.id = $3::uuid
+		 WHERE u.id = $1::uuid`,
+		userID, s.instanceID, store.ExactUUIDOrNil(orgID)).QueryRow(func(row pgx.Row) error {
+		statusErr = row.Scan(&status, &locale, &sessionLim.Max, &sessionLim.Behaviour, &newDeviceNotice, &orgFieldsRead, &hasEventSubs)
+		return nil
+	})
+	if facts != nil {
+		applyFacts = facts.queuePrefetch(fl, rb)
+	}
+	if orgID != "" {
+		readAuthProvs = store.QueueLoadProviders(rb, s.root, orgID, provider.HookAuthenticate)
+	}
+	if err := tx.SendBatch(ctx, rb).Close(); err != nil {
 		s.log.ErrorContext(ctx, "reading the account's status at sign-in", "err", err)
+		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	if statusErr != nil {
+		s.log.ErrorContext(ctx, "reading the account's status at sign-in", "err", statusErr)
+		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	if applyFacts != nil {
+		applyFacts()
+	}
+	var authProvs []*provider.Provider
+	var authProvErr error
+	if readAuthProvs != nil {
+		authProvs, authProvErr = readAuthProvs()
+	}
+
 	if status != "active" {
 		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
 		s.clearPending(w)
 		s.auditDetached(ctx, audit.Event{
 			Type: audit.EventLoginFailed, OrgID: orgID, SubjectID: userID,
@@ -2603,38 +2922,17 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 		return
 	}
 
-	// Prompts, before the session exists.
-	//
-	// The check lives HERE rather than at each of the eight places that sign
-	// somebody in, so a new authentication method cannot forget it. A terms
-	// prompt that covers five routes out of six is a notice nobody agreed to on
-	// the sixth, and that is discovered by a lawyer rather than a test.
-	//
-	// The transaction is abandoned rather than committed: the person is
-	// authenticated but does not have a session yet, and will not until they
-	// answer.
-	//
-	// Read through TX, not the pool. When this is re-entered after an answer,
-	// that answer is written in this same transaction and not yet committed --
-	// the pool cannot see it, so the prompt would come back, be answered again,
-	// and come back again. An infinite loop that locks out every user, appearing
-	// only once a prompt exists.
-	// Which of these run, and in what order, is now the flow file's decision --
-	// but the shape is unchanged, and so is the reason it works. Each stage
-	// records its completion in the database the conditions are read from, so
-	// re-entering here after one is answered walks past it and stops at the next.
-	// See internal/httpapi/flowdrive.go.
-	//
-	// The reads still go through TX, not the pool. Same trap as before: an answer
-	// written in this transaction and not yet committed is invisible to the pool,
-	// so the prompt would come back, be answered again, and come back again --
-	// an infinite loop that locks out every user, appearing only once a prompt
-	// exists.
-	switch s.advanceSignIn(w, r, tx, userID, orgID, amr, authzQuery) {
+	rWalk := r
+	if facts != nil {
+		rWalk = r.WithContext(withPrefetchedWalk(ctx, fl, facts))
+	}
+	switch s.advanceSignIn(w, rWalk, tx, userID, orgID, amr, authzQuery) {
 	case decisionHandled:
 		// A stage took over the response. The transaction is abandoned rather
 		// than committed: the person is authenticated but does not have a session
 		// yet, and will not until they answer.
+		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
 		return
 	case decisionDeny:
 		// The half-authenticated cookie is cleared, not left to expire. Every
@@ -2645,6 +2943,7 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 		// The walk released the transaction on a denial; said again here, where
 		// the refusal is rendered, so the order cannot drift.
 		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
 		s.clearPending(w)
 		s.renderLogin(w, r, authzQuery,
 			"You cannot sign in at the moment. Please contact your administrator.")
@@ -2654,6 +2953,7 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 		if err := tx.Commit(ctx); err != nil {
 			s.log.ErrorContext(ctx, "committing a flow that issued no session", "err", err)
 		}
+		s.clearDeferredThrottle(ctx)
 		s.clearPending(w)
 		writeJSON(w, http.StatusOK, map[string]string{"status": "done"})
 		return
@@ -2667,43 +2967,20 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 
 	// The operator's provider, about a sign-in every step has passed, here for every
 	// way in as the status check above is. It can only take this back.
-	if hook := s.askHook(ctx, tx, orgID, provider.HookAuthenticate, store.AuthenticateHookRequest{
-		Subject: userID, OrgID: orgID, AMR: amr, ClientIP: clientIP(r)}); hook.Vetoed {
-		_ = tx.Rollback(ctx)
-		s.clearPending(w)
-		s.recordHookRefusal(ctx, provider.HookAuthenticate, orgID, userID, "", hook.Reason)
-		s.renderLogin(w, r, authzQuery, "You cannot sign in at the moment. Please contact your administrator.")
-		return
+	if readAuthProvs == nil || authProvErr != nil || len(authProvs) > 0 {
+		if hook := s.askHook(ctx, tx, orgID, provider.HookAuthenticate, store.AuthenticateHookRequest{
+			Subject: userID, OrgID: orgID, AMR: amr, ClientIP: clientIP(r)}); hook.Vetoed {
+			_ = tx.Rollback(ctx)
+			s.clearDeferredThrottle(ctx)
+			s.clearPending(w)
+			s.recordHookRefusal(ctx, provider.HookAuthenticate, orgID, userID, "", hook.Reason)
+			s.renderLogin(w, r, authzQuery, "You cannot sign in at the moment. Please contact your administrator.")
+			return
+		}
 	}
 
 	// ASVS 5.0.0 V7.2.4: "generates a new session token on user authentication,
 	// including re-authentication, and TERMINATES THE CURRENT SESSION TOKEN."
-	//
-	// A fresh sid and cookie token are minted below every time, so session
-	// fixation has never worked here. What did not happen is the second half: the
-	// session this browser already held stayed live until not_after.
-	//
-	// Step-up is the case that matters. Someone signs in with a password (acr=1),
-	// something asks for another factor, they re-authenticate, and they hold an
-	// acr=2 session. The acr=1 session remained valid for hours -- so anyone
-	// holding that earlier cookie kept a working password-only session, and the
-	// user re-authenticated precisely because something warranted it.
-	//
-	// Terminated in THIS transaction, so the old session dies exactly when the
-	// new one is born; a crash between the two cannot leave both live. Going
-	// through TerminateSessions rather than an UPDATE also queues the CAEP
-	// session-revoked notices, so relying parties holding tokens from the old
-	// session learn it ended rather than discovering it at expiry.
-	//
-	// The sessions presented by THIS browser, and only those. A user signed in
-	// on a phone and a laptop who re-authenticates on the laptop has not asked to
-	// be signed out of the phone.
-	//
-	// And only this person's: another account this browser holds is not this
-	// sign-in's to end, and is kept beside it (accounts.go, 5.17). Ending every
-	// session the browser presented is what made a second account a sign-out of
-	// the first. A parked session of this person's goes too, or it would stay
-	// live with no cookie left to end it.
 	for _, old := range append([]string{sessionCookie(r)}, parkedTokens(r)...) {
 		if old == "" {
 			continue
@@ -2717,6 +2994,8 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 				store.ReasonReauthenticated); terr != nil {
 				s.log.ErrorContext(ctx, "terminating the superseded session", "err", terr,
 					"correlation_id", correlationID(ctx))
+				_ = tx.Rollback(ctx)
+				s.clearDeferredThrottle(ctx)
 				http.Error(w, "internal error", http.StatusInternalServerError)
 				return
 			}
@@ -2728,11 +3007,15 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 	// other would collapse them back into a single value.
 	sid, err := newSID()
 	if err != nil {
+		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	cookieToken, err := newSID()
 	if err != nil {
+		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
@@ -2744,7 +3027,15 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 	// The organisation's concurrent-session cap, applied BEFORE the row is
 	// written so the count read is the count this insert adds to. Unlimited by
 	// default, so most deployments do one extra cheap query and nothing else.
-	evicted, lerr := store.EnforceSessionLimit(ctx, tx, orgID, userID)
+	var (
+		evicted []string
+		lerr    error
+	)
+	if orgFieldsRead {
+		evicted, lerr = store.EnforceSessionLimitWith(ctx, tx, orgID, userID, sessionLim)
+	} else {
+		evicted, lerr = store.EnforceSessionLimit(ctx, tx, orgID, userID)
+	}
 	if errors.Is(lerr, store.ErrSessionLimitReached) {
 		// The credential was correct; the policy refused. Audited as its own
 		// event rather than as a login failure, because reading it as a bad
@@ -2759,12 +3050,15 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 		if cerr := tx.Commit(ctx); cerr != nil {
 			s.log.ErrorContext(ctx, "committing the session-limit refusal", "err", cerr)
 		}
+		s.clearDeferredThrottle(ctx)
 		s.renderLogin(w, r, "", "You are already signed in on the maximum number "+
 			"of devices for this organisation. Sign out somewhere else and try again.")
 		return
 	}
 	if lerr != nil {
 		s.log.ErrorContext(ctx, "enforcing the session limit", "err", lerr)
+		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
@@ -2778,10 +3072,19 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 	// A device none of this person's recent sessions came from is told to
 	// them (newdevice.go), read before this session is written and queued
 	// with it, so a sign-in that does not hold tells nobody.
-	if device, isNew := s.newDeviceSignIn(ctx, r, tx, userID, orgID); isNew {
+	var devName string
+	var isNewDevice bool
+	if orgFieldsRead {
+		devName, isNewDevice = s.newDeviceSignInWith(ctx, r, tx, userID, orgID, newDeviceNotice)
+	} else {
+		devName, isNewDevice = s.newDeviceSignIn(ctx, r, tx, userID, orgID)
+	}
+	if isNewDevice {
 		if err := store.EnqueueAccountNotice(ctx, tx, store.AccountNotice{UserID: userID,
-			Notice: store.NoticeNewDevice, Device: device}); err != nil {
+			Notice: store.NoticeNewDevice, Device: devName}); err != nil {
 			s.log.ErrorContext(ctx, "queueing the new-device notice", "err", err)
+			_ = tx.Rollback(ctx)
+			s.clearDeferredThrottle(ctx)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
@@ -2796,38 +3099,88 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 	// persistent records "stay signed in", where it was asked and is offered,
 	// for whichever of this browser's cookies holds the session later (0185).
 	userAgent, ipHash := s.sessionDevice(r)
-	if tag, err := tx.Exec(ctx, `
-		INSERT INTO core.sessions (sid, cookie_hash, org_id, user_id, acr, amr, auth_time, not_after,
-		                           absolute_not_after, last_seen_at, user_agent, ip_hash, persistent,
-		                           risk, device_managed, device_compliant)
-		SELECT $1, $2, o.id, $4, $5, $6, now(),
-		       now() + make_interval(secs => least(o.session_lifetime_s, coalesce(o.session_idle_s, o.session_lifetime_s))),
-		       now() + make_interval(secs => o.session_lifetime_s), now(), $7, $8, $9 AND o.persistent_sessions,
-		       $10, $11, $12
-		  FROM core.organizations o WHERE o.id = $3::uuid`,
-		sid, store.HashToken(cookieToken), orgID, userID, acr, amr,
-		userAgent, ipHash, rememberAsked(r), riskNow, device.Managed,
-		device.Managed && device.Compliant); err != nil || tag.RowsAffected() != 1 {
-		s.log.ErrorContext(ctx, "creating session", "err", err, "rows", tag.RowsAffected())
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-
-	if err := audit.Write(ctx, tx, audit.Event{
+	loginEvent := audit.Event{
 		Type:          audit.EventLoginSucceeded,
 		OrgID:         orgID,
 		SubjectID:     userID,
 		CorrelationID: correlationID(ctx),
 		Detail:        map[string]any{"amr": amr, "acr": acr},
-	}); err != nil {
+	}
+	clearUser := deferredThrottleClearFrom(ctx)
+	var (
+		insertErr   error
+		insertRows  int64
+		auditQueued bool
+		auditErr    error
+		auditEv     audit.Event
+	)
+	if clearUser != "" || (orgFieldsRead && !hasEventSubs) {
+		wb := &pgx.Batch{}
+		var clearRes func() error
+		if clearUser != "" {
+			clearRes = store.QueueClearLoginThrottle(wb, clearUser)
+		}
+		wb.Queue(insertSessionStatement,
+			sid, store.HashToken(cookieToken), orgID, userID, acr, amr,
+			userAgent, ipHash, rememberAsked(r), riskNow, device.Managed,
+			device.Managed && device.Compliant).Exec(func(tag pgconn.CommandTag) error {
+			insertRows = tag.RowsAffected()
+			return nil
+		})
+		var auditRes func() error
+		if orgFieldsRead && !hasEventSubs {
+			auditRes, auditEv, auditQueued = audit.QueueAppendNoFanOut(ctx, wb, loginEvent)
+		}
+		if berr := tx.SendBatch(ctx, wb).Close(); berr != nil {
+			insertErr = berr
+		} else {
+			if clearRes != nil {
+				if cerr := clearRes(); cerr != nil {
+					s.log.ErrorContext(ctx, "clearing login throttle", "err", cerr)
+				}
+			}
+			if auditQueued {
+				auditErr = auditRes()
+			}
+		}
+	} else {
+		tag, err := tx.Exec(ctx, insertSessionStatement,
+			sid, store.HashToken(cookieToken), orgID, userID, acr, amr,
+			userAgent, ipHash, rememberAsked(r), riskNow, device.Managed,
+			device.Managed && device.Compliant)
+		insertErr = err
+		insertRows = tag.RowsAffected()
+	}
+	if insertErr != nil || insertRows != 1 {
+		s.log.ErrorContext(ctx, "creating session", "err", insertErr, "rows", insertRows)
+		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+
+	if auditQueued {
+		if auditErr != nil {
+			s.log.ErrorContext(ctx, "auditing login", "err", auditErr)
+			_ = tx.Rollback(ctx)
+			s.clearDeferredThrottle(ctx)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		audit.NotifyObserver(auditEv)
+	} else if err := audit.Write(ctx, tx, loginEvent); err != nil {
 		// Rule 4 of the package doc: no record, no session. A sign-in nobody can
 		// prove happened is exactly what an investigation cannot work with.
 		s.log.ErrorContext(ctx, "auditing login", "err", err)
+		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 
 	if err := tx.Commit(ctx); err != nil {
+		_ = tx.Rollback(ctx)
+		s.clearDeferredThrottle(ctx)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
@@ -2855,10 +3208,10 @@ func (s *Server) completeSignIn(w http.ResponseWriter, r *http.Request, tx pgx.T
 	// Recorded AFTER the session is committed and deliberately outside its
 	// transaction: failing to note a position must never stop somebody signing
 	// in. A risk signal that can deny access when its own bookkeeping fails is
-	// worse than no signal.
+	// worse than no signal. Combined synchronously across concurrent sign-ins.
 	loc := s.geo.Resolve(clientIP(r))
 	loc.At = time.Now()
-	if lerr := store.RecordAuthLocation(ctx, s.db, userID, orgID, loc); lerr != nil {
+	if lerr := s.authLocations.Record(ctx, s.db, userID, orgID, loc); lerr != nil {
 		s.log.ErrorContext(ctx, "recording the sign-in location", "err", lerr)
 	}
 
@@ -2881,7 +3234,8 @@ type credential struct {
 	// status is active or pending: a self-sign-up waiting for approval is
 	// found, so that its own correct password is answered by why it cannot
 	// sign in yet (completeSignIn) rather than by "wrong password".
-	status string
+	status       string
+	signInBudget *int
 }
 
 // lookupCredentials finds the accounts an identifier names: in orgID when it is
@@ -2893,6 +3247,10 @@ type credential struct {
 // in two tenants signed in to whichever row the planner returned, or refused the
 // right person when it met the other's hash.
 func (s *Server) lookupCredentials(ctx context.Context, identifier, orgID string) ([]credential, error) {
+	if memo, _ := ctx.Value(loginOrgKey{}).(*loginOrgMemo); memo != nil &&
+		memo.hasCreds && memo.credIdentifier == identifier && memo.credOrg == orgID {
+		return memo.creds, nil
+	}
 	// The status check is in the query: a deactivated user must not be able to
 	// sign in, and doing it here means there is no window where a caller forgets.
 	// A pending one is found, and refused by completeSignIn once its password
@@ -2902,23 +3260,29 @@ func (s *Server) lookupCredentials(ctx context.Context, identifier, orgID string
 	// is neither found nor counted against the one held here.
 	rows, err := s.db.Query(ctx, `
 		SELECT u.id::text, u.org_id::text, pc.hash,
-		       CASE WHEN `+store.OrgInService("u.org_id")+` THEN u.status ELSE 'org_suspended' END
+		       CASE WHEN o.status = 'active' THEN u.status ELSE 'org_suspended' END,
+		       o.signin_budget_per_minute
 		FROM core.users u
 		JOIN core.password_credentials pc ON pc.user_id = u.id
+		JOIN core.organizations o ON o.id = u.org_id
 		WHERE u.status IN ('active', 'pending')
 		  AND ($2 = '' OR u.org_id = $4::uuid)
-		  AND `+store.InInstance("u.org_id", "$3")+`
+		  AND ($3::text = '' OR o.instance_id = NULLIF($3, '')::uuid)
 		  AND (u.email_fold = lower($1) OR u.username_fold = lower($1))
 		ORDER BY u.org_id
 		LIMIT 5`, identifier, orgID, s.instanceID, store.ExactUUIDOrNil(orgID))
 	if err != nil {
 		return nil, err
 	}
+	return scanCredentials(rows)
+}
+
+func scanCredentials(rows pgx.Rows) ([]credential, error) {
 	defer rows.Close()
 	var out []credential
 	for rows.Next() {
 		var c credential
-		if err := rows.Scan(&c.userID, &c.orgID, &c.hash, &c.status); err != nil {
+		if err := rows.Scan(&c.userID, &c.orgID, &c.hash, &c.status, &c.signInBudget); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

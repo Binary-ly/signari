@@ -547,6 +547,10 @@ func (s *Server) printerFor(ctx context.Context, orgID, lang string) *i18n.Print
 	if orgID == "" {
 		return p
 	}
+	if memo, _ := ctx.Value(loginOrgKey{}).(*loginOrgMemo); memo != nil &&
+		memo.hasWords && memo.wordsOrg == orgID && memo.wordsLang == p.Lang() {
+		return p.With(memo.words)
+	}
 	words, err := store.OrgWords(ctx, s.db, orgID, p.Lang())
 	if err != nil {
 		// The catalogue's wording beats no page.
@@ -682,6 +686,14 @@ func (s *Server) renderBare(w http.ResponseWriter, r *http.Request,
 // followed by a consent page in the customer's colours does not read as a
 // missing feature -- it reads as though one of the two pages is not really
 // ours, which is the opposite of what branding is for.
+var pageBufPool = sync.Pool{
+	New: func() any {
+		b := new(bytes.Buffer)
+		b.Grow(4096)
+		return b
+	},
+}
+
 func (s *Server) writeBranded(w io.Writer, r *http.Request, orgID, name string, data map[string]any, b *brand.Brand) {
 	if note := headlessFrom(r.Context()); note != nil {
 		note.page, note.data = name, data
@@ -690,27 +702,29 @@ func (s *Server) writeBranded(w io.Writer, r *http.Request, orgID, name string, 
 	if b != nil {
 		css = b.CSS()
 	}
-	if css == "" {
-		if err := s.writePage(w, r, orgID, name, data); err != nil {
-			s.log.ErrorContext(r.Context(), "rendering a page", "page", name, "err", err)
+	buf := pageBufPool.Get().(*bytes.Buffer)
+	buf.Reset()
+	defer func() {
+		if buf.Cap() <= 65536 {
+			pageBufPool.Put(buf)
 		}
-		return
-	}
-	var buf bytes.Buffer
-	if err := s.writePage(&buf, r, orgID, name, data); err != nil {
+	}()
+	if err := s.writePage(buf, r, orgID, name, data); err != nil {
 		s.log.ErrorContext(r.Context(), "rendering a page", "page", name, "err", err)
 		return
 	}
 	page := buf.Bytes()
-	// Injected last in <head>, so it overrides the stylesheet above it.
-	if i := bytes.LastIndex(page, []byte("</head>")); i >= 0 {
-		out := make([]byte, 0, len(page)+len(css)+16)
-		out = append(out, page[:i]...)
-		out = append(out, "<style>"...)
-		out = append(out, css...)
-		out = append(out, "</style>"...)
-		out = append(out, page[i:]...)
-		page = out
+	if css != "" {
+		// Injected last in <head>, so it overrides the stylesheet above it.
+		if i := bytes.LastIndex(page, []byte("</head>")); i >= 0 {
+			out := make([]byte, 0, len(page)+len(css)+16)
+			out = append(out, page[:i]...)
+			out = append(out, "<style>"...)
+			out = append(out, css...)
+			out = append(out, "</style>"...)
+			out = append(out, page[i:]...)
+			page = out
+		}
 	}
 	_, _ = w.Write(page)
 }

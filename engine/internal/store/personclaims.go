@@ -84,3 +84,32 @@ func (p PersonClaims) Released(scopes []string) tokens.IdentityClaims {
 	}
 	return c
 }
+
+// ReleasedScope is Released driven directly from a space-delimited scope string
+// without allocating a strings.Fields slice.
+func (p PersonClaims) ReleasedScope(scope string) tokens.IdentityClaims {
+	var c tokens.IdentityClaims
+	if tokens.HasScope(scope, "email") && p.Email != "" {
+		verified := p.EmailVerified
+		c.Email, c.EmailVerified = p.Email, &verified
+	}
+	if tokens.HasScope(scope, "profile") {
+		c.Name, c.GivenName, c.FamilyName, c.MiddleName = p.Name, p.Given, p.Family, p.Middle
+		c.Nickname, c.Username, c.Profile, c.Picture = p.Nickname, p.Username, p.Profile, p.Picture
+		c.Website, c.Gender, c.Birthdate, c.Zoneinfo, c.Locale = p.Website, p.Gender, p.Birthdate, p.Zoneinfo, p.Locale
+		if !p.UpdatedAt.IsZero() {
+			c.UpdatedAt = p.UpdatedAt.Unix()
+		}
+	}
+	if tokens.HasScope(scope, "address") && len(p.Address) > 0 {
+		var a tokens.Address
+		if json.Unmarshal(p.Address, &a) == nil && a != (tokens.Address{}) {
+			c.Address = &a
+		}
+	}
+	if tokens.HasScope(scope, "phone") && p.Phone != "" {
+		verified := p.PhoneVerified
+		c.PhoneNumber, c.PhoneNumberVerified = p.Phone, &verified
+	}
+	return c
+}

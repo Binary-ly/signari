@@ -4,7 +4,12 @@ import (
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"sync"
 )
+
+var startedWriterPool = sync.Pool{
+	New: func() any { return &startedWriter{} },
+}
 
 // The last-resort error handler — OWASP ASVS 5.0.0 V16.5.4.
 //
@@ -45,9 +50,16 @@ import (
 // whole point of the correlation id.
 func (s *Server) withRecovery(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		started := &startedWriter{ResponseWriter: w}
+		started := startedWriterPool.Get().(*startedWriter)
+		started.ResponseWriter = w
+		started.wrote = false
 
 		defer func() {
+			wrote := started.wrote
+			started.ResponseWriter = nil
+			started.wrote = false
+			startedWriterPool.Put(started)
+
 			rec := recover()
 			if rec == nil {
 				return
@@ -74,7 +86,7 @@ func (s *Server) withRecovery(next http.Handler) http.Handler {
 			// wire and cannot be changed. Writing again would append a JSON body
 			// to a half-written one and produce a response that parses as
 			// neither. The log entry above is the whole of what can be done.
-			if started.wrote {
+			if wrote {
 				return
 			}
 			writeError(w, http.StatusInternalServerError, "server_error",

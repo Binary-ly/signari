@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -233,6 +234,135 @@ type clientAuthBudget struct {
 	err          error
 }
 
+// clientAuthCombiner coalesces concurrent lookups for the same (client_id,
+// budget_ip) into strictly linearizable next-batch reads: requests arriving
+// while an earlier query is in flight join a bounded pending batch rather than
+// reusing the older query's answer. When a pending batch reaches
+// clientAuthMaxBatch, it launches immediately in parallel rather than waiting
+// on an earlier in-flight read, preventing CPU-bound signing work from forming
+// a serial convoy behind a single reader while preserving ADR-007 linearizable
+// fresh reads (every caller's query starts strictly AFTER that caller arrived)
+// and zero caching (entries are deleted as soon as no read is in flight).
+type clientAuthCombiner struct {
+	mu   sync.Mutex
+	keys map[clientAuthKey]*clientAuthState
+}
+
+type clientAuthKey struct {
+	clientID string
+	ipKey    string
+}
+
+type clientAuthState struct {
+	inFlight int
+	pending  *clientAuthGroup
+}
+
+type clientAuthGroup struct {
+	turn   chan struct{}
+	done   chan struct{}
+	count  int
+	client *clients.Client
+	c1, c2 int
+	err    error
+}
+
+const (
+	clientAuthCombineTimeout    = 10 * time.Second
+	clientAuthDirectConcurrency = 2
+	clientAuthMaxBatch          = 4
+)
+
+var clientAuthNobodyAhead = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
+
+func newClientAuthCombiner() *clientAuthCombiner {
+	return &clientAuthCombiner{keys: map[clientAuthKey]*clientAuthState{}}
+}
+
+func (cc *clientAuthCombiner) lookup(ctx context.Context, q clients.Querier,
+	clientID, ip string) (*clients.Client, []int, error) {
+	ipKey := budgetIP(ip)
+	pairKey := "clientauth:fail:pair:" + clientID + ":" + ipKey
+	addrKey := "clientauth:fail:ip:" + ipKey
+	if cc == nil {
+		c, c1, c2, err := clients.LookupWithTwoRates(ctx, q, clientID,
+			pairKey, clientAuthPerPairWindow.Seconds(), addrKey, clientAuthPerIPWindow.Seconds())
+		if err != nil {
+			return nil, nil, err
+		}
+		return c, []int{c1, c2}, nil
+	}
+
+	k := clientAuthKey{clientID: clientID, ipKey: ipKey}
+	cc.mu.Lock()
+	st := cc.keys[k]
+	var g *clientAuthGroup
+	sends := false
+	switch {
+	case st == nil:
+		st = &clientAuthState{inFlight: 1}
+		cc.keys[k] = st
+		g = &clientAuthGroup{turn: clientAuthNobodyAhead, done: make(chan struct{}), count: 1}
+		sends = true
+	case st.inFlight < clientAuthDirectConcurrency && st.pending == nil:
+		st.inFlight++
+		g = &clientAuthGroup{turn: clientAuthNobodyAhead, done: make(chan struct{}), count: 1}
+		sends = true
+	case st.pending == nil:
+		g = &clientAuthGroup{turn: make(chan struct{}), done: make(chan struct{}), count: 1}
+		st.pending = g
+		sends = true
+	default:
+		g = st.pending
+		g.count++
+		if g.count >= clientAuthMaxBatch {
+			st.pending = nil
+			st.inFlight++
+			close(g.turn)
+		}
+	}
+	cc.mu.Unlock()
+
+	if sends {
+		cc.send(ctx, q, k, st, g, pairKey, addrKey)
+	} else {
+		select {
+		case <-g.done:
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		}
+	}
+	if g.err != nil {
+		return nil, nil, g.err
+	}
+	return g.client, []int{g.c1, g.c2}, nil
+}
+
+func (cc *clientAuthCombiner) send(ctx context.Context, q clients.Querier,
+	k clientAuthKey, st *clientAuthState, g *clientAuthGroup, pairKey, addrKey string) {
+	<-g.turn
+
+	defer func() {
+		close(g.done)
+		cc.mu.Lock()
+		st.inFlight--
+		if st.inFlight < clientAuthDirectConcurrency && st.pending != nil {
+			next := st.pending
+			st.pending = nil
+			st.inFlight++
+			close(next.turn)
+		} else if st.inFlight == 0 && st.pending == nil {
+			delete(cc.keys, k)
+		}
+		cc.mu.Unlock()
+	}()
+
+	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), clientAuthCombineTimeout)
+	defer cancel()
+	g.client, g.c1, g.c2, g.err = clients.LookupWithTwoRates(qctx, q, k.clientID,
+		pairKey, clientAuthPerPairWindow.Seconds(), addrKey, clientAuthPerIPWindow.Seconds())
+}
+
 // lookupClientToAuthenticate is lookupClient for an endpoint about to authenticate the
 // client, with that authentication's failure counters read in the same round trip:
 // the client and the counters were two, one after the other, on every client-authenticated
@@ -247,21 +377,28 @@ func (s *Server) lookupClientToAuthenticate(ctx context.Context, r *http.Request
 	if ip == "" {
 		ip = "unknown"
 	}
-	var b pgx.Batch
-	client := clients.QueueLookup(&b, clientID)
-	counts := store.QueueCountRates(&b, clientAuthWindows(clientID, ip)...)
 	if also, ok := ctx.Value(alsoInBatchKey{}).(func(*pgx.Batch)); ok {
+		var b pgx.Batch
+		client := clients.QueueLookup(&b, clientID)
+		counts := store.QueueCountRates(&b, clientAuthWindows(clientID, ip)...)
 		also(&b)
+		if err := s.db.SendBatch(ctx, &b).Close(); err != nil {
+			return ctx, nil, err
+		}
+		spent, cerr := counts()
+		ctx = context.WithValue(ctx, clientAuthBudgetKey{}, &clientAuthBudget{clientID: clientID, ip: ip, spent: spent, err: cerr})
+		c, err := client()
+		if err != nil {
+			return ctx, nil, err
+		}
+		c, err = s.servedClient(ctx, c)
+		return ctx, c, err
 	}
-	if err := s.db.SendBatch(ctx, &b).Close(); err != nil {
-		return ctx, nil, err
-	}
-	spent, cerr := counts()
-	ctx = context.WithValue(ctx, clientAuthBudgetKey{}, &clientAuthBudget{clientID: clientID, ip: ip, spent: spent, err: cerr})
-	c, err := client()
+	c, spent, err := s.clientAuthReads.lookup(ctx, s.db, clientID, ip)
 	if err != nil {
 		return ctx, nil, err
 	}
+	ctx = context.WithValue(ctx, clientAuthBudgetKey{}, &clientAuthBudget{clientID: clientID, ip: ip, spent: spent})
 	c, err = s.servedClient(ctx, c)
 	return ctx, c, err
 }

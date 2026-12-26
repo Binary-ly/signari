@@ -11,6 +11,7 @@ import (
 // The discovery table pins one repository and revision per release. Every
 // claim in a feature column must refer to that same release.
 var pinnedSource = regexp.MustCompile(`^\[[^\]]+\]\((https://github\.com/[^/ ]+/[^/ ]+/blob/[a-f0-9]{40}/)([^ )]+)#L[1-9][0-9]*(-L[1-9][0-9]*)?\)$`)
+var pinnedBuild = regexp.MustCompile(`^[0-9a-f]{12}$`)
 var fixedVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`)
 
 func comparisonRows(page, header string) [][]string {
@@ -50,7 +51,7 @@ func comparisonEvidence(page string) error {
 	}
 	pins := make(map[string]string)
 	for _, row := range sources[1:] {
-		if len(row) != 4 || row[0] == "" || !fixedVersion.MatchString(row[1]) || !strings.Contains(row[2], "/.well-known/openid-configuration") {
+		if len(row) != 4 || row[0] == "" || !strings.Contains(row[2], "/.well-known/openid-configuration") {
 			return fmt.Errorf("incomplete discovery row %q", row)
 		}
 		pin := pinnedSource.FindStringSubmatch(row[3])
@@ -60,6 +61,13 @@ func comparisonEvidence(page string) error {
 		}
 		if row[0] == "Signari" && (!strings.HasPrefix(pin[1], "https://github.com/Binary-ly/signari/blob/") || !strings.HasSuffix(pin[2], "_test.go")) {
 			return fmt.Errorf("Signari discovery needs a test at a commit")
+		}
+		if !fixedVersion.MatchString(row[1]) {
+			// A development build must name the exact tested source revision.
+			revision := strings.TrimPrefix(pin[1], "https://github.com/Binary-ly/signari/blob/")
+			if row[0] != "Signari" || !pinnedBuild.MatchString(row[1]) || !strings.HasPrefix(revision, row[1]) {
+				return fmt.Errorf("invalid or mismatched build for %q", label)
+			}
 		}
 		pins[label] = pin[1]
 	}
@@ -100,6 +108,7 @@ func TestComparisonEvidence(t *testing.T) {
 	}
 	row := comparisonRows(page, "| Feature |")[1]
 	for name, broken := range map[string]string{
+		"unrelated build":    strings.ReplaceAll(page, comparisonRows(page, "| Feature |")[0][1][len("Signari "):]+" |", "ffffffffffff |"),
 		"unresolved feature": strings.Replace(page, row[2], "Unknown", 1),
 		"missing test":       strings.Replace(page, "_test.go#L", ".go#L", 1),
 		"wrong product":      strings.Replace(page, row[2], row[3], 1),

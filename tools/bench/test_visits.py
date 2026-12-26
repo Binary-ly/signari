@@ -33,6 +33,25 @@ class PublishedVisits(unittest.TestCase):
             verify(self.page, rows)
 
     def test_published_cell_changed(self):
-        changed = self.page.replace('| **Sign-ins per second** | ', '| **Sign-ins per second** | 0', 1)
+        changed = self.page.replace('| **Reused connection** | ', '| **Reused connection** | 0', 1)
         with self.assertRaises(ValueError):
             verify(changed, self.records)
+
+    def test_one_current_dataset(self):
+        with self.assertRaises(ValueError):
+            verify(self.page + '\n[Older](../tools/bench/results/2026-12-20.jsonl)', self.records)
+
+    def test_timeout_is_not_a_server_error(self):
+        rows = copy.deepcopy(self.records)
+        row = next(x for x in rows if x['errors'] > x['error_5xx'])
+        row['error_5xx'] += 1
+        with self.assertRaises(ValueError):
+            verify(self.page, rows)
+
+    def test_refusals_cannot_move_between_providers(self):
+        rows = copy.deepcopy(self.records)
+        a = next(x for x in rows if x['shed'])
+        b = next(x for x in rows if x['case'] == a['case'] and x['target'] != a['target'])
+        a['shed'], b['shed'] = 0, a['shed']
+        with self.assertRaises(ValueError):
+            verify(self.page, rows)

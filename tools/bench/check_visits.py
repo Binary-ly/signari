@@ -143,7 +143,7 @@ def tables(records, releases):
     row('Server errors', lambda v: str(sum(x['error_5xx'] for x in v)))
     row('HTTP 429 responses', lambda v: str(sum(x['shed'] for x in v)))
     for stage, title in [('auth_form', 'Sign-in form'), ('token_verify', 'Token exchange and checks'),
-                         ('userinfo', 'User profile')]:
+                         ('userinfo', 'Profile request')]:
         row(title + ' p99 in ms', lambda v: f"{mean(x['stages'][stage]['p99_ms'] for x in v):,.2f}")
     scenario = FRESH
     row('**Sign-ins/s, new connection**', value('per_second'), 'External')
@@ -151,7 +151,7 @@ def tables(records, releases):
     start('Mixed sign-in traffic')
     scenario = 'interactive'
     row('**Target requests/s**', value('rate', 0), 'External')
-    for name, title in zip(LANES, ['Password', 'Existing session', 'User profile', 'Client credentials']):
+    for name, title in zip(LANES, ['Password', 'Existing session', 'Profile request', 'Client credentials']):
         row(title + ' p99 in ms', lambda v: f"{mean(x['lanes'][name]['p99_ms'] for x in v):,.2f}")
 
     start('Fixed request rate')

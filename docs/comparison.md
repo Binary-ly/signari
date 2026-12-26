@@ -59,7 +59,7 @@ On a second machine, ZITADEL completed slightly more than authentik. Ory Hydra n
 | HTTP 429 responses | 0 | 0 | 0 | 0 | — |
 | Sign-in form p99 in ms | 160.93 | 143.00 | 2,456.31 | 2,737.67 | — |
 | Token exchange and checks p99 in ms | 38.70 | 20.08 | 335.51 | 443.74 | — |
-| User profile p99 in ms | 13.17 | 9.62 | 206.56 | 113.08 | — |
+| Profile request p99 in ms | 13.17 | 9.62 | 206.56 | 113.08 | — |
 | **Sign-ins/s, new connection** | 102.47 | 123.14 | 5.42 | 5.70 | External |
 | p99 in ms | 199.57 | 151.82 | 2,638.10 | 2,882.10 | — |
 
@@ -78,7 +78,7 @@ Each run lasted 65 seconds after 15 seconds of warm-up. We used a lower request 
 | **Target requests/s** | 116 | 116 | 29 | 29 | External |
 | Password p99 in ms | 122.70 | 55.11 | 1,330.04 | 1,212.32 | — |
 | Existing session p99 in ms | 44.50 | 15.54 | 379.59 | 101.48 | — |
-| User profile p99 in ms | 4.03 | 3.41 | 110.64 | 12.21 | — |
+| Profile request p99 in ms | 4.03 | 3.41 | 110.64 | 12.21 | — |
 | Client credentials p99 in ms | 15.93 | 6.45 | 159.92 | 25.61 | — |
 
 ### Service requests at a fixed rate
@@ -182,7 +182,7 @@ Eight virtual cores ran the test application. The other eight ran the providers,
 Only one provider received test traffic at a time.
 
 - **First sign-in pair** (`pair`, AMD EPYC 7713). Signari used Argon2id with 19 MiB and two passes. Keycloak used 7 MiB and five passes. We set Signari's organisation budgets to 30,000 sign-ins and 30,000 tokens per minute.
-- **Second sign-in pair** (`peers`, AMD EPYC 7702P). All five services were running. The server cores were already 31% busy before the test. We used the built-in first-generation sign-in page on ZITADEL. We kept the installed password settings for both products.
+- **Second sign-in pair** (`peers`, AMD EPYC 7702P). All five services were running. Those cores were already 31% busy before the test. We used the built-in first-generation sign-in page on ZITADEL. We kept the installed password settings for both products.
 - **Service requests** (`five`, another AMD EPYC 7702P). All five services were running. We used the [five service configurations](#repeat-the-comparison), including Signari's higher token budget and its usual public-key limit.
 
 The defaults in Signari are 1,200 sign-ins and 6,000 tokens per minute.

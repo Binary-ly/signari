@@ -4,6 +4,6 @@
 | --- | --- |
 | 81.0% | 85.0% |
 
-[Test run](https://github.com/Binary-ly/signari/actions/runs/50675085156/attempts/1) for [e9bb380a](https://github.com/Binary-ly/signari/commit/e9bb380a65ac5000a98a280241f50f3498dd28a0)
+[Test run](https://github.com/Binary-ly/signari/actions/runs/51939568492/attempts/1) for [e5e534fd](https://github.com/Binary-ly/signari/commit/e5e534fdfcbe4a1f09f7be56853110b1a8762b31)
 
 These figures measure the statements reached by each suite. They do not measure branch coverage.

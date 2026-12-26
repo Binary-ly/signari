@@ -1589,9 +1589,8 @@ func ifNoneMatch(headerValues []string, etag string) bool {
 				return false
 			}
 			cand := s
-			weak := false
+			// If-None-Match compares the opaque tag for both weak and strong validators.
 			if strings.HasPrefix(cand, "W/") {
-				weak = true
 				cand = cand[2:]
 			}
 			if len(cand) == 0 || cand[0] != '"' {
@@ -1613,7 +1612,6 @@ func ifNoneMatch(headerValues []string, etag string) bool {
 			trimmed := strings.TrimLeft(after, " \t")
 			if len(trimmed) == 0 || trimmed[0] == ',' {
 				if tag == want {
-					_ = weak
 					return true
 				}
 				if len(trimmed) == 0 {

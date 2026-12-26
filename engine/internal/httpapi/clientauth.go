@@ -282,8 +282,8 @@ func newClientAuthCombiner() *clientAuthCombiner {
 func (cc *clientAuthCombiner) lookup(ctx context.Context, q clients.Querier,
 	clientID, ip string) (*clients.Client, []int, error) {
 	ipKey := budgetIP(ip)
-	pairKey := "clientauth:fail:pair:" + clientID + ":" + ipKey
-	addrKey := "clientauth:fail:ip:" + ipKey
+	windows := clientAuthWindows(clientID, ip)
+	pairKey, addrKey := windows[0].Key, windows[1].Key
 	if cc == nil {
 		c, c1, c2, err := clients.LookupWithTwoRates(ctx, q, clientID,
 			pairKey, clientAuthPerPairWindow.Seconds(), addrKey, clientAuthPerIPWindow.Seconds())

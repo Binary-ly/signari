@@ -18,29 +18,16 @@ import (
 
 func (s *Server) handleUserinfo(w http.ResponseWriter, r *http.Request) {
 	w.Header()["Cache-Control"] = hdrNoStore
-	// Ask the token's live standing and the person's claims together in a single
-	// SQL statement inside a one-statement batch so every ADR-007 revocation and
-	// status check runs atomically in one MVCC snapshot and one DB round trip.
-	raw, scheme, claims, ok := s.verifyAcceptedBearer(w, r, "openid", "userinfo")
-	if !ok {
-		return
+	var profile liveProfile
+	claims, ok := s.acceptedTokenAsking(w, r, "openid", "userinfo", &profile)
+	if ok {
+		s.answerUserinfoResolved(w, r, claims, profile.person, profile.found)
 	}
-	ctx := r.Context()
-	var b pgx.Batch
-	read := store.QueueUserinfoStandingAndPerson(&b, claims)
-	if err := s.db.SendBatch(ctx, &b).Close(); err != nil {
-		s.log.ErrorContext(ctx, "reading what has become of a token", "where", "userinfo", "err", err,
-			"correlation_id", correlationID(ctx))
-	}
-	standing, person, found, err := read()
-	if err != nil {
-		s.log.ErrorContext(ctx, "reading what has become of a token", "where", "userinfo", "err", err,
-			"correlation_id", correlationID(ctx))
-	}
-	if !s.checkAcceptedStandingAndBinding(w, r, raw, scheme, claims, standing, "userinfo") {
-		return
-	}
-	s.answerUserinfoResolved(w, r, claims, person, found)
+}
+
+type liveProfile struct {
+	person store.UserinfoPerson
+	found  bool
 }
 
 // acceptedToken takes the access token on a request to an endpoint this server is
@@ -52,37 +39,12 @@ func (s *Server) acceptedToken(w http.ResponseWriter, r *http.Request, scope, wh
 	return s.acceptedTokenAsking(w, r, scope, where, nil)
 }
 
-// acceptedTokenAsking is acceptedToken, asking the token's standing in one batch with
-// whatever also queues once the token is known to be this server's and to carry the
-// scope; with also nil the standing is asked alone. Every refusal is the same either way.
+// acceptedTokenAsking always checks current standing before returning claims.
+// UserInfo requests read the profile in the same statement and snapshot.
 func (s *Server) acceptedTokenAsking(w http.ResponseWriter, r *http.Request, scope, where string,
-	also func(*pgx.Batch, *tokens.AccessTokenClaims)) (claims *tokens.AccessTokenClaims, ok bool) {
-	raw, scheme, claims, ok := s.verifyAcceptedBearer(w, r, scope, where)
-	if !ok {
-		return nil, false
-	}
+	profile *liveProfile) (claims *tokens.AccessTokenClaims, ok bool) {
 	ctx := r.Context()
-
-	// An explicitly revoked token must stop working here immediately. This is the
-	// endpoint where /revoke earns its 200: we are the resource server, so there
-	// is no excuse for honouring a token the client told us to drop. The session
-	// must still be live, and the client the token was issued to still enabled.
-	var standing store.TokenStanding
-	if also == nil {
-		standing = s.standing(ctx, claims, where)
-	} else {
-		standing = s.standingWith(ctx, claims, where, also)
-	}
-	if !s.checkAcceptedStandingAndBinding(w, r, raw, scheme, claims, standing, where) {
-		return nil, false
-	}
-	return claims, true
-}
-
-func (s *Server) verifyAcceptedBearer(w http.ResponseWriter, r *http.Request, scope, where string) (
-	raw, scheme string, claims *tokens.AccessTokenClaims, ok bool) {
-	ctx := r.Context()
-	raw, scheme = bearerTokenAndScheme(r)
+	raw, scheme := bearerTokenAndScheme(r)
 	if raw == "" {
 		// RFC 9449 §7.2: a resource supporting both schemes should advertise
 		// both, and a challenge with no authentication attempted carries no
@@ -96,7 +58,7 @@ func (s *Server) verifyAcceptedBearer(w http.ResponseWriter, r *http.Request, sc
 			`Bearer realm="signari", `+s.resourceMetadataChallenge()+
 				`, DPoP realm="signari", algs="`+dpop.SupportedAlgs()+`"`)
 		w.WriteHeader(http.StatusUnauthorized)
-		return "", "", nil, false
+		return nil, false
 	}
 
 	var err error
@@ -108,7 +70,7 @@ func (s *Server) verifyAcceptedBearer(w http.ResponseWriter, r *http.Request, sc
 			`Bearer realm="signari", `+s.resourceMetadataChallenge()+
 				`, error="invalid_token", error_description="The access token is invalid"`)
 		w.WriteHeader(http.StatusUnauthorized)
-		return "", "", nil, false
+		return nil, false
 	}
 
 	// RFC 9700 §2.3: a resource server "MUST refuse to serve the respective
@@ -122,26 +84,38 @@ func (s *Server) verifyAcceptedBearer(w http.ResponseWriter, r *http.Request, sc
 			`Bearer realm="signari", error="invalid_token", error_description="`+
 				`The access token was issued for a different resource"`)
 		w.WriteHeader(http.StatusUnauthorized)
-		return "", "", nil, false
+		return nil, false
 	}
 
 	if !tokens.HasScope(claims.Scope, scope) {
 		w.Header().Set("WWW-Authenticate",
 			`Bearer realm="signari", error="insufficient_scope", scope="`+scope+`"`)
 		w.WriteHeader(http.StatusForbidden)
-		return "", "", nil, false
+		return nil, false
 	}
-	return raw, scheme, claims, true
-}
-
-func (s *Server) checkAcceptedStandingAndBinding(w http.ResponseWriter, r *http.Request,
-	raw, scheme string, claims *tokens.AccessTokenClaims, standing store.TokenStanding, where string) bool {
-	ctx := r.Context()
+	var standing store.TokenStanding
+	if profile == nil {
+		standing = s.standing(ctx, claims, where)
+	} else {
+		var batch pgx.Batch
+		read := store.QueueUserinfoStandingAndPerson(&batch, claims)
+		err = s.db.SendBatch(ctx, &batch).Close()
+		if err == nil {
+			standing, profile.person, profile.found, err = read()
+		}
+		if err != nil {
+			s.log.ErrorContext(ctx, "reading token standing and profile", "where", where, "err", err,
+				"correlation_id", correlationID(ctx))
+			w.Header().Set("WWW-Authenticate", `Bearer realm="signari", error="invalid_token"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return nil, false
+		}
+	}
 	if ended := endedDescription(standing); ended != "" {
 		w.Header().Set("WWW-Authenticate",
 			`Bearer realm="signari", error="invalid_token", error_description="`+ended+`"`)
 		w.WriteHeader(http.StatusUnauthorized)
-		return false
+		return nil, false
 	}
 
 	// # Enforcement
@@ -160,14 +134,14 @@ func (s *Server) checkAcceptedStandingAndBinding(w http.ResponseWriter, r *http.
 			"correlation_id", correlationID(ctx))
 		w.Header().Set("WWW-Authenticate", dpopChallenge("invalid_token", perr.Error()))
 		w.WriteHeader(http.StatusUnauthorized)
-		return false
+		return nil, false
 	}
 
 	// The proof for a DPoP-bound token, the certificate for one bound to it.
 	if s.boundTokenRefused(w, r, raw, claims.Cnf, where, standing.HeldToProfile) {
-		return false
+		return nil, false
 	}
-	return true
+	return claims, true
 }
 
 func (s *Server) answerUserinfoResolved(w http.ResponseWriter, r *http.Request,

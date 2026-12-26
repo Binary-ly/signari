@@ -679,13 +679,6 @@ func (s *Server) renderBare(w http.ResponseWriter, r *http.Request,
 	}
 }
 
-// writeBranded renders a template and injects the brand's colours.
-//
-// The colours go into the RENDERED page rather than being referenced by each
-// template, so no page can be missed. A sign-in page in the default palette
-// followed by a consent page in the customer's colours does not read as a
-// missing feature -- it reads as though one of the two pages is not really
-// ours, which is the opposite of what branding is for.
 var pageBufPool = sync.Pool{
 	New: func() any {
 		b := new(bytes.Buffer)
@@ -694,6 +687,13 @@ var pageBufPool = sync.Pool{
 	},
 }
 
+// writeBranded renders a template and injects the brand's colours.
+//
+// The colours go into the RENDERED page rather than being referenced by each
+// template, so no page can be missed. A sign-in page in the default palette
+// followed by a consent page in the customer's colours does not read as a
+// missing feature -- it reads as though one of the two pages is not really
+// ours, which is the opposite of what branding is for.
 func (s *Server) writeBranded(w io.Writer, r *http.Request, orgID, name string, data map[string]any, b *brand.Brand) {
 	if note := headlessFrom(r.Context()); note != nil {
 		note.page, note.data = name, data
@@ -717,13 +717,9 @@ func (s *Server) writeBranded(w io.Writer, r *http.Request, orgID, name string, 
 	if css != "" {
 		// Injected last in <head>, so it overrides the stylesheet above it.
 		if i := bytes.LastIndex(page, []byte("</head>")); i >= 0 {
-			out := make([]byte, 0, len(page)+len(css)+16)
-			out = append(out, page[:i]...)
-			out = append(out, "<style>"...)
-			out = append(out, css...)
-			out = append(out, "</style>"...)
-			out = append(out, page[i:]...)
-			page = out
+			page = bytes.Join([][]byte{
+				page[:i], []byte("<style>"), []byte(css), []byte("</style>"), page[i:],
+			}, nil)
 		}
 	}
 	_, _ = w.Write(page)

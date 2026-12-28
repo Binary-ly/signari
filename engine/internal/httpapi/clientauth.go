@@ -248,9 +248,18 @@ type clientAuthCombiner struct {
 	keys map[clientAuthKey]*clientAuthState
 }
 
+type clientAuthMode uint8
+
+const (
+	clientAuthFull clientAuthMode = iota
+	clientAuthCC
+	clientAuthCode
+)
+
 type clientAuthKey struct {
 	clientID string
 	ipKey    string
+	mode     clientAuthMode
 }
 
 type clientAuthState struct {
@@ -279,21 +288,40 @@ func newClientAuthCombiner() *clientAuthCombiner {
 	return &clientAuthCombiner{keys: map[clientAuthKey]*clientAuthState{}}
 }
 
+func lookupClientByMode(ctx context.Context, q clients.Querier, mode clientAuthMode,
+	clientID, pairKey, addrKey string) (*clients.Client, int, int, error) {
+	switch mode {
+	case clientAuthCC:
+		return clients.LookupClientCredentialsWithTwoRates(ctx, q, clientID,
+			pairKey, clientAuthPerPairWindow.Seconds(), addrKey, clientAuthPerIPWindow.Seconds())
+	case clientAuthCode:
+		return clients.LookupAuthorizationCodeWithTwoRates(ctx, q, clientID,
+			pairKey, clientAuthPerPairWindow.Seconds(), addrKey, clientAuthPerIPWindow.Seconds())
+	default:
+		return clients.LookupWithTwoRates(ctx, q, clientID,
+			pairKey, clientAuthPerPairWindow.Seconds(), addrKey, clientAuthPerIPWindow.Seconds())
+	}
+}
+
 func (cc *clientAuthCombiner) lookup(ctx context.Context, q clients.Querier,
 	clientID, ip string) (*clients.Client, []int, error) {
+	return cc.lookupMode(ctx, q, clientID, ip, clientAuthFull)
+}
+
+func (cc *clientAuthCombiner) lookupMode(ctx context.Context, q clients.Querier,
+	clientID, ip string, mode clientAuthMode) (*clients.Client, []int, error) {
 	ipKey := budgetIP(ip)
 	windows := clientAuthWindows(clientID, ip)
 	pairKey, addrKey := windows[0].Key, windows[1].Key
 	if cc == nil {
-		c, c1, c2, err := clients.LookupWithTwoRates(ctx, q, clientID,
-			pairKey, clientAuthPerPairWindow.Seconds(), addrKey, clientAuthPerIPWindow.Seconds())
+		c, c1, c2, err := lookupClientByMode(ctx, q, mode, clientID, pairKey, addrKey)
 		if err != nil {
 			return nil, nil, err
 		}
 		return c, []int{c1, c2}, nil
 	}
 
-	k := clientAuthKey{clientID: clientID, ipKey: ipKey}
+	k := clientAuthKey{clientID: clientID, ipKey: ipKey, mode: mode}
 	cc.mu.Lock()
 	st := cc.keys[k]
 	var g *clientAuthGroup
@@ -359,8 +387,62 @@ func (cc *clientAuthCombiner) send(ctx context.Context, q clients.Querier,
 
 	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), clientAuthCombineTimeout)
 	defer cancel()
-	g.client, g.c1, g.c2, g.err = clients.LookupWithTwoRates(qctx, q, k.clientID,
-		pairKey, clientAuthPerPairWindow.Seconds(), addrKey, clientAuthPerIPWindow.Seconds())
+	g.client, g.c1, g.c2, g.err = lookupClientByMode(qctx, q, k.mode, k.clientID, pairKey, addrKey)
+}
+
+// needsFullTokenClientLookup conservatively routes any security-profile,
+// federated, or extension-authenticated client through the full client lookup
+// so policy checks and extension paths always see every column on core.clients.
+func needsFullTokenClientLookup(c *clients.Client) bool {
+	if c == nil {
+		return false
+	}
+	if c.FAPI2() || c.FederationExpiry != nil {
+		return true
+	}
+	switch c.TokenEndpointAuthMethod {
+	case "", "client_secret_basic", "client_secret_post", "none":
+		return false
+	default:
+		return true
+	}
+}
+
+// lookupClientForToken uses the narrow read-only lookup path for
+// client_credentials and authorization_code grants while preserving the stock
+// clientAuthCombiner bounds and delegating every other grant (and any FAPI 2.0,
+// federated, or extension-authenticated client) to lookupClientToAuthenticate.
+func (s *Server) lookupClientForToken(ctx context.Context, r *http.Request,
+	clientID, grantType string) (context.Context, *clients.Client, error) {
+	if clientID == "" {
+		return ctx, nil, clients.ErrNotFound
+	}
+	var mode clientAuthMode
+	switch grantType {
+	case "client_credentials":
+		mode = clientAuthCC
+	case "authorization_code":
+		mode = clientAuthCode
+	default:
+		return s.lookupClientToAuthenticate(ctx, r, clientID)
+	}
+	if _, hasAlso := ctx.Value(alsoInBatchKey{}).(func(*pgx.Batch)); hasAlso {
+		return s.lookupClientToAuthenticate(ctx, r, clientID)
+	}
+	ip := clientIP(r)
+	if ip == "" {
+		ip = "unknown"
+	}
+	c, spent, err := s.clientAuthReads.lookupMode(ctx, s.db, clientID, ip, mode)
+	if err != nil {
+		return ctx, nil, err
+	}
+	if needsFullTokenClientLookup(c) {
+		return s.lookupClientToAuthenticate(ctx, r, clientID)
+	}
+	ctx = context.WithValue(ctx, clientAuthBudgetKey{}, &clientAuthBudget{clientID: clientID, ip: ip, spent: spent})
+	c, err = s.servedClient(ctx, c)
+	return ctx, c, err
 }
 
 // lookupClientToAuthenticate is lookupClient for an endpoint about to authenticate the

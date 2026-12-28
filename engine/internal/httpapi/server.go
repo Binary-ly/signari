@@ -260,6 +260,17 @@ type Server struct {
 	// unconfiguredProxyWarning fires the warning about forwarding headers
 	// arriving with no trusted proxy configured, once per process.
 	unconfiguredProxyWarning sync.Once
+
+	// clock supplies the current time for token issuance and expiry checks;
+	// nil defaults to time.Now. Set only by tests for deterministic delay checks.
+	clock func() time.Time
+}
+
+func (s *Server) now() time.Time {
+	if s.clock != nil {
+		return s.clock()
+	}
+	return time.Now()
 }
 
 // SetFactorFailureLimit supplies how many consecutive wrong codes disable a
@@ -1344,7 +1355,10 @@ type discoveryDoc struct {
 }
 
 func passwordVerifyConcurrency() int {
-	n := runtime.GOMAXPROCS(0)
+	return passwordVerifyConcurrencyFor(runtime.GOMAXPROCS(0))
+}
+
+func passwordVerifyConcurrencyFor(n int) int {
 	switch {
 	case n >= 3:
 		return n - 1

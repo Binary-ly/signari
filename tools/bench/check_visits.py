@@ -5,7 +5,7 @@ from pathlib import Path
 from statistics import mean
 
 HERE = Path(__file__).resolve().parent
-RESULTS = HERE / 'results/2026-12-26.jsonl'
+RESULTS = HERE / 'results/2026-12-28.jsonl'
 PAGE = HERE.parents[1] / 'docs/comparison.md'
 PASSWORD = 'primary_password_12w_reused'
 FRESH = 'password_12w_fresh_tls'
@@ -73,7 +73,7 @@ def validate(records, versions):
         # every error was an HTTP 5xx. HTTP 429 has a separate count.
         timeouts = row['errors'] - row['error_5xx']
         if (case, target) == ('cc_stress_32w', 'E'):
-            require(timeouts == {'ABCDE': 64, 'EDCBA': 62}[row['order']], label + ' timeouts')
+            require(timeouts == {'ABCDE': 57, 'EDCBA': 62}[row['order']], label + ' timeouts')
         else:
             require(timeouts == 0, label + ' outcomes')
         require(not row['overdue'], label + ' late starts')
@@ -144,7 +144,7 @@ def verify(page, records):
     require(page.count('../tools/bench/results/') == 1 and '../tools/bench/results/' + RESULTS.name in page,
             'expected one current dataset')
     require([sum(row[field] for row in records) for field in ('ops', 'errors', 'shed', 'overdue')] ==
-            [2622443, 129, 149342, 0], 'outcome totals')
+            [2592459, 131, 129804, 0], 'outcome totals')
     # Keep the public caveats tied to the right provider and workload.
     affected = {}
     for row in records:
@@ -154,11 +154,12 @@ def verify(page, records):
             for i, field in enumerate(('shed', 'error_5xx', 'errors')):
                 counts_by_kind[i] += row[field]
     require(affected == {
-        ('A', 'jwks_saturation_4w'): [149342, 0, 0],
+        ('A', 'jwks_saturation_4w'): [129804, 0, 0],
+        ('C', PASSWORD): [0, 2, 2],
         ('C', 'cc_stress_12w'): [0, 1, 1],
-        ('E', 'cc_stress_32w'): [0, 2, 128],
+        ('E', 'cc_stress_32w'): [0, 9, 128],
     }, 'unexpected refusals or errors')
-    require(sum(r['ops'] for r in records if r['case'] == 'cc_stress_32w' and r['target'] == 'E') == 13,
+    require(sum(r['ops'] for r in records if r['case'] == 'cc_stress_32w' and r['target'] == 'E') == 22,
             'unexpected success count under load')
 
 

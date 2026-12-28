@@ -2492,3 +2492,4 @@ time,result,ms,step,detail
 2026-12-27T23:50:32Z,up,1009,,
 2026-12-27T23:55:33Z,up,698,,
 2026-12-28T00:00:39Z,up,1029,,
+2026-12-28T00:05:33Z,down,15014,discovery,"TCP connect timeout: Get ""https://conformance.signari.dev/.well-known/openid-configuration"": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"

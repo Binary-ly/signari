@@ -114,3 +114,60 @@ func TestFastJSONParity(t *testing.T) {
 		t.Fatal("expected fallback for non-ASCII name")
 	}
 }
+
+// A single claim that needs the general encoder must force a fallback even
+// when none of the other exceptional fields is set. Otherwise the fast path
+// would silently drop a constraint or the identity of the acting party.
+func TestFastJSONPreservesClaimsThatNeedTheGeneralEncoder(t *testing.T) {
+	actor := &Actor{Subject: "support"}
+	extra := map[string]any{"department": "sales"}
+	for name, claims := range map[string]AccessTokenClaims{
+		"custom":                {Extra: extra},
+		"permitted actor":       {MayAct: map[string]any{"sub": "backend"}},
+		"actor":                 {Act: actor},
+		"authorization details": {AuthorizationDetails: json.RawMessage(`[{"type":"account","actions":["read"]}]`)},
+	} {
+		if _, ok := appendAccessTokenClaimsJSON(nil, claims); ok {
+			t.Errorf("access token with %s took the fast path", name)
+		}
+	}
+	for name, claims := range map[string]IDTokenClaims{
+		"custom":  {Extra: extra},
+		"actor":   {Actor: actor},
+		"address": {IdentityClaims: IdentityClaims{Address: &Address{Country: "LY"}}},
+	} {
+		if _, ok := appendIDTokenClaimsJSON(nil, claims); ok {
+			t.Errorf("ID token with %s took the fast path", name)
+		}
+	}
+}
+
+func TestFastJSONSingleByteEscaping(t *testing.T) {
+	// Invalid single-byte UTF-8 and characters escaped by encoding/json
+	// must never be copied verbatim into a signed payload.
+	for i := 0; i <= 255; i++ {
+		s := string([]byte{byte(i)})
+		standard, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok := appendSimpleJSONStr(nil, s)
+		wantSimple := string(standard) == `"`+s+`"`
+		if ok != wantSimple || (ok && string(got) != string(standard)) {
+			t.Errorf("byte %02x: fast path %t, got %q, standard encoder %q", i, ok, got, standard)
+		}
+	}
+}
+
+func TestFastJSONBufferRetentionLimit(t *testing.T) {
+	// Only buffers accepted for reuse have their lengths reset. Check that
+	// synchronously, before another test can use the pool. A subsequent Get
+	// need not return the same buffer, especially under the race detector.
+	for _, capacity := range []int{32767, 32768, 32769} {
+		buf := make([]byte, 1, capacity)
+		putJSONBuf(&buf)
+		if reset := len(buf) == 0; reset != (capacity <= 32768) {
+			t.Errorf("capacity %d: reset for reuse = %t", capacity, reset)
+		}
+	}
+}

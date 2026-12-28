@@ -131,7 +131,11 @@ func IssueCodeAtomic(ctx context.Context, q rowQuerier, orgID, clientID, sid, us
 			RETURNING sid, client_id
 		), touched AS (
 			INSERT INTO core.session_clients (sid, client_id)
-			SELECT sid, client_id FROM issued
+			SELECT issued.sid, issued.client_id FROM issued
+			 WHERE NOT EXISTS (
+			   SELECT 1 FROM core.session_clients sc
+			    WHERE sc.sid = issued.sid AND sc.client_id = issued.client_id
+			 )
 			ON CONFLICT (sid, client_id) DO NOTHING
 		), pkce AS (
 			INSERT INTO core.rate_limits (bucket_key, window_start, count)
@@ -389,15 +393,19 @@ func RevokeFamilyForCode(ctx context.Context, tx pgx.Tx, hash []byte) (int64, er
 	return tag.RowsAffected(), nil
 }
 
+// RecordCodeTokenStatement records on a redeemed code the access token its
+// exchange minted. Shared between RecordCodeToken and callers that overlap
+// the single-row update with ID token signing inside the same pgx.Tx.
+const RecordCodeTokenStatement = `
+		UPDATE core.authorization_codes
+		SET access_token_jti = $2, access_token_expires_at = $3
+		WHERE code_hash = $1 AND consumed_at IS NOT NULL AND access_token_jti IS NULL`
+
 // RecordCodeToken records on a redeemed code the access token its exchange minted, in the
 // exchange's transaction, so there is no token from a code without the record that lets a
 // replay of the code revoke it (RevokeTokenOfCode).
 func RecordCodeToken(ctx context.Context, tx pgx.Tx, hash []byte, jti string, expiresAt time.Time) error {
-	tag, err := tx.Exec(ctx, `
-		UPDATE core.authorization_codes
-		SET access_token_jti = $2, access_token_expires_at = $3
-		WHERE code_hash = $1 AND consumed_at IS NOT NULL AND access_token_jti IS NULL`,
-		hash, jti, expiresAt)
+	tag, err := tx.Exec(ctx, RecordCodeTokenStatement, hash, jti, expiresAt)
 	if err != nil {
 		return fmt.Errorf("recording the access token a code minted: %w", err)
 	}

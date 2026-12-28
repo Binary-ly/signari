@@ -1022,8 +1022,8 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The client and, in the same round trip, the failure counters its authentication
-	// below consults.
-	ctx, c, lookupErr := s.lookupClientToAuthenticate(ctx, r, req.ClientID)
+	// below consults (narrow read-only path for client_credentials and authorization_code).
+	ctx, c, lookupErr := s.lookupClientForToken(ctx, r, req.ClientID, req.GrantType)
 	if lookupErr != nil || c == nil {
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_client",
 			Description: "unknown client", Status: http.StatusUnauthorized})
@@ -1161,7 +1161,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	if c.HasTokenHook {
 		if peeked, perr := store.PeekCode(ctx, s.db, store.HashToken(req.Code)); perr == nil {
 			if _, verr := oauth.ValidateCodeRedemption(req, c, &peeked.GrantRecord,
-				dpopThumbprintFrom(ctx), time.Now()); verr == nil {
+				dpopThumbprintFrom(ctx), s.now()); verr == nil {
 				early = peeked
 				hook, hookErr = store.ConsultTokenProvider(ctx, s.db, s.root, s.outboundClient, s.log,
 					peeked.OrgID, tokenHookRequest(peeked, c.ClientID, req.GrantType))
@@ -1227,7 +1227,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	// carried in the context. RFC 9449 §10 compares it against the `dpop_jkt`
 	// the authorization request bound the code to.
 	if _, verr := oauth.ValidateCodeRedemption(req, c, &consumed.GrantRecord,
-		dpopThumbprintFrom(ctx), time.Now()); verr != nil {
+		dpopThumbprintFrom(ctx), s.now()); verr != nil {
 		// The code is already consumed by this point, which is correct: a failed
 		// redemption must not leave a reusable code behind.
 		if err := tx.Commit(ctx); err != nil {
@@ -1303,6 +1303,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	if hasPersonClaims {
 		ctx = withPersonClaims(ctx, consumed.UserID, personClaims)
 	}
+	ctx = withCodeTokenRecordHash(ctx, hash)
 
 	resp, err := s.mintTokens(ctx, tx, c, consumed)
 	if err != nil {
@@ -1315,7 +1316,13 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	// token names no refresh family: one that does is ended by the family's
 	// revocation, which a replay already makes, and the token endpoint keeps its
 	// round trips for the exchange that has a family.
-	if resp.family == "" {
+	if resp.family == "" && !resp.codeTokenRecorded {
+		if _, ok := s.remainingTokenLifetime(resp); !ok {
+			s.log.ErrorContext(ctx, "access token has less than one second remaining before code token recording",
+				"correlation_id", correlationID(ctx))
+			writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+			return
+		}
 		if rerr := store.RecordCodeToken(ctx, tx, hash, resp.jti, resp.expiresAt); rerr != nil {
 			s.log.ErrorContext(ctx, "recording the access token a code minted", "err", rerr,
 				"correlation_id", correlationID(ctx))
@@ -1323,13 +1330,117 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if _, ok := s.remainingTokenLifetime(resp); !ok {
+		s.log.ErrorContext(ctx, "access token has less than one second remaining before transaction commit",
+			"correlation_id", correlationID(ctx))
+		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+		return
+	}
 	if err := tx.Commit(ctx); err != nil {
+		s.log.ErrorContext(ctx, "committing authorization code exchange", "err", err,
+			"correlation_id", correlationID(ctx))
+		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+		return
+	}
+	// If the transaction commit itself stalled past the minimum remaining
+	// lifetime, the committed row cannot be rolled back; fail closed and emit
+	// no tokens.
+	if !s.finalizeTokenLifetime(resp) {
+		s.log.ErrorContext(ctx, "access token expired during or after transaction commit; failing closed without issuing tokens",
+			"correlation_id", correlationID(ctx))
 		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
 		return
 	}
 	resp.GrantID = grantID
 
 	writeTokenResponse(w, resp)
+}
+
+var errTokenExpiredDuringIssuance = errors.New("access token expired during issuance")
+
+type codeTokenRecordHashKey struct{}
+
+func withCodeTokenRecordHash(ctx context.Context, hash []byte) context.Context {
+	if len(hash) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, codeTokenRecordHashKey{}, hash)
+}
+
+func codeTokenRecordHashFrom(ctx context.Context) []byte {
+	h, _ := ctx.Value(codeTokenRecordHashKey{}).([]byte)
+	return h
+}
+
+// remainingTokenLifetime evaluates resp's remaining whole-second lifetime at
+// s.now() and reports whether at least one full second remains before
+// resp.expiresAt.
+//
+// Policy:
+//   - Hard validity floor (enforced BEFORE transaction commit so observable
+//     <1s-remaining or expired tokens roll back cleanly, and again AFTER commit
+//     to fail closed if commit itself stalled): remaining := resp.expiresAt.Sub(now)
+//     must be >= time.Second.
+//   - Normal fast issuance (elapsed := now.Sub(resp.issuedAt) < time.Second):
+//     preserves the full configured integer lifetime (exp - iat) even when a
+//     fast sub-second issuance crosses a wall-clock second boundary, while still
+//     enforcing the remaining >= time.Second hard floor.
+//   - Delayed issuance (elapsed >= time.Second): reports the conservative floor
+//     int(remaining / time.Second) clamped to [1, full], so expires_in never
+//     overstates remaining validity until JWT exp across fractional delays.
+func (s *Server) remainingTokenLifetime(resp *tokenResponse) (int, bool) {
+	if resp == nil || resp.expiresAt.IsZero() {
+		return 0, true
+	}
+	now := s.now()
+	remaining := resp.expiresAt.Sub(now)
+	if remaining < time.Second {
+		return 0, false
+	}
+	full := int(resp.expiresAt.Unix() - resp.issuedAt.Unix())
+	if full < 1 {
+		return 0, false
+	}
+	if !resp.issuedAt.IsZero() && now.Sub(resp.issuedAt) < time.Second {
+		return full, true
+	}
+	rem := int(remaining / time.Second)
+	if rem < 1 {
+		return 0, false
+	}
+	if rem > full {
+		rem = full
+	}
+	return rem, true
+}
+
+// finalizeTokenLifetime applies remainingTokenLifetime to resp.ExpiresIn right
+// before response delivery. Returns false when the token must be refused fail-closed.
+func (s *Server) finalizeTokenLifetime(resp *tokenResponse) bool {
+	if resp == nil || resp.expiresAt.IsZero() {
+		return true
+	}
+	rem, ok := s.remainingTokenLifetime(resp)
+	if !ok {
+		return false
+	}
+	resp.ExpiresIn = rem
+	return true
+}
+
+var smallContentLength = func() [4096][]string {
+	var t [4096][]string
+	for i := range t {
+		t[i] = []string{strconv.Itoa(i)}[:1:1]
+	}
+	return t
+}()
+
+func contentLengthHeader(n int) []string {
+	if n >= 0 && n < len(smallContentLength) {
+		return smallContentLength[n]
+	}
+	return []string{strconv.Itoa(n)}
 }
 
 var tokenRespBufPool = sync.Pool{
@@ -1434,7 +1545,7 @@ func writeTokenResponse(w http.ResponseWriter, resp *tokenResponse) {
 	buf = append(buf, "}\n"...)
 	h := w.Header()
 	h["Content-Type"] = hdrJSONContentType
-	h["Content-Length"] = []string{strconv.Itoa(len(buf))}
+	h["Content-Length"] = contentLengthHeader(len(buf))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(buf)
 	if cap(buf) <= 32768 {
@@ -1477,10 +1588,12 @@ type tokenResponse struct {
 	AuthorizationDetails []rar.Detail `json:"authorization_details,omitempty"`
 
 	// jti is the access token's, for a grant that records which token it
-	// minted, and expiresAt its exp, which revoking it records. Unexported, so
-	// neither reaches the response body.
-	jti       string
-	expiresAt time.Time
+	// minted, issuedAt when it was minted, and expiresAt its exact exp, which
+	// revoking it records. Unexported, so none reaches the response body.
+	jti               string
+	issuedAt          time.Time
+	expiresAt         time.Time
+	codeTokenRecorded bool
 	// family is the refresh family the access token names, empty when it names
 	// none. Revoking the family ends the token (TokenStanding.GrantRevoked).
 	family string
@@ -1540,7 +1653,6 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 		accessSigner = tokens.NewSigner(accessKey)
 	}
 
-	now := time.Now()
 	jti, err := newSID()
 	if err != nil {
 		return nil, nil, err
@@ -1704,15 +1816,79 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 		return nil, nil, err
 	}
 
+	// Prepare all database-backed ID token claims before capturing issuedAt so
+	// database waits cannot age the signed iat/exp or persisted expiration, and
+	// so ID token signing can overlap cleanly with RecordCodeToken on tx.
+	wantOpenID := containsScope(scopes, "openid")
+	var idClaims tokens.IDTokenClaims
+	if wantOpenID {
+		if sid == "" {
+			return nil, nil, fmt.Errorf("loading session context: %w", pgx.ErrNoRows)
+		}
+		subject, serr := subjectFor(ctx, tx, c, userID)
+		if serr != nil {
+			return nil, nil, serr
+		}
+		actor, aerr := actorFor(ctx, tx, c, act)
+		if aerr != nil {
+			return nil, nil, aerr
+		}
+		idClaims = tokens.IDTokenClaims{
+			Issuer:          issuer,
+			Subject:         subject,
+			Audience:        c.ClientID,
+			AuthTime:        authTime.Unix(),
+			ACR:             acr,
+			AMR:             amr,
+			Nonce:           nonce,
+			SessionID:       sid,
+			AuthorizedParty: c.ClientID,
+			Actor:           actor,
+		}
+		if err := s.addProfileClaims(ctx, tx, c, &idClaims, userID, scopes); err != nil {
+			return nil, nil, err
+		}
+
+		// Operator-defined claims, resolved LAST so the fixed set above is
+		// already in place.
+		//
+		// IDTokenClaims.MarshalJSON refuses to let one overwrite a field the
+		// struct produced, so this cannot replace `sub`, `acr`, `email` or
+		// anything else — a mapper can only ever add. That is enforced at three
+		// layers on purpose (schema, resolution, serialisation), and this is the
+		// call site that makes the feature reachable at all.
+		if s.root != nil && userID != "" && c.HasClaimMappers {
+			mapped, merr := store.MappedClaims(ctx, tx, userID, orgID, c.ClientID,
+				store.ClaimInIDToken, joinScopes(scopes), s.root)
+			if merr != nil {
+				// Refused rather than issued without them. An operator who
+				// mapped a claim is relying on it reaching the relying party,
+				// and a token silently missing it is the failure this whole
+				// wiring exists to fix.
+				return nil, nil, fmt.Errorf("resolving mapped ID token claims: %w", merr)
+			}
+			idClaims.Extra = mapped
+		}
+
+		if idClaims.Extra, err = withRoles(ctx, tx, c, userID, orgID, idClaims.Extra); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	issuedAt := s.now()
+	accessTTL := c.AccessTokenTTL()
+	accessExp := time.Unix(issuedAt.Add(accessTTL).Unix(), 0)
+	scopeStr := joinScopes(scopes)
+
 	at, err := issueAccessToken(ctx, tx, c, accessSigner, tokens.AccessTokenClaims{
 		Issuer:    issuer,
 		Subject:   userID,
 		Audience:  audience,
-		Expiry:    now.Add(c.AccessTokenTTL()).Unix(),
-		IssuedAt:  now.Unix(),
+		Expiry:    accessExp.Unix(),
+		IssuedAt:  issuedAt.Unix(),
 		JTI:       jti,
 		ClientID:  c.ClientID,
-		Scope:     joinScopes(scopes),
+		Scope:     scopeStr,
 		SessionID: sid,
 		ACR:       acr,
 		AuthTime:  accessAuthTime,
@@ -1737,74 +1913,54 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 		// §5). Not cosmetic: a client told "Bearer" sends no proof, and every
 		// request it makes is then refused.
 		TokenType: bearerOrDPoP(jkt),
-		ExpiresIn: int(c.AccessTokenTTL().Seconds()),
-		Scope:     joinScopes(scopes),
+		ExpiresIn: int(accessExp.Unix() - issuedAt.Unix()),
+		Scope:     scopeStr,
 		jti:       jti,
-		expiresAt: time.Unix(now.Add(c.AccessTokenTTL()).Unix(), 0),
+		issuedAt:  issuedAt,
+		expiresAt: accessExp,
 		family:    familyID,
 	}
 
 	// An ID token is an authentication statement, so it is only minted where
 	// openid was granted -- a pure refresh of an API token should not re-assert
 	// who the user is.
-	if containsScope(scopes, "openid") {
-		if sid == "" {
-			return nil, nil, fmt.Errorf("loading session context: %w", pgx.ErrNoRows)
-		}
-		subject, err := subjectFor(ctx, tx, c, userID)
-		if err != nil {
-			return nil, nil, err
-		}
-		actor, err := actorFor(ctx, tx, c, act)
-		if err != nil {
-			return nil, nil, err
-		}
-		claims := tokens.IDTokenClaims{
-			Issuer:          issuer,
-			Subject:         subject,
-			Audience:        c.ClientID,
-			Expiry:          now.Add(tokens.DefaultIDTokenTTL).Unix(),
-			IssuedAt:        now.Unix(),
-			AuthTime:        authTime.Unix(),
-			ACR:             acr,
-			AMR:             amr,
-			Nonce:           nonce,
-			SessionID:       sid,
-			AuthorizedParty: c.ClientID,
-			AccessTokenHash: atHash,
-			Actor:           actor,
-		}
-		if err := s.addProfileClaims(ctx, tx, c, &claims, userID, scopes); err != nil {
-			return nil, nil, err
-		}
+	if wantOpenID {
+		idClaims.Expiry = issuedAt.Add(tokens.DefaultIDTokenTTL).Unix()
+		idClaims.IssuedAt = issuedAt.Unix()
+		idClaims.AccessTokenHash = atHash
 
-		// Operator-defined claims, resolved LAST so the fixed set above is
-		// already in place.
-		//
-		// IDTokenClaims.MarshalJSON refuses to let one overwrite a field the
-		// struct produced, so this cannot replace `sub`, `acr`, `email` or
-		// anything else — a mapper can only ever add. That is enforced at three
-		// layers on purpose (schema, resolution, serialisation), and this is the
-		// call site that makes the feature reachable at all.
-		if s.root != nil && userID != "" && c.HasClaimMappers {
-			mapped, merr := store.MappedClaims(ctx, tx, userID, orgID, c.ClientID,
-				store.ClaimInIDToken, joinScopes(scopes), s.root)
-			if merr != nil {
-				// Refused rather than issued without them. An operator who
-				// mapped a claim is relying on it reaching the relying party,
-				// and a token silently missing it is the failure this whole
-				// wiring exists to fix.
-				return nil, nil, fmt.Errorf("resolving mapped ID token claims: %w", merr)
+		// Overlap RecordCodeToken on the standard pgx.Tx with SignIDToken CPU work
+		// once the access token's exact jti and exp are minted. Always drain and
+		// close recBR before returning so tx.Rollback rolls back atomically on any
+		// signing or database error.
+		var recBR pgx.BatchResults
+		if recHash := codeTokenRecordHashFrom(ctx); len(recHash) > 0 && familyID == "" {
+			if _, ok := s.remainingTokenLifetime(resp); !ok {
+				return nil, nil, errTokenExpiredDuringIssuance
 			}
-			claims.Extra = mapped
+			var rb pgx.Batch
+			rb.Queue(store.RecordCodeTokenStatement, recHash, jti, accessExp)
+			recBR = tx.SendBatch(ctx, &rb)
 		}
-
-		if claims.Extra, err = withRoles(ctx, tx, c, userID, orgID, claims.Extra); err != nil {
-			return nil, nil, err
-		}
-		idt, err := signer.SignIDToken(claims)
-		if err != nil {
-			return nil, nil, err
+		idt, signErr := signer.SignIDToken(idClaims)
+		if recBR != nil {
+			tag, execErr := recBR.Exec()
+			closeErr := recBR.Close()
+			if signErr != nil {
+				return nil, nil, signErr
+			}
+			if execErr != nil {
+				return nil, nil, fmt.Errorf("recording the access token a code minted: %w", execErr)
+			}
+			if closeErr != nil {
+				return nil, nil, fmt.Errorf("recording the access token a code minted: %w", closeErr)
+			}
+			if tag.RowsAffected() != 1 {
+				return nil, nil, errors.New("the code was not redeemed, or already recorded a token")
+			}
+			resp.codeTokenRecorded = true
+		} else if signErr != nil {
+			return nil, nil, signErr
 		}
 		if resp.IDToken, err = sealIDToken(c, idt); err != nil {
 			return nil, nil, err
@@ -2084,7 +2240,8 @@ func (s *Server) handleClientCredentialsGrant(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	now := time.Now()
+	issuedAt := s.now()
+	accessExp := time.Unix(issuedAt.Add(c.AccessTokenTTL()).Unix(), 0)
 	// Certificate binding on THIS path too, RFC 8705 §3.
 	//
 	// This is the path a mutual-TLS service client actually uses, and it minted
@@ -2110,17 +2267,18 @@ func (s *Server) handleClientCredentialsGrant(w http.ResponseWriter, r *http.Req
 	// DPoP key". bearerOrDPoP three functions above already spelled out the
 	// consequence; this path simply never called it.
 	ccJKT := dpopThumbprintFrom(r.Context())
+	scopeStr := joinScopes(scopes)
 
 	at, err := issueAccessToken(hookCtx, s.db, c, tokens.NewSigner(key), tokens.AccessTokenClaims{
 		Issuer:   s.issuerFor(c),
 		Subject:  c.ClientID,
 		Audience: audience,
-		Expiry:   now.Add(c.AccessTokenTTL()).Unix(),
-		IssuedAt: now.Unix(),
+		Expiry:   accessExp.Unix(),
+		IssuedAt: issuedAt.Unix(),
 		JTI:      jti,
 		Cnf:      bindingFor(ccJKT, certThumb),
 		ClientID: c.ClientID,
-		Scope:    joinScopes(scopes),
+		Scope:    scopeStr,
 		// No SessionID: nothing to tie this to, and inventing one would make
 		// logout appear to cover a token it cannot.
 	})
@@ -2130,12 +2288,22 @@ func (s *Server) handleClientCredentialsGrant(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	writeTokenResponse(w, &tokenResponse{
+	resp := &tokenResponse{
 		AccessToken: at,
 		TokenType:   bearerOrDPoP(ccJKT),
-		ExpiresIn:   int(c.AccessTokenTTL().Seconds()),
-		Scope:       joinScopes(scopes),
-	})
+		ExpiresIn:   int(accessExp.Unix() - issuedAt.Unix()),
+		Scope:       scopeStr,
+		jti:         jti,
+		issuedAt:    issuedAt,
+		expiresAt:   accessExp,
+	}
+	if !s.finalizeTokenLifetime(resp) {
+		s.log.ErrorContext(r.Context(), "client_credentials token expired before response delivery",
+			"correlation_id", correlationID(r.Context()))
+		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+		return
+	}
+	writeTokenResponse(w, resp)
 }
 
 // handleRefreshGrant rotates a refresh token.
@@ -2460,7 +2628,23 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 		}
 		resp.RefreshToken = successor
 	}
+	if _, ok := s.remainingTokenLifetime(resp); !ok {
+		s.log.ErrorContext(ctx, "refreshed access token has less than one second remaining before transaction commit",
+			"correlation_id", correlationID(ctx))
+		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+		return
+	}
 	if err := tx.Commit(ctx); err != nil {
+		s.log.ErrorContext(ctx, "committing refresh token grant", "err", err,
+			"correlation_id", correlationID(ctx))
+		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+		return
+	}
+	// If the transaction commit itself stalled past the minimum remaining
+	// lifetime, the committed rotation cannot be rolled back; fail closed.
+	if !s.finalizeTokenLifetime(resp) {
+		s.log.ErrorContext(ctx, "refreshed access token expired during or after transaction commit; failing closed without issuing tokens",
+			"correlation_id", correlationID(ctx))
 		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
 		return
 	}

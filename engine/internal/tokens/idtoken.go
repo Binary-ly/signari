@@ -322,6 +322,14 @@ func (s *Signer) SignIDToken(c IDTokenClaims) (string, error) {
 	if c.Expiry == 0 || c.IssuedAt == 0 {
 		return "", fmt.Errorf("exp and iat are required")
 	}
+	bp := getJSONBuf()
+	if payload, ok := appendIDTokenClaimsJSON((*bp)[:0], c); ok {
+		*bp = payload
+		tok, err := s.sign(payload, TypIDToken)
+		putJSONBuf(bp)
+		return tok, err
+	}
+	putJSONBuf(bp)
 	payload, err := json.Marshal(c)
 	if err != nil {
 		return "", err
@@ -343,6 +351,28 @@ func (s *Signer) SignRaw(payload []byte, typ string) (string, error) {
 }
 
 func (s *Signer) SignJSON(payload any, typ string) (string, error) {
+	switch c := payload.(type) {
+	case AccessTokenClaims:
+		bp := getJSONBuf()
+		if raw, ok := appendAccessTokenClaimsJSON((*bp)[:0], c); ok {
+			*bp = raw
+			tok, err := s.sign(raw, typ)
+			putJSONBuf(bp)
+			return tok, err
+		}
+		putJSONBuf(bp)
+	case *AccessTokenClaims:
+		if c != nil {
+			bp := getJSONBuf()
+			if raw, ok := appendAccessTokenClaimsJSON((*bp)[:0], *c); ok {
+				*bp = raw
+				tok, err := s.sign(raw, typ)
+				putJSONBuf(bp)
+				return tok, err
+			}
+			putJSONBuf(bp)
+		}
+	}
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return "", err

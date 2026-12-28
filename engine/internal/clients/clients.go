@@ -321,6 +321,183 @@ func LookupWithTwoRates(ctx context.Context, q Querier, clientID, key1 string, w
 	return c, count1, count2, nil
 }
 
+// LookupClientCredentialsWithTwoRates is LookupWithTwoRates narrowed to the
+// columns and single-table joins needed by the client_credentials grant (omitting
+// redirect URIs, access policies, claim mappers, and encryption/browser columns)
+// while keeping the read strictly read-only and decoupled from the org token
+// budget write lock in core.rate_limits.
+func LookupClientCredentialsWithTwoRates(ctx context.Context, q Querier, clientID,
+	key1 string, win1Sec float64, key2 string, win2Sec float64) (*Client, int, int, error) {
+	c := &Client{ClientID: clientID}
+	var (
+		secret, alias                          *string
+		tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail *string
+		count1, count2                         int
+	)
+	err := q.QueryRow(ctx, lookupClientCredentialsWithTwoRatesStatement,
+		clientID, key1, win1Sec, key2, win2Sec).Scan(
+		&c.OrgID, &c.Type, &secret, &c.Enabled,
+		&c.GrantTypes, &c.Scopes, &c.IDTokenAlg, &c.AccessAlg,
+		&c.AccessFormat, &c.SecurityProfile, &alias,
+		&tlsDN, &tlsDNS, &tlsURI, &tlsIP, &tlsEmail,
+		&c.TLSThumbprint, &c.TLSBoundTokens,
+		&c.TokenEndpointAuthMethod, &c.DPoPBoundAccessTokens,
+		&c.AccessTTL, &c.FederationExpiry, &c.AdminAPI,
+		&c.OrgSuspended, &c.InstanceID, &c.TokenBudget, &c.HasTokenHook,
+		&count1, &count2,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, 0, 0, ErrNotFound
+	}
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("looking up client %q: %w", clientID, err)
+	}
+	assignOptionalClientStrings(c, secret, alias, tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail)
+	return c, count1, count2, nil
+}
+
+// LookupAuthorizationCodeWithTwoRates is LookupWithTwoRates narrowed to the
+// columns and joins needed by the authorization_code grant at /oauth2/token
+// (omitting redirect URIs, access policies, client_access hooks, and
+// browser/userinfo/introspection metadata). Callers conservatively fall back to
+// full LookupWithTwoRates for FAPI 2.0, OpenID Federation, and any non-secret
+// extension authentication method.
+func LookupAuthorizationCodeWithTwoRates(ctx context.Context, q Querier, clientID,
+	key1 string, win1Sec float64, key2 string, win2Sec float64) (*Client, int, int, error) {
+	c := &Client{ClientID: clientID}
+	var (
+		secret, alias                          *string
+		tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail *string
+		count1, count2                         int
+	)
+	err := q.QueryRow(ctx, lookupAuthorizationCodeWithTwoRatesStatement,
+		clientID, key1, win1Sec, key2, win2Sec).Scan(
+		&c.OrgID, &c.Type, &secret, &c.Enabled,
+		&c.GrantTypes, &c.RequirePKCE,
+		&c.IDTokenAlg, &c.AccessAlg, &c.RolesClaim,
+		&c.AccessFormat, &c.SubjectType, &c.Sector,
+		&c.SecurityProfile, &c.RefreshTTL, &alias,
+		&tlsDN, &tlsDNS, &tlsURI, &tlsIP, &tlsEmail,
+		&c.TLSThumbprint, &c.TLSBoundTokens,
+		&c.TokenEndpointAuthMethod, &c.DPoPBoundAccessTokens,
+		&c.AccessTTL,
+		&c.IDTokenEncryption.Alg, &c.IDTokenEncryption.Enc, &c.EncryptionKeys,
+		&c.FederationExpiry, &c.AdminAPI, &c.ScopeClaimsOutOfIDToken,
+		&c.OrgSuspended, &c.InstanceID, &c.TokenBudget,
+		&c.HasClaimMappers, &c.HasTokenHook,
+		&count1, &count2,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, 0, 0, ErrNotFound
+	}
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("looking up client %q: %w", clientID, err)
+	}
+	assignOptionalClientStrings(c, secret, alias, tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail)
+	return c, count1, count2, nil
+}
+
+func assignOptionalClientStrings(c *Client, secret, alias, tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail *string) {
+	if secret != nil {
+		c.SecretHash = *secret
+	}
+	if alias != nil {
+		c.IssuerAlias = *alias
+	}
+	if tlsDN != nil {
+		c.TLSSubjectDN = *tlsDN
+	}
+	if tlsDNS != nil {
+		c.TLSSANDNS = *tlsDNS
+	}
+	if tlsURI != nil {
+		c.TLSSANURI = *tlsURI
+	}
+	if tlsIP != nil {
+		c.TLSSANIP = *tlsIP
+	}
+	if tlsEmail != nil {
+		c.TLSSANEmail = *tlsEmail
+	}
+}
+
+const lookupClientCredentialsWithTwoRatesStatement = `
+		SELECT c.org_id::text,
+		       c.client_type,
+		       c.client_secret_hash,
+		       c.enabled,
+		       c.grant_types,
+		       c.scopes,
+		       c.id_token_signed_alg,
+		       COALESCE(c.access_token_signed_alg, ''),
+		       c.access_token_format,
+		       c.security_profile,
+		       CASE WHEN c.issuer_alias IS NOT NULL THEN
+		         (SELECT a.issuer FROM core.instance_issuer_aliases a
+		           WHERE a.issuer = c.issuer_alias
+		             AND (a.retire_after IS NULL OR a.retire_after > now()))
+		       END,
+		       c.tls_subject_dn, c.tls_san_dns, c.tls_san_uri, c.tls_san_ip, c.tls_san_email,
+		       c.tls_thumbprint, c.tls_bound_tokens,
+		       c.token_endpoint_auth_method, c.dpop_bound_access_tokens,
+		       c.access_token_ttl_s, c.federation_expires_at, c.admin_api,
+		       NOT COALESCE(o.status = 'active', false),
+		       COALESCE(o.instance_id::text, ''),
+		       o.token_budget_per_minute,
+		       EXISTS (SELECT 1 FROM core.providers p WHERE p.org_id = c.org_id AND p.hook = 'token_issue'),
+		       COALESCE((SELECT r.count FROM core.rate_limits r
+		                  WHERE r.bucket_key = $2
+		                    AND r.window_start = to_timestamp(floor(extract(epoch FROM now()) / $3) * $3)), 0),
+		       COALESCE((SELECT r.count FROM core.rate_limits r
+		                  WHERE r.bucket_key = $4
+		                    AND r.window_start = to_timestamp(floor(extract(epoch FROM now()) / $5) * $5)), 0)
+		  FROM core.clients c
+		  LEFT JOIN core.organizations o ON o.id = c.org_id
+		 WHERE c.client_id = $1`
+
+const lookupAuthorizationCodeWithTwoRatesStatement = `
+		SELECT c.org_id::text,
+		       c.client_type,
+		       c.client_secret_hash,
+		       c.enabled,
+		       c.grant_types,
+		       c.require_pkce,
+		       c.id_token_signed_alg,
+		       COALESCE(c.access_token_signed_alg, ''),
+		       COALESCE(c.roles_claim, ''),
+		       c.access_token_format,
+		       c.subject_type,
+		       c.sector,
+		       c.security_profile,
+		       c.refresh_token_ttl_s,
+		       CASE WHEN c.issuer_alias IS NOT NULL THEN
+		         (SELECT a.issuer FROM core.instance_issuer_aliases a
+		           WHERE a.issuer = c.issuer_alias
+		             AND (a.retire_after IS NULL OR a.retire_after > now()))
+		       END,
+		       c.tls_subject_dn, c.tls_san_dns, c.tls_san_uri, c.tls_san_ip, c.tls_san_email,
+		       c.tls_thumbprint, c.tls_bound_tokens,
+		       c.token_endpoint_auth_method, c.dpop_bound_access_tokens,
+		       c.access_token_ttl_s,
+		       COALESCE(c.id_token_encrypted_response_alg, ''),
+		       COALESCE(c.id_token_encrypted_response_enc, ''),
+		       COALESCE(CASE WHEN c.id_token_encrypted_response_alg IS NOT NULL THEN c.jwks::text END, ''),
+		       c.federation_expires_at, c.admin_api, NOT c.scope_claims_in_id_token,
+		       NOT COALESCE(o.status = 'active', false),
+		       COALESCE(o.instance_id::text, ''),
+		       o.token_budget_per_minute,
+		       EXISTS (SELECT 1 FROM core.claim_mappers m WHERE m.org_id = c.org_id),
+		       EXISTS (SELECT 1 FROM core.providers p WHERE p.org_id = c.org_id AND p.hook = 'token_issue'),
+		       COALESCE((SELECT r.count FROM core.rate_limits r
+		                  WHERE r.bucket_key = $2
+		                    AND r.window_start = to_timestamp(floor(extract(epoch FROM now()) / $3) * $3)), 0),
+		       COALESCE((SELECT r.count FROM core.rate_limits r
+		                  WHERE r.bucket_key = $4
+		                    AND r.window_start = to_timestamp(floor(extract(epoch FROM now()) / $5) * $5)), 0)
+		  FROM core.clients c
+		  LEFT JOIN core.organizations o ON o.id = c.org_id
+		 WHERE c.client_id = $1`
+
 // lookupSelectColumns are the columns Lookup scans, kept with the leading
 // SELECT org_id::text, display_name, client_type prefix.
 const lookupSelectColumns = `

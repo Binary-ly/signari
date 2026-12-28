@@ -115,7 +115,7 @@ func HasScope(scope, want string) bool {
 		// should get "no", not "yes".
 		return false
 	}
-	for _, s := range strings.Fields(scope) {
+	for s := range strings.FieldsSeq(scope) {
 		if s == want {
 			return true
 		}
@@ -283,13 +283,17 @@ func VerifyTypedJSON(set *keys.Set, issuers []string, raw, wantTyp string, into 
 	return fmt.Errorf("%w: wrong issuer", ErrInvalidToken)
 }
 
+var permittedVerifyAlgs = []jose.SignatureAlgorithm{
+	jose.RS256, jose.RS384, jose.RS512,
+	jose.PS256, jose.PS384, jose.PS512,
+	jose.ES256, jose.ES384, jose.ES512,
+	jose.EdDSA,
+}
+
 // verifiedPayload does the signature and header checks common to every token we
 // verify, and returns the raw payload.
 func verifiedPayload(set *keys.Set, raw, wantTyp string) ([]byte, error) {
-	permitted := []jose.SignatureAlgorithm{jose.RS256, jose.RS384, jose.RS512, jose.PS256, jose.PS384, jose.PS512,
-		jose.ES256, jose.ES384, jose.ES512, jose.EdDSA}
-
-	tok, err := jose.ParseSignedCompact(raw, permitted)
+	tok, err := jose.ParseSignedCompact(raw, permittedVerifyAlgs)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidToken, err)
 	}

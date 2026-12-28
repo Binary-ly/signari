@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- When token issuance takes a second or longer, `expires_in` now reports the
+  whole seconds left on the access token. The engine withholds the token if
+  less than a second remains or the database fails to commit the exchange.
+- The token endpoint reads fewer client settings for common requests.
+  Token and UserInfo responses also use a faster JSON writer for common claims.
 - Sign-in and token requests now group related database reads. The engine keeps
   the authorization code available for a retry if token signing fails.
   Public keys and discovery documents refresh when their source changes.

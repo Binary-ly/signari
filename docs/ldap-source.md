@@ -19,14 +19,19 @@ dry run and safety limits as every [directory sync](directory-sync.md).
 
 ## Add a source and test it
 
-These commands add an Active Directory source, check that Signari can read it,
-and preview the changes:
+Save the directory reader's password in a private file on the machine
+where you run Signari. Use mode `0400` or `0600`. The file holds one
+nonempty line of at most 64 KiB, including any final newline. Signari
+keeps spaces in the password and removes the final line ending.
+
+These commands add an Active Directory source, check that Signari can read it
+and preview the changes.
 
 ```sh
 signari dir add -org '<uuid>' -kind ldap -slug corp \
   -ldap-url ldaps://dc01.corp.example:636 \
   -ldap-bind-dn "cn=signari,ou=service,dc=corp,dc=example" \
-  -ldap-password "$BIND_PW" \
+  -ldap-password-file /etc/signari/corp-password \
   -ldap-base-dn "ou=people,dc=corp,dc=example" \
   -ldap-flavour ad \
   -ldap-ca /etc/signari/corp-ca.pem
@@ -53,7 +58,10 @@ a name and a password. A "DN", or distinguished name, is an entry's full name in
 the directory. `-ldap-flavour ad` says the directory is Active Directory, and
 `-ldap-ca` holds the certificate authority (CA) roots that verify the directory
 server. Keep credentials out of the URL. Give the bind name and password
-in their own options.
+in their own options. Use only one of `-ldap-password-file` and
+`-ldap-password`. The file keeps the password out of the process list.
+Signari reads the file when you register the source and stores the
+password encrypted. Editing the file later does not rotate the password.
 
 Without `-ldap-bind-dn`, Signari binds anonymously, and reads only what the
 directory shows to anyone. A bind DN with an empty password is refused. On most
@@ -64,6 +72,39 @@ Through the Admin API, an LDAP source is registered only by a deployment-wide
 token. The engine dials its URL from inside the deployment's network. So
 choosing the URL is choosing where the engine connects, and that is not a
 setting for one organisation's administrator. See [the Admin API](admin-api.md).
+
+## Import a team from FreeIPA
+
+Use a [FreeIPA system account](https://www.freeipa.org/page/HowTo/LDAP.html#system-accounts)
+that can read the people and groups you need. Save its password as
+described above. Copy the FreeIPA CA certificate to the Signari machine.
+
+This example imports people whose login starts with `staff`. Change the
+host, domain, account and prefix to match your directory. Replace
+`<uuid>` with your Signari organisation's ID.
+
+```sh
+signari dir add -org '<uuid>' -kind ldap -slug staff \
+  -ldap-url ldaps://ipa.example.test \
+  -ldap-bind-dn 'uid=signari-sync,cn=sysaccounts,cn=etc,dc=example,dc=test' \
+  -ldap-password-file /etc/signari/ipa-password \
+  -ldap-base-dn 'cn=users,cn=accounts,dc=example,dc=test' \
+  -ldap-flavour freeipa -ldap-ca /etc/signari/ipa-ca.crt \
+  -filter '(&(objectClass=posixAccount)(uid=staff*))' -fetch-groups
+signari dir test -org '<uuid>' -slug staff
+signari dir sync -org '<uuid>' -slug staff
+```
+
+The [LDAP filter](https://www.rfc-editor.org/rfc/rfc4515) replaces the
+default filter. Keep the object class in the expression. Include disabled
+people so Signari can read `nsAccountLock`. A person excluded by the
+filter counts as missing. The default missing-person rule leaves their
+account active.
+
+Check the number of people in the preview. To grant access through a
+group, [map the group's full DN](directory-sync.md#groups) before you
+enable writes. A person can then leave the group and stay in scope for
+the next sync.
 
 ## Several servers, and asking one before trusting it
 

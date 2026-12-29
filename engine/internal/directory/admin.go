@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -110,6 +111,13 @@ func (s *SourceSpec) Validate() error {
 		for _, address := range strings.Fields(s.LDAPURL) {
 			if _, err := ldapEndpoint(address, s.LDAPStartTLS); err != nil {
 				return sourceInvalid{err.Error()}
+			}
+		}
+		// Compile with the same parser as Search. The default filter is
+		// selected by flavour when no custom filter was supplied.
+		if s.Filter != "" {
+			if _, err := ldap.CompileFilter(s.Filter); err != nil {
+				return sourceInvalid{"invalid LDAP filter, expected one parenthesised expression such as (uid=*)"}
 			}
 		}
 		if s.LDAPCAPEM != "" {

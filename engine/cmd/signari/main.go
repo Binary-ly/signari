@@ -668,7 +668,8 @@ func run(args []string) (err error) {
 	srcSkew := fs.Int("skew", 30, "clock tolerance in seconds, at most 300")
 	ldapURL := fs.String("ldap-url", "", "ldap:// or ldaps:// URL of the directory")
 	ldapBindDN := fs.String("ldap-bind-dn", "", "DN to bind as when reading")
-	ldapPassword := fs.String("ldap-password", "", "password for the bind DN")
+	ldapPassword := fs.String("ldap-password", "", "password for the bind DN (prefer -ldap-password-file)")
+	ldapPasswordFile := fs.String("ldap-password-file", "", "private file holding the LDAP bind password on one line")
 	ldapBaseDN := fs.String("ldap-base-dn", "", "base DN to search under")
 	ldapFlavour := fs.String("ldap-flavour", "openldap", "openldap, ad or freeipa")
 	ldapStartTLS := fs.Bool("ldap-start-tls", true, "upgrade a plaintext connection with StartTLS")
@@ -683,7 +684,7 @@ func run(args []string) (err error) {
 	dirDomain := fs.String("domain", "", "Google Workspace domain; `import shadow`: the domain each account's address is made with")
 	dirImpersonate := fs.String("impersonate", "", "administrator the service account acts as")
 	dirTenant := fs.String("tenant", "", "Entra tenant id (read from the credential file)")
-	dirFilter := fs.String("filter", "", "user filter: Google query or Entra OData")
+	dirFilter := fs.String("filter", "", "user filter: LDAP search filter, Google query or Entra OData")
 	outFile := fs.String("out", "", "write to this file instead of stdout")
 	echPublicName := fs.String("public-name", "",
 		"`ech new`: the DNS name sent in the clear in place of the one asked for; the server needs a certificate for it")
@@ -1826,9 +1827,31 @@ func run(args []string) (err error) {
 	case "import pskc":
 		return importPSKC(ctx, conn, *orgID, *file, *pskcKeyFile, *pskcAssignments, !*apply)
 	case "dir add":
+		var fileGiven, passwordGiven bool
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "ldap-password-file":
+				fileGiven = true
+			case "ldap-password":
+				passwordGiven = true
+			}
+		})
+		bindPassword := *ldapPassword
+		if fileGiven {
+			if passwordGiven {
+				return usageError{errors.New("choose either -ldap-password-file or -ldap-password")}
+			}
+			if *kind != "ldap" || strings.TrimSpace(*ldapBindDN) == "" {
+				return usageError{errors.New("-ldap-password-file requires -kind ldap and -ldap-bind-dn")}
+			}
+			bindPassword, err = readLDAPPassword(*ldapPasswordFile)
+			if err != nil {
+				return err
+			}
+		}
 		return dirAdd(ctx, conn, *orgID, *kind, *slug, *name, *file, *dirDomain,
 			*dirImpersonate, *dirTenant, *dirFilter, *ldapURL, *ldapBindDN,
-			*ldapPassword, *ldapBaseDN, *ldapFlavour, *ldapCA, *ldapStartTLS, *fetchGroups, *groupAttribute)
+			bindPassword, *ldapBaseDN, *ldapFlavour, *ldapCA, *ldapStartTLS, *fetchGroups, *groupAttribute)
 	case "dir sync":
 		return dirSync(ctx, conn, *orgID, *slug, *apply)
 	case "dir test":

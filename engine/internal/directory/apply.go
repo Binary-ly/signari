@@ -125,11 +125,11 @@ func applyWithRelated(ctx context.Context, db *pgxpool.Pool, sourceID, orgID str
 	if err := applyDeactivations(ctx, tx, kinds["deactivate"]); err != nil {
 		return err
 	}
-	if err := applyReactivations(ctx, tx, kinds["reactivate"]); err != nil {
-		return err
-	}
 	skippedUpdates, err := applyUpdates(ctx, tx, orgID, sourceID, kinds["update"])
 	if err != nil {
+		return err
+	}
+	if err := applyReactivations(ctx, tx, orgID, sourceID, kinds["reactivate"]); err != nil {
 		return err
 	}
 
@@ -365,17 +365,22 @@ func applyDeactivations(ctx context.Context, tx pgx.Tx, actions []Action) error 
 	return nil
 }
 
-func applyReactivations(ctx context.Context, tx pgx.Tx, actions []Action) error {
+// A privileged person's address change can be skipped. Do not restore
+// access under the old address or if the directory link has changed.
+func applyReactivations(ctx context.Context, tx pgx.Tx, orgID, sourceID string, actions []Action) error {
 	if len(actions) == 0 {
 		return nil
 	}
-	ids := make([]string, len(actions))
+	ids, remoteIDs, addresses := make([]string, len(actions)), make([]string, len(actions)), make([]string, len(actions))
 	for i, a := range actions {
-		ids[i] = a.UserID
+		ids[i], remoteIDs[i], addresses[i] = a.UserID, a.RemoteID, a.Email
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE core.users SET status = 'active', updated_at = now()
-		WHERE id = ANY($1::uuid[])`, ids); err != nil {
+		UPDATE core.users u SET status = 'active', updated_at = now()
+		  FROM unnest($1::uuid[], $2::text[], $3::text[]) AS t(id, remote_id, email)
+		  JOIN core.directory_links l ON l.user_id = t.id AND l.remote_id = t.remote_id
+		 WHERE u.id = t.id AND u.org_id = $4::uuid AND l.source_id = $5::uuid
+		   AND u.email_fold = lower(t.email)`, ids, remoteIDs, addresses, orgID, sourceID); err != nil {
 		return fmt.Errorf("reactivating %d people: %w", len(ids), err)
 	}
 	return nil
@@ -401,9 +406,10 @@ func applyUpdates(ctx context.Context, tx pgx.Tx, orgID, sourceID string, action
 		ids[i], remoteIDs[i], addresses[i], names[i] = a.UserID, a.RemoteID, a.Email, a.Name
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE core.users u SET email = t.email, updated_at = now()
+		UPDATE core.users u SET email = t.email, updated_at = now(),
+		       email_verified_at = CASE WHEN u.email_fold = lower(t.email) THEN u.email_verified_at END
 		  FROM unnest($1::uuid[], $2::text[]) AS t(id, email)
-		 WHERE u.id = t.id`, ids, addresses); err != nil {
+		 WHERE u.id = t.id AND u.org_id = $3::uuid`, ids, addresses, orgID); err != nil {
 		return 0, fmt.Errorf("updating %d people: %w", len(ids), err)
 	}
 	if _, err := tx.Exec(ctx, `

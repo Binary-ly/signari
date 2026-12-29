@@ -313,4 +313,74 @@ func TestApplyNeverAdoptsOrReaddressesAPrivilegedPerson(t *testing.T) {
 	if n := count(`SELECT count(*) FROM core.users WHERE id = $1::uuid AND status = 'deactivated'`, plainID); n != 1 {
 		t.Fatal("an administrator removed upstream was not deactivated")
 	}
+	sync([]RemoteUser{{ID: "g-plain", Email: "moved-" + suffix + "@elsewhere.test", Name: "Plain"}})
+	if n := count(`SELECT count(*) FROM core.users WHERE id = $1::uuid AND email = $2 AND status = 'deactivated'`,
+		plainID, plainEmail); n != 1 {
+		t.Fatal("a skipped privileged address change must not reactivate the old address")
+	}
+}
+
+func TestReactivationWithANewAddress(t *testing.T) {
+	pool := testDB(t)
+	ctx := t.Context()
+	org, source := fixture(t, pool)
+	person := RemoteUser{ID: "one", Email: "first@example.test", Name: "One"}
+	other := RemoteUser{ID: "two", Email: "second@example.test", Name: "Two"}
+	plan := func() *Plan {
+		t.Helper()
+		local, err := LoadLocal(ctx, pool, source, org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return BuildPlan([]RemoteUser{person, other}, local, "report", 100)
+	}
+	sync := func() {
+		t.Helper()
+		if err := Apply(ctx, pool, source, org, plan()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync()
+	var id string
+	if err := pool.QueryRow(ctx, `UPDATE core.users SET email_verified_at=now()
+		WHERE email=$1 AND org_id=$2::uuid RETURNING id::text`, person.Email, org).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	check := func(address, status string, verified bool) {
+		t.Helper()
+		var match bool
+		if err := pool.QueryRow(ctx, `SELECT u.email=$1 AND u.status=$2 AND (u.email_verified_at IS NOT NULL)=$3
+			AND l.remote_email=$1 AND l.remote_id='one' FROM core.users u JOIN core.directory_links l ON l.user_id=u.id
+			WHERE u.id=$4::uuid AND l.source_id=$5::uuid`, address, status, verified, id, source).Scan(&match); err != nil || !match {
+			t.Fatalf("unexpected identity, link or verification for %s, %s, verified=%t: %v", address, status, verified, err)
+		}
+	}
+	person.Name = "Updated name"
+	sync()
+	check(person.Email, "active", true)
+	person.Email = "moved@example.test"
+	sync()
+	check(person.Email, "active", false)
+	if _, err := pool.Exec(ctx, `UPDATE core.users SET email_verified_at=now() WHERE id=$1::uuid`, id); err != nil {
+		t.Fatal(err)
+	}
+	person.Suspended = true
+	sync()
+	check(person.Email, "deactivated", true)
+	person.Suspended = false
+	person.Email = other.Email
+	if err := Apply(ctx, pool, source, org, plan()); err == nil {
+		t.Fatal("a conflicting address must stop reactivation")
+	}
+	check("moved@example.test", "deactivated", true)
+	person.Email = "returning@example.test"
+	person.Name = "Returning person"
+	if _, update, _, reactivate := plan().Counts(); update != 1 || reactivate != 1 {
+		t.Fatalf("preview has %d updates and %d reactivations, want one of each", update, reactivate)
+	}
+	sync()
+	check(person.Email, "active", false)
+	if next := plan(); len(next.Actions) != 0 {
+		t.Fatalf("second sync still has work: %s", next.Describe())
+	}
 }

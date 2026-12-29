@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,18 +35,8 @@ func localSecret(configPath string) func(config.SecretRef) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		// Never a file the engine reads its own settings from, the root key's
-		// above all, whatever it is called here: the reference beside a URL
-		// would send it there.
-		for _, kv := range os.Environ() {
-			name, value, _ := strings.Cut(kv, "=")
-			if !strings.HasPrefix(name, "SIGNARI_") || !strings.HasSuffix(name, "_FILE") || value == "" {
-				continue
-			}
-			if setting, err := os.Stat(value); err == nil && os.SameFile(info, setting) {
-				return "", fmt.Errorf("%s is the file %s names, a setting of the engine and never another "+
-					"system's secret", ref.File, name)
-			}
+		if err := checkSecretFile(info, ref.File); err != nil {
+			return "", err
 		}
 		raw, err := os.ReadFile(path) // #nosec G304 -- the operator names the file
 		if err != nil {
@@ -54,6 +45,61 @@ func localSecret(configPath string) func(config.SecretRef) (string, error) {
 		// One trailing newline is how a file of one line ends, not part of it.
 		return strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r"), nil
 	}
+}
+
+func checkSecretFile(info os.FileInfo, path string) error {
+	// Never a file the engine reads its own settings from, the root key's
+	// above all, whatever it is called here: the reference beside a URL
+	// would send it there.
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if !strings.HasPrefix(name, "SIGNARI_") || !strings.HasSuffix(name, "_FILE") || value == "" {
+			continue
+		}
+		if setting, err := os.Stat(value); err == nil && os.SameFile(info, setting) {
+			return fmt.Errorf("%s is the file %s names, a setting of the engine and never another "+
+				"system's secret", path, name)
+		}
+	}
+	return nil
+}
+
+// readLDAPPassword keeps whitespace in passwords. Validate the opened file
+// before reading it. An empty password must never become an anonymous bind.
+func readLDAPPassword(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("-ldap-password-file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("-ldap-password-file must name a regular file")
+	}
+	f, err := os.Open(path) // #nosec G304 -- local CLI input, never an API path
+	if err != nil {
+		return "", fmt.Errorf("-ldap-password-file: %w", err)
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil {
+		return "", fmt.Errorf("-ldap-password-file: %w", err)
+	}
+	perm := opened.Mode().Perm()
+	if !os.SameFile(info, opened) || !opened.Mode().IsRegular() || (perm != 0o400 && perm != 0o600) {
+		return "", fmt.Errorf("-ldap-password-file must be a private file with mode 0400 or 0600")
+	}
+	if err := checkSecretFile(opened, path); err != nil {
+		return "", err
+	}
+	const limit = 64 << 10
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return "", fmt.Errorf("-ldap-password-file: %w", err)
+	}
+	password := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+	if len(raw) > limit || password == "" || strings.ContainsAny(password, "\r\n") {
+		return "", fmt.Errorf("-ldap-password-file must contain one nonempty line in at most 64 KiB")
+	}
+	return password, nil
 }
 
 // racCredentials reads what a connection signs in with from files. A file and

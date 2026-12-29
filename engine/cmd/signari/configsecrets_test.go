@@ -47,3 +47,53 @@ func TestALocalSecretIsReadButNeverFromTheEnginesOwnFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestLDAPPasswordFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bind")
+	checkRefused := func(p string) {
+		t.Helper()
+		v, err := readLDAPPassword(p)
+		if err == nil || v != "" || strings.Contains(err.Error(), "private-value") {
+			t.Error("expected refusal without disclosing the credential")
+		}
+	}
+	checkRefused(dir)
+	checkRefused(path)
+	for _, suffix := range []string{"", "\n", "\r\n"} {
+		if err := os.WriteFile(path, []byte(" private-value "+suffix), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := readLDAPPassword(path); err != nil || got != " private-value " {
+			t.Error("the reader must preserve spaces and remove one line ending")
+		}
+	}
+	for _, invalid := range []string{"", "\n", "private-value\n\n", "private-value\nextra", strings.Repeat("x", 65537)} {
+		if err := os.WriteFile(path, []byte(invalid), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		checkRefused(path)
+	}
+	if err := os.WriteFile(path, []byte("private-value"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []os.FileMode{0o640, 0o604, 0o700} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		checkRefused(path)
+	}
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readLDAPPassword(path); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SIGNARI_ROOT_KEY_FILE", path)
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	checkRefused(path)
+	checkRefused(link)
+}

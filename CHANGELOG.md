@@ -6,6 +6,16 @@ and its entry says how.
 
 ## Unreleased
 
+- **Directory sync.** A returning user with a changed email now gets the
+  new address and access in one transaction. A changed address loses its
+  old verification. If the directory cannot change an administrator's
+  address, that account stays inactive until the addresses agree. Review
+  previously changed addresses separately. This update does not change
+  existing verification records retroactively.
+- **LDAP.** Use `signari dir add -ldap-password-file` to keep the bind
+  password out of command arguments. Signari checks custom LDAP filter
+  syntax when you register a source. See the [FreeIPA guide](docs/ldap-source.md#import-a-team-from-freeipa).
+
 - **Helm upgrade.** Earlier charts passed every key in the engine Secret
   to the serving pod, including any migration and backup credentials.
   The chart now selects keys for each workload. Before upgrading,

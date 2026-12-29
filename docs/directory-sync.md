@@ -132,11 +132,18 @@ without one is skipped, rather than matched by address.
 Each link also keeps the display name the directory last sent, and the next sync
 compares against it. So a second sync of an unchanged directory proposes nothing.
 
+If a person returns with a different email address, the preview shows
+both an update and a reactivation. Signari saves them together. The new
+address needs its own verification. A display name change alone keeps
+the existing verification.
+
 A new remote record whose address matches an existing local account adopts it,
 which links the record to that account instead of creating another. The
 exception is a person who may act as other people through
 [impersonation](impersonation.md). Such a person is never adopted, and a linked
 person who later came to administer is never re-addressed by the directory.
+If the directory reports a new address for that person while the account
+is inactive, the account stays inactive until the addresses agree.
 
 Each skip is recorded as `directory.privileged_skipped`, and the rest of the run
 carries on. Deactivation is never skipped, because a departed administrator must

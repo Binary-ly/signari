@@ -141,6 +141,28 @@ func TestEachURLIsHeldToTheRule(t *testing.T) {
 	}
 }
 
+func TestLDAPFilterRegistration(t *testing.T) {
+	for _, tc := range []struct {
+		filter string
+		valid  bool
+	}{
+		{"", true}, {"(&(objectClass=posixAccount)(uid=lab*))", true},
+		{`(cn=an\2aexample)`, true},
+		{"uid=lab*", false}, {"(uid=lab*)(uid=*)", false}, {"(uid=private-value", false},
+	} {
+		s := SourceSpec{Kind: "ldap", Slug: "example", LDAPURL: "ldaps://ipa.example.test",
+			LDAPBaseDN: "cn=users,cn=accounts,dc=example,dc=test", LDAPFlavour: "freeipa", Filter: tc.filter}
+		err := s.Validate()
+		if tc.valid && err != nil {
+			t.Errorf("filter %q refused: %v", tc.filter, err)
+		}
+		if !tc.valid && (!errors.Is(err, ErrSourceInvalid) || !strings.Contains(err.Error(), "LDAP filter") ||
+			strings.Contains(err.Error(), "private-value")) {
+			t.Errorf("malformed filter should fail without disclosing its value, got %v", err)
+		}
+	}
+}
+
 func TestDirectoryReplicaHostnames(t *testing.T) {
 	for address, want := range map[string]string{
 		"ldaps://one.test:636": "one.test", "ldap://two.test:389": "two.test",

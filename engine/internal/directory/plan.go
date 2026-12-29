@@ -166,10 +166,12 @@ func BuildPlan(remote []RemoteUser, local []LocalUser, onMissing string,
 			// people because too many are being restored would be the opposite of
 			// its purpose.
 			p.Actions = append(p.Actions, Action{
-				Kind: "reactivate", RemoteID: r.ID, Email: l.Email, UserID: l.UserID,
+				Kind: "reactivate", RemoteID: r.ID, Email: r.Email, UserID: l.UserID,
 				Was: "inactive", Now: "active upstream",
 			})
-
+			// An address can change during suspension. Include the change
+			// in this preview and transaction, before restoring access.
+			fallthrough
 		default:
 			if !strings.EqualFold(r.Email, l.Email) || r.Name != l.Name {
 				was := l.Email

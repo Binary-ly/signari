@@ -173,8 +173,9 @@ signari client set-grants -client-id '<id>' \
 | poll again immediately | `slow_down` |
 | **another client presents the code** | `invalid_grant`, nothing consumed |
 | unknown device code | `expired_token` |
-| type the code signed in | confirmation naming **Group Test (grouptest)**, scopes `openid`, `profile` |
-| approve, then poll | tokens issued |
+| enter the code while signed in | Signari shows the application's name and the permissions it requests |
+| refuse, then poll | `access_denied` |
+| approve, then poll after the waiting period | tokens issued |
 | **replay the same device code** | `expired_token`, single use |
 
 In the ID token that is issued:

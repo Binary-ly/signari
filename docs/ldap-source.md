@@ -37,7 +37,7 @@ signari dir sync -slug corp            # preview, writes nothing
 
 Each new source starts in preview mode. The first command below enables
 writes for this source, including any scheduled runs. The second saves
-the changes. On later runs, use just the second command. Omitting
+the changes. On later runs, use the second command alone. Omitting
 `-apply` always gives you a preview.
 
 Check the preview. When the changes match what you expect, apply them:
@@ -178,8 +178,8 @@ ipaUniqueID
 
 The [OpenLDAP test](../engine/cmd/signari/cli_openldap_test.go) uses a
 private CA. It checks both `ldaps://` and `ldap://` with StartTLS.
-For each replica, the hostname or IP address in the URL must match the
-server certificate.
+The certificate for each replica must match the hostname or IP address
+in its URL.
 
 | | |
 |---|---|

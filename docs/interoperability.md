@@ -17,11 +17,18 @@ testing](../deploy/conformance/README.md).
 | [Forward authentication](forward-auth.md#traefik) | Caddy 2.11.9, Traefik 3.8.3 and Envoy 1.40.2 | Browsers received a sign-in redirect and API clients received 401. The next request reflected changes to group disclosure and account status. |
 | [Security Assertion Markup Language (SAML)](saml.md) | Shibboleth SP 3.4.1 | The application accepted an artifact response signed with RSA and SHA-256. A browser reached the protected page. |
 | [SAML sign-out](saml.md) | Shibboleth SP 3.4.1 | Signari read the sign-out address from the application's metadata. Ending the session sent a sign-out request over SOAP. The same browser had to sign in again. |
-| [Lightweight Directory Access Protocol (LDAP)](ldap.md) | OpenLDAP command line client, version unrecorded | With 2,000 people, `ldapsearch` found people by name and number, read group membership and paged through results. Signari refused a write. |
+| [Lightweight Directory Access Protocol (LDAP)](ldap.md#read-more-than-500-entries) | OpenLDAP 2.6.12 | The client read all 2,000 test accounts once each. It found people by username and number and checked group membership. Signari refused a write. |
 | [LDAP directory sync](ldap-source.md#import-a-team-from-freeipa) | FreeIPA 4.13.7 with 389 Directory Server 3.2.3 | Signari kept the same account through a rename and restored a suspended account with a changed address. It refused a sync that would disable two of five people. |
 | [Active Directory sync](ldap-source.md#check-an-active-directory-source) | Samba AD DC 4.22.11 | Signari excluded computers, followed a move and rename, and removed and restored access through a nested group. |
 | [Certificate wifi](eap-tls.md#check-the-result) | hostapd 2.10 and wpa_supplicant 2.10 | The client reached only its assigned network. With no group assignment, access depended on the access point's default network policy. |
 | [System for Cross-domain Identity Management (SCIM)](scim.md) | SCIMMY 1.3.5 | Signari read three linked accounts over two pages. It suspended one account, removed that member and kept the other two. It restored membership after the service enabled the original account. |
+
+The [LDAP client check](../release/evidence/g2.2-ldaps-2026-12-29.md)
+on 29 December 2026 used Signari revision `fd9d85b4` and PostgreSQL 17.10.
+The client verified the Transport Layer Security ([TLS](glossary.md#tls))
+certificate. An unpaged search stopped at 500 entries. A limit of seven held
+across pages of three. After removal from the search group, the account
+could read only its own entry.
 
 The [four-proxy test](../release/evidence/g2.4-forward-auth-2026-12-29.md)
 on 29 December 2026 used Signari revision `5a0d4cee` on Ubuntu 24.04.

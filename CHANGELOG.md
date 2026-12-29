@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **Helm upgrade.** Earlier charts passed every key in the engine Secret
+  to the serving pod, including any migration and backup credentials.
+  The chart now selects keys for each workload. Before upgrading,
+  [list any extra settings](deploy/helm/signari/README.md#check-the-secret-before-upgrading)
+  you need from an existing Secret. Rotate privileged database passwords
+  that the previous pods received once those pods have stopped.
+
 - **Kubernetes operator.** The operator can save one-time credentials with
   the permissions in the shipped manifest. It checks the output Secret
   before applying the file and records any unconfirmed keys. Use the final

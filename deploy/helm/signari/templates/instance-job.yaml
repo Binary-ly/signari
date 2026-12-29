@@ -37,6 +37,5 @@ spec:
           # As the engine connects, with its Secret: the root key seals the
           # instance's first signing keys.
           args: ["instance", "create", "-issuer", {{ .Values.issuer | quote }}]
-          envFrom:
-            - secretRef:
-                name: {{ include "signari.secretName" . }}
+          env:
+            {{- include "signari.engineKeys" (dict "chart" . "serve" false "extra" .Values.secret.instanceKeys) | nindent 12 }}

@@ -133,6 +133,11 @@ disable it and set up a replacement before removing the affected resource.
 - **Undo on delete.** Deleting a resource leaves what its file made, as it is left
   after `signari apply`. To remove things, take them out of the file with `prune`
   on, then delete the resource.
+- **Revoke credentials on delete.** With normal cascading deletion, Kubernetes
+  removes the owned `acme-minted` Secret. The group and SCIM source remain in
+  Signari. Revoke any credentials you no longer need before deleting the
+  resource. Keep a secure copy of any credentials still in use. The operator
+  leaves the token and CA Secrets you supplied alone.
 - **Name secrets by reference.** A file naming one as `{env: …}` or `{file: …}` is
   refused by the Admin API (`secret_reference`), because a reference is read where
   `signari apply` runs, and here that would be the engine. Leave the secret out and
@@ -147,8 +152,11 @@ The [integration test](envtest_test.go) uses a disposable Kubernetes API
 server and etcd. It loads the manifest, runs the controller with its service
 account, and checks the group and issued credentials against Signari over
 HTTPS. It runs in the [configuration job](../interop/config-clients.sh).
-This setup has no scheduler or garbage collector. Use a test cluster to
-check the container rollout and removal of dependent Secrets.
+The [cluster test](../interop/operator-cluster.sh) in the
+[Helm workflow](../.github/workflows/helm.yml) runs the operator in a pod.
+It checks that a new leader keeps the same credential, then stops the
+operator and checks which objects Kubernetes removes. Use a disposable
+cluster for this test. It creates a database and cluster-wide resources.
 
 Run the unit tests and build the operator locally:
 

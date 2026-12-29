@@ -1,12 +1,16 @@
 package docsync
 
 import (
+	"io"
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // helmTemplate renders the chart with these --set values, or skips the test
@@ -173,6 +177,118 @@ func TestTheHelmChartRendersTheConsole(t *testing.T) {
 		}
 		if out, err := helmTemplate(t, sets...); err == nil || !strings.Contains(out, c.want) {
 			t.Errorf("without %s the console rendered (%v); want %q", c.drop, err, c.want)
+		}
+	}
+}
+
+// The production example places several credentials in a single Secret.
+// Compare the keys and their destinations in the rendered pod specs, even
+// when the database was bootstrapped separately and no admin API runs.
+func TestTheHelmChartScopesSecretKeys(t *testing.T) {
+	const common = "SIGNARI_DSN SIGNARI_ROOT_KEY SIGNARI_ROOT_KEY_REF? SIGNARI_ACCEPTED_ROOT_KEY? SIGNARI_ACCEPTED_ROOT_KEY_REF?"
+	for _, external := range []bool{false, true} {
+		var sets []string
+		secret := "t-signari-secrets"
+		want := map[string]string{"migrate": "SIGNARI_DSN", "verify": "SIGNARI_DSN", "instance": common, "engine": common}
+		if external {
+			secret = "settings"
+			sets = []string{
+				"secret.existingSecret=settings", "migrations.superuserDsnSecretKey=BOOTSTRAP_DSN",
+				"adminApi.enabled=true", "tls.certSecretName=test-cert",
+				"secret.extraKeys[0]=SIGNARI_SMTP_PASSWORD", "secret.instanceKeys[0]=SIGNARI_VAULT_TOKEN",
+				"cronJobs[0].name=rotate", "cronJobs[0].schedule=0 3 * * *", "cronJobs[0].args={keys,rotate}",
+				"cronJobs[0].extraKeys[0]=SIGNARI_VAULT_TOKEN",
+				"backup.enabled=true", "backup.dsnSecretKey=DUMP_DSN", "backup.persistence.existingClaim=dumps",
+			}
+			want["migrate"] = "SIGNARI_DSN=BOOTSTRAP_DSN"
+			want["engine"] += " SIGNARI_ADMIN_TOKEN? SIGNARI_SMTP_PASSWORD"
+			want["instance"] += " SIGNARI_VAULT_TOKEN"
+			want["rotate"] = common + " SIGNARI_VAULT_TOKEN"
+			want["backup"] = "BACKUP_DSN=DUMP_DSN SIGNARI_ROOT_KEY SIGNARI_ROOT_KEY_REF?"
+		}
+		out, err := helmTemplate(t, sets...)
+		if err != nil {
+			t.Fatalf("render: %v\n%s", err, out)
+		}
+		if strings.Contains(out, "envFrom:") {
+			t.Fatal("a workload imports the whole Secret")
+		}
+		got := map[string]string{}
+		type Pod struct {
+			Containers []struct {
+				Name string
+				Env  []struct {
+					Name string
+					From struct {
+						Ref struct {
+							Name, Key string
+							Optional  bool
+						} `yaml:"secretKeyRef"`
+					} `yaml:"valueFrom"`
+				}
+			}
+		}
+		type template struct{ Spec Pod }
+		type workload struct{ Template template }
+		dec := yaml.NewDecoder(strings.NewReader(out))
+		for {
+			var obj struct {
+				Spec struct {
+					Pod      `yaml:",inline"`
+					Template template
+					Job      struct{ Spec workload } `yaml:"jobTemplate"`
+				}
+			}
+			if err := dec.Decode(&obj); err == io.EOF {
+				break
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range []Pod{obj.Spec.Pod, obj.Spec.Template.Spec, obj.Spec.Job.Spec.Template.Spec} {
+				for _, c := range p.Containers {
+					var keys []string
+					for _, e := range c.Env {
+						r := e.From.Ref
+						if r.Key == "" {
+							continue
+						}
+						if r.Name != secret {
+							t.Errorf("%s reads %s, want %s", c.Name, r.Name, secret)
+						}
+						key := e.Name
+						if r.Key != e.Name {
+							key += "=" + r.Key
+						}
+						if r.Optional {
+							key += "?"
+						}
+						keys = append(keys, key)
+					}
+					if _, exists := got[c.Name]; exists {
+						t.Fatalf("duplicate workload %s", c.Name)
+					}
+					got[c.Name] = strings.Join(keys, " ")
+				}
+			}
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("external=%t, references %v, want %v", external, got, want)
+		}
+	}
+}
+
+func TestTheHelmChartRejectsAmbiguousSecretKeys(t *testing.T) {
+	for _, sets := range [][]string{
+		{"secret.extraKeys[0]=SIGNARI_SMTP_PASSWORD"},
+		{"secret.existingSecret=settings", "secret.extraKeys[0]=SIGNARI_ROOT_KEY"},
+		{"secret.existingSecret=settings", "secret.instanceKeys[0]=SIGNARI_ADMIN_TOKEN"},
+		{"secret.existingSecret=settings", "secret.extraKeys[0]=BOOTSTRAP_DSN"},
+		{"secret.existingSecret=settings", "secret.extraKeys[0]=SIGNARI_SMTP_PASSWORD", "extraEnv.SIGNARI_SMTP_PASSWORD=value"},
+		{"secret.existingSecret=settings", "secret.extraKeys[0]=SIGNARI_SMTP_PASSWORD", "migrations.superuserDsnSecretKey=SIGNARI_SMTP_PASSWORD"},
+		{"secret.existingSecret=settings", "secret.instanceKeys[0]=SIGNARI_VAULT_TOKEN", "backup.dsnSecretKey=SIGNARI_VAULT_TOKEN"},
+	} {
+		if out, err := helmTemplate(t, sets...); err == nil || !strings.Contains(out, "signari: ") {
+			t.Errorf("expected a chart error for %v, got %v", sets, err)
 		}
 	}
 }

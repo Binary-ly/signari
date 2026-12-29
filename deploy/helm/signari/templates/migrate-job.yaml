@@ -43,18 +43,11 @@ spec:
           # `args`, not `command`: command replaces the image's ENTRYPOINT
           # ["/signari"], so the container looked for a binary named `migrate`
           # and the Job, and with it every install, failed.
-          {{- if .Values.migrations.superuserDsnSecretKey }}
           args: ["migrate", "all"]
           env:
             - name: SIGNARI_DSN
               valueFrom:
                 secretKeyRef:
                   name: {{ include "signari.secretName" . }}
-                  key: {{ .Values.migrations.superuserDsnSecretKey }}
-          {{- else }}
-          args: ["migrate", "all"]
-          envFrom:
-            - secretRef:
-                name: {{ include "signari.secretName" . }}
-          {{- end }}
+                  key: {{ .Values.migrations.superuserDsnSecretKey | default "SIGNARI_DSN" | quote }}
 {{- end }}

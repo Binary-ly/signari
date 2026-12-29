@@ -82,6 +82,41 @@ helm install signari ./deploy/helm/signari \
   --set migrations.superuserDsnSecretKey=BOOTSTRAP_DSN
 ```
 
+## Check the Secret before upgrading
+
+Earlier charts passed every key in the engine Secret to the serving pod.
+If that Secret included a migration or backup password, rotate that
+password after the old pods have stopped. Give each privileged connection
+its own key, separate from `SIGNARI_DSN`.
+
+| Workload | Keys it reads by default |
+|---|---|
+| Migration | The key named by `migrations.superuserDsnSecretKey`, or `SIGNARI_DSN` if you bootstrapped the database yourself |
+| Engine, instance creation and scheduled commands | `SIGNARI_DSN`, `SIGNARI_ROOT_KEY` and the optional key labels and rotation key below |
+| Engine with the Admin API enabled | Also `SIGNARI_ADMIN_TOKEN` if present |
+| Schema check | `SIGNARI_DSN` |
+| Backup | The key named by `backup.dsnSecretKey`, `SIGNARI_ROOT_KEY` and its optional label |
+
+Keep `SIGNARI_ROOT_KEY_REF` if your installation uses a label. During
+[key rotation](../../../docs/configuration.md), the engine also reads
+`SIGNARI_ACCEPTED_ROOT_KEY` and `SIGNARI_ACCEPTED_ROOT_KEY_REF` when present.
+
+**Check any other settings you stored in the Secret.** List the names each
+workload needs before upgrading. For example, if the engine sends email using
+`SIGNARI_SMTP_PASSWORD`, add `extraKeys` under `secret` in your values file.
+
+```yaml
+secret:
+  existingSecret: signari-secrets
+  extraKeys: [SIGNARI_SMTP_PASSWORD]
+```
+
+Use `secret.instanceKeys` for instance creation and `extraKeys` on an
+individual `cronJobs` entry for a
+scheduled command. Each listed name must start with `SIGNARI_` and exist in
+`secret.existingSecret`. Keep the values in the Secret. If a listed key is
+missing, Kubernetes cannot start that container.
+
 ## The image
 
 The chart deploys `ghcr.io/binary-ly/signari` at its `appVersion`, the image the
@@ -198,8 +233,10 @@ test` passed, and that `/readyz`, discovery naming the issuer, the key set and t
 replicas and checks both hooks ran again. A client inside the cluster asks for
 discovery every 50 ms while one pod is deleted, and the job fails if any request
 does. A Prometheus run by the Prometheus operator must find every replica up
-through the chart's ServiceMonitor. Last, it drills a backup and restore. The render
-tests are `TestTheHelmChartCanInstall` and `TestTheHelmChartRendersItsOptions`.
+through the chart's ServiceMonitor. The job also restores a backup and
+installs a second release for the [Kubernetes operator](../../../operator/README.md).
+It checks that the engine can use a selected setting while the migration
+connection stays out of the serving pod.
 
 The console is not in that job, because building its images would double the
 job's time. It was installed on kind by hand in November 2026: its pod came up

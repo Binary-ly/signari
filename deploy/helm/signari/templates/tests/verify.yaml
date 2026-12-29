@@ -25,6 +25,9 @@ spec:
       securityContext:
         {{- toYaml .Values.securityContext | nindent 8 }}
       args: ["verify"]
-      envFrom:
-        - secretRef:
-            name: {{ include "signari.secretName" . }}
+      env:
+        - name: SIGNARI_DSN
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "signari.secretName" . }}
+              key: SIGNARI_DSN

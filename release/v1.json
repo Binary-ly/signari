@@ -106,6 +106,7 @@
         { "kind": "workflow", "workflow": "helm.yml", "job": "kind", "step": "Check operator rollout and Secret cleanup" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync with MIT Kerberos" },
+        { "kind": "document", "path": "release/evidence/g2.4-kerberos-2026-12-29.md", "sha256": "bc513d84a8feeaa120bdd8b0ed9c7b76a3c908e867818e3de43b856c13832b8d" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify network sign-in with the independent EAP client" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "console-go", "step": "Require a second factor in the real console sign-in" }
       ],

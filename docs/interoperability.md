@@ -22,8 +22,14 @@ testing](../deploy/conformance/README.md).
 | [Linux account lookups](ldap.md#look-up-accounts-and-groups-on-linux) | System Security Services Daemon (SSSD) 2.9.4 | Linux found accounts and groups by name and number. Group removal and account suspension took effect after the cache refreshed. |
 | [LDAP directory sync](ldap-source.md#import-a-team-from-freeipa) | FreeIPA 4.13.7 with 389 Directory Server 3.2.3 | Signari kept the same account through a rename and restored a suspended account with a changed address. It refused a sync that would disable two of five people. |
 | [Active Directory sync](ldap-source.md#check-an-active-directory-source) | Samba AD DC 4.22.11 | Signari excluded computers, followed a move and rename, and removed and restored access through a nested group. |
+| [Kerberos directory sync](kerberos.md#directory-sync) | MIT Kerberos 1.22.2 | Signari distinguished an empty list from a refused request. It created two accounts without local passwords and kept both when one person left the directory. |
 | [Certificate wifi](eap-tls.md#check-the-result) | hostapd 2.10 and wpa_supplicant 2.10 | The client reached only its assigned network. With no group assignment, access depended on the access point's default network policy. |
 | [System for Cross-domain Identity Management (SCIM)](scim.md) | SCIMMY 1.3.5 | Signari read three linked accounts over two pages. It suspended one account, removed that member and kept the other two. It restored membership after the service enabled the original account. |
+
+The [Kerberos check](../release/evidence/g2.4-kerberos-2026-12-29.md) on
+29 December 2026 used Signari revision `0cd390dc`. The keytab check
+rejected a shortened hostname and the wrong Kerberos realm. Previewing
+the import created no accounts. Repeating it created no duplicates.
 
 The [SSSD check](../release/evidence/g2.2-sssd-2026-12-29.md) ran three times
 on Ubuntu 24.04 with Signari revision `3979f1db`. An account and an unrelated

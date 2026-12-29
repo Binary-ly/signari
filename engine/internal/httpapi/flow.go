@@ -1902,11 +1902,6 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	if err != nil {
 		return nil, nil, err
 	}
-	atHash, err := tokens.AtHash(alg, at)
-	if err != nil {
-		return nil, nil, err
-	}
-
 	resp := &tokenResponse{
 		AccessToken: at,
 		// "DPoP", not "Bearer", when the token is sender-constrained (RFC 9449
@@ -1927,7 +1922,30 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	if wantOpenID {
 		idClaims.Expiry = issuedAt.Add(tokens.DefaultIDTokenTTL).Unix()
 		idClaims.IssuedAt = issuedAt.Unix()
-		idClaims.AccessTokenHash = atHash
+		var requestID string
+		if c.BackchannelTokenDeliveryMode == oauth.DeliveryPush {
+			requestID, _ = ctx.Value(cibaPushIDKey{}).(string)
+		}
+		if requestID != "" {
+			// CIBA Core §10.3.1. Only push uses the ID token as a detached
+			// signature over a response delivered to the application.
+			idClaims.BackchannelAuthReqID = requestID
+			idClaims.AccessTokenHash, err = tokens.CIBAPushHash(alg, at)
+			if err != nil || idClaims.AccessTokenHash == "" {
+				return nil, nil, errors.New("cannot bind the CIBA push access token")
+			}
+			if containsScope(scopes, "offline_access") {
+				if preIssuedRT == "" {
+					return nil, nil, errors.New("missing refresh token before signing the CIBA push")
+				}
+				idClaims.RefreshTokenHash, err = tokens.CIBAPushHash(alg, preIssuedRT)
+				if err != nil || idClaims.RefreshTokenHash == "" {
+					return nil, nil, errors.New("cannot bind the CIBA push refresh token")
+				}
+			}
+		} else if idClaims.AccessTokenHash, err = tokens.AtHash(alg, at); err != nil {
+			return nil, nil, err
+		}
 
 		// Overlap RecordCodeToken on the standard pgx.Tx with SignIDToken CPU work
 		// once the access token's exact jti and exp are minted. Always drain and

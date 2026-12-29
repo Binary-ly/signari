@@ -200,7 +200,7 @@ There is **no** `signari delete`.
 | `signari client set-hybrid` | Permit hybrid response types |
 | `signari client set-claims-redirects` | User-Managed Access (UMA) 2.0 §3.3.2: where a requesting party may be returned after claims gathering. A separate list from `redirect_uris`, because the specification forbids reusing those. See [UMA 2.0](uma.md) |
 | `signari client set-grants` | Which grant types this client may use (RFC 6749 §5.2) |
-| `signari client set-ciba` | Client-Initiated Backchannel Authentication (CIBA) delivery mode: `poll`, `ping` or `push`. Dynamic registration may only take `poll`: `ping` and `push` have this issuer POST to a URL the client supplies, so an administrator grants those deliberately |
+| `signari client set-ciba` | Choose `poll`, `ping` or `push` for Client-Initiated Backchannel Authentication (CIBA). See [how to set up a callback](ciba.md#set-up-a-callback). Dynamic registration may only take `poll`: `ping` and `push` have this issuer POST to a URL the client supplies, so an administrator grants those deliberately |
 
 ## Verifiable credentials
 

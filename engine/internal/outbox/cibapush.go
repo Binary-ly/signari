@@ -16,7 +16,7 @@ const CIBAPushTopic = store.CIBAPushTopicName
 
 // deliverCIBAPush performs one push callback (CIBA Core 1.0 §10.3).
 //
-// The body is the token response the OP already minted, plus `auth_req_id`, as
+// The body is the token response or refusal, plus `auth_req_id`, as
 // application/json. The bearer credential in the Authorization header is the
 // client's own `client_notification_token`, which authenticates US to THEM --
 // the reverse direction from every other bearer token in this codebase, and the
@@ -86,8 +86,7 @@ func (w *Worker) deliverCIBAPush(ctx context.Context, p store.CIBAPush) error {
 
 // drainCIBAPushes sends the token deliveries that are due.
 //
-// Parked rows are invisible to the claim query, so this drains only requests
-// somebody has approved and whose tokens have been sealed into the row.
+// Only a committed result, including a refusal, is ready for delivery.
 func (w *Worker) drainCIBAPushes(ctx context.Context) (int, error) {
 	return w.drainTopic(ctx, drainSpec{
 		topic:   CIBAPushTopic,

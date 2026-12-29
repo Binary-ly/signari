@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **Backchannel sign-in.** [Push clients](docs/ciba.md#set-up-a-callback)
+  now receive a refusal when the person declines. Successful responses
+  bind the signed ID token to the request and the tokens delivered with
+  it. A failed callback now retries with the original response. Check that
+  your application handles refusals and repeated messages.
+
 - **Provisioning checks.** `scim verify` now checks Google Workspace and
   Microsoft Entra ID alongside SCIM. Missing account status makes the check
   fail. Scripts should also check the exit status of `scim sync`, which

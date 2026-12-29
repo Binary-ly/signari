@@ -128,6 +128,13 @@ func newCIBAFixture(t testing.TB) *cibaFixture {
 	t.Cleanup(func() {
 		c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		// A parked or released callback has no foreign key to the request.
+		// Do not leave it for a later worker to try delivering.
+		if _, err := pool.Exec(c, `DELETE FROM core.outbox o USING core.device_authorizations d
+			WHERE o.topic IN ('ciba_ping','ciba_push') AND o.subject_key = d.id::text
+			  AND d.org_id = $1::uuid AND d.flow = 'ciba'`, f.orgID); err != nil {
+			t.Errorf("cleaning up the test callbacks: %v", err)
+		}
 		_, _ = pool.Exec(c, `DELETE FROM core.device_authorizations WHERE org_id = $1::uuid`, f.orgID)
 		_, _ = pool.Exec(c, `DELETE FROM core.sessions WHERE org_id = $1::uuid`, f.orgID)
 		_, _ = pool.Exec(c, `DELETE FROM core.clients WHERE client_id = ANY($1)`,

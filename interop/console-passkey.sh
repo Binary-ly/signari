@@ -57,6 +57,20 @@ cli client create -org "$org" -client-id device-guide -public -name 'Example TV'
 cli client set-grants -client-id device-guide -grant-types urn:ietf:params:oauth:grant-type:device_code
 cli client set-acr -client-id device-guide -minimum-acr 2
 
+# Two synthetic clients registered exactly as in the backchannel guide.
+# Only the Node receiver needs their secrets.
+for mode in push ping; do
+  app="counter-$mode"
+  made=$("$work/signari" client create -org "$org" -client-id "$app" -name "Counter $mode" -redirect https://localhost:8443/unused)
+  value=$(awk '$1=="client_secret" {print $2}' <<<"$made")
+  test -n "$value"
+  echo "::add-mask::$value"
+  if [[ $mode == push ]]; then push_secret=$value; else ping_secret=$value; fi
+  cli client set-grants -client-id "$app" -grant-types urn:openid:params:grant-type:ciba,refresh_token
+  cli client set-ciba -client-id "$app" -delivery "$mode" -notification-endpoint "https://127.0.0.1:8445/$mode"
+  cli client set-acr -client-id "$app" -minimum-acr 2
+done
+
 # An independent database, root key and browser site for the SAML provider.
 # A second port on localhost alone would share the issuer's browser cookies.
 upstream=https://127.0.0.1:8444
@@ -97,6 +111,7 @@ cli client create -org "$org" -client-id federation-guide -public -name 'Federat
   -redirect http://127.0.0.1:8765/callback
 cli client set-first-party -client-id federation-guide
 env -u SIGNARI_TEST_UPSTREAM_PASSWORD -u SIGNARI_TEST_PASSWORD \
+  SIGNARI_OUTBOUND_ALLOW_PRIVATE=127.0.0.1 SIGNARI_CA_BUNDLE="$PWD/deploy/tls/ca.crt" \
   "$work/signari" serve -addr 127.0.0.1:8443 -admin-addr 127.0.0.1:8090 \
   -tls-cert deploy/tls/engine.crt -tls-key deploy/tls/engine.key >"$work/engine.log" 2>&1 &
 engine_pid=$!
@@ -118,6 +133,7 @@ wait_for http://localhost:8000/up
 # fixture CA for this process only, with HTTPS verification enabled.
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 failed=0
+SIGNARI_TEST_PUSH_SECRET="$push_secret" SIGNARI_TEST_PING_SECRET="$ping_secret" \
 NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt" SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
   env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 140 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"signari.dev/engine/internal/store"
 )
@@ -26,6 +27,9 @@ const CIBAPingTopic = "ciba_ping"
 // direction is worth being careful about: this authenticates US to THEM, which is
 // the reverse of every other bearer token in this codebase.
 func (w *Worker) deliverCIBAPing(ctx context.Context, p store.CIBAPing) error {
+	if !strings.HasPrefix(p.Endpoint, "https://") {
+		return fmt.Errorf("refusing to ping %q without HTTPS", p.ClientID)
+	}
 	body, err := json.Marshal(map[string]string{"auth_req_id": p.AuthReqID})
 	if err != nil {
 		return err

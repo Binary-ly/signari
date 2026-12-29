@@ -3,11 +3,14 @@ package outbox
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"signari.dev/engine/internal/keys"
 	"signari.dev/engine/internal/store"
@@ -41,6 +44,77 @@ func sealedResponse(t *testing.T, root *keys.RootKey, body map[string]any) []byt
 		t.Fatal(err)
 	}
 	return sealed
+}
+
+// Drive the real claim, retry and acknowledgement path over TLS. A temporary
+// receiver failure must not crash the worker or change what the client gets.
+func TestCIBAPushRetriesTheSameSealedResponse(t *testing.T) {
+	ctx := t.Context()
+	w, root := pushWorker(t)
+	w.db = drainTestPool(t)
+	w.batch = 100
+	var mu sync.Mutex
+	var calls []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer fixture" ||
+			r.Header.Get("Content-Type") != "application/json" {
+			t.Error("unexpected push request")
+		}
+		data, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, string(data))
+		if len(calls) == 1 {
+			rw.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		rw.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	w.client = withNoRedirects(srv.Client())
+	id := fmt.Sprintf("retry-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_, _ = w.db.Exec(context.Background(), "DELETE FROM core.outbox WHERE subject_key=$1 AND topic='ciba_push'", id)
+	})
+	if err := store.QueueCIBAPush(ctx, w.db, root, id, "client", srv.URL, "fixture", "request"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := store.ReleaseCIBAPush(ctx, w.db, root, id, map[string]string{"error": "access_denied"}); err != nil || !ok {
+		t.Fatalf("release: %v, %v", ok, err)
+	}
+	drain := func() {
+		t.Helper()
+		if _, err := w.drainCIBAPushes(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain()
+	var delayed, delivered bool
+	var attempts int
+	read := func() {
+		t.Helper()
+		if err := w.db.QueryRow(ctx, `SELECT attempts, next_attempt_at > clock_timestamp(),
+			delivered_at IS NOT NULL FROM core.outbox WHERE topic='ciba_push' AND subject_key=$1`, id).
+			Scan(&attempts, &delayed, &delivered); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	if attempts != 1 || !delayed || delivered {
+		t.Fatalf("failed callback attempts=%d delayed=%v delivered=%v", attempts, delayed, delivered)
+	}
+	if _, err := w.db.Exec(ctx, "UPDATE core.outbox SET next_attempt_at=now() WHERE subject_key=$1 AND topic='ciba_push'", id); err != nil {
+		t.Fatal(err)
+	}
+	drain()
+	drain()
+	read()
+	mu.Lock()
+	defer mu.Unlock()
+	if attempts != 1 || !delivered || len(calls) != 2 || calls[0] != calls[1] ||
+		calls[0] != `{"auth_req_id":"request","error":"access_denied"}` {
+		t.Errorf("expected identical refusal twice followed by acknowledgement, got %d calls", len(calls))
+	}
 }
 
 // The happy path: the sealed token response is opened and delivered, with

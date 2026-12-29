@@ -97,20 +97,20 @@ type Client struct {
 
 	ExchangeRequiresAudienceMatch bool
 
-	// BackchannelTokenDeliveryMode is "poll" or "ping" (CIBA Core 1.0 §7.3).
+	// BackchannelTokenDeliveryMode is "poll", "ping" or "push" (CIBA Core §10).
 	//
 	// Poll has the client ask repeatedly whether the person has approved. Ping
 	// has us call BackchannelClientNotificationEndpoint the moment the result
 	// exists, after which the client collects the token in one request.
 	//
-	// Per client rather than per deployment, because the two modes are a property
+	// Push delivers the result directly to the client. The modes are a property
 	// of what the client can receive: a mobile app with no reachable endpoint
 	// cannot be pinged, and a backend service should not have to poll.
 	BackchannelTokenDeliveryMode string
 
-	// BackchannelClientNotificationEndpoint is where a ping is delivered.
+	// BackchannelClientNotificationEndpoint is where a ping or push is delivered.
 	//
-	// Required for ping and refused for poll, both in the schema and at
+	// Required for ping and push and refused for poll, both in the schema and at
 	// registration. A ping client without one would be accepted and then have
 	// nowhere to deliver to -- the same silent success the logout worker refuses
 	// to mint a token for.

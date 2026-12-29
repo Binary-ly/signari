@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"signari.dev/engine/internal/audit"
-	"signari.dev/engine/internal/clients"
 	"signari.dev/engine/internal/oauth"
 	"signari.dev/engine/internal/store"
 )
@@ -404,20 +403,6 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 	}
 }
 
-// announceDenial tells a waiting CIBA client that the answer was no.
-func (s *Server) announceDenial(ctx context.Context, requestID string) {
-	// §10 notifies on the RESULT, not on approval. A ping client left
-	// polling after a refusal is exactly the wait this mode removes.
-	s.releaseCIBAPing(ctx, requestID)
-	// A denial has no tokens to push. §10.3 defines the push callback as a
-	// token delivery, so the parked row is dropped rather than delivered
-	// empty. A ping client is told about a refusal because it would otherwise
-	// poll forever; a push client is not waiting on anything it can stop.
-	if err := store.DiscardCIBAPush(ctx, s.db, requestID); err != nil {
-		s.log.ErrorContext(ctx, "discarding a denied CIBA push", "err", err, "request_id", requestID)
-	}
-}
-
 // handleDeviceCodeGrant is the token endpoint's device_code branch.
 func (s *Server) handleDeviceCodeGrant(w http.ResponseWriter, r *http.Request, clientID string) {
 	ctx := r.Context()
@@ -559,104 +544,4 @@ func (s *Server) issueDeviceTokens(w http.ResponseWriter, r *http.Request,
 	s.log.InfoContext(ctx, "device grant redeemed", "client_id", d.ClientID, "user_id", d.UserID,
 		"correlation_id", correlationID(ctx))
 	writeJSON(w, http.StatusOK, resp)
-}
-
-// releaseCIBAPing makes a parked ping notification eligible for delivery.
-//
-// Logged and not surfaced: the person approving has finished, and a failure to
-// release is our problem to fix rather than theirs to see. A poll client has
-// nothing parked, so `released` is false for most requests and that is not an
-// error.
-func (s *Server) releaseCIBAPing(ctx context.Context, requestID string) {
-	released, err := store.ReleaseCIBAPing(ctx, s.db, requestID)
-	if err != nil {
-		s.log.ErrorContext(ctx, "releasing a CIBA ping", "err", err, "request_id", requestID)
-		return
-	}
-	if released {
-		s.log.InfoContext(ctx, "CIBA ping released for delivery", "request_id", requestID)
-	}
-}
-
-// releaseCIBAPush mints the tokens a push client is owed and seals them into its
-// parked delivery.
-//
-// # Why the tokens are minted HERE and only once
-//
-// Delivery is retried, and minting per attempt would issue a different token set
-// each time -- so a client that received the third attempt would hold tokens
-// while the first two sets were live, valid, and reachable by nobody. Minting
-// once at the decision and keeping the result is the only version of retry that
-// does not leak working credentials into the void.
-//
-// Nothing is surfaced to the person approving: they have finished, and a failure
-// to mint is ours to fix rather than theirs to read. The row stays parked, which
-// is the safe direction -- a push client that receives nothing retries its
-// authentication request, where a client that received a half-built payload
-// would not.
-func (s *Server) releaseCIBAPush(ctx context.Context, d *store.DeviceAuthorization) {
-	c, err := s.lookupClient(ctx, d.ClientID)
-	if errors.Is(err, clients.ErrDisabled) || errors.Is(err, clients.ErrOrgSuspended) {
-		// Refused since it asked: nothing is pushed, and lookupClient said so.
-		return
-	}
-	if err != nil || c == nil {
-		s.log.ErrorContext(ctx, "looking up a client for a CIBA push", "err", err,
-			"client_id", d.ClientID)
-		return
-	}
-	if c.BackchannelTokenDeliveryMode != oauth.DeliveryPush {
-		// Poll and ping clients have nothing parked on this topic. Not an error:
-		// this is called for every decision.
-		return
-	}
-
-	scopes := splitScopes(d.Scope)
-	if len(scopes) == 0 {
-		scopes = c.Scopes
-	}
-	// No response to write: the client is told nothing by a refusal here, and
-	// the delivery stays parked, as it does when the mint fails.
-	hookReq := store.TokenHookRequest{Subject: d.UserID, ClientID: c.ClientID, Scopes: scopes,
-		Grant: oauth.GrantTypeCIBA, OrgID: d.OrgID}
-	hook, herr := store.ConsultTokenProvider(ctx, s.db, s.root, s.outboundClient, s.log, d.OrgID, hookReq)
-	if herr != nil {
-		s.log.ErrorContext(ctx, "consulting the token provider for a CIBA push", "err", herr, "request_id", d.ID)
-		return
-	}
-	if hook.Vetoed {
-		s.recordVeto(ctx, hookReq, hook.Reason)
-		return
-	}
-	ctx = withHookClaims(ctx, hook.Claims)
-
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		s.log.ErrorContext(ctx, "beginning a CIBA push mint", "err", err, "request_id", d.ID)
-		return
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	resp, _, err := s.mintSet(ctx, tx, c, d.OrgID, d.UserID, d.SID, "", scopes,
-		d.Resource, nil, "")
-	if err != nil {
-		s.log.ErrorContext(ctx, "minting tokens for a CIBA push", "err", err, "request_id", d.ID)
-		return
-	}
-	if err := tx.Commit(ctx); err != nil {
-		s.log.ErrorContext(ctx, "committing a CIBA push mint", "err", err, "request_id", d.ID)
-		return
-	}
-
-	released, err := store.ReleaseCIBAPush(ctx, s.db, s.cfg.Root, d.ID, resp)
-	if err != nil {
-		s.log.ErrorContext(ctx, "releasing a CIBA push", "err", err, "request_id", d.ID)
-		return
-	}
-	if !released {
-		s.log.WarnContext(ctx, "a CIBA push had nothing parked to release", "request_id", d.ID,
-			"client_id", d.ClientID)
-		return
-	}
-	s.log.InfoContext(ctx, "CIBA push released", "client_id", d.ClientID, "request_id", d.ID)
 }

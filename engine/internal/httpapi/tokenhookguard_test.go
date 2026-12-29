@@ -51,8 +51,8 @@ func TestEveryGrantConsultsTheTokenHook(t *testing.T) {
 	}
 
 	// Every mint: a function that calls mintSet asks, or every function that
-	// calls it does. mintTokens is the second kind; issueDeviceTokens and
-	// releaseCIBAPush, which no grant dispatches directly, are the first.
+	// calls it does. mintTokens and sealCIBAResult are the second kind.
+	// issueDeviceTokens consults the hook directly.
 	callers := map[string][]string{}
 	for name, fd := range funcs {
 		for _, callee := range called(fd.Body) {

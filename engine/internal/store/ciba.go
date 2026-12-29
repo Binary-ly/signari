@@ -1,13 +1,17 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"signari.dev/engine/internal/keys"
 )
 
 // Storage for CIBA backchannel authentication requests.
@@ -72,7 +76,7 @@ func ResolveCIBASubject(ctx context.Context, db *pgxpool.Pool, orgID, hint strin
 // resolved them, and only that person's approval can complete it. The
 // ciba_names_its_subject constraint in migration 0088 makes that a property of
 // the schema rather than of this function.
-func CreateBackchannelAuthentication(ctx context.Context, db *pgxpool.Pool,
+func CreateBackchannelAuthentication(ctx context.Context, db rowQuerier,
 	orgID, clientID, userID, scope, bindingMessage string, acr []string,
 	authReqHash []byte, interval int, lifetime time.Duration) (string, error) {
 
@@ -161,7 +165,7 @@ func PendingBackchannelRequest(ctx context.Context, db *pgxpool.Pool, id, userID
 // belonging to somebody else does not match, so it cannot be approved by the
 // wrong person even if the id reached them -- and the same statement checks
 // pending and unexpired, so a decision cannot be revised or arrive late.
-func DecideBackchannel(ctx context.Context, db *pgxpool.Pool, id, userID, sid string,
+func DecideBackchannel(ctx context.Context, db Execer, id, userID, sid string,
 	approve bool) error {
 
 	status := "denied"
@@ -169,10 +173,14 @@ func DecideBackchannel(ctx context.Context, db *pgxpool.Pool, id, userID, sid st
 		status = "approved"
 	}
 	tag, err := db.Exec(ctx, `
+		WITH waiting AS MATERIALIZED (
+			SELECT id, expires_at FROM core.device_authorizations
+			WHERE id = $1::uuid AND user_id = $2::uuid AND flow = 'ciba' AND status = 'pending'
+			FOR UPDATE
+		)
 		UPDATE core.device_authorizations
 		SET status = $4, sid = $3
-		WHERE id = $1::uuid AND user_id = $2::uuid AND flow = 'ciba'
-		  AND status = 'pending' AND expires_at > now()`,
+		WHERE id = (SELECT id FROM waiting WHERE expires_at > clock_timestamp())`,
 		id, userID, sid, status)
 	if err != nil {
 		return err
@@ -180,6 +188,84 @@ func DecideBackchannel(ctx context.Context, db *pgxpool.Pool, id, userID, sid st
 	if tag.RowsAffected() == 0 {
 		// Not theirs, already decided, or expired while the page was open.
 		return ErrDeviceCodeUnknown
+	}
+	return nil
+}
+
+// LockCIBADelivery checks the mode and endpoint captured when the application
+// started this request. A registration change cannot turn a poll into a push
+// or release the response to an endpoint that is no longer registered.
+// Call after locking the request and before signing or releasing anything.
+func LockCIBADelivery(ctx context.Context, tx pgx.Tx, root *keys.RootKey, d *DeviceAuthorization, mode, endpoint string) (string, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT o.topic, o.payload, d.device_code_hash
+		  FROM core.outbox o
+		  JOIN core.device_authorizations d ON d.id::text = o.subject_key
+		 WHERE d.id = $1::uuid AND d.flow = 'ciba' AND d.client_id = $2
+		   AND o.topic IN ('ciba_ping', 'ciba_push') AND o.delivered_at IS NULL
+		   AND o.next_attempt_at = 'infinity'
+		 FOR UPDATE OF o`, d.ID, d.ClientID)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var raw, hash []byte
+	var topic string
+	if rows.Next() {
+		if err := rows.Scan(&topic, &raw, &hash); err != nil {
+			return "", err
+		}
+		if rows.Next() {
+			return "", errors.New("more than one callback parked for a backchannel request")
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if mode == "poll" && topic == "" {
+		return "", nil
+	}
+	// Both topics carry the same sealed credential envelope.
+	var p CIBAPing
+	if topic != "ciba_"+mode || json.Unmarshal(raw, &p) != nil ||
+		p.ClientID != d.ClientID || p.Endpoint != endpoint || endpoint == "" {
+		return "", errors.New("backchannel delivery does not match the application registration")
+	}
+	if err := p.Open(root); err != nil {
+		return "", err
+	}
+	if p.Token == "" || p.AuthReqID == "" || !bytes.Equal(hash, HashToken(p.AuthReqID)) {
+		return "", errors.New("backchannel delivery credentials do not match the request")
+	}
+	return p.AuthReqID, nil
+}
+
+// ConsumeCIBAPush spends the approval in the same transaction as the push.
+// A later switch to poll mode must never yield a second token set. Recheck
+// the session after waiting for locks and doing the signing work.
+func ConsumeCIBAPush(ctx context.Context, tx pgx.Tx, id, endpoint string) error {
+	tag, err := tx.Exec(ctx, `
+		UPDATE core.device_authorizations d SET redeemed_at = clock_timestamp()
+		WHERE d.id = $1::uuid AND d.flow = 'ciba' AND d.status = 'approved'
+		  AND d.redeemed_at IS NULL AND d.expires_at > clock_timestamp()
+		  AND `+OrgInService("d.org_id")+`
+		  AND EXISTS (
+			SELECT 1 FROM core.clients c WHERE c.client_id = d.client_id AND c.org_id = d.org_id
+			  AND c.enabled AND c.client_type = 'confidential' AND c.backchannel_token_delivery_mode = 'push'
+			  AND c.backchannel_client_notification_endpoint = $2
+			  AND 'urn:openid:params:grant-type:ciba' = ANY(c.grant_types)
+			  AND array_remove(string_to_array(d.scope, ' '), '') <@ c.scopes
+		  )
+		  AND EXISTS (
+			SELECT 1 FROM core.sessions s JOIN core.users u ON u.id = s.user_id AND u.org_id = s.org_id
+			WHERE s.sid = d.sid AND s.user_id = d.user_id AND s.org_id = d.org_id
+			  AND s.revoked_at IS NULL AND s.not_after > clock_timestamp() AND u.status = 'active'
+		  )`, id, endpoint)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.New("the request, client or session is no longer eligible for a push")
 	}
 	return nil
 }

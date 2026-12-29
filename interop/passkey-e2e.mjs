@@ -21,7 +21,10 @@ import { join } from "node:path";
 const [BASE, EMAIL, argumentPassword] = process.argv.slice(2);
 const PASSWORD = process.env.SIGNARI_TEST_PASSWORD || argumentPassword;
 const partnerPassword = process.env.SIGNARI_TEST_UPSTREAM_PASSWORD;
-// The test driver fills in the forms. Its Chrome child needs neither secret.
+// The test driver fills in the forms. Its Chrome child needs no secrets.
+const clients = { push: process.env.SIGNARI_TEST_PUSH_SECRET, ping: process.env.SIGNARI_TEST_PING_SECRET };
+delete process.env.SIGNARI_TEST_PUSH_SECRET;
+delete process.env.SIGNARI_TEST_PING_SECRET;
 delete process.env.SIGNARI_TEST_PASSWORD;
 delete process.env.SIGNARI_TEST_UPSTREAM_PASSWORD;
 const CONSOLE = process.env.SIGNARI_TEST_CONSOLE;
@@ -309,6 +312,8 @@ async function main() {
     if (CONSOLE) {
       await consoleAccess(true);
       await device.finishWithPasskey();
+      const { testBackchannel } = await import("./ciba-e2e.mjs");
+      await testBackchannel({ goto, evalJS, check, clients, email: EMAIL });
     }
     await S("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
     if (CONSOLE) {

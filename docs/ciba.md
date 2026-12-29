@@ -9,10 +9,9 @@ person really tried to move £4,000.
 
 Client-Initiated Backchannel Authentication (CIBA, see the
 [glossary](glossary.md#ciba)) handles this. The application asks Signari to
-authenticate somebody who is not in front of it. It then polls until that
-person approves on their own device. Signari implements OpenID Connect
-Client-Initiated Backchannel Authentication Flow, Core 1.0,
-**Final, 1 September 2021**.
+authenticate someone on a different device. The application can check for
+the answer itself or receive a message from Signari. See the
+[OpenID Connect CIBA specification](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html).
 
 An application can use CIBA only once you give it the grant with
 `signari client set-grants`. The grant is off by default.
@@ -48,57 +47,62 @@ An application without it is refused with `unauthorized_client`.
 
 ## All three delivery modes
 
-CIBA §7.3 defines three delivery modes, and
-`backchannel_token_delivery_modes_supported` lists all three:
-`["poll", "ping", "push"]`. The mode is **per application**, set when the
-application is registered.
+Choose one mode for each confidential application. The discovery field
+`backchannel_token_delivery_modes_supported` lists the available modes.
 
-- **`poll`**: the application polls the token endpoint with its `auth_req_id`.
-  This is the default, and the only one that needs nothing from the application's
-  network.
-- **`ping`**: Signari calls an endpoint the application hosts, to say "it is
-  ready". The application then collects at the token endpoint, as it would when
-  polling.
-- **`push`**: Signari delivers the tokens to the application's endpoint directly.
+| Mode | How the application gets the answer |
+|---|---|
+| `poll` (default) | Ask the token endpoint at the interval Signari gives you. |
+| `ping` | Wait for Signari to send the request ID. Then authenticate at the token endpoint to collect the result. |
+| `push` | Receive the tokens or the refusal directly. Calling the token endpoint for this request returns `unauthorized_client`. |
 
-Ping and push mean outbound HTTP from Signari to a URL the application supplied.
-That is a request-forgery surface. It is also a delivery that has to be retried,
-and parked when it fails.
+## Set up a callback
 
-Both go through the same `internal/outbox` machinery as the back-channel messages
-of a [sign-out](logout.md). So they inherit its private-address refusal, its retry
-schedule and its parked-failure queue.
+A callback is an HTTPS address on your application where Signari sends a
+message. For example, to receive results directly, run
+`signari client set-ciba -client-id call-centre -delivery push -notification-endpoint https://app.example.com/ciba`.
+Replace the example address with one your application controls. For a
+notification that carries only the request ID, use `-delivery ping`.
 
-The delivery is parked when the request arrives, and released when the person
-answers on `/account/requests`:
+For both modes, generate a fresh random `client_notification_token` for
+each request and include it when calling `/oauth2/backchannel`. Keep it
+with the returned `auth_req_id` until the request expires. Omit the
+notification token in poll mode.
 
-- Approving makes a ping due. For push, it mints the tokens once, seals them into
-  the parked row and makes it due.
-- Refusing makes a ping due, since §10 notifies on the result, not only on
-  approval. It drops a push, which has no tokens to deliver.
+When a message arrives, follow these steps.
 
-Signari checks `client_notification_token` in both directions. A `poll`
-application that sends one is refused, because it expects a callback that will
-never arrive. A `ping` or `push`
-application that omits one is also refused.
+1. Check the bearer token in the `Authorization` header against the
+   notification token saved for this request ID. Reject a mismatch with
+   HTTP 401. Never log the token.
+2. For a ping, use the request ID to collect the result. For a push, read
+   the result in the message. A refusal carries `access_denied` and the
+   request ID. It contains no tokens.
+3. For a successful push, verify the ID token's signature, issuer,
+   audience and expiry. Match its `urn:openid:params:jwt:claim:auth_req_id`
+   to the request. Check `at_hash` against the access token and, if you
+   receive a refresh token, `urn:openid:params:jwt:claim:rt_hash` against
+   that token. See [the push validation rules](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#push_callback).
+4. Record the result once and reply with HTTP 204. Signari retries a
+   failed delivery with the same result. Acknowledge a valid repeat
+   without carrying out the action twice.
 
-§7.1 makes that token the means by which the notification is authenticated to the
-application. Without it, the callback could be delivered but never proven to have
-come from Signari.
+If the request expires while you wait, start a new one. If Signari cannot
+save the decision and queue the response together, it asks the person to
+try again. Changing the callback address while a request is pending can
+prevent delivery. Start a new request after changing it.
 
-That token is the application's bearer credential: the application accepts it
-from whoever presents it. It is kept in one place only: the parked delivery,
-sealed under the root key together with the `auth_req_id`. The worker opens it at
-the moment it sends.
+The [test application](../interop/ciba-e2e.mjs) shows both modes with
+synthetic accounts. It checks a successful sign-in, a refusal and a
+temporary delivery failure over HTTPS.
 
-Likewise `backchannel_user_code_parameter_supported` is an explicit `false`,
+The discovery field `backchannel_user_code_parameter_supported` is an explicit `false`,
 rather than an omitted field, so an application does not have to guess. The
 endpoint refuses a `user_code`.
 
 ## What it shares with the device flow
 
-A CIBA request is stored in `core.device_authorizations` with `flow = 'ciba'`. It
-is polled by the same `PollDeviceCode` as the [device flow](device-flow.md).
+A CIBA request is stored in `core.device_authorizations` with `flow = 'ciba'`. In
+poll and ping modes, it uses the same `PollDeviceCode` as the [device flow](device-flow.md).
 
 CIBA §11 and RFC 8628 §3.5 specify the same polling discipline in the same words.
 They share the four error codes, `authorization_pending`, `slow_down`,

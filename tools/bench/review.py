@@ -1,0 +1,251 @@
+"""Check public comparison evidence. No source from a provider is executed."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from functools import cache
+import json
+from pathlib import Path
+import re
+import subprocess
+from urllib.parse import quote
+
+from check_visits import PAGE, RESULTS, PASSWORD, FRESH, validate, verify, require
+
+COLUMNS = "ABCDE"
+CITATION = re.compile(
+    r"\[[^\]]+\]\(https://github\.com/([\w.-]+/[\w.-]+)/blob/([a-f0-9]{40})/"
+    r"([\w./@-]+)#L([1-9]\d*)(?:-L([1-9]\d*))?\)", re.ASCII)
+VERSION = re.compile(r"(?:version/)?(v?\d+\.\d+\.\d+)", re.ASCII)
+DISPLAYED = (PASSWORD, FRESH, "discovery_saturation_4w", "jwks_saturation_4w",
+             "cc_saturation_4w", "cc_stress_8w", "cc_stress_12w", "cc_stress_32w")
+
+
+@dataclass(frozen=True)
+class Source:
+    repo: str
+    revision: str
+    path: str
+    first: int
+    last: int
+
+    @classmethod
+    def parse(cls, cell):
+        match = CITATION.fullmatch(cell)
+        require(match, "expected a pinned source citation")
+        repo, revision, path, first, last = match.groups()
+        require(not set(("", ".", "..")).intersection((repo + "/" + path).split("/")),
+                "invalid source path")
+        require(int(first) <= int(last or first), "backwards citation")
+        return cls(repo, revision, path, int(first), int(last or first))
+
+
+def table(page, marker):
+    lines = page.splitlines()
+    start, = (i for i, line in enumerate(lines) if line.startswith(marker))
+    rows = []
+    for line in lines[start:]:
+        if not line.startswith("|"):
+            break
+        rows.append([cell.strip() for cell in line.strip("|").split("|")])
+    return rows[0], rows[2:]
+
+
+def evidence(page):
+    headers, features = table(page, "| Feature |")
+    _, providers = table(page, "| Software | Version |")
+    require(len(providers) == 5 and len(features) >= 17, "incomplete comparison")
+    require(len({row[0] for row in features}) == len(features), "duplicate feature")
+    columns = {}
+    for index, (product, version, _, link) in enumerate(providers, start=1):
+        require(headers[index] == product + " " + version, "provider order changed")
+        source = Source.parse(link)
+        require(VERSION.fullmatch(version) or (index == 1 and version == source.revision[:12]),
+                "invalid measured version")
+        refs = [source]
+        for row in features:
+            require(len(row) == 6, "incomplete feature row")
+            ref = Source.parse(row[index])
+            require((ref.repo, ref.revision) == (source.repo, source.revision),
+                    "feature and discovery revisions differ")
+            refs.append(ref)
+        columns[COLUMNS[index - 1]] = (version, refs)
+    require(len({refs[0].repo for _, refs in columns.values()}) == 5, "duplicate repository")
+    return columns
+
+
+def github(path, raw=False):
+    # Fixed API host. Never run downloaded files or put a token in an argument.
+    media = "application/vnd.github.raw+json" if raw else "application/vnd.github+json"
+    result = subprocess.run(["gh", "api", "--hostname", "github.com", "-H", "Accept: " + media, path],
+                            timeout=40, capture_output=True)
+    if result.returncode:
+        raise RuntimeError("GitHub could not verify a release or file")
+    return result.stdout if raw else json.loads(result.stdout)
+
+
+@cache
+def source_file(repo, revision, path):
+    # The checkout includes the measured commit and might include a local
+    # candidate that hasn't been published. Read committed blobs only.
+    if repo == "Binary-ly/signari":
+        result = subprocess.run(["git", "cat-file", "blob", f"{revision}:{path}"],
+                                cwd=PAGE.parent, timeout=15, capture_output=True)
+        if result.returncode:
+            raise RuntimeError("local citation missing")
+        return result.stdout.splitlines()
+    return github(f"repos/{repo}/contents/{quote(path)}?ref={revision}", raw=True).splitlines()
+
+
+def latest(repo):
+    release = github(f"repos/{repo}/releases/latest")
+    tag = release["tag_name"]
+    version = VERSION.fullmatch(tag)
+    require(version and not release["draft"] and not release["prerelease"], "unexpected release")
+    obj = github(f"repos/{repo}/git/ref/tags/{tag}")["object"]
+    # An annotated tag has its own SHA. Only the underlying commit
+    # identifies the files we compare. Never follow URLs in the response.
+    for _ in range(5):
+        revision = obj["sha"]
+        require(re.fullmatch("[0-9a-f]{40}", revision), "invalid revision")
+        if obj["type"] == "commit":
+            return version[1], revision
+        require(obj["type"] == "tag", "invalid release tag")
+        obj = github(f"repos/{repo}/git/tags/{revision}")["object"]
+    raise ValueError("too many nested release tags")
+
+
+def engine_revision(measured):
+    def rev(spec):
+        return subprocess.check_output(["git", "rev-parse", "--verify", spec],
+                                       cwd=PAGE.parent, text=True).strip()
+    # A docs-only merge should not invalidate the engine just measured.
+    return measured if rev(measured + ":engine") == rev("HEAD:engine") else rev("HEAD")
+
+
+def check_file(group, revision, read):
+    ref = group[0][1]
+    old = read(ref.repo, ref.revision, ref.path)
+    new = read(ref.repo, revision, ref.path)
+    changes = []
+    for row, cite in group:
+        if len(old) < cite.last:
+            changes.append(row + " has an invalid original line range")
+        elif old[cite.first-1:cite.last] != new[cite.first-1:cite.last]:
+            changes.append(row + " source changed or moved")
+    return changes
+
+
+def check_sources(columns, current, read=source_file):
+    findings = []
+    jobs = []
+    for column, (version, refs) in columns.items():
+        if column not in current:
+            continue
+        next_version, revision = current[column]
+        if next_version.lstrip("v") != version.lstrip("v"):
+            findings.append(f"Column {column} changed from {version} to {next_version}. Repeat measurements.")
+        elif revision != refs[0].revision:
+            findings.append(f"Column {column} has a different commit for the same version.")
+        grouped = {}
+        for index, ref in enumerate(refs):
+            name = f"feature {index}" if index else "discovery"
+            grouped.setdefault(ref.path, []).append((f"Column {column}, {name}", ref))
+        jobs.extend((group, revision) for group in grouped.values())
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        futures = [workers.submit(check_file, group, revision, read) for group, revision in jobs]
+        for (group, _), future in zip(jobs, futures):
+            try:
+                findings.extend(future.result())
+            except (RuntimeError, subprocess.TimeoutExpired):
+                findings.extend(name + " source unavailable" for name, _ in group)
+    return findings
+
+
+def leader(pairs, case, group, metric):
+    # The public green highlight requires non-overlapping ranges and
+    # no refusals or errors by the leader. Only compare the same host.
+    sign = 1 if metric == "per_second" else -1
+    for column in group:
+        own = pairs[case, column]
+        if any(row["errors"] or row["shed"] for row in own):
+            continue
+        if min(sign * row[metric] for row in own) > max(
+                sign * row[metric] for other in group if other != column for row in pairs[case, other]):
+            return column
+    return "no clear lead"
+
+
+def changes(before, after):
+    findings = []
+    for case in DISPLAYED:
+        for group in (("AB", "CD") if case in (PASSWORD, FRESH) else (COLUMNS,)):
+            for metric in ("per_second", "p99_ms"):
+                a, b = [leader(pairs, case, group, metric) for pairs in (before, after)]
+                if a != b:
+                    findings.append(f"{case} ({group}) {metric} changed from {a} to {b}.")
+            for column in group:
+                for field in ("errors", "shed"):
+                    a, b = [any(x[field] for x in pairs[case, column]) for pairs in (before, after)]
+                    if a != b:
+                        findings.append(f"{case} ({column}) {field} {'started' if b else 'stopped'}.")
+    return findings
+
+
+def load_rows(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def compare_visits(records, versions, candidate, requested):
+    """Reject data for an older release or a different method before comparing."""
+    return changes(validate(records, versions), validate(candidate, requested))
+
+
+def age_warning(measured, today):
+    days = (today - measured).days
+    require(days >= 0, "measurement date in the future")
+    return [f"The published visits are {days} days old. Repeat both orders."] if days >= 90 else []
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", type=Path, help="new visits from a separate, isolated lab")
+    parser.add_argument("--report", type=Path, required=True)
+    args = parser.parse_args()
+    page = PAGE.read_text(encoding="utf-8")
+    records = load_rows(RESULTS)
+    verify(page, records)
+    columns = evidence(page)
+    today = datetime.now(timezone.utc).date()
+    findings = age_warning(date.fromisoformat(RESULTS.stem), today)
+    current = {}
+    for key, (version, refs) in columns.items():
+        # Compare the measured local build with the actual checked-out source.
+        if key == "A":
+            rev = engine_revision(refs[0].revision)
+            current[key] = (rev[:12], rev)
+            continue
+        try:
+            current[key] = latest(refs[0].repo)
+        except (KeyError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+            findings.append(f"Column {key} latest release could not be verified.")
+    findings.extend(check_sources(columns, current))
+    if args.candidate:
+        require(len(current) == 5, "cannot verify new visits without all five revisions")
+        findings.extend(compare_visits(records, {k: v for k, (v, _) in columns.items()},
+                                        load_rows(args.candidate), {k: v for k, (v, _) in current.items()}))
+        scope = "Compared new lab visits with the published visits."
+    else:
+        scope = "Recomputed the published tables. No fresh lab measurements were supplied."
+    report = ["## Comparison review", "", f"Measured {RESULTS.stem}. Checked {today}.",
+              scope,
+              "Columns A through E follow the published page. Feature numbers start at one.",
+              "Source changes need human review. No verdict has been published.", ""]
+    report.extend("- " + item for item in findings)
+    args.report.write_text("\n".join(report) + "\n", encoding="utf-8")
+    print(f"Checked {len(records)} visits. {len(findings)} items to review.")
+    return 10 if findings else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

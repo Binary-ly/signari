@@ -1,0 +1,72 @@
+# Check citations and measurements on the default branch. The scheduled
+# review must never publish a table or start paid compute.
+name: Comparison review
+on:
+  schedule:
+    - cron: "23 8 2 1,4,7,10 *"
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: quarterly-comparison
+  cancel-in-progress: false
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.check.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Recompute the public tables and check current sources
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/review.md"
+          status=0
+          python3 -B tools/bench/review.py --report "$report" || status=$?
+          case "$status" in
+            0) cat "$report" >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+            10) ;; # A valid report found changes for a maintainer.
+            *) echo "The comparison could not be checked. See the run log." > "$report" ;;
+          esac
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          encoded=$(base64 < "$report" | tr -d '\n')
+          echo "report=$encoded" >> "$GITHUB_OUTPUT"
+          if ((status != 10)); then exit "$status"; fi
+
+  notify:
+    needs: review
+    if: >-
+      always() && !cancelled() && github.event_name == 'schedule' &&
+      github.repository == 'Binary-ly/signari' && needs.review.outputs.report != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # No checkout, source files, provider responses or lab credentials here.
+      - name: Open one review issue per quarter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.review.outputs.report }}
+        run: |
+          set -euo pipefail
+          month=$(date -u +%m)
+          title="Review the provider comparison for $(date -u +%Y) Q$(((10#$month - 1) / 3 + 1))"
+          body="$RUNNER_TEMP/body.md"
+          printf '%s' "$REPORT" | base64 --decode > "$body"
+          printf '\n[Workflow run](%s/%s/actions/runs/%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$body"
+          previous=$(gh issue list --author 'github-actions[bot]' --state all --search "in:title \"$title\"" --json title | jq -r --arg title "$title" 'any(.[]; .title == $title)')
+          if [[ "$previous" == false ]]; then
+            gh issue create --title "$title" --body-file "$body"
+          fi

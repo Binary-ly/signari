@@ -223,6 +223,29 @@ differences may come from the test order or other load on the host.
 The public tables show the mean of the two rates and the mean of the two
 p99 values. The setup below describes a separate five-round check.
 
+## Review the comparison
+
+Use a full Git checkout and sign in to GitHub CLI with read access. From
+this directory, run `python3 -B review.py --report review.md`. The review
+checks the published numbers, then compares the cited lines with the
+current Signari checkout and the other providers' latest release tags.
+Read each flagged source in context. A line can move without changing
+what a provider supports.
+
+If you have fresh results from an isolated lab, add
+`--candidate /path/to/visits.jsonl`. Use the same workloads, columns,
+machine groups and orders as the download, with the new version in each
+record. The review reports a change in the leader only for comparable
+groups. A clear lead requires separate ranges and no refusals or errors
+for that provider. The review also flags new or resolved failures.
+
+Exit code 10 means there are findings to review. Exit code 0 means the
+checks found no changes. Other codes indicate a failed check.
+The [quarterly workflow](../../.github/workflows/comparison.yml) runs on
+the second day of January, April, July and October. It can open one issue
+per quarter for a maintainer. Manual runs only write a summary. Neither
+run starts a lab or publishes new measurements.
+
 ## Five local providers
 
 The `compare` command reads an array of five deployments from standard input.

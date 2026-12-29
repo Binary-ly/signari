@@ -15,6 +15,11 @@ it.
 You run both commands on the command line, or send the same file to the
 [Admin API](admin-api.md).
 
+Keep all settings in one YAML document. A line containing `---` between
+two groups of settings starts another document. Signari refuses the whole
+file in that case. The same rule applies to each policy, sign-in flow and
+authorization model you include in the file.
+
 > [!NOTE]
 > For a single application, start with [manual
 > registration](first-application.md#5-register-an-application-of-your-own). A

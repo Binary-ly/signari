@@ -38,6 +38,13 @@ func TestAuthorizationIsConfiguredThroughTheAPI(t *testing.T) {
 	if src, _ := store.ModelSource(ctx, s.db, org); src != "" {
 		t.Fatal("a refused model was stored")
 	}
+	if e := errorOf(http.MethodPut, base+"/authorization-model", map[string]string{"source": driftModel + "\n---\ntypes: {}\n"},
+		http.StatusBadRequest); e != "invalid_model" {
+		t.Errorf("two model documents answered %q", e)
+	}
+	if src, err := store.ModelSource(ctx, s.db, org); err != nil || src != "" {
+		t.Fatalf("refused model changed the source: %v", err)
+	}
 	if rec := call(t, s, http.MethodPut, base+"/authorization-model", testToken,
 		map[string]string{"source": driftModel}); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"tests_passed":1`) {
 		t.Fatalf("storing the model: %d %s", rec.Code, rec.Body.String())

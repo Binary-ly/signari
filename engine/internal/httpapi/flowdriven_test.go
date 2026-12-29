@@ -173,6 +173,44 @@ flows:
 	}
 }
 
+// An older release kept the whole file but enforced only its first
+// document. A fresh process must neither admit passwords in a passkey-only
+// organisation nor replace a working policy with a blanket denial.
+func TestExistingYAMLRulesSurviveAColdStart(t *testing.T) {
+	f := newSignInFixture(t)
+	ctx := t.Context()
+	const first = `version: 1
+flows:
+  - name: keys-only
+    on: authentication
+    stages: [passkey, session]
+    tests: [{name: key, given: {}, expect: [passkey, session]}]
+`
+	_, err := f.pool.Exec(ctx, `INSERT INTO core.sign_in_flows (org_id, document) VALUES ($1, $2)`,
+		f.orgID, first+"---\n"+string(flow.DefaultDocument()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM core.sign_in_flows WHERE org_id=$1`, f.orgID)
+	})
+	applyPolicy(t, f.srv, f.pool, f.orgID, denyClient("other")+"---\n"+denyClient(f.clientID))
+	fl := f.srv.flowFor(ctx, f.pool, f.orgID, flow.Authentication)
+	if fl == nil || fl.Name != "keys-only" {
+		t.Fatal("lost the stored authentication flow on first load")
+	}
+	if got := f.attempt(t, f.email, signInTestPassword); got.signedIn() {
+		t.Error("password accepted under the passkey-only flow")
+	}
+	if !f.decision(t) {
+		t.Error("first policy allows this client")
+	}
+	applyPolicy(t, f.srv, f.pool, f.orgID, denyClient(f.clientID)+"---\n"+denyClient("other"))
+	if f.decision(t) {
+		t.Error("first policy denies this client")
+	}
+}
+
 // TestAStoredFlowThatWillNotLoadDoesNotSilentlyChangeTheJourney.
 //
 // A document written straight to the table with psql has bypassed `flow apply`

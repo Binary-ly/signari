@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"signari.dev/engine/internal/yamlfile"
 )
 
 // File is a parsed flow document.
@@ -254,14 +256,22 @@ func checkKeys(n *yaml.Node, allowed ...string) error {
 // analysis in particular is not a lint that can be waived, because the failure
 // it prevents is somebody being signed in without authenticating.
 func Parse(data []byte) (*File, error) {
+	return parse(data, yamlfile.Decode)
+}
+
+// ParseStored runs the same safety analysis and tests on the document an
+// older release actually used. Only for reading an existing database row.
+func ParseStored(data []byte) (*File, error) {
+	return parse(data, yamlfile.DecodeStored)
+}
+
+func parse(data []byte, decode func([]byte, any) error) (*File, error) {
 	var f File
-	dec := yaml.NewDecoder(strings.NewReader(string(data)))
 	// Unknown fields are an ERROR. A misspelled `when` would otherwise become an
 	// unconditional stage -- a condition that appears to restrict and does not,
 	// which is the same failure internal/policy guards against and has worse
 	// consequences here.
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil {
+	if err := decode(data, &f); err != nil {
 		return nil, fmt.Errorf("the flow file did not parse: %w", err)
 	}
 	if f.Version != 1 {

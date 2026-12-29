@@ -33,12 +33,11 @@ import (
 	"signari.dev/engine/internal/radius"
 	"signari.dev/engine/internal/saml"
 	"signari.dev/engine/internal/store"
+	"signari.dev/engine/internal/yamlfile"
 	"slices"
 	"sort"
 	"strings"
 	"time"
-
-	"gopkg.in/yaml.v3"
 )
 
 // File is a whole configuration.
@@ -367,9 +366,7 @@ func Parse(raw []byte) (*File, error) {
 	var f File
 	// KnownFields: a misspelled key is a line that does nothing, and silence is
 	// the worst possible response to "I configured that and it had no effect".
-	dec := yaml.NewDecoder(strings.NewReader(string(raw)))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil {
+	if err := yamlfile.Decode(raw, &f); err != nil {
 		return nil, fmt.Errorf("the configuration did not parse: %w", err)
 	}
 	if f.Version != 1 {

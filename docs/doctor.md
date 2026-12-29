@@ -161,12 +161,12 @@ exists that this table does not name, or this table names one that does not exis
 | `SAML certificate expiry` | How long the SAML signing certificate has before it expires | critical |
 | `external sign-in providers` | Generic OIDC providers that allow sign-up while not trusting their own email verification | info |
 | `delivery queue` | Sign-out notices and security events that ran out of retries and were parked | critical |
-| `access policy` | Whether any access policy is in force, and policies that ask about a country or a network with no database configured to answer | warning |
-| `sign-in flows` | Stored sign-in flows that do not load, branch on a condition no provider answers, or refuse a passkey or provider sign-in people use | critical |
+| `access policy` | Missing policies, missing location data or [extra YAML documents](upgrading.md#check-your-yaml-files) | critical for extra documents, otherwise warning |
+| `sign-in flows` | Stored flows that have extra YAML documents, fail to load, branch on a condition no provider answers, or refuse a passkey or provider sign-in people use | critical |
 | `claim mapper scopes` | Claims released only for a scope nobody defined, so they reach nobody | warning |
 | `provider signing` | Extension providers called without a signing secret | warning |
 | `extension hooks` | Extension providers registered on a hook nothing consults | warning |
-| `authorization models` | Stored authorization models that do not load | critical |
+| `authorization models` | Stored models that fail to load or have extra YAML documents | critical |
 | `grants to groups` | Relations granted to groups that do not exist, which a group made later under that name would hold | warning |
 | `outposts` | Enabled Lightweight Directory Access Protocol ([LDAP](glossary.md#ldap)) and Remote Authentication Dial-In User Service ([RADIUS](glossary.md#radius)) outposts not heard from for three minutes, three missed heartbeats | warning |
 | `password-only binds` | Organisations where LDAP, RADIUS PAP or an outpost accepts a password alone, whatever the sign-in flow asks | warning |

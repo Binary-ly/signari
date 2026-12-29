@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **[YAML files](docs/upgrading.md#check-your-yaml-files).**
+  Signari now refuses a file with more than one document. Older versions
+  used only the first. Existing rules stay in effect. Run `signari doctor`
+  to find saved policies, flows and authorization models that need review.
+  Check your original configuration and prompt files separately.
+
 - **[Kerberos directory sync](docs/kerberos.md#directory-sync).**
   A refused listing or a read error now stops the import. Use MIT
   `kadmin` 1.14 or later. The keytab check matches the complete service

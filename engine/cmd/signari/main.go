@@ -17,7 +17,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"gopkg.in/yaml.v3"
 	"io"
 	"log/slog"
 	"net"
@@ -36,6 +35,7 @@ import (
 	"signari.dev/engine/internal/outpost"
 	"signari.dev/engine/internal/prompts"
 	"signari.dev/engine/internal/provision"
+	"signari.dev/engine/internal/yamlfile"
 	"slices"
 	"strconv"
 	"strings"
@@ -9074,9 +9074,7 @@ func promptSet(ctx context.Context, conn *pgx.Conn, orgID, slug, path string) er
 		return err
 	}
 	var d promptDef
-	dec := yaml.NewDecoder(strings.NewReader(string(raw)))
-	dec.KnownFields(true)
-	if err := dec.Decode(&d); err != nil {
+	if err := yamlfile.Decode(raw, &d); err != nil {
 		return fmt.Errorf("the prompt did not parse: %w", err)
 	}
 	if slug != "" {

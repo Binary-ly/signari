@@ -537,8 +537,12 @@ jobs:
       - name: Check examples and execute the documented flow and policy tests
         working-directory: engine
         run: |
+          set -euo pipefail
           go build -o "$RUNNER_TEMP/signari-examples" ./cmd/signari
-          go test -count=1 -v -run '^Test(DocumentedExamples|FirstApplicationRunsWhatReadersSee|TheDocsFollowTheHouseStyle|EveryDocumentLinkResolvesForAReader|EveryEnvVarIsDocumented|NoCompetitorIsNamedInAPublishedFile|Comparison.*)$' ./internal/docsync -args -example-binary="$RUNNER_TEMP/signari-examples"
+          go test -count=1 -v -run '^Test(DocumentedExamples|DocumentedPolicyDecisions|DocumentedFlowDecisions|FirstApplicationRunsWhatReadersSee|TheDocsFollowTheHouseStyle|EveryDocumentLinkResolvesForAReader|EveryEnvVarIsDocumented|NoCompetitorIsNamedInAPublishedFile|Comparison.*)$' ./internal/docsync -args -example-binary="$RUNNER_TEMP/signari-examples" | tee "$RUNNER_TEMP/examples.log"
+          for check in DocumentedExamples DocumentedPolicyDecisions DocumentedFlowDecisions FirstApplicationRunsWhatReadersSee; do
+            grep -q "^--- PASS: Test$check " "$RUNNER_TEMP/examples.log"
+          done
       # The configuration, flow and policy files the last release's docs show, each read
       # by this change as signari plan, flow test and policy test read them.
       - name: Files the last release documented are read

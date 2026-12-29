@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"signari.dev/engine/internal/yamlfile"
 )
 
 // The authorization model: which relations imply which, and what each permits.
@@ -353,12 +353,10 @@ type ModelTest struct {
 // ParseModel reads a model and RUNS ITS TESTS.
 func ParseModel(data []byte) (*Model, error) {
 	var m Model
-	dec := yaml.NewDecoder(strings.NewReader(string(data)))
 	// Unknown fields are an error. A misspelled `permisions` would otherwise be
 	// silently dropped and the type would grant nothing, which reads at a glance
 	// exactly like a type that grants everything it should.
-	dec.KnownFields(true)
-	if err := dec.Decode(&m); err != nil {
+	if err := yamlfile.Decode(data, &m); err != nil {
 		return nil, fmt.Errorf("the authorization model did not parse: %w", err)
 	}
 	if len(m.Types) == 0 {

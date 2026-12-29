@@ -20,6 +20,7 @@ import (
 )
 
 var exampleBinary = flag.String("example-binary", "", "absolute path to the CLI for the offline example tests")
+var exampleFence = regexp.MustCompile("(?ms)^[ \\t]*```(sh|bash|shell|json|go|yaml|yml) *\\n(.*?)^[ \\t]*```[ \\t]*$")
 
 // Parse examples as data. A pull request can put anything in a Markdown block,
 // so never hand a block to a running shell. Only the offline file readers
@@ -47,14 +48,13 @@ func TestDocumentedExamples(t *testing.T) {
 		}
 	}
 	counts := map[string]int{}
-	fence := regexp.MustCompile("(?ms)^[ \\t]*```(sh|bash|shell|json|go|yaml|yml) *\\n(.*?)^[ \\t]*```[ \\t]*$")
 	bin := *exampleBinary
 	for _, page := range pages {
 		data, err := os.ReadFile(page)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range fence.FindAllSubmatchIndex(data, -1) {
+		for _, m := range exampleFence.FindAllSubmatchIndex(data, -1) {
 			name := filepath.Base(page)
 			kind, block := string(data[m[2]:m[3]]), string(data[m[4]:m[5]])
 			where := fmt.Sprintf("%s:%d", strings.TrimPrefix(page, root+string(filepath.Separator)), 1+bytes.Count(data[:m[4]], []byte("\n")))

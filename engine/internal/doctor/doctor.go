@@ -39,6 +39,7 @@ import (
 	"signari.dev/engine/internal/risk"
 	"signari.dev/engine/internal/sms"
 	"signari.dev/engine/internal/store"
+	"signari.dev/engine/internal/yamlfile"
 	"sort"
 	"strings"
 	"time"
@@ -987,9 +988,6 @@ func checkPolicy(ctx context.Context, conn *pgx.Conn, r *Report) error {
 	// unreadable, or is not an ASN database, counts as no source.
 	asn := risk.NewASNResolver()
 	noASN := !risk.ASNConfigured(asn)
-	if !noGeo && !noASN {
-		return nil
-	}
 	// Nothing to place an address with, and a rule that asks where it is: from_countries
 	// is not met by an address it cannot place, so everybody it covers is refused, and
 	// not_from_countries refuses nobody. The same for networks and from_asns.
@@ -1004,7 +1002,11 @@ func checkPolicy(ctx context.Context, conn *pgx.Conn, r *Report) error {
 		if err := rows.Scan(&slug, &doc); err != nil {
 			return err
 		}
-		f, err := policy.Parse([]byte(doc))
+		checkStoredYAML(r, "policy", slug, doc, "policy apply")
+		if !noGeo && !noASN {
+			continue
+		}
+		f, err := policy.ParseStored([]byte(doc))
 		if err != nil {
 			continue
 		}
@@ -1025,6 +1027,15 @@ func checkPolicy(ctx context.Context, conn *pgx.Conn, r *Report) error {
 		}
 	}
 	return rows.Err()
+}
+
+// Older versions stored entire YAML streams but used only the first
+// document. Identify the affected setting without printing its contents.
+func checkStoredYAML(r *Report, area, slug, doc, command string) {
+	if yamlfile.HasTrailing([]byte(doc)) {
+		r.add(Critical, area, fmt.Sprintf("%s has content after the first YAML document. Only the first document took effect", slug),
+			"Review the extra content and submit one document with `signari "+command+"`.")
+	}
 }
 
 // checkSignInFlows reports a stored flow the engine refuses to load.
@@ -1057,7 +1068,8 @@ func checkSignInFlows(ctx context.Context, conn interface {
 			rows.Close()
 			return err
 		}
-		file, perr := flow.Parse([]byte(doc))
+		checkStoredYAML(r, "flows", slug, doc, "flow apply")
+		file, perr := flow.ParseStored([]byte(doc))
 		if perr != nil {
 			r.add(Critical, "flows", fmt.Sprintf("the sign-in flow applied to %s does not load, "+
 				"so that organisation is running the last flow that did or the built-in one: %v",
@@ -1197,18 +1209,19 @@ func checkAuthorizationModels(ctx context.Context, conn interface {
 }, r *Report) error {
 	r.ran("authorization models")
 	rows, err := conn.Query(ctx, `
-		SELECT o.slug, m.compiled FROM core.authorization_models m
+		SELECT o.slug, m.compiled, m.source FROM core.authorization_models m
 		JOIN core.organizations o ON o.id = m.org_id ORDER BY o.slug`)
 	if err != nil {
 		return fmt.Errorf("reading authorization models: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var slug string
+		var slug, source string
 		var compiled []byte
-		if err := rows.Scan(&slug, &compiled); err != nil {
+		if err := rows.Scan(&slug, &compiled, &source); err != nil {
 			return err
 		}
+		checkStoredYAML(r, "authorization", slug, source, "authz set-model")
 		var m authzen.Model
 		if err := json.Unmarshal(compiled, &m); err != nil {
 			r.add(Critical, "authorization", fmt.Sprintf("the authorization model of %s "+

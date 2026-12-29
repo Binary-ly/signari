@@ -22,6 +22,24 @@ Without it, the new binary refuses plain HTTP on a non-loopback address,
 including `:8080`. The updated Compose example and Helm chart set this for
 their internal connection. Check your own deployment manifests before restarting.
 
+## Check your YAML files
+
+Older versions read only the first YAML document in a file. If you used
+`---` to separate two sets of rules, the second set never took effect.
+Signari now refuses new files with more than one document.
+
+Run [`signari doctor`](doctor.md) with the new binary. It flags saved
+access policies, sign-in flows and authorization models that have content
+after the first document. Your existing rules stay in effect. Check the
+original configuration and prompt files separately. Signari does not
+keep those files.
+
+For each affected file, review the extra content before you change anything.
+Keep only the first document to preserve the current behaviour. If you meant
+to use any of the other rules, add them to that document and test who can
+sign in and what they can access. Apply the corrected file and run
+`signari doctor` again.
+
 ## Check the database version
 
 Three commands do the work. The first says where the database is, the second

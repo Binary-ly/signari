@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"signari.dev/engine/internal/flow"
 	"signari.dev/engine/internal/store"
 )
 
@@ -65,6 +66,23 @@ func TestAConfigurationFileIsPlannedAndAppliedThroughTheAPI(t *testing.T) {
 	}
 	if groups() != 0 {
 		t.Fatal("a dry run created the group")
+	}
+
+	// Each failed apply also contains a valid group. Reject the entire
+	// change, including when the extra document is in an embedded file.
+	embedded := func(key, body string) string {
+		return file + key + ": |\n  " + strings.ReplaceAll(strings.TrimSpace(body), "\n", "\n  ") + "\n  ---\n  ignored: true\n"
+	}
+	for _, doc := range []string{
+		file + "---\nversion: 1\n",
+		embedded("access_policy", "version: 1\ndefault: deny\ntests: [{name: deny, given: {}, expect: deny}]"),
+		embedded("sign_in_flow", string(flow.DefaultDocument())),
+		embedded("authorization_model", driftModel),
+	} {
+		rec := send(testToken, fmt.Sprintf(`"%d"`, plan.ConfigVersion), map[string]any{"document": doc})
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "one YAML document") || groups() != 0 {
+			t.Fatalf("invalid multi-document configuration: %d %s", rec.Code, rec.Body.String())
+		}
 	}
 
 	// Somebody else writes after the plan was read: the reviewed plan is no

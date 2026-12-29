@@ -95,6 +95,12 @@ flows:
 	if _, err := RemoveExternalFactor(ctx, conn, orgID, "push"); !errors.Is(err, ErrExternalFactorInUse) {
 		t.Errorf("removed while the flow names it: %v", err)
 	}
+	if _, err := conn.Exec(ctx, `UPDATE core.sign_in_flows SET document=document || E'\n---\nflows: []\n' WHERE org_id=$1`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RemoveExternalFactor(ctx, conn, orgID, "push"); !errors.Is(err, ErrExternalFactorInUse) {
+		t.Errorf("removed while the effective legacy flow uses it: %v", err)
+	}
 	if _, err := conn.Exec(ctx, `DELETE FROM core.sign_in_flows WHERE org_id = $1::uuid`, orgID); err != nil {
 		t.Fatal(err)
 	}

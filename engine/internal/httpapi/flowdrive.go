@@ -155,7 +155,7 @@ func (s *Server) reloadFlowsFrom(ctx context.Context, q dbReader) {
 			s.log.ErrorContext(ctx, "loading sign-in flows; keeping the flows already loaded", "err", err)
 			return
 		}
-		f, perr := flow.Parse([]byte(doc))
+		f, perr := flow.ParseStored([]byte(doc))
 		if perr != nil {
 			// Written straight to the table, bypassing `signari flow apply`, or
 			// applied before a rule that now refuses it -- a condition no journey

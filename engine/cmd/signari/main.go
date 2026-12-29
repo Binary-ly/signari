@@ -8886,7 +8886,6 @@ func kerberosCheck(keytabPath, realm, spn string) error {
 	fmt.Printf("  %d principal(s)\n\n", len(entries))
 
 	problems := 0
-	sawSPN := spn == ""
 	strong := false
 	for _, e := range entries {
 		mark := " "
@@ -8898,15 +8897,20 @@ func kerberosCheck(keytabPath, realm, spn string) error {
 		}
 		fmt.Printf("  %s %-44s kvno %-4d %s\n", mark, e.Principal, e.KVNO,
 			kerberos.EncTypeName(e.EncType))
-		if spn != "" && strings.HasPrefix(strings.ToLower(e.Principal),
-			strings.ToLower(spn)) {
-			sawSPN = true
-		}
 	}
 
 	fmt.Println()
-	if !sawSPN {
-		fmt.Printf("  PROBLEM: no entry for %s.\n", spn)
+	// Realm registration normalises -realm to upper case. Service principal
+	// components and an explicit @REALM on the service name remain exact.
+	if !kerberos.MatchesKeytab(kt, spn, strings.ToUpper(realm)) {
+		switch {
+		case spn == "":
+			fmt.Printf("  PROBLEM: no entry in realm %s.\n", strings.ToUpper(realm))
+		case realm == "":
+			fmt.Printf("  PROBLEM: no entry for %s.\n", spn)
+		default:
+			fmt.Printf("  PROBLEM: no entry for %s in realm %s.\n", spn, strings.ToUpper(realm))
+		}
 		fmt.Println("    The browser asks the KDC for a ticket to THIS name. A keytab")
 		fmt.Println("    without it authenticates nobody, and the browser falls back to")
 		fmt.Println("    a password prompt without saying why.")
@@ -9272,8 +9276,10 @@ func syncRealmPeople(ctx context.Context, conn *pgx.Conn, orgID, realm string, n
 	}
 
 	fmt.Printf("\n  %d already here, %d to create\n", existing, created)
-	if adopt {
+	if adopt && apply {
 		fmt.Printf("  %d of those already here marked pending (-adopt-existing)\n", adopted)
+	} else if adopt {
+		fmt.Printf("  %d of those already here would be marked pending (-adopt-existing)\n", adopted)
 	}
 	if !apply && (created > 0 || adopted > 0) {
 		fmt.Println("\nNothing was changed. Re-run with -apply.")

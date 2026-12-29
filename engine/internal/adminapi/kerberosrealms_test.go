@@ -86,6 +86,9 @@ func TestAKerberosRealmIsKeptThroughTheAPI(t *testing.T) {
 		"not a keytab")
 	refused("a keytab for another service", good(func(b map[string]any) { b["service_principal"] = "HTTP/elsewhere" }),
 		http.StatusBadRequest, "no key for")
+	refused("service principal names another realm", good(func(b map[string]any) {
+		b["service_principal"] = "HTTP/" + host + "@OTHER.TEST"
+	}), http.StatusBadRequest, "no key for")
 	refused("a keytab of another realm", good(func(b map[string]any) { b["realm"] = "OTHER.TEST" }),
 		http.StatusBadRequest, "no key for")
 	refused("trusting itself", good(func(b map[string]any) { b["trusted_realms"] = []string{"example.com"} }),

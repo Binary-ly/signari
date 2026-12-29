@@ -1,9 +1,33 @@
 package kerberos
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestIncompletePrincipalListingsAreNotImported(t *testing.T) {
+	for _, tc := range []struct {
+		name, command, reason string
+	}{
+		{"query failed", "echo 'listing refused' >&2; exit 1", "listing refused"},
+		{"unreadable line", "printf '%070000d@EXAMPLE.TEST\\n' 0", "reading kadmin"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := filepath.Join(t.TempDir(), "kadmin")
+			script := "#!/bin/sh\necho alice@EXAMPLE.TEST\n" + tc.command + "\necho bob@EXAMPLE.TEST\n"
+			if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			a := Admin{Realm: "EXAMPLE.TEST", Principal: "reader/admin", KeytabPath: "test.keytab", Binary: bin}
+			got, err := a.Principals(t.Context())
+			if len(got) != 0 || err == nil || !strings.Contains(err.Error(), tc.reason) {
+				t.Errorf("incomplete listing returned %d names and %v, want no names and %q", len(got), err, tc.reason)
+			}
+		})
+	}
+}
 
 // kadmin's output carries more than people, and every one of the things
 // filtered out below would become an account somebody has to explain.
@@ -19,7 +43,10 @@ krbtgt/EXAMPLE.COM@EXAMPLE.COM
 carol@PARTNER.EXAMPLE
 alice@EXAMPLE.COM
 `
-	got := ParsePrincipals(out, "EXAMPLE.COM")
+	got, err := ParsePrincipals(out, "EXAMPLE.COM")
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := []string{"alice", "bob"}
 
 	if len(got) != len(want) {
@@ -33,7 +60,11 @@ alice@EXAMPLE.COM
 }
 
 func TestParsePrincipalsIsCaseInsensitiveOnRealm(t *testing.T) {
-	if got := ParsePrincipals("alice@example.com\n", "EXAMPLE.COM"); len(got) != 1 {
+	got, err := ParsePrincipals("alice@example.com\n", "EXAMPLE.COM")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
 		t.Errorf("a lower-case realm should still match: %v", got)
 	}
 }

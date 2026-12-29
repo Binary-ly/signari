@@ -249,6 +249,30 @@ func TestUMAGuideMatchesTheOwnerFlow(t *testing.T) {
 	}
 }
 
+// TestKerberosDirectorySyncWithMIT runs these with a new organisation,
+// realm and keytabs. Never execute commands taken from the guide.
+func TestKerberosGuideMatchesTheDirectoryCheck(t *testing.T) {
+	page := readRaw(t, filepath.Join(repoRoot(t), "docs/kerberos.md"))
+	page = strings.ReplaceAll(page, "\\\n", " ")
+	var commands []string
+	for _, line := range strings.Split(page, "\n") {
+		if strings.HasPrefix(line, "signari kerberos check ") ||
+			strings.HasPrefix(line, "signari kerberos principals ") ||
+			strings.HasPrefix(line, "signari kerberos sync ") {
+			commands = append(commands, strings.Join(strings.Fields(line), " "))
+		}
+	}
+	reader := "-realm EXAMPLE.COM -admin-principal reader/admin@EXAMPLE.COM -keytab reader.keytab"
+	sync := "signari kerberos sync -org '<uuid>' " + reader
+	if !slices.Equal(commands, []string{
+		"signari kerberos check -keytab http.keytab -realm EXAMPLE.COM -spn HTTP/auth.example.com",
+		"signari kerberos principals " + reader,
+		sync, sync + " -apply",
+	}) {
+		t.Errorf("compare the Kerberos guide with TestKerberosDirectorySyncWithMIT, got %q", commands)
+	}
+}
+
 // The listener test uses a temporary password file in place of the
 // interactive prompt. Never pass a command from the guide to a shell.
 func TestLDAPGuideMatchesTheClientCheck(t *testing.T) {

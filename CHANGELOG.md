@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Kerberos directory sync](docs/kerberos.md#directory-sync).**
+  A refused listing or a read error now stops the import. Use MIT
+  `kadmin` 1.14 or later. The keytab check matches the complete service
+  name and Kerberos realm. Registration rejects a conflicting realm
+  in the service name.
+
 - **[SAML request signatures](docs/saml.md#signing-requests-from-shibboleth).**
   Signari's metadata now tells applications which SHA-256 methods to use.
   Refresh the metadata in Shibboleth. For browserless sign-in with an RSA

@@ -89,6 +89,17 @@ func TestAKeytabIsCheckedBeforeSPNEGOIsTurnedOn(t *testing.T) {
 		t.Fatalf("a good keytab: %v\n%s", err, out)
 	}
 	fedinSays(t, out, "1 principal(s)", "HTTP/sso.example.test", "This keytab looks usable.")
+	for _, flags := range [][]string{
+		{"-realm", "OTHER.TEST"},
+		{"-spn", "HTTP/sso.example"},
+		{"-spn", "http/sso.example.test"},
+		{"-spn", "HTTP/sso.example.test@EXAMPLE.TEST", "-realm", "OTHER.TEST"},
+	} {
+		out, err = fedinRunBare(t, append([]string{"kerberos", "check", "-keytab", good}, flags...)...)
+		if err == nil || !strings.Contains(out, "PROBLEM: no entry") {
+			t.Errorf("keytab check accepted the wrong service or realm %v: %v", flags, err)
+		}
+	}
 
 	out, err = fedinRunBare(t, "kerberos", "check", "-keytab", good, "-realm", "example.test")
 	if err != nil {
@@ -188,6 +199,11 @@ func TestARealmsPeopleAreSyncedAndAnExistingOneAdopted(t *testing.T) {
 		t.Errorf("a preview left %v", got)
 	}
 
+	out = fedinMust(t, dsn, append(sync, "-adopt-existing")...)
+	fedinSays(t, out, "would mark carol@"+domain+" pending", "1 of those already here would be marked pending", "Nothing was changed.")
+	if strings.Contains(out, "already here marked pending") || state()["carol@"+domain] != "none" {
+		t.Error("a preview must not report or perform a completed adoption")
+	}
 	out = fedinMust(t, dsn, append(sync, "-apply", "-adopt-existing")...)
 	fedinSays(t, out, "created alice@"+domain, "created bob@"+domain, "marked carol@"+domain+" pending",
 		"1 of those already here marked pending")
@@ -207,7 +223,7 @@ func TestARealmsPeopleAreSyncedAndAnExistingOneAdopted(t *testing.T) {
 	}
 
 	out = fedinMust(t, dsn, append(sync, "-adopt-existing")...)
-	fedinSays(t, out, "3 already here, 0 to create", "0 of those already here marked pending")
+	fedinSays(t, out, "3 already here, 0 to create", "0 of those already here would be marked pending")
 	if strings.Contains(out, "Nothing was changed") {
 		t.Errorf("a run with nothing to do asked to be re-run with -apply:\n%s", out)
 	}
@@ -280,6 +296,11 @@ func TestAKerberosRealmIsAddedListedAndRemoved(t *testing.T) {
 	}
 	fedinRefused(t, dsn, "no such Kerberos realm", "kerberos", "remove-realm", "-org", org, "-realm", "FEDIN.TEST")
 	fedinSays(t, fedinMust(t, dsn, "kerberos", "list-realms", "-org", org), "(none -- add one")
+	fedinRefused(t, dsn, "has no key for", "kerberos", "add-realm", "-org", org, "-realm", "FEDIN.TEST", "-host", host,
+		"-spn", spn+"@OTHER.TEST", "-keytab", kt)
+	if hosts() != 0 {
+		t.Error("registered a service principal qualified with another realm")
+	}
 	fedinRefused(t, dsn, "give -org", "kerberos", "list-realms")
 	fedinRefused(t, dsn, "give -org and -realm", "kerberos", "remove-realm", "-org", org)
 }

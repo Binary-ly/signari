@@ -105,6 +105,7 @@
         { "kind": "workflow", "workflow": "ci.yml", "job": "provider", "step": "Verify OpenTofu and Kubernetes reconciliation against the Admin API" },
         { "kind": "workflow", "workflow": "helm.yml", "job": "kind", "step": "Check operator rollout and Secret cleanup" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync with MIT Kerberos" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify network sign-in with the independent EAP client" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "console-go", "step": "Require a second factor in the real console sign-in" }
       ],

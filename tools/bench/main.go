@@ -56,9 +56,11 @@ func main() {
 
 func dispatch(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("give a command: run, compare, seed, upstream or scenarios")
+		return fmt.Errorf("give a command: run, compare, signins, seed, upstream or scenarios")
 	}
 	switch args[0] {
+	case "signins":
+		return pairedSignins(args[1:], os.Stdin, os.Stdout)
 	case "compare":
 		return compare(args[1:])
 	case "run":
@@ -92,7 +94,7 @@ func dispatch(args []string) error {
 	if command, ok := commands[args[0]]; ok {
 		return command(args[1:])
 	}
-	return fmt.Errorf("unknown command %q: run, compare, seed, upstream or scenarios", args[0])
+	return fmt.Errorf("unknown command %q: run, compare, signins, seed, upstream or scenarios", args[0])
 }
 
 // commands are further commands a file of its own adds at init, as a driver of another

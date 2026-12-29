@@ -72,13 +72,19 @@ func readFixtures(r io.Reader) ([]fixture, error) {
 func position(round, slot int) int { return (round + slot) % 5 }
 
 func localTransport(t *http.Transport) {
+	localTLS(t, "443")
+}
+
+// Keep the issuer URL and SNI unchanged when a local fixture listens on
+// an unprivileged port. Only the actual loopback socket changes.
+func localTLS(t *http.Transport, listener string) {
 	t.Proxy = nil
 	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		_, port, err := net.SplitHostPort(addr)
 		if err != nil || port != "443" {
 			return nil, errors.New("expected a local TLS fixture")
 		}
-		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", "127.0.0.1:443")
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", listener))
 	}
 }
 

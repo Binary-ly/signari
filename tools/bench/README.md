@@ -324,3 +324,81 @@ range and median rate, the median p95 and p99 times, and refusals.
 The range describes only these five rounds. This schedule covers service
 requests. The published password tests used separate machines and two
 orders. Keep those results separate.
+
+## Compare short and sustained password sign-ins
+
+Use `bench signins` for the first two columns of the comparison. It drives
+the normal HTML password form with a new cookie jar on every sign-in.
+It checks the authorization code flow with PKCE, validates the ID token
+and checks that UserInfo identifies the same person. This is an HTTP
+test. It does not measure how long a browser takes to draw a page.
+
+Start by printing the schedule. This command needs no server or credentials.
+
+```sh
+./bench signins -plan
+```
+
+The 12 workers run each setup in both provider orders. Each warm-up
+length is paired with **both** measurement lengths. This lets you hold
+one length constant while changing the other.
+
+| Connection policy | Warm-up in seconds | Measurement in seconds |
+| --- | --- | --- |
+| Reuse a connection per worker | 6 or 120 | 28 or 360 |
+| Open one connection per sign-in | 5 or 10 | 25 or 65 |
+| Open separate browser and application connections per sign-in | 5 or 10 | 25 or 65 |
+
+The last two cases require exactly one and two full TLS handshakes per
+successful sign-in respectively. The first requires observable reuse.
+The runner uses HTTP/1.1 throughout. It discards the warm-up connections
+before timing, while the servers stay running. A short warm-up on an
+already running server cannot tell you its cold start time.
+
+### Set up the pair
+
+Use an isolated lab. Serve `a.test` and `b.test` through the same TLS
+listener on `127.0.0.1:8443`. The issuer URLs use normal HTTPS without
+a port. The runner dials only that loopback socket. It ignores proxy
+settings and checks each certificate and each redirect. Use `-ca` with
+the lab's public certificate bundle to trust it for this command alone.
+
+1. Give the two providers the same resources and record the versions,
+   database settings and native password costs. Keep the test client on
+   separate cores. Set up 2,400 synthetic accounts per provider named
+   `bench-1@bench.invalid` through `bench-2400@bench.invalid`. Use
+   a random, test-only password per provider.
+2. Register a confidential application with the exact callback
+   `https://app.test/callback`, the authorization code grant, S256 PKCE,
+   `client_secret_basic`, scopes `openid profile`, and RS256 ID tokens
+   signed with a 2,048-bit lab key. The callback is handled in memory.
+   Use equivalent consent settings. Record limits and refusals.
+3. Create a private JSON array in a file outside the checkout with mode
+   0600. Set `PAIR` to its path. Give the two entries in column order the
+   fields `version`, `issuer`, `client`, `secret` and `password`. Use
+   the same version rules as for the service tests. Never use real users.
+
+Check both fixtures before allocating time for the study. A successful
+check completes four sign-ins per fixture and exits with status zero.
+
+```sh
+./bench signins -check -ca lab.pem < "$PAIR"
+```
+
+The 48 visits take at least 96 minutes and 32 seconds. The command
+stops after 110 minutes. This limit does not terminate rented machines.
+Set a separate provider deadline before running on rented hardware.
+Use the two pinned versions in `A` and `B` to validate the result.
+
+```sh
+./bench signins -run -ca lab.pem < "$PAIR" > signins.jsonl
+python3 check_signins.py signins.jsonl "$A" "$B"
+```
+
+Each line separates warm-up from measurement. It includes completed
+sign-ins per minute, full TLS handshakes, and p50, p95 and p99 for the
+whole trip and its three steps. The last bin includes the final partial
+minute and requests finishing after the window. The overall rate uses
+the full elapsed time. Never add step percentiles. If a refusal, an
+error or an unexpected connection count stops the run, retain the
+partial output for diagnosis. The checker requires all 48 visits.

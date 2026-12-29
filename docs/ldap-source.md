@@ -140,10 +140,10 @@ where it stopped:
 | `search` | The bind worked and the search failed or found nobody, so the base DN or the filter is wrong |
 | `identity` | Check the directory flavour and the reader's access to identifiers and account status. |
 
-The test checks up to five people, even if the server sends more.
+The test checks up to five people, even if the directory sends more.
 Run `dir sync` without `-apply` to preview the full directory. If the
-server reports a size limit during a sync, Signari stops without saving
-a partial list.
+directory reports a size limit during a sync, Signari stops without
+saving a partial list.
 
 ## Reading more than a flavour names
 

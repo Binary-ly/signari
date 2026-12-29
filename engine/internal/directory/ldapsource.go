@@ -355,7 +355,7 @@ func (s *LDAPSource) addNestedMembers(conn ldapConn, userFilter, idAttr string, 
 			}
 			i, ok := index[id]
 			if !ok {
-				return errors.New("Active Directory returned a group member outside the initial search, retry the sync")
+				return errors.New("the Active Directory group search found a person outside the initial result, retry the sync")
 			}
 			if slices.Contains(users[i].Groups, group) {
 				continue
@@ -366,14 +366,14 @@ func (s *LDAPSource) addNestedMembers(conn ldapConn, userFilter, idAttr string, 
 	return nil
 }
 
-var errADIdentifier = errors.New("Active Directory needs one readable 16-byte objectGUID per person, check the flavour and reader permissions")
+var errADIdentifier = errors.New("expected one readable 16-byte objectGUID per person in Active Directory, check the flavour and reader permissions")
 
 func recordADAccount(index map[string]int, id string, position int) error {
 	if id == "" {
 		return errADIdentifier
 	}
 	if _, seen := index[id]; seen {
-		return errors.New("Active Directory returned a repeated objectGUID, retry the read")
+		return errors.New("the Active Directory search returned a repeated objectGUID, retry the read")
 	}
 	index[id] = position
 	return nil
@@ -402,11 +402,11 @@ func (s *LDAPSource) disabled(e *ldap.Entry, attr string) (bool, error) {
 		// the whole decimal field, including when the other bits vary.
 		values := e.GetEqualFoldAttributeValues(attr)
 		if len(values) != 1 {
-			return false, errors.New("Active Directory needs one readable userAccountControl per person, check the reader permissions")
+			return false, errors.New("expected one readable userAccountControl per person in Active Directory, check the reader permissions")
 		}
 		n, err := strconv.ParseUint(values[0], 10, 32)
 		if err != nil {
-			return false, errors.New("Active Directory returned an invalid userAccountControl value")
+			return false, errors.New("invalid userAccountControl value in the Active Directory response")
 		}
 		return n&0x2 != 0, nil // ACCOUNTDISABLE
 	case FlavourFreeIPA:

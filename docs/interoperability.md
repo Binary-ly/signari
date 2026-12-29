@@ -17,7 +17,13 @@ testing](../deploy/conformance/README.md).
 | [SAML sign-out](saml.md) | Shibboleth SP 3.4.1 | Signari read the sign-out address from the application's metadata. Ending the session sent a sign-out request over SOAP. The same browser had to sign in again. |
 | [Lightweight Directory Access Protocol (LDAP)](ldap.md) | OpenLDAP command line client, version unrecorded | With 2,000 people, `ldapsearch` found people by name and number, read group membership and paged through results. Signari refused a write. |
 | [LDAP directory sync](ldap-source.md#import-a-team-from-freeipa) | FreeIPA 4.13.7 with 389 Directory Server 3.2.3 | Signari kept the same account through a rename and restored a suspended account with a changed address. It refused a sync that would disable two of five people. |
+| [Active Directory sync](ldap-source.md#check-an-active-directory-source) | Samba AD DC 4.22.11 | Signari excluded computers, followed a move and rename, and removed and restored access through a nested group. |
 | [System for Cross-domain Identity Management (SCIM)](scim.md) | SCIMMY 1.3.5 | Signari read three linked accounts over two pages. It suspended one account, removed that member and kept the other two. It restored membership after the service enabled the original account. |
+
+The [Samba run](../release/evidence/g2.2-samba-ad-2026-12-29.md) on
+29 December 2026 used Signari revision `fe8fc42b`. Both LDAPS and StartTLS
+found six people. Signari imported five enabled accounts and left out
+the disabled one. Microsoft Windows Server still needs a separate check.
 
 The [FreeIPA run](../release/evidence/g2.2-freeipa-2026-12-29.md) on
 29 December 2026 used Signari revision `55e62dc6`. Both LDAPS and StartTLS

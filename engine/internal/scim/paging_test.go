@@ -41,6 +41,9 @@ func TestSCIMPartialListsDoNotReachTheCaller(t *testing.T) {
 		{"duplicate ID", `{"totalResults":2,"Resources":[{"id":"a"}]}`},
 		{"missing ID", `{"totalResults":2,"Resources":[{}]}`},
 		{"wrong position", `{"totalResults":2,"startIndex":1,"Resources":[{"id":"b"}]}`},
+		{"undersized", `{"totalResults":2,"startIndex":2,"itemsPerPage":0,"Resources":[{"id":"b"}]}`},
+		{"larger than requested", `{"totalResults":2,"startIndex":2,"itemsPerPage":101,"Resources":[{"id":"b"}]}`},
+		{"unpositioned capacity", `{"totalResults":2,"itemsPerPage":2,"Resources":[{"id":"b"}]}`},
 		{"malformed", `{"totalResults":2}`},
 		{"transfer", `{"totalResults":2,"Resources":[{"id":"b"}]}`},
 	} {

@@ -106,6 +106,24 @@ Through the [Admin API](admin-api.md), a preview reports
 returns `409 bulk_removal_refused`. To confirm, send
 `{"apply":true,"force":true}` to the same target's sync endpoint.
 
+## Check who has access
+
+Run these checks after a sync. Each command reads the accounts at one
+service and checks the status of each linked account.
+
+| Service | Command |
+|---|---|
+| Google Workspace | `signari scim verify -org '<uuid>' -slug workspace` |
+| Microsoft Entra ID | `signari scim verify -org '<uuid>' -slug entra` |
+
+Google reports suspended and archived accounts separately. Both count
+as inactive. Microsoft Graph reports whether the account is enabled.
+If a service omits a linked account's status, verification reports
+`UNKNOWN` and exits with an error.
+
+See [what each result means](scim.md#check-the-target-with-scim-verify)
+and [how to restore group access](scim.md#when-someone-returns).
+
 ## Missing accounts
 
 With [account recreation](scim.md#an-account-that-vanished-at-the-target) enabled,
@@ -125,7 +143,8 @@ organisation's whole directory.
 ## What the tests cover
 
 The [target tests](../engine/internal/provision/paging_test.go) use simulated
-Google and Microsoft services. The [SCIM tests](../engine/internal/adminapi/scimrecreate_test.go)
+Google and Microsoft services. The [verification tests](../engine/cmd/signari/cli_provision_verify_test.go)
+check both services with test accounts and simulated replies. The [SCIM tests](../engine/internal/adminapi/scimrecreate_test.go)
 use a test service and PostgreSQL. They cover short pages, failed reads,
 dry runs, suspension and deletion. Testing with live Google Workspace
 and Entra organisations remains open.

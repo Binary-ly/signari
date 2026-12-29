@@ -87,7 +87,8 @@ type googleUser struct {
 		FamilyName string `json:"familyName,omitempty"`
 		FullName   string `json:"fullName,omitempty"`
 	} `json:"name"`
-	Suspended    bool   `json:"suspended"`
+	Suspended    *bool  `json:"suspended"`
+	Archived     bool   `json:"archived,omitempty"`
 	Password     string `json:"password,omitempty"`
 	ChangeAtNext bool   `json:"changePasswordAtNextLogin,omitempty"`
 	ExternalIDs  []struct {
@@ -98,13 +99,14 @@ type googleUser struct {
 
 func (g *Google) toUser(u googleUser) User {
 	out := User{
-		ExternalID:  "",
-		UserName:    u.PrimaryEmail,
-		Email:       u.PrimaryEmail,
-		DisplayName: u.Name.FullName,
-		GivenName:   u.Name.GivenName,
-		FamilyName:  u.Name.FamilyName,
-		Active:      !u.Suspended,
+		ExternalID:    "",
+		UserName:      u.PrimaryEmail,
+		Email:         u.PrimaryEmail,
+		DisplayName:   u.Name.FullName,
+		GivenName:     u.Name.GivenName,
+		FamilyName:    u.Name.FamilyName,
+		Active:        !u.Archived && u.Suspended != nil && !*u.Suspended,
+		StatusUnknown: !u.Archived && u.Suspended == nil,
 	}
 	for _, e := range u.ExternalIDs {
 		if e.Type == "organization" {
@@ -120,7 +122,7 @@ func (g *Google) CreateUser(ctx context.Context, u User) (string, error) {
 		return "", fmt.Errorf("Google Workspace needs an email address; %q has none",
 			u.UserName)
 	}
-	body := googleUser{PrimaryEmail: u.Email, Suspended: !u.Active}
+	body := googleUser{PrimaryEmail: u.Email, Suspended: new(!u.Active)}
 	body.Name.GivenName = firstNonEmpty(u.GivenName, u.DisplayName, u.UserName)
 	body.Name.FamilyName = firstNonEmpty(u.FamilyName, ".")
 	body.Name.FullName = u.DisplayName
@@ -188,6 +190,7 @@ func (g *Google) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 		}
 		q := url.Values{}
 		q.Set("domain", g.Domain)
+		q.Set("fields", "kind,nextPageToken,users(id,primaryEmail,name,externalIds,suspended,archived)")
 		q.Set("maxResults", fmt.Sprint(pageSize))
 		if pageToken != "" {
 			q.Set("pageToken", pageToken)

@@ -123,13 +123,16 @@ type Target struct {
 // stricter idea of what it accepts -- so this carries what is needed to create
 // a working account and nothing else.
 type User struct {
-	Schemas     []string `json:"schemas"`
-	ExternalID  string   `json:"externalId,omitempty"`
-	UserName    string   `json:"userName"`
-	Active      bool     `json:"active"`
-	Name        *Name    `json:"name,omitempty"`
-	Emails      []Email  `json:"emails,omitempty"`
-	DisplayName string   `json:"displayName,omitempty"`
+	Schemas    []string `json:"schemas"`
+	ExternalID string   `json:"externalId,omitempty"`
+	UserName   string   `json:"userName"`
+	Active     bool     `json:"active"`
+	// StatusUnknown distinguishes a list entry without active from an
+	// explicitly suspended account. It is never a SCIM attribute.
+	StatusUnknown bool    `json:"-"`
+	Name          *Name   `json:"name,omitempty"`
+	Emails        []Email `json:"emails,omitempty"`
+	DisplayName   string  `json:"displayName,omitempty"`
 
 	// ID is assigned BY THE TARGET and only ever read, never sent.
 	ID string `json:"id,omitempty"`
@@ -398,10 +401,10 @@ func (c *Client) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 		// Distinguish a missing total from an explicit empty list. Some
 		// services omit the positioning fields on a single, complete page.
 		var list struct {
-			TotalResults *int   `json:"totalResults"`
-			ItemsPerPage *int   `json:"itemsPerPage"`
-			StartIndex   *int   `json:"startIndex"`
-			Resources    []User `json:"Resources"`
+			TotalResults *int          `json:"totalResults"`
+			ItemsPerPage *int          `json:"itemsPerPage"`
+			StartIndex   *int          `json:"startIndex"`
+			Resources    []InboundUser `json:"Resources"`
 		}
 		if err := c.do(ctx, http.MethodGet, "/Users?"+q.Encode(), nil, &list); err != nil {
 			return nil, err
@@ -413,9 +416,16 @@ func (c *Client) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 			total = *list.TotalResults
 		}
 		n := len(list.Resources)
+		// Some providers report the page capacity even on a short final
+		// page. Accept that only when the position and all IDs account for
+		// the full total. Never use the capacity to advance or infer absence.
+		finalPage := n > 0 && len(all)+n == total && list.StartIndex != nil && *list.StartIndex == start
+		if size := list.ItemsPerPage; size != nil && *size != n &&
+			!(finalPage && *size > n && *size <= pageSize) {
+			return nil, fmt.Errorf("inconsistent SCIM page size at startIndex %d", start)
+		}
 		if total != *list.TotalResults || n > total-len(all) || (n == 0 && total != 0) ||
-			(list.StartIndex != nil && *list.StartIndex != start) ||
-			(list.ItemsPerPage != nil && *list.ItemsPerPage != n) {
+			(list.StartIndex != nil && *list.StartIndex != start) {
 			return nil, fmt.Errorf("inconsistent SCIM user page at startIndex %d", start)
 		}
 		for _, u := range list.Resources {
@@ -423,10 +433,13 @@ func (c *Client) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 				return nil, fmt.Errorf("missing or repeated ID in SCIM user list")
 			}
 			seen[u.ID] = true
+			// Only an inbound create defaults an omitted active to true.
+			u.User.StatusUnknown = u.Active == nil
+			u.User.Active = u.Active != nil && *u.Active
+			all = append(all, u.User)
 		}
 		// RFC 7644 section 3.4.2.4 allows the service to return fewer
 		// resources than requested. Continue at the first unread result.
-		all = append(all, list.Resources...)
 		if len(all) == total {
 			return all, nil
 		}

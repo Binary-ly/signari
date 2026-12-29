@@ -418,43 +418,51 @@ const listPageSize = 100
 // bulkFloor is the smallest batch subject to the percentage limit.
 const bulkFloor = 5
 
-// missingAccounts says which of the people meant to have an account are linked
-// to one the target no longer lists.
-//
-// A list that came back wrong looks exactly like everybody having been deleted,
-// and answering that by creating everybody again is a duplicate of the company at
-// any target that does not refuse one. So a share past SafetyLimit is refused, as
-// a mass deactivation is, and an operator looks.
-func missingAccounts(ctx context.Context, client Provisioner, desired []store.SCIMDesiredUser) (map[string]bool, error) {
+// checkLinks shares one complete read between recovery and returning users.
+// A return never authorizes us to lift a suspension or create a replacement.
+func checkLinks(ctx context.Context, client Provisioner, desired []store.SCIMDesiredUser, recreate bool) (missing, restored map[string]bool, err error) {
 	linked := 0
+	needed := false
 	for _, d := range desired {
 		if d.RemoteID != "" && d.Active {
-			linked++
+			needed = needed || recreate || !d.PreviousIntent
+			if d.PreviousIntent {
+				linked++
+			}
 		}
 	}
-	if linked == 0 {
-		return nil, nil
+	if !needed {
+		return nil, nil, nil
 	}
 	listed, err := client.ListUsers(ctx, listPageSize)
 	if err != nil {
-		return nil, fmt.Errorf("listing the target's accounts: %w", err)
+		return nil, nil, fmt.Errorf("listing the target's accounts: %w", err)
 	}
 	there := make(map[string]bool, len(listed))
 	for _, u := range listed {
-		there[u.RemoteID] = true
+		there[u.RemoteID] = u.Active && !u.StatusUnknown
 	}
-	missing := map[string]bool{}
+	missing = map[string]bool{}
+	restored = map[string]bool{}
 	for _, d := range desired {
-		if d.RemoteID != "" && d.Active && !there[d.RemoteID] {
+		if d.RemoteID == "" || !d.Active {
+			continue
+		}
+		active, present := there[d.RemoteID]
+		if !d.PreviousIntent {
+			restored[d.RemoteID] = active
+		} else if recreate && !present {
 			missing[d.UserID] = true
 		}
 	}
-	if share := float64(len(missing)) / float64(linked); len(missing) >= bulkFloor && share > SafetyLimit {
-		return nil, fmt.Errorf("the target lists no account for %d of the %d people linked to one (%.0f%%), over "+
+	// An unexpectedly short list can look like a mass deletion.
+	if len(missing) >= bulkFloor && float64(len(missing)) > float64(linked)*SafetyLimit {
+		share := float64(len(missing)) / float64(linked)
+		return nil, restored, fmt.Errorf("the target lists no account for %d of the %d people linked to one (%.0f%%), over "+
 			"the %.0f%% limit, so none were recreated: that is also what a list that came back wrong looks like",
 			len(missing), linked, share*100, SafetyLimit*100)
 	}
-	return missing, nil
+	return missing, restored, nil
 }
 
 // gone says the target has no such account, so there is nothing left to take
@@ -500,8 +508,7 @@ func removalCheck(desired []store.SCIMDesiredUser, policy string) error {
 // Sync converges a target on the desired state (store.SCIMDesiredState):
 // accounts created for people who should have one, deactivated or deleted for
 // people who should not, then the members of the groups this deployment
-// created there. With apply false it reports and sends nothing but the reads
-// a group's members need.
+// created there. A preview can read accounts and groups but never writes them.
 func Sync(ctx context.Context, db DB, t scim.Target, hc *http.Client, options SyncOptions) (SyncResult, error) {
 	apply := options.Apply
 	var r SyncResult
@@ -527,18 +534,32 @@ func Sync(ctx context.Context, db DB, t scim.Target, hc *http.Client, options Sy
 	if err != nil {
 		return r, err
 	}
-	var missing map[string]bool
-	if t.RecreateMissing {
-		if missing, err = missingAccounts(ctx, client, desired); err != nil {
-			r.Failures = append(r.Failures, err.Error())
-			r.Failed++
-		}
+	missing, restored, err := checkLinks(ctx, client, desired, t.RecreateMissing)
+	if err != nil {
+		r.Failures = append(r.Failures, err.Error())
+		r.Failed++
 	}
 	for _, d := range desired {
 		if missing[d.UserID] {
 			d.RemoteID = ""
 		}
 		switch {
+		case d.RemoteID != "" && d.Active && !d.PreviousIntent:
+			// A prior request to suspend may have failed or the operator
+			// may have an independent reason to keep the account disabled.
+			if restored == nil {
+				continue // incomplete listing already reported
+			}
+			if !restored[d.RemoteID] {
+				r.Failures = append(r.Failures, fmt.Sprintf("return of %s: review the linked account at the target before restoring access", d.UserName))
+				r.Failed++
+				continue
+			}
+			if apply {
+				if err := store.ConfirmSCIMReturn(ctx, db, t.ID, d.UserID, d.RemoteID); err != nil {
+					return r, err
+				}
+			}
 		case d.RemoteID == "" && d.Active:
 			if !apply {
 				r.Created++
@@ -623,7 +644,10 @@ func Sync(ctx context.Context, db DB, t scim.Target, hc *http.Client, options Sy
 	// one before the account exists at the target is a request the target
 	// refuses -- and refuses per member, which reads as a flaky integration
 	// rather than an ordering mistake.
-	groups, err := syncGroups(ctx, db, t, hc, apply)
+	if apply {
+		restored = nil // use only confirmed links for real group writes
+	}
+	groups, err := syncGroups(ctx, db, t, hc, apply, restored)
 	r.Groups = groups
 	return r, err
 }
@@ -647,7 +671,7 @@ func countLinks(ctx context.Context, db DB, created int) {
 // at a target: driven from core.scim_group_links, never by matching a display
 // name, because a target's own administrators may already keep a group of
 // that name and a match would adopt it and start removing their members.
-func syncGroups(ctx context.Context, db DB, t scim.Target, hc *http.Client, apply bool) ([]GroupChange, error) {
+func syncGroups(ctx context.Context, db DB, t scim.Target, hc *http.Client, apply bool, previewReturns map[string]bool) ([]GroupChange, error) {
 	rows, err := db.Query(ctx, `
 		SELECT l.group_id::text, l.remote_id, g.display_name
 		FROM core.scim_group_links l
@@ -681,17 +705,15 @@ func syncGroups(ctx context.Context, db DB, t scim.Target, hc *http.Client, appl
 		return nil, err
 	}
 	for _, g := range groups {
-		// Who should be in it: our members who have an account at this
-		// target. One without is provisioned by the pass above, and the next
-		// run picks them up.
-		want, err := remoteMembers(ctx, db, t.ID, g.groupID)
-		if err != nil {
-			return out, err
-		}
 		remote, gerr := client.GroupMembers(ctx, g.remoteID)
 		if gerr != nil {
 			out = append(out, GroupChange{Name: g.name, Unreadable: gerr.Error()})
 			continue
+		}
+		// Recheck local access after reading the group over the network.
+		want, err := store.SCIMGroupMembers(ctx, db, t.ID, g.groupID, previewReturns)
+		if err != nil {
+			return out, err
 		}
 		have := map[string]bool{}
 		for _, m := range remote {
@@ -735,30 +757,6 @@ func syncGroups(ctx context.Context, db DB, t scim.Target, hc *http.Client, appl
 		out = append(out, change)
 	}
 	return out, nil
-}
-
-// remoteMembers is everybody in the group at the target, through the groups inside
-// it too, as people: a target is sent who is in the group, not a group inside
-// another, which not every target can hold.
-func remoteMembers(ctx context.Context, db DB, targetID, groupID string) (map[string]bool, error) {
-	rows, err := db.Query(ctx, `
-		SELECT DISTINCT sl.remote_id
-		FROM core.groups_below($2::uuid) b
-		JOIN core.group_members gm ON gm.group_id = b.group_id
-		JOIN core.scim_links sl ON sl.user_id = gm.user_id AND sl.target_id = $1::uuid`, targetID, groupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	want := map[string]bool{}
-	for rows.Next() {
-		var rid string
-		if err := rows.Scan(&rid); err != nil {
-			return nil, err
-		}
-		want[rid] = true
-	}
-	return want, rows.Err()
 }
 
 // TargetForGroups loads the organisation's target for a group operation,

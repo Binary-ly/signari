@@ -253,12 +253,9 @@ func TestVerifyCatchesTheTargetThatIgnoredTheDeactivation(t *testing.T) {
 		t.Fatalf("the target reported failure; this test needs it to report SUCCESS: %v", err)
 	}
 
-	rep, err := Verify(ctx, c, []Expected{
+	rep := c.Verify(ctx, []Expected{
 		{UserID: "local-1", RemoteID: id, UserName: "dave@example.com", Active: false, Synced: true},
-	}, f.Server.Client())
-	if err != nil {
-		t.Fatal(err)
-	}
+	})
 
 	crit := rep.CriticalFindings()
 	if len(crit) != 1 {
@@ -286,10 +283,10 @@ func TestVerifyIsQuietWhenEverythingAgrees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rep, _ := Verify(ctx, c, []Expected{
+	rep := c.Verify(ctx, []Expected{
 		{UserID: "l1", RemoteID: active, UserName: "eve@example.com", Active: true, Synced: true},
 		{UserID: "l2", RemoteID: gone, UserName: "mallory@example.com", Active: false, Synced: true},
-	}, f.Server.Client())
+	})
 
 	if len(rep.Findings) != 0 {
 		t.Errorf("found %d issue(s) when everything agrees: %+v", len(rep.Findings), rep.Findings)
@@ -307,9 +304,9 @@ func TestVerifyReportsMissingAccessAsAWarningNotCritical(t *testing.T) {
 	c := f.client()
 	ctx := context.Background()
 
-	rep, _ := Verify(ctx, c, []Expected{
+	rep := c.Verify(ctx, []Expected{
 		{UserID: "l1", RemoteID: "never-created", UserName: "frank@example.com", Active: true, Synced: true},
-	}, f.Server.Client())
+	})
 
 	if len(rep.CriticalFindings()) != 0 {
 		t.Error("a missing account was reported as critical")
@@ -332,7 +329,7 @@ func TestVerifyDoesNotTreatUnknownRemoteAccountsAsDrift(t *testing.T) {
 
 	_, _ = c.CreateUser(ctx, NewUser("", "service-account", "svc", "", true))
 
-	rep, _ := Verify(ctx, c, nil, f.Server.Client())
+	rep := c.Verify(ctx, nil)
 	if len(rep.CriticalFindings()) != 0 {
 		t.Error("an unrecognised remote account was reported as critical")
 	}
@@ -349,12 +346,9 @@ func TestVerifyDoesNotTreatUnknownRemoteAccountsAsDrift(t *testing.T) {
 // "I could not check" and "everything is fine" must never be the same answer.
 func TestVerifyReportsAnUnreachableTargetRatherThanFailing(t *testing.T) {
 	c := NewClient(Target{Slug: "down", BaseURL: "https://127.0.0.1:1", Token: "t"}, nil)
-	rep, err := Verify(context.Background(), c, []Expected{
+	rep := c.Verify(context.Background(), []Expected{
 		{RemoteID: "x", Active: false},
-	}, nil)
-	if err != nil {
-		t.Fatalf("Verify returned an error instead of reporting the target unreachable: %v", err)
-	}
+	})
 	if !rep.Unreachable {
 		t.Fatal("an unreachable target was not marked unreachable")
 	}

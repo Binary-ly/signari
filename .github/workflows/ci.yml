@@ -121,6 +121,13 @@ jobs:
           dpkg-query -W eapoltest
           go test -count=1 -v -run '^TestRADIUSWithEAPOLTest$' ./cmd/signari | tee "$RUNNER_TEMP/eapol.log"
           grep -q '^--- PASS: TestRADIUSWithEAPOLTest ' "$RUNNER_TEMP/eapol.log"
+      - name: Verify outbound provisioning with SCIMMY
+        run: |
+          set -o pipefail
+          node --version
+          npm ls --prefix ../interop scimmy --depth=0
+          go test -count=1 -v -run '^TestSCIMWithSCIMMY$' ./cmd/signari | tee "$RUNNER_TEMP/scimmy.log"
+          grep -q '^--- PASS: TestSCIMWithSCIMMY ' "$RUNNER_TEMP/scimmy.log"
       # A fresh organisation does not isolate deployment-wide state such as
       # config_version. Seed once, then give each package its own copy.
       - name: Isolate PostgreSQL fixtures by Go package

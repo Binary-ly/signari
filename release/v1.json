@@ -63,7 +63,8 @@
       "evidence": [
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"},
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP"},
-        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify network sign-in with the independent EAP client"}
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify network sign-in with the independent EAP client"},
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify outbound provisioning with SCIMMY"}
       ],
       "needs": ["finish the interoperability table with versioned deployment records for every cell, including live directories and a network device"]
     },

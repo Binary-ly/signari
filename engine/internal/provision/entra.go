@@ -111,7 +111,7 @@ type entraUser struct {
 	GivenName         string `json:"givenName,omitempty"`
 	Surname           string `json:"surname,omitempty"`
 	MailNickname      string `json:"mailNickname,omitempty"`
-	AccountEnabled    bool   `json:"accountEnabled"`
+	AccountEnabled    *bool  `json:"accountEnabled"`
 	Mail              string `json:"mail,omitempty"`
 
 	PasswordProfile *struct {
@@ -122,13 +122,14 @@ type entraUser struct {
 
 func toUserFromEntra(u entraUser) User {
 	return User{
-		RemoteID:    u.ID,
-		UserName:    u.UserPrincipalName,
-		Email:       firstNonEmpty(u.Mail, u.UserPrincipalName),
-		DisplayName: u.DisplayName,
-		GivenName:   u.GivenName,
-		FamilyName:  u.Surname,
-		Active:      u.AccountEnabled,
+		RemoteID:      u.ID,
+		UserName:      u.UserPrincipalName,
+		Email:         firstNonEmpty(u.Mail, u.UserPrincipalName),
+		DisplayName:   u.DisplayName,
+		GivenName:     u.GivenName,
+		FamilyName:    u.Surname,
+		Active:        u.AccountEnabled != nil && *u.AccountEnabled,
+		StatusUnknown: u.AccountEnabled == nil,
 	}
 }
 
@@ -157,7 +158,7 @@ func (e *Entra) CreateUser(ctx context.Context, u User) (string, error) {
 		GivenName:         u.GivenName,
 		Surname:           u.FamilyName,
 		MailNickname:      nick,
-		AccountEnabled:    u.Active,
+		AccountEnabled:    &u.Active,
 	}
 	// Entra requires a password profile at creation. A long random one is set
 	// and never recorded: sign-in happens through Signari, and a password nobody

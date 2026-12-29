@@ -27,12 +27,13 @@ const fedoutRedirect = "https://console.example.test/scim/callback"
 type fedoutSCIM struct {
 	srv *httptest.Server
 
-	mu       sync.Mutex
-	tokens   map[string]bool // bearer tokens its SCIM endpoints take
-	users    map[string]*fedoutAccount
-	groups   map[string]*fedoutGroup
-	next     int
-	requests []string // "METHOD /path", the SCIM ones only
+	mu         sync.Mutex
+	tokens     map[string]bool // bearer tokens its SCIM endpoints take
+	users      map[string]*fedoutAccount
+	groups     map[string]*fedoutGroup
+	next       int
+	requests   []string // "METHOD /path", the SCIM ones only
+	omitStatus bool
 	// challenge is the PKCE challenge of the authorization a person agreed to,
 	// which the code must be redeemed with the verifier of, and redirect where
 	// it sent them back to, which the redemption must name again.
@@ -183,8 +184,11 @@ func (f *fedoutSCIM) serveSCIM(w http.ResponseWriter, r *http.Request) {
 		sort.Strings(ids)
 		list := []map[string]any{}
 		for _, uid := range ids {
-			list = append(list, map[string]any{"id": uid, "userName": f.users[uid].UserName,
-				"active": f.users[uid].Active})
+			row := map[string]any{"id": uid, "userName": f.users[uid].UserName}
+			if !f.omitStatus {
+				row["active"] = f.users[uid].Active
+			}
+			list = append(list, row)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"schemas":      []string{"urn:ietf:params:scim:api:messages:2.0:ListResponse"},
@@ -438,7 +442,7 @@ func TestASCIMTargetIsSyncedVerifiedScopedAndSwitchedOff(t *testing.T) {
 	}
 
 	out = e.must(t, "scim verify", target...)
-	fedoutWant(t, "scim verify", out, slug+": 2 checked, no drift", "Every target agrees with this directory")
+	fedoutWant(t, "scim verify", out, slug+": 2 checked, no drift", "All checked account links agree with this directory")
 
 	// Bob leaves. Until a sync tells the target, he still has an account there,
 	// and verify says so with an error, which is what a cron job notices.
@@ -467,13 +471,13 @@ func TestASCIMTargetIsSyncedVerifiedScopedAndSwitchedOff(t *testing.T) {
 		t.Errorf("scim list shows %v linked and %v that should be gone, want 2 and 1", r["linked"], r["should_be_gone"])
 	}
 	out = e.must(t, "scim verify", target...)
-	fedoutWant(t, "scim verify after the deactivation arrived", out, "Every target agrees with this directory")
+	fedoutWant(t, "scim verify after the deactivation arrived", out, "All checked account links agree with this directory")
 
 	// An account somebody made at the target is reported and left alone.
 	f.adopt("service-account")
 	out = e.must(t, "scim verify", target...)
 	fedoutWant(t, "scim verify with an account made at the target", out, "service-account",
-		"active at the target and not provisioned by Signari", "1 finding(s), none of them a security problem")
+		"active at the target and not provisioned by Signari", "1 finding(s), no linked account due for deactivation was reported active")
 	if got := f.accounts(); !strings.Contains(got, "service-account=true") {
 		t.Errorf("verify touched an account it did not make: %s", got)
 	}
@@ -626,7 +630,10 @@ func TestASCIMTargetIsAuthorizedOnceAndSyncsWithTheRefreshToken(t *testing.T) {
 	}
 	fedoutWant(t, "scim list", e.must(t, "scim list"), "not authorized: nothing syncs until `signari scim authorize`")
 
-	out = e.must(t, "scim sync", append(target, "-apply")...)
+	out, syncErr := e.run(t, "scim sync", append(target, "-apply")...)
+	if syncErr == nil {
+		t.Fatal("sync before authorization reported success")
+	}
 	fedoutWant(t, "scim sync before authorizing", out, "nobody has authorized this target yet", "failed 1")
 	if n := f.sent("POST /Users"); n != 0 {
 		t.Errorf("an unauthorized target was sent %d creates", n)
@@ -721,7 +728,7 @@ func TestASCIMTargetIsAuthorizedOnceAndSyncsWithTheRefreshToken(t *testing.T) {
 	// verify is a second pass, and the target issues each refresh token once:
 	// it works only if the sync kept the one it was given back.
 	out = e.must(t, "scim verify", target...)
-	fedoutWant(t, "scim verify after authorizing", out, "Every target agrees with this directory")
+	fedoutWant(t, "scim verify after authorizing", out, "All checked account links agree with this directory")
 	if _, refreshes, _ := f.grants(); refreshes != 2 {
 		t.Errorf("two passes asked for %d access tokens, want 2", refreshes)
 	}
@@ -755,16 +762,117 @@ func TestASCIMTargetIsAuthorizedOnceAndSyncsWithTheRefreshToken(t *testing.T) {
 		t.Errorf("after two authorizations %d codes were redeemed", codes)
 	}
 	out = e.must(t, "scim verify", target...)
-	fedoutWant(t, "scim verify after authorizing again", out, "Every target agrees with this directory")
+	fedoutWant(t, "scim verify after authorizing again", out, "All checked account links agree with this directory")
 	if _, refreshes, _ := f.grants(); refreshes != 3 {
 		t.Errorf("three passes asked for %d access tokens, want 3", refreshes)
+	}
+}
+
+func TestSCIMReturnRequiresTheLinkedAccountToBeEnabled(t *testing.T) {
+	e := fedoutSetup(t)
+	f := newFedoutSCIM(t)
+	const email = "return@example.test"
+	id := e.user(t, e.org, email)
+	target := []string{"-org", e.org, "-slug", "return"}
+	e.must(t, "scim add", append(target, "-base-url", f.base(), "-token", "fedout-token")...)
+	e.exec(t, `INSERT INTO core.groups (org_id, name, display_name)
+		VALUES ($1::uuid, 'app', 'App'), ($1::uuid, 'team', 'Team')`, e.org)
+	add := func(name string) {
+		t.Helper()
+		e.exec(t, `INSERT INTO core.group_members (group_id, user_id, org_id)
+			SELECT id, $2::uuid, org_id FROM core.groups WHERE org_id = $1::uuid AND name = $3`, e.org, id, name)
+	}
+	add("app")
+	add("team")
+	e.must(t, "scim scope", append(target, "-group", "app")...)
+	e.must(t, "scim provision-group", append(target, "-group", "team")...)
+	apply := func() string {
+		t.Helper()
+		return e.must(t, "scim sync", append(target, "-apply")...)
+	}
+	apply()
+	remote := f.remoteID(email)
+	check := func(enabled, member, intent bool) {
+		t.Helper()
+		_, members := f.groupNamed("Team")
+		if (member && (len(members) != 1 || members[0] != remote)) || (!member && len(members) != 0) {
+			t.Errorf("group members %v, want membership %t for %s", members, member, remote)
+		}
+		if got := f.accounts(); got != fmt.Sprintf("%s=%t", email, enabled) {
+			t.Errorf("target holds %q, want enabled %t", got, enabled)
+		}
+		if n := e.count(t, `SELECT count(*) FROM core.scim_links WHERE org_id=$1::uuid
+			AND remote_id=$2 AND should_be_active=$3`, e.org, remote, intent); n != 1 {
+			t.Errorf("want original link with active intent %t", intent)
+		}
+	}
+	check(true, true, true)
+	// The team membership outlasts access to this application.
+	e.exec(t, `DELETE FROM core.group_members WHERE user_id=$1::uuid AND group_id IN
+		(SELECT id FROM core.groups WHERE org_id=$2::uuid AND name='app')`, id, e.org)
+	fedoutWant(t, "preview", e.must(t, "scim sync", target...), "0 to add, 1 to remove")
+	check(true, true, true)
+	apply()
+	check(false, false, false)
+	f.mu.Lock()
+	f.omitStatus = true
+	f.mu.Unlock()
+	out, err := e.run(t, "scim verify", target...)
+	if err == nil || !strings.Contains(out, "UNKNOWN") || strings.Contains(out, "no drift") {
+		t.Errorf("missing account status reported as %q, %v", out, err)
+	}
+	add("app")
+	hold := func() string {
+		t.Helper()
+		out, err := e.run(t, "scim sync", append(target, "-apply")...)
+		if err == nil {
+			t.Fatal("unconfirmed return reported success")
+		}
+		return out
+	}
+	fedoutWant(t, "unknown status on return", hold(), "failed 1")
+	check(false, false, false)
+	f.mu.Lock()
+	f.omitStatus = false
+	f.mu.Unlock()
+	fedoutWant(t, "suspension on return", hold(), "review", "failed 1")
+	check(false, false, false)
+	fedoutWant(t, "verify suspended return", e.must(t, "scim verify", target...), "warning", "deactivated at the target")
+	// Only the downstream operator restores this account.
+	f.mu.Lock()
+	f.users[remote].Active = true
+	f.mu.Unlock()
+	fedoutWant(t, "preview restored account", e.must(t, "scim sync", target...), "1 to add, 0 to remove")
+	check(true, false, false)
+	apply()
+	check(true, true, true)
+	apply()
+	if f.sent("POST /Users") != 1 || f.sent("PATCH /Users") != 1 || f.sent("PATCH /Groups") != 3 {
+		t.Error("sync recreated or enabled an account, or repeated a group change")
+	}
+	e.exec(t, `UPDATE core.users SET status='deactivated' WHERE id=$1::uuid`, id)
+	apply()
+	check(false, false, false)
+
+	// A new account with the same email is not the one we suspended.
+	// Even automatic recovery must not hand over this person's memberships.
+	e.exec(t, `UPDATE core.scim_targets SET recreate_missing=true WHERE org_id=$1::uuid`, e.org)
+	e.exec(t, `UPDATE core.users SET status='active' WHERE id=$1::uuid`, id)
+	f.mu.Lock()
+	delete(f.users, remote)
+	f.mu.Unlock()
+	f.adopt(email)
+	fedoutWant(t, "reused address", hold(), "review", "failed 1")
+	check(true, false, false)
+	if f.sent("POST /Users") != 1 || f.sent("PATCH /Users") != 2 {
+		t.Error("sync tried to create or change an account after the address was reused")
 	}
 }
 
 // Google Workspace and Entra targets are registered from their credentials,
 // sealed, and checked before anything is stored: the kind, the administrator a
 // Google key acts as, the domain new accounts go in, the shape of each file.
-// They have no SCIM surface, and verify says so rather than reaching for one.
+// Verification must fail if the native credentials cannot read the directory.
 func TestNativeProvisioningTargetsAreRegisteredFromTheirCredentials(t *testing.T) {
 	e := fedoutSetup(t)
 	stamp := time.Now().UnixNano()
@@ -833,11 +941,12 @@ func TestNativeProvisioningTargetsAreRegisteredFromTheirCredentials(t *testing.T
 		t.Errorf("scim list -o json shows the Entra target as %v", r)
 	}
 
-	// Nothing was read, so nothing is said to agree.
-	out = e.must(t, "scim verify", "-org", e.org, "-slug", google)
-	fedoutWant(t, "scim verify of a Google target", out,
-		google+": google targets are written through their own API and have no SCIM surface to verify",
-		"No target was verified: only a SCIM server can be.")
+	// The synthetic key fails locally before any token request.
+	out, err := e.run(t, "scim verify", "-org", e.org, "-slug", google)
+	if err == nil {
+		t.Error("an unreadable Google directory passed verification")
+	}
+	fedoutWant(t, "scim verify of a Google target", out, google+": UNREACHABLE")
 	if strings.Contains(out, "agrees") {
 		t.Errorf("scim verify said a target it never read agrees:\n%s", out)
 	}

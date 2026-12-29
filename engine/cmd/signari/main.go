@@ -5242,7 +5242,15 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 		return nil
 	}
 
-	var criticals, unreachable, findings, skipped int
+	hc, err := scimHTTPClient()
+	if err != nil {
+		return err
+	}
+	return verifyTargets(ctx, conn, targets, hc)
+}
+
+func verifyTargets(ctx context.Context, conn *pgx.Conn, targets []scim.Target, hc *http.Client) error {
+	var criticals, unreachable, unknown, findings, checked int
 	for _, t := range targets {
 		desired, err := store.SCIMDesiredState(ctx, conn, t)
 		if err != nil {
@@ -5259,22 +5267,7 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 			})
 		}
 
-		hc, err := scimHTTPClient()
-		if err != nil {
-			return err
-		}
-		// Verification is SCIM-specific: it checks a server's ServiceProviderConfig
-		// and filter behaviour, neither of which a native target has.
-		if t.Kind != "" && t.Kind != "scim" {
-			fmt.Printf("%s: %s targets are written through their own API and have "+
-				"no SCIM surface to verify\n", t.Slug, t.Kind)
-			skipped++
-			continue
-		}
-		rep, err := scim.Verify(ctx, scim.NewClient(t, hc), expected, nil)
-		if err != nil {
-			return err
-		}
+		rep := provision.Verify(ctx, t, hc, expected)
 
 		fmt.Printf("\n  %s\n", rep.Summary())
 		if rep.Unreachable {
@@ -5283,11 +5276,13 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 		}
 		for _, f := range rep.Findings {
 			fmt.Printf("    [%-8s] %-28s %s\n", f.Severity, f.UserName, f.Summary)
-			if f.Severity == scim.Critical {
+			if f.Severity != scim.Info {
 				fmt.Printf("               -> %s\n", wrap(f.Fix, 62, "                  "))
 			}
 		}
 		criticals += len(rep.CriticalFindings())
+		unknown += rep.Unknown
+		checked += rep.Checked
 		findings += len(rep.Findings)
 	}
 
@@ -5300,24 +5295,14 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 	case unreachable > 0:
 		return fmt.Errorf("%d target(s) could not be reached, so their state is unknown",
 			unreachable)
-	case skipped == len(targets):
-		// Nothing was read, so nothing can be said to agree.
-		fmt.Println("  No target was verified: only a SCIM server can be.")
-		return nil
+	case unknown > 0:
+		return fmt.Errorf("%d linked account(s) have unknown status", unknown)
 	case findings > 0:
-		// Exit 0: nobody has access they should not, which is what this command
-		// gates on. But saying "every target agrees" here would be a plain
-		// falsehood -- it printed the disagreements four lines earlier.
-		fmt.Printf("  %d finding(s), none of them a security problem. "+
-			"Nobody has access they should not.\n", findings)
-	case skipped > 0:
-		fmt.Println("  Every SCIM target agrees with this directory.")
+		fmt.Printf("  %d finding(s), no linked account due for deactivation was reported active.\n", findings)
+	case checked == 0:
+		fmt.Println("  No linked accounts to check.")
 	default:
-		fmt.Println("  Every target agrees with this directory.")
-	}
-	// The sentence above is about the targets it read, never one it did not.
-	if skipped > 0 {
-		fmt.Printf("  %d target(s) written through their own API were not verified.\n", skipped)
+		fmt.Println("  All checked account links agree with this directory.")
 	}
 	return nil
 }
@@ -5336,7 +5321,7 @@ func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply, fo
 		return err
 	}
 
-	previewed := 0
+	previewed, failures := 0, 0
 	for _, t := range targets {
 		hc, err := scimHTTPClient()
 		if err != nil {
@@ -5353,8 +5338,10 @@ func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply, fo
 		for _, f := range r.Failures {
 			fmt.Printf("    %s\n", f)
 		}
+		failures += r.Failed
 		for _, g := range r.Groups {
 			if g.Unreadable != "" {
+				failures++
 				fmt.Printf("  %s: group %q could not be read (%s); skipped\n", t.Slug, g.Name, g.Unreadable)
 				continue
 			}
@@ -5376,6 +5363,9 @@ func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply, fo
 		}
 	}
 
+	if failures > 0 {
+		return fmt.Errorf("%d provisioning check(s) or changes failed, review the target before retrying", failures)
+	}
 	if !apply {
 		fmt.Println("\n  Nothing was sent. Re-run with -apply to make these changes.")
 		return nil

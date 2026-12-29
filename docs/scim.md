@@ -72,56 +72,51 @@ disagreement and fixes it.
 
 ## Check the target with `scim verify`
 
-Signari's own tables record what was *intended*. A row saying
-`should_be_active = false` means an administrator pressed deactivate and the
-request did not return an error. It does not mean the account is gone.
+A sync records the decision to suspend an account before sending the
+request. A service can even accept the request and leave the account
+active. Run `signari scim verify` after each sync to read the result
+back from the service.
 
-Between those two sit:
+The command matches each linked account by the ID the service assigned.
+A change of email address leaves that link intact. Verification checks
+account status. Use a sync preview to check group membership.
 
-- a target that answered `200` and ignored the patch;
-- a change that failed after its last retry;
-- an account recreated by a local administrator at the target;
-- an integration disabled months ago that nobody re-enabled.
-
-Each leaves a live account, and **none is visible from Signari's own tables**.
-
-So verify asks the target. Here it runs against a target that accepts the
-deactivation and does nothing:
-
-```
-sync:   slackish: did create 0, deactivate 1, delete 0, failed 0
-verify: slackish: 1 user(s) retain access they should not have
-          [CRITICAL] alice   was deactivated here and is STILL ACTIVE at the target
-                     -> Deactivate them at the target now, then find out why the
-                        change did not arrive.
-exit status 1
-```
-
-It exits non-zero, so it can gate a deploy, or run from cron and be noticed.
-
-Findings are ranked by severity:
-
-| severity | meaning |
+| Result | What to do |
 |---|---|
-| **CRITICAL** | deactivated here, still active there: someone has access they should not |
-| warning | should have access and does not; or deactivated at the target but active here |
-| info | linked but never confirmed; or an account at the target Signari did not create |
+| `CRITICAL` | The account should be inactive but still has access. Suspend it at the service now. Check the sync result and the target's settings. |
+| `UNKNOWN` | The service listed the linked account without its status. Check the account directly and make sure the integration can read its status. |
+| `UNREACHABLE` | Signari could not read the complete list. Check the connection and credentials, then run verification again. |
+| `warning` | Someone should have access but their account is missing or suspended. Check why before restoring access. |
+| `info` | Check an unconfirmed link or an account outside Signari's control. It may belong to another service. Signari leaves it alone. |
 
-A clean run says so, so that a real finding stands out.
+The first three results give a nonzero exit status. You can use that
+status to send an alert from a scheduled job. Check the sync command's
+exit status too. A failed account change or unreadable group makes the
+sync fail even if other changes succeeded.
 
-Unrecognised remote accounts are reported as **info and left alone**. A target
-can hold service accounts and people who predate the integration. Deleting what
-Signari does not recognise could remove a production service account.
+## When someone returns
 
-`"I could not check"` and `"everything is fine"` are never the same answer: an
-unreachable target is reported as `UNREACHABLE` and exits non-zero.
+Suppose Ada leaves the team that gives her access to a chat application.
+She still belongs to Engineering. The next sync suspends her chat account
+and removes her from the Engineering group in that application. Her
+Engineering membership in Signari stays intact.
+
+If Ada rejoins the team, review her original account in the application.
+A local administrator may have suspended it for another reason. Signari
+keeps her out of the groups it manages there until the application
+reports that the same account is active again.
+
+Once you approve her return, enable the original account in the application.
+Preview the sync, check which groups Ada will rejoin, then apply and verify.
+A different account with the same email address cannot take over her link.
+Even with `-recreate-missing`, a return after suspension needs the original
+linked account.
 
 ## Details that are decisions
 
-**Deactivation uses PATCH, never PUT.** A PUT replaces the whole resource. So it
-erases every attribute the target holds that Signari did not send: group
-memberships, profile fields, anything a local administrator set. Deactivating
-someone must not also erase their record.
+**Deactivation uses PATCH by default.** This changes only the account status.
+If the target needs `no-patch`, Signari reads the account before sending
+the full replacement with PUT.
 
 **Deprovisioning is by the id the target assigned**, recorded at creation.
 Deleting by username or email could remove the wrong account after somebody
@@ -281,12 +276,14 @@ To ask, set `-recreate-missing` on `scim add` or `provision add`. Through
 the Admin API or a configuration file, that is `recreate_missing`.
 
 Each sync then lists the target. If a page is incomplete or repeats an account,
-Signari stops the read and skips recreation. Somebody active in Signari whose linked account
-is not on the list gets a new one. A preview counts that as `recreated`, without
-sending anything.
+Signari stops the read and skips recreation. If the service lost an account
+that Signari intended to keep active, the person can get a new one.
+A preview counts it as `recreated` and leaves the account unchanged.
+[Returning after suspension](#when-someone-returns) needs a separate review.
 
 A list that came back wrong looks exactly like everybody having been deleted. So
-when five or more accounts and over a quarter of those linked are missing, nobody
+when at least five and over a quarter of the linked accounts that should
+stay active are missing, nobody
 is recreated. The sync reports it as a failure for an administrator to look at.
 
 Somebody deactivated in Signari whose account has already gone needs nothing

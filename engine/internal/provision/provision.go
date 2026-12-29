@@ -49,6 +49,9 @@ type User struct {
 	GivenName   string
 	FamilyName  string
 	Active      bool
+	// StatusUnknown is set when a remote list omitted the access flag.
+	// The ID still counts as present for missing-account recovery.
+	StatusUnknown bool
 }
 
 // Provisioner is what every target must be able to do.
@@ -69,6 +72,27 @@ type Provisioner interface {
 	FindByUserName(ctx context.Context, userName string) (*User, error)
 	// ListUsers reads the far end, for drift detection.
 	ListUsers(ctx context.Context, pageSize int) ([]User, error)
+}
+
+// Verify uses the same authenticated directory as sync, without changing accounts.
+func Verify(ctx context.Context, t scim.Target, hc *http.Client, expected []scim.Expected) *scim.VerifyReport {
+	client, err := ForTarget(t, hc)
+	if err != nil {
+		return scim.Compare(t.Slug, expected, nil, err)
+	}
+	if s, ok := client.(SCIM); ok {
+		return s.Client.Verify(ctx, expected)
+	}
+	users, err := client.ListUsers(ctx, listPageSize)
+	if err != nil {
+		// Native errors may include a response body or a paging token.
+		return scim.Compare(t.Slug, expected, nil, fmt.Errorf("could not read the complete %s user list, check credentials and directory access", t.Kind))
+	}
+	accounts := make(map[string]scim.AccountState, len(users))
+	for _, u := range users {
+		accounts[u.RemoteID] = scim.AccountState{UserName: u.UserName, Active: u.Active, StatusUnknown: u.StatusUnknown}
+	}
+	return scim.Compare(t.Slug, expected, accounts, nil)
 }
 
 // Drift is what a reconciliation found.

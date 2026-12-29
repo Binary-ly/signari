@@ -6,6 +6,15 @@ and its entry says how.
 
 ## Unreleased
 
+- **Provisioning checks.** `scim verify` now checks Google Workspace and
+  Microsoft Entra ID alongside SCIM. Missing account status makes the check
+  fail. Scripts should also check the exit status of `scim sync`, which
+  now reports a failure when a change fails or a group cannot be read.
+- Sync removes inactive and out-of-scope members from managed groups.
+  [Returning after suspension](docs/scim.md#when-someone-returns) requires
+  the original linked account to be active at the service. Signari leaves
+  the suspension in place for review.
+
 - **Outbound provisioning.** A [bulk removal](docs/provisioning.md#the-safety-limit)
   now requires confirmation for at least five linked accounts and more
   than 25% of managed accounts at a target. Previews distinguish suspensions

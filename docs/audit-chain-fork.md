@@ -138,11 +138,15 @@ The tests that prove a break is detected have to make one, by deleting and
 altering audit entries. That breaks a database's chain permanently, and every later
 audit test on it would fail on data it never touched.
 
-So those tests run only against a disposable database named in
-`SIGNARI_DESTRUCTIVE_TEST_DSN`, and skip without it:
+Use a disposable database with a different name from your regular test database.
+The tests create their own organisation after you run the migrations. They skip
+if you leave `SIGNARI_DESTRUCTIVE_TEST_DSN` unset.
+
+From the `engine` directory, run these commands with a local PostgreSQL account
+that can create a database and run the migrations.
 
 ```sh
 createdb signari_scratch
-SIGNARI_DSN=…signari_scratch signari migrate all
-SIGNARI_DESTRUCTIVE_TEST_DSN=…signari_scratch go test ./internal/audit/
+SIGNARI_DSN=postgres:///signari_scratch signari migrate all
+SIGNARI_DESTRUCTIVE_TEST_DSN=postgres:///signari_scratch go test -count=1 ./internal/audit/
 ```

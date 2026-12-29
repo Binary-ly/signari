@@ -35,9 +35,15 @@ signari dir test -slug corp            # connect, bind, read a few people
 signari dir sync -slug corp            # preview, writes nothing
 ```
 
+Each new source starts in preview mode. The first command below enables
+writes for this source, including any scheduled runs. The second saves
+the changes. On later runs, use just the second command. Omitting
+`-apply` always gives you a preview.
+
 Check the preview. When the changes match what you expect, apply them:
 
 ```sh
+signari dir set -slug corp -dry-run=false
 signari dir sync -slug corp -apply
 ```
 
@@ -46,7 +52,8 @@ and `-ldap-base-dn` is where it searches. A "bind" is LDAP's request that checks
 a name and a password. A "DN", or distinguished name, is an entry's full name in
 the directory. `-ldap-flavour ad` says the directory is Active Directory, and
 `-ldap-ca` holds the certificate authority (CA) roots that verify the directory
-server.
+server. Keep credentials out of the URL. Give the bind name and password
+in their own options.
 
 Without `-ldap-bind-dn`, Signari binds anonymously, and reads only what the
 directory shows to anyone. A bind DN with an empty password is refused. On most
@@ -169,7 +176,10 @@ ipaUniqueID
 
 ## An example with OpenLDAP
 
-This is what syncs do with OpenLDAP's `slapd`, a private CA and `ldaps://`:
+The [OpenLDAP test](../engine/cmd/signari/cli_openldap_test.go) uses a
+private CA. It checks both `ldaps://` and `ldap://` with StartTLS.
+For each replica, the hostname or IP address in the URL must match the
+server certificate.
 
 | | |
 |---|---|
@@ -177,14 +187,16 @@ This is what syncs do with OpenLDAP's `slapd`, a private CA and `ldaps://`:
 | immediate re-sync | **proposes nothing**, no churn |
 | rename + move to another OU (`uid`, `cn`, `mail`, DN all change) | **one update**, not a delete plus a create |
 | server `sizelimit` smaller than the directory | **error**, not a short list |
-| directory emptied upstream | **refused** at 66%, nothing written |
+| two of three people missing | reported by default. With deactivation enabled, **refused** at the default 20% limit |
+| 501 people over StartTLS | the preview reads both pages and leaves local accounts unchanged |
+| certificate issued by an untrusted CA | connection refused on both transports |
 
-In the rename case, `uid=alice,ou=people` becomes
-`uid=alice.anderson,ou=engineering,ou=people`, with a new address and a new
+In the rename case, `uid=ada,ou=people` becomes
+`uid=ada.new,ou=engineering,ou=people`, with a new address and a new
 display name. Only `entryUUID` is unchanged, and that is enough:
 
 ```
-update  alice.anderson@example.test: "alice@example.test" -> "alice.anderson@example.test"
+update         ada.new@example.test: "ada@example.test" -> "ada.new@example.test"
 ```
 
 ## No `InsecureSkipVerify`
@@ -208,9 +220,10 @@ usually read the whole directory. Use ldaps:// or leave StartTLS on
 
 ## Paged, because unpaged searches truncate
 
-Searches use RFC 2696 paged results. A plain search stops at the directory
-server's size limit and **reports success**. A sync reading that short list would
-treat the missing people as having left.
+Signari uses [paged results](https://www.rfc-editor.org/rfc/rfc2696.html)
+to read large directories. A server can return some entries before it reports
+a size limit. Treating those entries as the whole directory would make
+everyone else look like they had left.
 
 With the directory's `sizelimit` below the number of people in it, the sync
 errors, instead of reporting that 13 of 15 people left the company.

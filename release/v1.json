@@ -61,7 +61,8 @@
       "claim": "SAML, LDAP, RADIUS and SCIM work with the software people run",
       "proof": "An interoperability table in which every cell is a recorded run against a named product and version",
       "evidence": [
-        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"}
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"},
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP"}
       ],
       "needs": ["finish the interoperability table with versioned deployment records for every cell, including live directories and a network device"]
     },
@@ -85,6 +86,7 @@
       "evidence": [
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "console-go", "step": "Require a second factor in the real console sign-in" }
       ],
       "needs": ["execute the remaining documented examples in CI, including those needing external services"]

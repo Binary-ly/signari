@@ -6,6 +6,15 @@ and its entry says how.
 
 ## Unreleased
 
+- **Directory sync.** StartTLS now verifies each LDAP replica against the
+  hostname in its URL. Attribute names can use different capitalisation.
+  The [sync guide](docs/directory-sync.md#add-a-source-and-sync-it) and
+  the command explain how to take a new source out of preview mode.
+- Account updates, mapped attributes and group membership changes now
+  commit together. A refused group change rolls back the whole sync.
+  The removal limit also applies to fractions above the threshold.
+  A zero limit prevents all account deactivations and group removals.
+  Signari now adds and removes memberships in batches.
 - **SAML sign-in.** Signari now accepts a signed assertion when the provider
   declares its XML namespace on the surrounding response. Previously, a
   valid sign-in could fail with an undeclared namespace error. Signari

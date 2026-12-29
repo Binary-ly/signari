@@ -101,6 +101,9 @@ func (c *client) Plan(ctx context.Context, org, document string, prune bool) (*R
 // so an apply over a deployment that moved since is refused rather than applying a
 // plan nobody saw (RFC 7232; the Terraform provider sends it the same way).
 func (c *client) Apply(ctx context.Context, org, document string, prune bool, planned int64) (*Result, error) {
+	if planned <= 0 {
+		return nil, errors.New("apply requires a positive version from a successful plan")
+	}
 	return c.post(ctx, org, document, prune, false, planned)
 }
 
@@ -140,9 +143,41 @@ func (c *client) post(ctx context.Context, org, document string, prune, dryRun b
 		_ = json.Unmarshal(raw, &e)
 		return nil, &Error{Status: resp.StatusCode, Code: e.Error, Description: e.Detail}
 	}
-	var r Result
-	if err := json.Unmarshal(raw, &r); err != nil {
+	// An absent dry_run must not look like an apply. In particular, an
+	// empty JSON object must never make a resource Ready.
+	var reply struct {
+		Result
+		Mode *bool `json:"dry_run"`
+	}
+	if err := json.Unmarshal(raw, &reply); err != nil {
 		return nil, fmt.Errorf("reading the Admin API's answer: %w", err)
 	}
-	return &r, nil
+	r := &reply.Result
+	tags := resp.Header.Values("ETag")
+	if reply.Mode == nil || *reply.Mode != dryRun || r.ConfigVersion <= 0 || len(tags) != 1 ||
+		tags[0] != fmt.Sprintf(`"%d"`, r.ConfigVersion) || !r.complete() || (dryRun && len(r.Minted) != 0) {
+		return nil, errors.New("incomplete configuration response or mismatched version")
+	}
+	r.DryRun = dryRun
+	return r, nil
+}
+
+func (r *Result) complete() bool {
+	if r.Changes == nil {
+		return false
+	}
+	var creates, updates, deletes int
+	for _, change := range r.Changes {
+		switch change.Action {
+		case "create":
+			creates++
+		case "update":
+			updates++
+		case "delete":
+			deletes++
+		default:
+			return false
+		}
+	}
+	return creates == r.Create && updates == r.Update && deletes == r.Delete
 }

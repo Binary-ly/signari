@@ -1,6 +1,9 @@
 package provider
 
-import "sync"
+import (
+	"errors"
+	"sync"
+)
 
 // writeChain is the run of configuration versions this provider's own writes
 // produced in this apply.
@@ -24,14 +27,24 @@ type writeChain struct {
 	base, head int64
 }
 
-// write sends one write. read is the version the resource was last read at,
-// 0 for a create, which has none and stays unconditional. send makes the
-// request with the If-Match it is given and answers the version the server
-// reports the write produced.
-func (d *providerData) write(read int64, send func(ifMatch int64) (int64, error)) error {
+// Terraform represents both null and unknown integers as zero when read
+// with ValueInt64. Only an explicit creation has no previous observation.
+type writeBase struct {
+	version int64
+	create  bool
+}
+
+func observed(v int64) writeBase { return writeBase{version: v} }
+func creating() writeBase        { return writeBase{create: true} }
+
+func (d *providerData) write(base writeBase, send func(ifMatch int64) (int64, error)) error {
 	if !d.conditional {
 		_, err := send(0)
 		return err
+	}
+	read := base.version
+	if !base.create && read <= 0 {
+		return errors.New("no usable configuration version for this change. Refresh the resource and make a new plan. Check that the Admin API returns one strong ETag")
 	}
 	c := &d.chain
 	c.mu.Lock()
@@ -42,8 +55,14 @@ func (d *providerData) write(read int64, send func(ifMatch int64) (int64, error)
 		ifMatch = c.head
 	}
 	now, err := send(ifMatch)
-	if err != nil || now == 0 {
+	if err != nil || now <= 0 || now == ifMatch {
 		return err
+	}
+	// A conditional write can advance by exactly one. A gap is not
+	// evidence that all intervening versions came from this apply.
+	if ifMatch > 0 && now != ifMatch+1 {
+		c.base, c.head = 0, 0
+		return nil
 	}
 	// An unconditional write held no precondition: what it covers is the
 	// one bump it made.

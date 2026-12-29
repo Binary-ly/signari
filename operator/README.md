@@ -49,7 +49,11 @@ every refusal comes back from there, named, in the resource's `Ready` condition.
 1. Reads the token, and the CA if one is named, from Secrets in the resource's
    namespace. They are read from the API server each time and never cached, so the
    operator needs no right to list Secrets, and holds no copy of them.
-2. Plans the file. With nothing to change, `Ready` is `True`, reason `InSync`.
+2. Plans the file. The preview must include the changes, a positive version
+   and one matching `ETag`. If the preview fails, check the Admin API and
+   whether a proxy drops or rewrites the header. The operator sets `Ready`
+   to `False` with reason `PlanFailed`. With a valid preview and nothing to
+   change, `Ready` is `True`, reason `InSync`.
 3. Applies it, sending the planned configuration version as `If-Match`. If the
    deployment changed between the plan and the apply, the engine refuses with 412
    and the operator plans again at once. It never applies a plan nobody saw.
@@ -77,6 +81,10 @@ and the engine's own message. It is tried again a minute later.
   rotation and the janitor stay CronJobs of `signari` CLI verbs.
 
 ## Developing
+
+CI checks the controller against a simulated cluster. It also runs the
+[Admin API client](internal/admin/client_test.go) against a temporary Signari
+server over HTTPS to check previews, successful writes and stale plans.
 
 ```sh
 go test ./...                               # the reconciler against a fake cluster and a fake Admin API

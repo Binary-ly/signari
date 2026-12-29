@@ -112,7 +112,7 @@ func (p *signariProvider) Configure(ctx context.Context, req provider.ConfigureR
 	// Conditional writes are ON unless explicitly disabled. A safety property
 	// that has to be opted into is one most deployments never get.
 	conditional := true
-	if !cfg.ConditionalWrites.IsNull() {
+	if !cfg.ConditionalWrites.IsNull() && !cfg.ConditionalWrites.IsUnknown() {
 		conditional = cfg.ConditionalWrites.ValueBool()
 	}
 

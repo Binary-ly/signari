@@ -153,74 +153,37 @@ Data sources: `signari_organization` (by `id` or `slug`), `signari_group` (by
   find it. One removed outside Terraform is dropped from state, and the next
   plan adds it back.
 
-## The concurrent-apply hole, and why this provider does not have it
+## When someone edits a resource after you plan
 
-Terraform's read-modify-write cycle has a gap that most providers live with.
-`plan` reads what the server holds, a person reads the plan, and `apply` writes
-it. Between the read and the write, anything may have changed. Another apply
-from a colleague, a CI pipeline, somebody clicking in the admin console. Terraform
-detects none of it: it sends the update, the server accepts it, and the other
-change is gone. Both writes are recorded as successful, because both were.
+By default, the provider records the configuration version when it reads
+a resource. When it updates or deletes that resource, it sends the version
+in the `If-Match` header. Signari checks the version in the same transaction
+as the write. This also protects an admin token when you revoke it.
 
-The usual mitigations all sit outside the API and none of them closes it:
+A new object usually has no earlier read. Its creation can proceed without
+a version. This includes the first write to a resource that can create or
+replace an entry, so import existing entries before you manage them.
+A configuration file always has a preview, even on its first apply.
 
-| Mitigation | What it actually protects |
-|---|---|
-| State locking | The *state file*, against two Terraform runs. Not the server. |
-| `-refresh=true` | Narrows the window between read and write. Never closes it. |
-| "Don't touch the console" | A convention, enforced by nothing. |
+If you see `412 Precondition Failed`, Signari refused that write. Earlier
+writes in the same Terraform run may have succeeded. Run `terraform plan`
+again and review the changes before you apply.
 
-This provider closes it, because Signari's Admin API implements RFC 7232
-preconditions. Every read records the deployment's configuration version, and
-every write sends it back as `If-Match`. If anything moved in between, the
-server refuses with `412 Precondition Failed` and the apply stops:
-
-```
-Error: the configuration changed since this plan was made
-
-  with signari_client.web,
-  on main.tf line 14, in resource "signari_client" "web":
-
-  the Signari configuration changed while this apply was planned: it was at
-  version 42 when read, and is now at 47. Something else has written since --
-  another apply, a pipeline, or somebody in the console. Nothing was changed.
-  Re-run `terraform plan` to see the current state
-```
-
-Nothing is written. Re-run `terraform plan` and the change is proposed against
-what is actually there.
-
-This works because of a property the engine already had: every mutation bumps
-`core.config_version` inside the same transaction (ADR-008), so a monotonic
-number identifying the exact configuration state already existed and was already
-transactional. That includes a change made with the `signari` command line,
-which until October 2026 moved nothing in all but three commands. A plan made
-before somebody ran `signari client disable` would have re-enabled the client. The precondition is that number, used. The check runs inside the
-transaction holding the row lock, so it is not itself racy.
-
-A survey of the comparable self-hosted identity providers, read against current
-upstream source on 25 August 2026, found no administrative API in the field that
-accepts a precondition on a write. A provider for one of those cannot offer this
-however it is written, because the server has to support it.
+If the provider reports a missing version, check that your proxy passes
+through a single strong `ETag` header such as `"42"`. Refresh the resource
+with a new plan. Do this after upgrading if your saved state has no
+`config_version` for an admin token. If a list changes version between
+pages, the provider stops the read. Wait for other edits to finish and
+plan again.
 
 ### Many writes in one apply
 
-The configuration version belongs to the whole deployment, not to one
-resource, and every write moves it on by one. So the second write of an apply
-cannot send the version the plan read, because the apply's own first write has
-already moved it. Until October 2026 it did send that version, and any apply
-that changed two things failed with the conflict above, reporting its own write
-as somebody else's.
-
-The provider now sends its writes one at a time and remembers the versions its
-own writes produced. A resource that was read at a version from which every
-later change was this apply's own is up to date. Its write is sent with the
-latest version, and lands. Any other write breaks that run of versions: one
-made before the apply started, or one made between two of its writes, by a
-colleague, a pipeline or the console. The resource's write is then sent the
-version it was read at, and refused, as before. Nothing about the guarantee is
-weakened, and a conflict is never retried on the server's say-so, since that
-would be the silent overwrite again.
+The version belongs to the whole deployment. Suppose you plan two edits at
+version 42. Your first edit advances the version to 43. The provider can
+send the second edit with version 43 because it made the first change.
+If someone else changed the deployment in between, Signari refuses the
+second edit. The provider never retries a conflict with a newer version
+it cannot account for.
 
 ### Waiting out the arrival limit
 
@@ -305,19 +268,20 @@ go test ./...
 
 Unit tests run against an in-process fake and need nothing else.
 
-The end-to-end tests drive the same client against a **real** Admin API, because
-a fake proves only that the client is self-consistent. It cannot catch a wrong
-assumption about the contract, such as an `ETag` the real server never sends on
-reads. That mistake would make every write unconditional, and every unit test
-would still pass.
+CI runs the [configuration guide](../docs/config-as-code.md#planning-and-applying)
+and exercises the Go provider and its HTTP client against a temporary
+Signari server over HTTPS. These checks include two writes from one plan,
+a conflicting change from another writer and token revocation. They use the
+Terraform framework directly.
 
-To run the integration tests, use a separate test deployment and its token:
+To run the same client and provider tests locally, use a disposable test
+organisation and application. Set `SIGNARI_E2E_ENDPOINT` to the HTTPS Admin
+API address, `SIGNARI_E2E_ORG_ID` to the organisation ID and
+`SIGNARI_E2E_CLIENT_ID` to the application ID. Supply `SIGNARI_E2E_TOKEN`
+through your environment. See [the CI setup](../interop/config-clients.sh)
+for the scopes. The tests change records and skip when the required settings
+are missing.
 
 ```sh
-SIGNARI_E2E_ENDPOINT=http://127.0.0.1:18081 \
-SIGNARI_E2E_TOKEN=sgnadm_... \
-SIGNARI_E2E_CLIENT_ID=web-app \
-go test -run E2E ./internal/signari/
+go test -p 1 -count=1 -run '^TestE2E' ./internal/signari ./internal/provider
 ```
-
-They skip when those are unset.

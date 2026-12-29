@@ -86,6 +86,7 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var plan *config.Plan
+	var unchangedVersion int64
 	version, err := s.mutateIf(ctx, pre, func(tx pgx.Tx) error {
 		if err := requireNamedOrg(ctx, tx, orgID); err != nil {
 			return err
@@ -101,11 +102,17 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if plan.Empty() {
-			// Rolled back, so a file already in force moves no version and
-			// breaks nobody's If-Match.
+			// Take the version before releasing the configuration lock.
+			// A read after rollback could report the next writer's change
+			// as the result of this apply, which changed nothing.
+			unchangedVersion, err = store.CurrentConfigVersion(ctx, tx)
+			if err != nil {
+				return err
+			}
 			return errNothingToApply
 		}
-		if err := config.Apply(ctx, tx, orgID, f, plan); err != nil {
+		// mutateIf (or the enclosing batch) advances the version once.
+		if err := config.ApplyInMutation(ctx, tx, orgID, f, plan); err != nil {
 			return fmt.Errorf("%w: %w", errConfigRefused, err)
 		}
 		create, update, del := plan.Counts()
@@ -125,12 +132,9 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "config_refused", "detail": err.Error()})
 		return
 	case errors.Is(err, errNothingToApply):
-		if version, err = store.CurrentConfigVersion(ctx, s.db); err == nil {
-			setETag(w, version)
-			writeJSON(w, http.StatusOK, planAnswer(plan, false, version))
-			return
-		}
-		fallthrough
+		setETag(w, unchangedVersion)
+		writeJSON(w, http.StatusOK, planAnswer(plan, false, unchangedVersion))
+		return
 	case err != nil:
 		s.log.Error("applying a configuration", "org_id", orgID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
@@ -154,7 +158,7 @@ func (s *Server) planConfig(w http.ResponseWriter, r *http.Request, orgID string
 		writeCrossOrg(w, err)
 		return
 	}
-	tx, err := s.db.Begin(ctx)
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		s.log.Error("planning a configuration", "org_id", orgID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})

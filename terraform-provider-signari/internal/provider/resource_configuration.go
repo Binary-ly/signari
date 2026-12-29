@@ -108,6 +108,10 @@ func configPath(org string) string { return organizationPath(org) + "/config" }
 
 // configAnswer is what the route answers, planned or applied.
 type configAnswer struct {
+	DryRun  *bool `json:"dry_run"`
+	Create  int   `json:"create"`
+	Update  int   `json:"update"`
+	Delete  int   `json:"delete"`
 	Changes []struct {
 		Action      string `json:"action"`
 		Kind        string `json:"kind"`
@@ -121,6 +125,23 @@ type configAnswer struct {
 		Name   string `json:"name"`
 		Secret string `json:"secret"`
 	} `json:"minted"`
+}
+
+func (a configAnswer) validChanges() bool {
+	var create, update, del int
+	for _, c := range a.Changes {
+		switch c.Action {
+		case "create":
+			create++
+		case "update":
+			update++
+		case "delete":
+			del++
+		default:
+			return false
+		}
+	}
+	return a.Create == create && a.Update == update && a.Delete == del
 }
 
 func (a configAnswer) lines() []string {
@@ -152,13 +173,34 @@ func (r *configurationResource) send(ctx context.Context, org, document string, 
 		if err := json.Unmarshal(res.Body, &answer); err != nil {
 			return 0, fmt.Errorf("decoding the plan: %w", err)
 		}
-		return pick(res.Version, answer.ConfigVersion), nil
+		if answer.DryRun == nil || *answer.DryRun != dryRun || answer.Changes == nil {
+			return 0, fmt.Errorf("expected a complete configuration response for this operation")
+		}
+		if dryRun {
+			if r.data.conditional && (res.Version <= 0 || res.Version != answer.ConfigVersion) {
+				return 0, fmt.Errorf("the plan needs a positive config_version and the same strong ETag")
+			}
+			if len(answer.Minted) > 0 || !answer.validChanges() {
+				return 0, fmt.Errorf("inconsistent configuration plan")
+			}
+		}
+		if !dryRun && (res.Version != answer.ConfigVersion || !answer.validChanges()) {
+			// A write may already have committed. Keep any one-time
+			// secrets for state and refresh, but give the chain no credit.
+			return 0, nil
+		}
+		if len(answer.Changes) == 0 {
+			// An unchanged apply made no writes, even when another
+			// administrator advanced the version before the reply.
+			return 0, nil
+		}
+		return res.Version, nil
 	}
 	if dryRun {
 		_, err := call(0)
 		return answer, err
 	}
-	err := r.data.write(read, call)
+	err := r.data.write(observed(read), call)
 	return answer, err
 }
 
@@ -177,7 +219,18 @@ func (r *configurationResource) ModifyPlan(ctx context.Context, req resource.Mod
 	}
 	var plan configurationModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() || plan.Document.IsUnknown() || plan.OrgID.IsUnknown() {
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if plan.Document.IsUnknown() || plan.OrgID.IsUnknown() || plan.Prune.IsUnknown() {
+		// A pending deletion option cannot be treated as false. Wait for
+		// Terraform to resolve it and plan the exact request before applying.
+		plan.PlannedAt = types.Int64Unknown()
+		plan.ConfigVersion = types.Int64Unknown()
+		plan.Changes = types.ListUnknown(types.StringType)
+		plan.Drift = types.ListUnknown(types.StringType)
+		plan.Minted = types.MapUnknown(types.StringType)
+		resp.Diagnostics.Append(resp.Plan.Set(ctx, plan)...)
 		return
 	}
 	answer, err := r.send(ctx, plan.OrgID.ValueString(), plan.Document.ValueString(), plan.Prune.ValueBool(), true, 0)
@@ -202,6 +255,14 @@ func (r *configurationResource) ModifyPlan(ctx context.Context, req resource.Mod
 		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 		plan.Changes, plan.Drift, plan.Minted = state.Changes, state.Drift, state.Minted
 		plan.PlannedAt, plan.ConfigVersion = state.PlannedAt, state.ConfigVersion
+		if !state.Document.Equal(plan.Document) || !state.Prune.Equal(plan.Prune) || !state.OrgID.Equal(plan.OrgID) || state.PlannedAt.ValueInt64() <= 0 {
+			// A changed file can already match the deployment. Its apply
+			// still needs the current dry run's version, including on import.
+			plan.PlannedAt = types.Int64Value(answer.ConfigVersion)
+			plan.ConfigVersion = types.Int64Unknown()
+			plan.Changes = stringList(ctx, lines, &resp.Diagnostics)
+			plan.Drift = types.ListUnknown(types.StringType)
+		}
 	default:
 		plan.Changes = stringList(ctx, lines, &resp.Diagnostics)
 		plan.PlannedAt = types.Int64Value(answer.ConfigVersion)
@@ -213,6 +274,10 @@ func (r *configurationResource) ModifyPlan(ctx context.Context, req resource.Mod
 // beside this one's.
 func (r *configurationResource) apply(ctx context.Context, m *configurationModel, before types.Map,
 	diags *diag.Diagnostics) {
+	if m.Document.IsUnknown() || m.OrgID.IsUnknown() || m.Prune.IsUnknown() {
+		diags.AddError("applying the configuration", "Wait for the organisation, document and prune setting to resolve and plan again.")
+		return
+	}
 	answer, err := r.send(ctx, m.OrgID.ValueString(), m.Document.ValueString(), m.Prune.ValueBool(), false,
 		m.PlannedAt.ValueInt64())
 	if err != nil {

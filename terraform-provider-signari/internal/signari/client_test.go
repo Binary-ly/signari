@@ -273,14 +273,16 @@ func TestAnAPIErrorCarriesTheServersMessage(t *testing.T) {
 	}
 }
 
-// Entity tag parsing, including the shapes that must yield "not conditional".
+// Only a usable strong tag yields a positive version.
 func TestParseETag(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
 		want int64
 	}{
 		{`"42"`, 42},
-		{`W/"42"`, 42},
+		{`W/"42"`, 0},
+		{`"42x"`, 0}, {`"042"`, 0}, {`"+42"`, 0}, {`"-42"`, 0}, {`"42", "43"`, 0},
+		{`"9223372036854775808"`, 0}, {`"9223372036854775807"`, 1<<63 - 1},
 		{`42`, 0},
 		{``, 0},
 		{`"abc"`, 0},
@@ -289,5 +291,80 @@ func TestParseETag(t *testing.T) {
 		if got := parseETag(tc.in); got != tc.want {
 			t.Errorf("parseETag(%q) = %d, want %d", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestMembershipRequiresOneCompleteVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		tag  string
+		ok   bool
+	}{
+		{"consistent", `{"members":[{"id":"other"}]}`, `"3"`, true},
+		{"moved", `{"members":[{"id":"other"}]}`, `"4"`, false},
+		{"missing tag", `{"members":[{"id":"other"}]}`, "", false},
+		{"null list", `{"members":null}`, `"3"`, false},
+		{"null item", `{"members":[null]}`, `"3"`, false},
+		{"incomplete item", `{"members":[{}]}`, `"3"`, false},
+		{"null cursor", `{"members":[],"next_cursor":null}`, `"3"`, false},
+		{"missing list", `{"next_cursor":""}`, `"3"`, false},
+		{"invalid cursor", `{"members":[],"next_cursor":1}`, `"3"`, false},
+		{"repeated cursor", `{"members":[{"id":"x"}],"next_cursor":"c"}`, `"3"`, false},
+		{"empty nonfinal page", `{"members":[],"next_cursor":"c2"}`, `"3"`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Query().Get("cursor") {
+				case "":
+					w.Header().Set("ETag", `"3"`)
+					fmt.Fprint(w, `{"members":[{"id":"member"}],"next_cursor":"c"}`)
+				case "c":
+					if tc.tag != "" {
+						w.Header().Set("ETag", tc.tag)
+					}
+					fmt.Fprint(w, tc.body)
+				default:
+					t.Error("unexpected continuation")
+					w.WriteHeader(400)
+				}
+			}))
+			defer srv.Close()
+			c := Client{Endpoint: srv.URL}
+			member, v, err := c.IsMember(t.Context(), "g", "member")
+			if (err == nil) != tc.ok || tc.ok && (!member || v != 3) || !tc.ok && v != 0 {
+				t.Fatalf("member=%t version=%d err=%v", member, v, err)
+			}
+		})
+	}
+}
+
+func TestTwoETagsHaveNoUsableVersion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("ETag", `"23"`)
+		w.Header().Add("ETag", `"22"`)
+		fmt.Fprint(w, `{"client_id":"example"}`)
+	}))
+	defer srv.Close()
+	_, v, err := (&Client{Endpoint: srv.URL}).GetClient(t.Context(), "example")
+	if err != nil || v != 0 {
+		t.Fatalf("ambiguous version %d, err %v", v, err)
+	}
+}
+
+func TestBodyVersionCannotReplaceAnUnusableWriteTag(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `W/"19"`)
+		fmt.Fprint(w, `{"id":"g","config_version":19}`)
+	}))
+	defer srv.Close()
+	c := Client{Endpoint: srv.URL}
+	id, v, err := c.Create(t.Context(), "/admin/groups", map[string]string{"name": "test"}, 0)
+	if err != nil || id != "g" || v != 0 {
+		t.Fatalf("create returned %q, %d, %v", id, v, err)
+	}
+	v, err = c.Write(t.Context(), http.MethodPatch, "/admin/groups/g", map[string]string{"display_name": "Example"}, 18)
+	if err != nil || v != 0 {
+		t.Fatalf("update returned %d, %v", v, err)
 	}
 }

@@ -22,19 +22,39 @@ You run both commands on the command line, or send the same file to the
 
 ## Planning and applying
 
-Run `signari plan` to see what a file would change, then `signari apply` to make
-the change:
+Start with a [test database](cli.md#before-you-run-a-command) that has one
+organisation and no group called `release-team`. In an empty directory, save
+this file as `signari.yaml`:
 
-```sh
-signari plan  -f signari.yaml     # what would change
-signari apply -f signari.yaml     # make it so
+```yaml
+version: 1
+groups:
+  - name: release-team
+    display_name: Release team
 ```
 
-The Admin API takes the same file at `POST /admin/organizations/{orgID}/config`.
-With `"dry_run": true`, it answers the plan and the version it was computed
-against. An apply sent with that version as `If-Match` is refused if anything
-changed since, so what is applied is what was reviewed. See [the Admin
-API](admin-api.md).
+Preview the change:
+
+```sh
+signari plan -f signari.yaml
+```
+
+Look for `1 to create, 0 to update, 0 to delete`. Exit code `3` means
+the file differs from the database. The group does not exist yet. If you
+see any other changes, check the file and the database address before
+continuing.
+
+Create the group and check again:
+
+```sh
+signari apply -f signari.yaml
+signari plan -f signari.yaml
+```
+
+The second plan should show `0 to create, 0 to update, 0 to delete`
+and exit with code `0`. If the database holds several organisations,
+set `org` to the organisation's ID in the file or give both commands
+the same `-org` value.
 
 ## An example file
 
@@ -412,8 +432,18 @@ Nothing was changed. Run `signari apply` to make it so.
 Anything not in the file was left alone; -prune would delete it.
 ```
 
-The plan and the apply share one diff function, and the apply writes only what
-the diff covers. So a plan cannot describe something the apply does not do.
+The command line reads one snapshot for the preview. When you run
+`signari apply`, it checks the file against the database again. If someone
+edited the configuration in between, the changes can differ from your
+preview.
+
+To apply only the version you reviewed, send the file to the
+[Admin API](admin-api.md#conditional-writes) at
+`POST /admin/organizations/{orgID}/config` with `"dry_run": true`.
+Review the changes. Send the same file and deletion options with
+`"dry_run": false` and copy the response's `ETag`, including the quotes,
+into the `If-Match` header. If Signari replies with `412`, someone
+changed the configuration. Preview the file again and review the new plan.
 
 **A field the file leaves out keeps its value.** Take a client's `name`, `scopes`
 and `enabled`, and a Security Assertion Markup Language ([SAML](glossary.md#saml))

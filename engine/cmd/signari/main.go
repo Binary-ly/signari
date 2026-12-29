@@ -8936,22 +8936,7 @@ func configPlan(ctx context.Context, conn *pgx.Conn, orgID, path string,
 	if orgID == "" {
 		orgID = f.Org
 	}
-	if orgID == "" {
-		// The only organisation there is, as `user create` and `client create` take
-		// it: a first run's file, applied before anybody knows the id bootstrap gave
-		// it. Unlike them, none is made when there is none, since a plan writes
-		// nothing.
-		var n int
-		if err := conn.QueryRow(ctx, `SELECT count(*), COALESCE(min(id::text), '') FROM core.organizations`).
-			Scan(&n, &orgID); err != nil {
-			return err
-		}
-		if n != 1 {
-			return fmt.Errorf("give -org, or set `org:` in the file: this database holds %d organisations", n)
-		}
-	}
-	// Secrets the file names by reference are read here, where it is applied
-	// from; the plan compares each with the one held.
+	// Resolve local files before holding a database lock.
 	if err := f.ResolveSecrets(localSecret(path)); err != nil {
 		return err
 	}
@@ -8959,13 +8944,36 @@ func configPlan(ctx context.Context, conn *pgx.Conn, orgID, path string,
 	if err != nil {
 		return err
 	}
-
-	tx, err := conn.Begin(ctx)
+	// A preview reads one snapshot. Apply recomputes the plan after
+	// serialising with other configuration writers, as the API does.
+	var opts pgx.TxOptions
+	if !doApply {
+		opts = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	}
+	tx, err := conn.BeginTx(ctx, opts)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-
+	if doApply {
+		if err := store.LockConfigVersion(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if orgID == "" {
+		// The only organisation there is, as `user create` and `client create` take
+		// it: a first run's file, applied before anybody knows the id bootstrap gave
+		// it. Unlike them, none is made when there is none, since a plan writes
+		// nothing.
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*), COALESCE(min(id::text), '') FROM core.organizations`).
+			Scan(&n, &orgID); err != nil {
+			return err
+		}
+		if n != 1 {
+			return fmt.Errorf("give -org, or set `org:` in the file: this database holds %d organisations", n)
+		}
+	}
 	plan, err := config.BuildPlanWith(ctx, tx, orgID, f, prune, config.Options{Root: root})
 	if err != nil {
 		return err

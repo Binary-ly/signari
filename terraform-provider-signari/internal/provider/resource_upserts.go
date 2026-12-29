@@ -112,7 +112,7 @@ func (r *groupReleaseResource) readRelease(ctx context.Context, m *groupReleaseM
 	return true
 }
 
-func (r *groupReleaseResource) put(ctx context.Context, m *groupReleaseModel, read int64) error {
+func (r *groupReleaseResource) put(ctx context.Context, m *groupReleaseModel, read writeBase) error {
 	only := []string{}
 	if !m.OnlyGroups.IsNull() && !m.OnlyGroups.IsUnknown() {
 		if d := m.OnlyGroups.ElementsAs(ctx, &only, false); d.HasError() {
@@ -130,7 +130,7 @@ func (r *groupReleaseResource) Create(ctx context.Context, req resource.CreateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, &plan, 0); err != nil {
+	if err := r.put(ctx, &plan, creating()); err != nil {
 		failed(&resp.Diagnostics, "releasing the groups", err)
 		return
 	}
@@ -158,7 +158,7 @@ func (r *groupReleaseResource) Update(ctx context.Context, req resource.UpdateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, &plan, state.ConfigVersion.ValueInt64()); err != nil {
+	if err := r.put(ctx, &plan, observed(state.ConfigVersion.ValueInt64())); err != nil {
 		failed(&resp.Diagnostics, "changing the release", err)
 		return
 	}
@@ -256,7 +256,7 @@ func (r *scopeResource) readScope(ctx context.Context, m *scopeModel) (bool, err
 	return false, nil
 }
 
-func (r *scopeResource) put(ctx context.Context, m scopeModel, read int64) error {
+func (r *scopeResource) put(ctx context.Context, m scopeModel, read writeBase) error {
 	_, err := r.data.change(ctx, http.MethodPut, scopesPath(m.OrgID.ValueString()), map[string]any{
 		"name": m.Name.ValueString(), "display_name": m.DisplayName.ValueString(),
 		"description": m.Description.ValueString(), "advertise": m.Advertise.ValueBool(),
@@ -270,7 +270,7 @@ func (r *scopeResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, plan, 0); err != nil {
+	if err := r.put(ctx, plan, creating()); err != nil {
 		failed(&resp.Diagnostics, "declaring the scope", err)
 		return
 	}
@@ -305,7 +305,7 @@ func (r *scopeResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, plan, state.ConfigVersion.ValueInt64()); err != nil {
+	if err := r.put(ctx, plan, observed(state.ConfigVersion.ValueInt64())); err != nil {
 		failed(&resp.Diagnostics, "changing the scope", err)
 		return
 	}
@@ -423,7 +423,7 @@ func sameInstant(a, b string) bool {
 	return xerr == nil && yerr == nil && x.Equal(y)
 }
 
-func (r *relationResource) put(ctx context.Context, m relationModel, read int64) error {
+func (r *relationResource) put(ctx context.Context, m relationModel, read writeBase) error {
 	body := map[string]any{"subject": m.Subject.ValueString(), "relation": m.Relation.ValueString(),
 		"object": m.Object.ValueString()}
 	if !m.ExpiresAt.IsNull() {
@@ -439,7 +439,7 @@ func (r *relationResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, plan, 0); err != nil {
+	if err := r.put(ctx, plan, creating()); err != nil {
 		failed(&resp.Diagnostics, "granting the relation", err)
 		return
 	}
@@ -476,7 +476,7 @@ func (r *relationResource) Update(ctx context.Context, req resource.UpdateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, plan, state.ConfigVersion.ValueInt64()); err != nil {
+	if err := r.put(ctx, plan, observed(state.ConfigVersion.ValueInt64())); err != nil {
 		failed(&resp.Diagnostics, "changing the relation", err)
 		return
 	}
@@ -578,7 +578,7 @@ func (r *proxyHostResource) readHost(ctx context.Context, m *proxyHostModel) (bo
 	return false, nil
 }
 
-func (r *proxyHostResource) put(ctx context.Context, m proxyHostModel, read int64) error {
+func (r *proxyHostResource) put(ctx context.Context, m proxyHostModel, read writeBase) error {
 	_, err := r.data.change(ctx, http.MethodPut, hostsPath(m.OrgID.ValueString()), map[string]any{
 		"host": m.Host.ValueString(), "enabled": m.Enabled.ValueBool()}, read)
 	return err
@@ -590,7 +590,7 @@ func (r *proxyHostResource) Create(ctx context.Context, req resource.CreateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, plan, 0); err != nil {
+	if err := r.put(ctx, plan, creating()); err != nil {
 		failed(&resp.Diagnostics, "protecting the host", err)
 		return
 	}
@@ -627,7 +627,7 @@ func (r *proxyHostResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, plan, state.ConfigVersion.ValueInt64()); err != nil {
+	if err := r.put(ctx, plan, observed(state.ConfigVersion.ValueInt64())); err != nil {
 		failed(&resp.Diagnostics, "changing the host", err)
 		return
 	}

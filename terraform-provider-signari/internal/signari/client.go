@@ -67,11 +67,9 @@ type ErrConflict struct {
 }
 
 func (e *ErrConflict) Error() string {
-	return fmt.Sprintf("the Signari configuration changed while this apply was "+
-		"planned: it was at version %d when read, and is now at %d. Something else "+
-		"has written since -- another apply, a pipeline, or somebody in the console. "+
-		"Nothing was changed. Re-run `terraform plan` to see the current state",
-		e.Expected, e.Actual)
+	return fmt.Sprintf("The plan expected version %d and Signari reported version %d. "+
+		"Signari refused this write. Earlier writes may have succeeded. "+
+		"Run `terraform plan` again and review the changes.", e.Expected, e.Actual)
 }
 
 // ErrNotFound is a 404, which Terraform turns into "removed outside Terraform".
@@ -204,7 +202,11 @@ func (c *Client) once(ctx context.Context, method, path string, blob []byte, has
 		return nil, wait, &APIError{Status: resp.StatusCode, Code: e.Error, Detail: e.Detail}
 	}
 
-	return &Result{Body: out, Version: parseETag(resp.Header.Get("ETag"))}, 0, nil
+	var version int64
+	if tags := resp.Header.Values("ETag"); len(tags) == 1 {
+		version = parseETag(tags[0])
+	}
+	return &Result{Body: out, Version: version}, 0, nil
 }
 
 // retryAfter reads a Retry-After of seconds, between one and thirty.
@@ -216,20 +218,16 @@ func retryAfter(v string) time.Duration {
 	return time.Duration(min(s, 30)) * time.Second
 }
 
-// parseETag reads the version out of a strong entity tag.
-//
-// A missing or unparseable tag yields 0, which means "not conditional". Failing
-// closed here would be wrong in a specific way: it would make this provider
-// unusable against a server that simply does not send the header, when the
-// correct behaviour is the one every other provider in the world has.
+// Only a single canonical strong tag can become a write precondition.
+// Zero signals an unusable version to the provider.
 func parseETag(tag string) int64 {
-	tag = strings.TrimSpace(tag)
-	tag = strings.TrimPrefix(tag, "W/")
-	if len(tag) < 2 || tag[0] != '"' || tag[len(tag)-1] != '"' {
+	tag = strings.Trim(tag, " \t")
+	if len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' {
 		return 0
 	}
-	var v int64
-	if _, err := fmt.Sscanf(tag[1:len(tag)-1], "%d", &v); err != nil {
+	digits := tag[1 : len(tag)-1]
+	v, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || v <= 0 || strconv.FormatInt(v, 10) != digits {
 		return 0
 	}
 	return v

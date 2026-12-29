@@ -21,11 +21,8 @@ import (
 //	SIGNARI_E2E_ENDPOINT=http://127.0.0.1:18081 SIGNARI_E2E_TOKEN=sgnadm_... \
 //	SIGNARI_E2E_ORG_ID=<uuid> go test -run E2E ./internal/provider/
 //
-// A change of redirect URIs replaces the client, so it is a Delete and then a
-// Create, and afterwards the server must hold the new URIs and a refresh must
-// find nothing to change. Before, it was an Update that sent `enabled` alone:
-// state took the new URIs, the next plan was empty, and the server kept the old.
-// Skipped when unset.
+// A change of redirect URIs must update the existing client, preserve its
+// registration date and survive a refresh. Skipped when unset.
 func TestE2EARedirectURIChangeReachesTheServer(t *testing.T) {
 	endpoint, token, org := os.Getenv("SIGNARI_E2E_ENDPOINT"), os.Getenv("SIGNARI_E2E_TOKEN"),
 		os.Getenv("SIGNARI_E2E_ORG_ID")
@@ -46,7 +43,7 @@ func TestE2EARedirectURIChangeReachesTheServer(t *testing.T) {
 		return clientModel{
 			ClientID: types.StringValue(id), OrgID: types.StringValue(org),
 			DisplayName: types.StringValue("Terraform e2e"), Public: types.BoolValue(false),
-			RedirectURIs: uris, Enabled: types.BoolValue(enabled),
+			RedirectURIs: uris, Enabled: types.BoolValue(enabled), LocalizedNames: types.MapNull(types.StringType),
 			ClientSecret: types.StringUnknown(), ConfigVersion: types.Int64Unknown(),
 		}
 	}

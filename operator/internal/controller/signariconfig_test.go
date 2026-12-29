@@ -61,7 +61,7 @@ func (e *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": e.refuse, "detail": "the file names a scope nobody declared"})
 		return
 	}
-	var changes []admin.Change
+	changes := []admin.Change{}
 	if body.Document != e.held {
 		changes = []admin.Change{{Action: "create", Kind: "group", Name: "engineering"}}
 	}
@@ -77,6 +77,7 @@ func (e *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		out.ConfigVersion, out.Minted = e.version, e.minted
 	}
+	w.Header().Set("ETag", `"`+itoa(out.ConfigVersion)+`"`)
 	_ = json.NewEncoder(w).Encode(out)
 }
 

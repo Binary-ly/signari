@@ -32,10 +32,11 @@ func (c *Client) Get(ctx context.Context, path string, out any) (int64, error) {
 }
 
 // List reads every page of a list, handing each element of the field named
-// key to each, and answers the version of the last page.
+// key to each. A later page must not lend its version to an older read.
 func (c *Client) List(ctx context.Context, path, key string, each func(json.RawMessage) error) (int64, error) {
 	cursor := ""
 	var version int64
+	seen := map[string]bool{}
 	for {
 		q := url.Values{"limit": {"200"}}
 		if cursor != "" {
@@ -49,29 +50,35 @@ func (c *Client) List(ctx context.Context, path, key string, each func(json.RawM
 		if err != nil {
 			return 0, err
 		}
+		if cursor == "" {
+			version = res.Version
+		} else if res.Version != version {
+			return 0, fmt.Errorf("configuration version changed while reading %s. Refresh and plan again", path)
+		}
 		var page map[string]json.RawMessage
 		if err := json.Unmarshal(res.Body, &page); err != nil {
 			return 0, fmt.Errorf("decoding %s: %w", path, err)
 		}
 		var items []json.RawMessage
-		if raw, ok := page[key]; ok {
-			if err := json.Unmarshal(raw, &items); err != nil {
-				return 0, fmt.Errorf("decoding %s's %s: %w", path, key, err)
-			}
+		if raw, ok := page[key]; !ok || json.Unmarshal(raw, &items) != nil || items == nil {
+			return 0, fmt.Errorf("missing or invalid %s list from %s", key, path)
 		}
 		for _, item := range items {
 			if err := each(item); err != nil {
 				return 0, err
 			}
 		}
-		version = res.Version
 		var next string
-		if raw, ok := page["next_cursor"]; ok {
-			_ = json.Unmarshal(raw, &next)
+		if raw, ok := page["next_cursor"]; ok && (string(raw) == "null" || json.Unmarshal(raw, &next) != nil) {
+			return 0, fmt.Errorf("invalid cursor from %s", path)
 		}
-		if next == "" || len(items) == 0 {
+		if next == "" {
 			return version, nil
 		}
+		if seen[next] || len(items) == 0 {
+			return 0, fmt.Errorf("incomplete page of %s from %s", key, path)
+		}
+		seen[next] = true
 		cursor = next
 	}
 }
@@ -113,8 +120,7 @@ type User struct {
 
 // created is what a create answers.
 type created struct {
-	ID            string `json:"id"`
-	ConfigVersion int64  `json:"config_version"`
+	ID string `json:"id"`
 }
 
 // Create posts body to path, answering the new object's id and the version
@@ -126,11 +132,7 @@ func (c *Client) Create(ctx context.Context, path string, body any, ifMatch int6
 	}
 	var out created
 	_ = json.Unmarshal(res.Body, &out)
-	v := res.Version
-	if v == 0 {
-		v = out.ConfigVersion
-	}
-	return out.ID, v, nil
+	return out.ID, res.Version, nil
 }
 
 // Write sends a write that answers no id, answering the version it produced.
@@ -139,12 +141,7 @@ func (c *Client) Write(ctx context.Context, method, path string, body any, ifMat
 	if err != nil {
 		return 0, err
 	}
-	if res.Version > 0 {
-		return res.Version, nil
-	}
-	var out created
-	_ = json.Unmarshal(res.Body, &out)
-	return out.ConfigVersion, nil
+	return res.Version, nil
 }
 
 // IsMember reports whether the user is a member of the group, paging its
@@ -156,7 +153,10 @@ func (c *Client) IsMember(ctx context.Context, groupID, userID string) (bool, in
 			var m struct {
 				ID string `json:"id"`
 			}
-			if json.Unmarshal(raw, &m) == nil && m.ID == userID {
+			if json.Unmarshal(raw, &m) != nil || m.ID == "" {
+				return fmt.Errorf("invalid entry in membership list")
+			}
+			if m.ID == userID {
 				found = true
 			}
 			return nil
@@ -173,7 +173,10 @@ func (c *Client) IsNested(ctx context.Context, groupID, memberGroupID string) (b
 			var m struct {
 				ID string `json:"id"`
 			}
-			if json.Unmarshal(raw, &m) == nil && m.ID == memberGroupID {
+			if json.Unmarshal(raw, &m) != nil || m.ID == "" {
+				return fmt.Errorf("invalid entry in membership list")
+			}
+			if m.ID == memberGroupID {
 				found = true
 			}
 			return nil

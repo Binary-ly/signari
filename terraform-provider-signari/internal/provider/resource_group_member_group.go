@@ -69,7 +69,7 @@ func (r *groupMemberGroupResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 	group, member := plan.GroupID.ValueString(), plan.MemberGroupID.ValueString()
-	version, err := r.data.change(ctx, http.MethodPut, memberGroupPath(group, member), nil, 0)
+	version, err := r.data.change(ctx, http.MethodPut, memberGroupPath(group, member), nil, creating())
 	if err != nil {
 		failed(&resp.Diagnostics, "putting the group inside the other", err)
 		return

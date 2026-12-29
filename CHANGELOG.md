@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **Configuration plans.** [Preview a group and apply it](docs/config-as-code.md#planning-and-applying).
+  One apply now advances the configuration version once, so a second
+  Terraform edit can proceed. Terraform and the Kubernetes operator reject
+  incomplete previews. If you manage admin tokens in Terraform, run a fresh
+  plan after upgrading to pick up their configuration version.
+
 - **Conditional Admin API writes.** The [Go and TypeScript clients](docs/sdk.md)
   stop before sending a write if you pass an unusable version. To make an
   unconditional write, omit the version option. The [Admin API](docs/admin-api.md#conditional-writes)

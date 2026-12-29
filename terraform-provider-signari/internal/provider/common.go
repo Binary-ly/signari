@@ -46,7 +46,7 @@ func failed(diags *diag.Diagnostics, doing string, err error) {
 func (d *providerData) create(ctx context.Context, path string, body any) (string, int64, error) {
 	var id string
 	var version int64
-	err := d.write(0, func(ifMatch int64) (int64, error) {
+	err := d.write(creating(), func(ifMatch int64) (int64, error) {
 		var err error
 		id, version, err = d.client.Create(ctx, path, body, ifMatch)
 		return version, err
@@ -55,7 +55,7 @@ func (d *providerData) create(ctx context.Context, path string, body any) (strin
 }
 
 // change sends a write to an object read at version read.
-func (d *providerData) change(ctx context.Context, method, path string, body any, read int64) (int64, error) {
+func (d *providerData) change(ctx context.Context, method, path string, body any, read writeBase) (int64, error) {
 	var version int64
 	err := d.write(read, func(ifMatch int64) (int64, error) {
 		var err error
@@ -68,7 +68,7 @@ func (d *providerData) change(ctx context.Context, method, path string, body any
 // remove deletes an object read at version read; one already gone is not an
 // error, since destroying it is what was asked.
 func (d *providerData) remove(ctx context.Context, path string, read int64) error {
-	_, err := d.change(ctx, http.MethodDelete, path, nil, read)
+	_, err := d.change(ctx, http.MethodDelete, path, nil, observed(read))
 	if errors.Is(err, signari.ErrNotFound) {
 		return nil
 	}

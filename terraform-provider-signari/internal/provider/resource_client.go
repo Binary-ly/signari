@@ -178,17 +178,16 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 	// The secret is returned exactly once. Anything that loses it here loses it
 	// permanently, because the server keeps only a hash.
 	var created struct {
-		ClientSecret  string `json:"client_secret"`
-		ConfigVersion int64  `json:"config_version"`
+		ClientSecret string `json:"client_secret"`
 	}
 	var version int64
-	err := r.data.write(0, func(int64) (int64, error) {
+	err := r.data.write(creating(), func(int64) (int64, error) {
 		res, err := r.data.client.CreateClient(ctx, in)
 		if err != nil {
 			return 0, err
 		}
 		decodeInto(res.Body, &created)
-		version = pick(res.Version, created.ConfigVersion)
+		version = res.Version
 		return version, nil
 	})
 	if err != nil {
@@ -200,7 +199,7 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 	// Its names in other languages, which the create request does not carry: a second
 	// write, conditional on the version the create produced, as `enabled` is below.
 	if names := mapToStrings(ctx, plan.LocalizedNames, &resp.Diagnostics); len(names) > 0 {
-		if err := r.data.write(version, func(ifMatch int64) (int64, error) {
+		if err := r.data.write(observed(version), func(ifMatch int64) (int64, error) {
 			res, err := r.data.client.UpdateClient(ctx, in.ClientID, signari.ClientUpdate{
 				Enabled: true, DisplayName: in.DisplayName, RedirectURIs: in.RedirectURIs, LocalizedNames: names,
 			}, ifMatch)
@@ -219,7 +218,7 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 	// create produced, and without it the client would be live while state
 	// said it was not.
 	if !plan.Enabled.ValueBool() {
-		if err := r.data.write(version, func(ifMatch int64) (int64, error) {
+		if err := r.data.write(observed(version), func(ifMatch int64) (int64, error) {
 			res, err := r.data.client.SetClientEnabled(ctx, in.ClientID, false, ifMatch)
 			if err != nil {
 				return 0, err
@@ -321,7 +320,7 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 	// The precondition, taken from the version the last READ observed. This is
 	// the line that makes a concurrent change a failure rather than a silent
 	// overwrite.
-	err := r.data.write(state.ConfigVersion.ValueInt64(), func(ifMatch int64) (int64, error) {
+	err := r.data.write(observed(state.ConfigVersion.ValueInt64()), func(ifMatch int64) (int64, error) {
 		res, err := r.data.client.UpdateClient(ctx, plan.ClientID.ValueString(), signari.ClientUpdate{
 			Enabled: plan.Enabled.ValueBool(), DisplayName: plan.DisplayName.ValueString(), RedirectURIs: uris,
 			// Sent only when the configuration says what they are.
@@ -365,7 +364,7 @@ func (r *clientResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	// record that it existed. This used to disable the client and warn, from
 	// before the Admin API had a delete, so a destroy left the row behind and a
 	// replacement could not create its successor under the same client id.
-	err := r.data.write(state.ConfigVersion.ValueInt64(), func(ifMatch int64) (int64, error) {
+	err := r.data.write(observed(state.ConfigVersion.ValueInt64()), func(ifMatch int64) (int64, error) {
 		res, err := r.data.client.DeleteClient(ctx, state.ClientID.ValueString(), ifMatch)
 		if err != nil {
 			return 0, err

@@ -10,7 +10,8 @@ import re
 import subprocess
 from urllib.parse import quote
 
-from check_visits import PAGE, RESULTS, PASSWORD, FRESH, validate, verify, require
+import check_comparison
+from check_visits import PAGE, RESULTS, PASSWORD, FRESH, MACHINE, validate, verify, require
 
 COLUMNS = "ABCDE"
 CITATION = re.compile(
@@ -176,9 +177,9 @@ def leader(pairs, case, group, metric):
     return "no clear lead"
 
 
-def changes(before, after):
+def changes(before, after, cases=DISPLAYED):
     findings = []
-    for case in DISPLAYED:
+    for case in cases:
         for group in (("AB", "CD") if case in (PASSWORD, FRESH) else (COLUMNS,)):
             for metric in ("per_second", "p99_ms"):
                 a, b = [leader(pairs, case, group, metric) for pairs in (before, after)]
@@ -201,6 +202,35 @@ def compare_visits(records, versions, candidate, requested):
     return changes(validate(records, versions), validate(candidate, requested))
 
 
+def release_pins(current):
+    require(set(current) == set(COLUMNS), "need all five revisions to pin a study")
+    return {k: {"version": v, "commit": revision} for k, (v, revision) in current.items()}
+
+
+def compare_services(records, versions, candidate, current, pins):
+    """Compare leads within each study. Never pool visits from different studies."""
+    require(pins == release_pins(current), "release or commit changed since the study was prepared")
+    grouped = check_comparison.validate(candidate, [pins[k]["version"] for k in COLUMNS],
+                                        services=True, resources=True)
+    before = validate(records, versions)
+    after = {}
+    notes = []
+    cases = []
+    for name, workers, warm, seconds in check_comparison.SERVICES:
+        case = {"discovery": "discovery_saturation_4w", "jwks": "jwks_saturation_4w",
+                "client-credentials": ("cc_saturation_4w" if workers == 4 else f"cc_stress_{workers}w")}[name]
+        require(MACHINE[case] == (workers, warm, seconds, 0), "service schedules differ")
+        cases.append(case)
+        for column in COLUMNS:
+            rows = grouped[column, name, workers]
+            after[case, column] = rows
+            shed = sum(x["checks"]["warmup_shed"] for x in rows)
+            if shed:
+                notes.append(f"{case} ({column}) had {shed} warm-up refusals.")
+    require(set(cases) == set(DISPLAYED) - {PASSWORD, FRESH}, "incomplete service review")
+    return changes(before, after, cases) + notes
+
+
 def age_warning(measured, today):
     days = (today - measured).days
     require(days >= 0, "measurement date in the future")
@@ -209,9 +239,18 @@ def age_warning(measured, today):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate", type=Path, help="new visits from a separate, isolated lab")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--candidate", type=Path, help="new visits from a separate, isolated lab")
+    mode.add_argument("--service-study", type=Path, help="five verified rounds with resource measurements")
+    mode.add_argument("--save-pins", type=Path, help="save current releases and commits before measuring")
+    parser.add_argument("--pins", type=Path, help="original release labels for --service-study")
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
+    if bool(args.service_study) != bool(args.pins):
+        parser.error("--service-study and --pins must be supplied together")
+    for path in (args.pins, args.candidate, args.service_study, args.save_pins):
+        if path and args.report.resolve() == path.resolve():
+            parser.error("use a separate report file")
     page = PAGE.read_text(encoding="utf-8")
     records = load_rows(RESULTS)
     verify(page, records)
@@ -230,12 +269,24 @@ def main():
         except (KeyError, RuntimeError, ValueError, subprocess.TimeoutExpired):
             findings.append(f"Column {key} latest release could not be verified.")
     findings.extend(check_sources(columns, current))
+    versions = {k: v for k, (v, _) in columns.items()}
     if args.candidate:
         require(len(current) == 5, "cannot verify new visits without all five revisions")
-        findings.extend(compare_visits(records, {k: v for k, (v, _) in columns.items()},
+        findings.extend(compare_visits(records, versions,
                                         load_rows(args.candidate), {k: v for k, (v, _) in current.items()}))
         scope = "Compared new lab visits with the published visits."
+    elif args.service_study:
+        pins = json.loads(args.pins.read_text(encoding="utf-8"))
+        findings.extend(compare_services(records, versions, load_rows(args.service_study), current, pins))
+        scope = ("Compared service leads in five rotating rounds with the published two orders. "
+                 "The methods differ. Review each change before drawing conclusions. "
+                 "Password sign-ins were not measured again.")
     else:
+        if args.save_pins:
+            pins = release_pins(current)
+            with args.save_pins.open("x", encoding="utf-8") as output:
+                json.dump(pins, output, indent=2)
+                output.write("\n")
         scope = "Recomputed the published tables. No fresh lab measurements were supplied."
     report = ["## Comparison review", "", f"Measured {RESULTS.stem}. Checked {today}.",
               scope,

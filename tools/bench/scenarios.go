@@ -60,6 +60,10 @@ func newEnv(ctx context.Context, c *config, needsDiscovery bool) (*env, error) {
 	if !needsDiscovery {
 		return e, nil
 	}
+	if c.service != nil {
+		e.md = c.service.md
+		return e, nil
+	}
 	if c.Issuer == "" {
 		return nil, fmt.Errorf("give -issuer")
 	}
@@ -75,7 +79,7 @@ func newEnv(ctx context.Context, c *config, needsDiscovery bool) (*env, error) {
 			return nil, err
 		}
 	}
-	if c.LocalComparison {
+	if c.comparisonPort != "" {
 		if err := checkOrigin(c.Issuer, e.md); err != nil {
 			return nil, err
 		}
@@ -89,6 +93,9 @@ var scenarios = map[string]scenario{
 		worker: func(_ context.Context, e *env) (func(context.Context) error, error) {
 			hc := httpClient(e.cfg)
 			return func(ctx context.Context) error {
+				if e.cfg.service != nil {
+					return e.cfg.service.operation(ctx, hc, e.cfg, "discovery")
+				}
 				_, err := get(ctx, hc, discoveryURL(e.cfg.Issuer), "")
 				return err
 			}, nil
@@ -99,6 +106,9 @@ var scenarios = map[string]scenario{
 		worker: func(_ context.Context, e *env) (func(context.Context) error, error) {
 			hc := httpClient(e.cfg)
 			return func(ctx context.Context) error {
+				if e.cfg.service != nil {
+					return e.cfg.service.operation(ctx, hc, e.cfg, "jwks")
+				}
 				_, err := get(ctx, hc, e.md.JWKSURI, "")
 				return err
 			}, nil
@@ -109,6 +119,9 @@ var scenarios = map[string]scenario{
 		worker: func(_ context.Context, e *env) (func(context.Context) error, error) {
 			hc := httpClient(e.cfg)
 			return func(ctx context.Context) error {
+				if e.cfg.service != nil {
+					return e.cfg.service.operation(ctx, hc, e.cfg, "client-credentials")
+				}
 				_, err := clientCredentials(ctx, hc, e)
 				return err
 			}, nil

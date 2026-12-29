@@ -93,22 +93,28 @@ func TestComparisonRequiresRealToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	encode := base64.RawURLEncoding.EncodeToString
-	var set publicKeySet
-	if err = json.Unmarshal([]byte(fmt.Sprintf(`{"keys":[{"kid":"demo","kty":"RSA","n":"%s","e":"AQAB"}]}`, encode(key.N.Bytes()))), &set); err != nil {
+	keys, err := signingKeys([]byte(fmt.Sprintf(`{"keys":[{"kid":"demo","kty":"RSA","n":"%s","e":"AQAB"}]}`, encode(key.N.Bytes()))))
+	if err != nil {
 		t.Fatal(err)
 	}
-	input := encode([]byte(`{"alg":"RS256","kid":"demo"}`)) + "." + encode([]byte(`{"exp":4102444800}`))
+	s := serviceSnapshot{signing: keys}
+	c := &config{Issuer: "https://a.test", ClientID: "test"}
+	check := func(value string) error {
+		body, _ := json.Marshal(map[string]string{"token_type": "Bearer", "access_token": value})
+		return s.checkToken(body, c)
+	}
+	input := encode([]byte(`{"alg":"RS256","kid":"demo"}`)) + "." + encode([]byte(`{"iss":"https://a.test","exp":4102444800}`))
 	digest := sha256.Sum256([]byte(input))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = checkSample(input+"."+encode(sig), set); err != nil {
+	if err = check(input + "." + encode(sig)); err != nil {
 		t.Fatal(err)
 	}
 	sig[0] ^= 1
 	for _, bad := range []string{"opaque", input + "." + encode(sig)} {
-		if checkSample(bad, set) == nil {
+		if check(bad) == nil {
 			t.Fatal("accepted an invalid sample")
 		}
 	}

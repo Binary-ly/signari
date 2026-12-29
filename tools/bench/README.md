@@ -241,6 +241,29 @@ record. The review reports a change in the leader only for comparable
 groups. A clear lead requires separate ranges and no refusals or errors
 for that provider. The review also flags new or resolved failures.
 
+For a new five-round service study, save the versions and exact commits
+before setting up the lab. Use a new filename for each study. A report
+with changes returns 10, even when it saved all five pins.
+
+```sh
+python3 -B review.py --save-pins pins.json --report setup.md
+```
+
+Use columns A through E in that file to choose the five builds. After
+[measuring the six service rows](#repeat-all-six-service-rows) with
+[resource counters](#measure-cpu-and-memory-on-linux), run the review
+again from the same checkout.
+
+```sh
+python3 -B review.py --service-study services.jsonl --pins pins.json --report review.md
+```
+
+The review checks the releases again. A different commit, changed
+resource limits, missing windows or a failed warm-up invalidate the
+study. A change in which provider leads is a reason to investigate.
+The review keeps the five new rounds separate from the two published
+orders. It draws no conclusion about password sign-in from service data.
+
 Exit code 10 means there are findings to review. Exit code 0 means the
 checks found no changes. Other codes indicate a failed check.
 The [quarterly workflow](../../.github/workflows/comparison.yml) runs on
@@ -264,12 +287,22 @@ This is the shape of one entry:
 
 Use `a.test` through `e.test` in order with the issuer paths in the
 [comparison guide](../../docs/comparison.md). Run a TLS proxy on loopback
-port 443 and trust its test certificate. The client always dials 127.0.0.1,
+port 443 and trust its test certificate. To use an unprivileged port and
+a private lab certificate, add `-port 8443 -ca lab.pem` to both the check
+and the measurement. Keep the issuer addresses unchanged. The client
+always dials 127.0.0.1,
 ignores HTTP proxies and refuses endpoints outside the issuer's origin.
-Each server must issue signed RS256 access tokens with a 2048-bit key
-and publish its matching public key. The sample check verifies the
-signature and expiry to identify the workload. It does not implement
-access control for an application.
+Each server must issue RS256 bearer access tokens with a 2048-bit key
+and publish the matching public key.
+
+The runner saves the discovery document and public keys in memory.
+During warm-up and measurement it checks each full HTTP 200 response
+against the setup. Key order can change. A missing key or changed
+endpoint invalidates the result. Each token must have a valid signature,
+the expected issuer and a current lifetime. If the token identifies
+the client, it must match the fixture. These checks take place on the
+test client and count toward elapsed time. A lab check cannot replace
+an application's audience and permission checks.
 
 From this directory, build once and check all five setups before measuring:
 
@@ -320,6 +353,12 @@ the measurements and check them with the same version labels.
 ./bench compare -services < "$FIXTURES" > services.jsonl
 python3 check_comparison.py --services services.jsonl "$A" "$B" "$C" "$D" "$E"
 ```
+
+Each new record carries `checks.method` set to `each-response-v1`.
+Warm-up successes, errors and HTTP 429 refusals have their own counts
+under `checks`. Only measured successes contribute to the reported rate.
+The checker still reads the original short archive. Those records came
+from a different method and cannot stand in for the six service rows.
 
 The checker keeps each worker count separate and reports the observed
 range and median rate, the median p95 and p99 times, and refusals.

@@ -107,9 +107,10 @@ const signariAdminList = "/admin/users?limit=100"
 
 // config is everything a scenario may need. Most use a handful of fields.
 type config struct {
-	LocalComparison bool
-	meter           *resourceMeter
-	httpRoots       *x509.CertPool
+	comparisonPort string
+	service        *serviceSnapshot
+	meter          *resourceMeter
+	httpRoots      *x509.CertPool
 	// Driver names the product whose sign-in pages a scenario fills in (signin.go).
 	Driver                                             string
 	Issuer, ClientID, ClientSecret, RedirectURI, Scope string
@@ -302,6 +303,7 @@ type deviceAnswers struct {
 
 // result is one scenario's line of output.
 type result struct {
+	Checks      *serviceChecks     `json:"checks,omitempty"`
 	Resources   *resourceUse       `json:"resources,omitempty"`
 	Comparison  *discoveryMetadata `json:"discovery_check,omitempty"`
 	Round       int                `json:"round,omitempty"`
@@ -342,8 +344,8 @@ func httpClient(c *config) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.MaxIdleConnsPerHost = c.Concurrency * 2
-	if c.LocalComparison {
-		localTransport(tr)
+	if c.comparisonPort != "" {
+		localTLS(tr, c.comparisonPort)
 	}
 	if c.httpRoots != nil {
 		tr.TLSClientConfig = &tls.Config{RootCAs: c.httpRoots, MinVersion: tls.VersionTLS12}
@@ -372,8 +374,12 @@ func measure(ctx context.Context, c *config, name string, sc scenario) (result, 
 		}
 		ops[i] = op
 	}
+	var checks *serviceChecks
 	if c.Warmup > 0 {
-		run(ctx, ops, c.Warmup)
+		warm := run(ctx, ops, c.Warmup)
+		if c.service != nil {
+			checks = &serviceChecks{Method: serviceMethod, Ops: len(warm.lat), Errors: warm.errs, Shed: warm.shed}
+		}
 	}
 	// All warm-up workers have joined. Only measured answers belong in the result.
 	env.slowDown.Store(0)
@@ -384,6 +390,7 @@ func measure(ctx context.Context, c *config, name string, sc scenario) (result, 
 	t := run(ctx, ops, c.Duration)
 	use, err := window.finish()
 	res := summarise(name, c, t)
+	res.Checks = checks
 	res.Resources = use
 	if err != nil {
 		return res, err

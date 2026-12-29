@@ -22,7 +22,7 @@ def performance_evidence(manifest, page, results, data):
     header = next(line for line in page.splitlines() if line.startswith('| Feature |'))
     versions = [cell.split()[-1] for cell in header.split('|')[2:-1]]
     try:
-        check_comparison.validate([json.loads(line) for line in data.splitlines()], versions)
+        check_comparison.validate([json.loads(line) for line in data.splitlines()], versions, services=True)
     except ValueError as err:
         raise ValueError('current evidence does not meet the five-round release gate') from err
 

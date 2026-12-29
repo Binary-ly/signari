@@ -79,6 +79,7 @@ func TestResourceSchedulesReachBothReaders(t *testing.T) {
 	}
 	for _, w := range comparisonPlan(true) {
 		r := result{Target: w.Target, Scenario: w.Scenario, Round: w.Round, Concurrency: w.Workers,
+			Checks:  &serviceChecks{Method: serviceMethod, Ops: w.Warmup * 100},
 			Seconds: float64(w.Seconds), Ops: 100 * w.Seconds, PerSecond: 100, Shed: 2, Resources: sampleResources(w.Seconds)}
 		encode(comparisonRecord{r, versions[w.Target[0]-'A'], w.Position, w.Warmup, w.Seconds, "RS256/2048"})
 	}

@@ -63,6 +63,7 @@
       "evidence": [
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"},
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP"},
+        {"kind": "document", "path": "release/evidence/g2.2-freeipa-2026-12-29.md", "sha256": "27763bbe4686b09b8fb8bf57e9b31bcd15a80bec2f6014194b1e1657133946ca"},
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify network sign-in with the independent EAP client"},
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify outbound provisioning with SCIMMY"}
       ],

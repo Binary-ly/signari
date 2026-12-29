@@ -24,8 +24,8 @@ where you run Signari. Use mode `0400` or `0600`. The file holds one
 nonempty line of at most 64 KiB, including any final newline. Signari
 keeps spaces in the password and removes the final line ending.
 
-These commands add an Active Directory source, check that Signari can read it
-and preview the changes.
+These commands add an Active Directory source, check that Signari can read it,
+and preview the changes:
 
 ```sh
 signari dir add -org '<uuid>' -kind ldap -slug corp \
@@ -79,21 +79,23 @@ Use a [FreeIPA system account](https://www.freeipa.org/page/HowTo/LDAP.html#syst
 that can read the people and groups you need. Save its password as
 described above. Copy the FreeIPA CA certificate to the Signari machine.
 
-This example imports people whose login starts with `staff`. Change the
-host, domain, account and prefix to match your directory. Replace
-`<uuid>` with your Signari organisation's ID.
+Start with the [commands above](#add-a-source-and-test-it). Keep the
+organisation ID and source name the same in all three commands. For
+FreeIPA, use these settings on `dir add`. Replace the example host,
+domain and reader with your own.
 
-```sh
-signari dir add -org '<uuid>' -kind ldap -slug staff \
-  -ldap-url ldaps://ipa.example.test \
-  -ldap-bind-dn 'uid=signari-sync,cn=sysaccounts,cn=etc,dc=example,dc=test' \
-  -ldap-password-file /etc/signari/ipa-password \
-  -ldap-base-dn 'cn=users,cn=accounts,dc=example,dc=test' \
-  -ldap-flavour freeipa -ldap-ca /etc/signari/ipa-ca.crt \
-  -filter '(&(objectClass=posixAccount)(uid=staff*))' -fetch-groups
-signari dir test -org '<uuid>' -slug staff
-signari dir sync -org '<uuid>' -slug staff
-```
+| Option | Example value |
+|---|---|
+| `-ldap-url` | `ldaps://ipa.example.test` |
+| `-ldap-bind-dn` | `uid=signari-sync,cn=sysaccounts,cn=etc,dc=example,dc=test` |
+| `-ldap-password-file` | `/etc/signari/ipa-password` |
+| `-ldap-base-dn` | `cn=users,cn=accounts,dc=example,dc=test` |
+| `-ldap-flavour` | `freeipa` |
+| `-ldap-ca` | `/etc/signari/ipa-ca.crt` |
+| `-filter` | `'(&(objectClass=posixAccount)(uid=staff*))'` |
+
+The example selects people whose `uid` starts with `staff`. Add
+`-fetch-groups` to read their groups.
 
 The [LDAP filter](https://www.rfc-editor.org/rfc/rfc4515) replaces the
 default filter. Keep the object class in the expression. Include disabled

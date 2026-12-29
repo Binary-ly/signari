@@ -260,7 +260,9 @@ people does.
 The **LDAP** source works with OpenLDAP, over Transport Layer Security
 ([TLS](glossary.md#tls)) with a private certificate authority (CA). That includes
 a rename across organisational units and a server-side size limit. See
-[LDAP as a source](ldap-source.md).
+[LDAP as a source](ldap-source.md). The [FreeIPA check](../interop/freeipa.sh)
+also verifies that a suspended person can return with a changed address
+and keep the same local account.
 
 The [Google and Entra tests](../engine/internal/directory/cloud_test.go)
 use simulated services and a real PostgreSQL database. They check a failed

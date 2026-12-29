@@ -32,6 +32,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -107,6 +108,7 @@ const signariAdminList = "/admin/users?limit=100"
 // config is everything a scenario may need. Most use a handful of fields.
 type config struct {
 	LocalComparison bool
+	httpRoots       *x509.CertPool
 	// Driver names the product whose sign-in pages a scenario fills in (signin.go).
 	Driver                                             string
 	Issuer, ClientID, ClientSecret, RedirectURI, Scope string
@@ -204,6 +206,7 @@ func runBench(args []string, output io.Writer) error {
 	fs.DurationVar(&c.Duration, "d", 20*time.Second, "measured duration per scenario")
 	fs.DurationVar(&c.Warmup, "warmup", 5*time.Second, "unmeasured run before each scenario")
 	fs.BoolVar(&c.Insecure, "insecure", false, "skip TLS verification (a self-signed test deployment only)")
+	ca := fs.String("ca", "", "PEM bundle of trusted HTTPS test authorities")
 	fs.StringVar(&c.IntrospectURL, "introspect-url", "", "introspect here rather than at the discovered endpoint (introspect)")
 	fs.StringVar(&c.IntrospectClientID, "introspect-client-id", "", "introspect as this client rather than -client-id (introspect)")
 	fs.StringVar(&c.IntrospectClientSecret, "introspect-client-secret", "", "its secret (client_secret_basic)")
@@ -219,6 +222,16 @@ func runBench(args []string, output io.Writer) error {
 	}
 	if fs.NArg() == 0 {
 		return fmt.Errorf("name at least one scenario; `bench scenarios` lists them")
+	}
+	if *ca != "" {
+		if c.Insecure {
+			return fmt.Errorf("-ca requires TLS verification, remove -insecure")
+		}
+		roots, err := labRoots(*ca)
+		if err != nil {
+			return err
+		}
+		c.httpRoots = roots
 	}
 	if c.Concurrency < 1 {
 		return fmt.Errorf("-c must be at least 1")
@@ -309,6 +322,18 @@ type result struct {
 	FirstShed string `json:"first_shed,omitempty"`
 }
 
+func labRoots(filename string) (*x509.CertPool, error) {
+	if filename == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(filename)
+	roots := x509.NewCertPool()
+	if err != nil || !roots.AppendCertsFromPEM(data) {
+		return nil, fmt.Errorf("cannot load the lab certificate bundle")
+	}
+	return roots, nil
+}
+
 // httpClient is one worker's browser: its own cookie jar, and redirects
 // returned rather than followed, so a scenario sees each hop.
 func httpClient(c *config) *http.Client {
@@ -318,7 +343,9 @@ func httpClient(c *config) *http.Client {
 	if c.LocalComparison {
 		localTransport(tr)
 	}
-	if c.Insecure {
+	if c.httpRoots != nil {
+		tr.TLSClientConfig = &tls.Config{RootCAs: c.httpRoots, MinVersion: tls.VersionTLS12}
+	} else if c.Insecure {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- asked for by -insecure
 	}
 	return &http.Client{

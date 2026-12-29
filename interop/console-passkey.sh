@@ -83,7 +83,7 @@ fi
 echo "Development revision $GITHUB_SHA on $(uname -sm), $(nproc) logical CPUs"
 awk '/^MemTotal:/{print}' /proc/meminfo
 go -C tools/bench build -o "$work/bench" .
-SSL_CERT_FILE="$PWD/deploy/tls/ca.crt" "$work/bench" run -issuer "$SIGNARI_ISSUER" \
+"$work/bench" run -ca "$PWD/deploy/tls/ca.crt" -issuer "$SIGNARI_ISSUER" \
   -discovery-version "$GITHUB_SHA" -c 2 -warmup 1s -d 2s -repeat 5 discovery > "$work/discovery.jsonl"
 python3 tools/bench/check_discovery.py "$work/discovery.jsonl" "$GITHUB_SHA"
 cat "$work/discovery.jsonl"

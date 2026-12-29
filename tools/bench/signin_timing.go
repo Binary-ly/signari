@@ -2,14 +2,12 @@ package main
 
 import (
 	"context"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"slices"
 	"sync"
 	"time"
@@ -204,13 +202,9 @@ func pairedSignins(args []string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var roots *x509.CertPool
-	if *ca != "" {
-		pem, err := os.ReadFile(*ca)
-		roots = x509.NewCertPool()
-		if err != nil || !roots.AppendCertsFromPEM(pem) {
-			return errors.New("cannot load the lab certificate bundle")
-		}
+	roots, err := labRoots(*ca)
+	if err != nil {
+		return err
 	}
 	factory := func() *http.Transport {
 		tr := loopbackTransport()

@@ -53,7 +53,9 @@ cd tools/bench && go build .
 For discovery comparisons, supply `-discovery-version` with an exact release or commit
 and `-repeat 5`. This mode requires verified HTTPS and a warm-up. It checks the
 issuer and endpoint addresses before each round. The recording includes the
-version, warm-up and requested duration. Use a local test issuer. Verify the five rounds before comparing them.
+version, warm-up and requested duration. Use a local test issuer. If it uses a
+private certificate authority, pass `-ca lab.pem` to trust that authority
+for this command. Verify the five rounds before comparing them.
 
 ```sh
 go run . run -issuer "$TEST_ISSUER" -discovery-version "$TEST_VERSION" \

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -165,8 +166,15 @@ func TestAResourceTheOrganisationDidNotRegisterIsRefused(t *testing.T) {
 // issueCodeForResource does, with the scopes given.
 func (f *tokenFixture) issueCodeForResourceWithScopes(t *testing.T, verifier, resource string, scopes ...string) string {
 	t.Helper()
+	return f.codeWithTargets(t, verifier, []string{resource}, scopes...)
+}
+
+func (f *tokenFixture) codeWithTargets(t *testing.T, verifier string, resources []string, scopes ...string) string {
+	t.Helper()
 	ctx := context.Background()
-	f.registerResource(t, resource)
+	for _, r := range resources {
+		f.registerResource(t, r)
+	}
 	code, hash, err := store.NewCode()
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +189,7 @@ func (f *tokenFixture) issueCodeForResourceWithScopes(t *testing.T, verifier, re
 		CodeChallenge: oauth.Challenge(verifier), CodeChallengeMethod: "S256",
 		Scopes: scopes, ExpiresAt: time.Now().Add(time.Minute),
 	}
-	if err := store.IssueCode(ctx, tx, f.orgID, f.clientID, f.sid, f.userID, grant, hash, []string{resource}, nil); err != nil {
+	if err := store.IssueCode(ctx, tx, f.orgID, f.clientID, f.sid, f.userID, grant, hash, resources, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.TouchSessionClient(ctx, tx, f.sid, f.clientID); err != nil {
@@ -212,4 +220,93 @@ func audienceOf(t *testing.T, jwt string) []string {
 		t.Fatal(err)
 	}
 	return claims.Aud
+}
+
+func TestTokenRequestSelectsOnlyApprovedResources(t *testing.T) {
+	f := newTokenFixture(t)
+	const a, b, other = "https://example.test/a", "https://example.test/b", "https://example.test/other"
+	f.registerResource(t, other)
+	const v = "verifier-resource-subset-0123456789abcdefghijk"
+	code := f.codeWithTargets(t, v, []string{a, b}, "openid", "offline_access")
+	exchange := f.redeem(code, v)
+	invalid := func(form url.Values) {
+		t.Helper()
+		for _, bad := range [][]string{{other}, {a, other}, {a + "/"}, {""}, {"invalid"}, {a, a, a, a, a, a, a, a, a}} {
+			form["resource"] = bad
+			status, reply := f.post(t, form)
+			if status != 400 || reply["error"] != "invalid_target" || reply["access_token"] != nil || reply["refresh_token"] != nil {
+				t.Fatalf("unapproved target gave %d, error %v", status, reply["error"])
+			}
+		}
+	}
+	mint := func(form url.Values, targets, want []string) string {
+		t.Helper()
+		form["resource"] = targets
+		status, reply := f.post(t, form)
+		access, _ := reply["access_token"].(string)
+		refresh, _ := reply["refresh_token"].(string)
+		if status != 200 || access == "" || refresh == "" {
+			t.Fatalf("exchange failed: %d, %v", status, reply["error"])
+		}
+		if got := audienceOf(t, access); !slices.Equal(got, want) {
+			t.Fatalf("got aud=%v, want %v", got, want)
+		}
+		return refresh
+	}
+	refresh := func(token string) url.Values {
+		return url.Values{"grant_type": {"refresh_token"}, "client_id": {f.clientID}, "refresh_token": {token}}
+	}
+	invalid(exchange)
+	rt := mint(exchange, []string{a}, []string{a})
+	invalid(refresh(rt))
+	rt = mint(refresh(rt), []string{b}, []string{b})
+	rt = mint(refresh(rt), nil, []string{a, b})
+	mint(refresh(rt), []string{a, a}, []string{a})
+}
+
+func TestResourceSubsetOnEachAccessToken(t *testing.T) {
+	f := newTokenFixture(t)
+	const verifier = "verifier-restrict-one-access-token-0123456789abcdefgh"
+	const a, b = "https://api.example.test/first", "https://api.example.test/second"
+	form := f.redeem(f.codeWithTargets(t, verifier, []string{a, b}, "openid", "offline_access"), verifier)
+	for i, target := range []string{a, b} {
+		form.Set("resource", target)
+		// Remove the *other* registration. Even a narrow exchange must
+		// check the full grant that the next refresh token would carry.
+		removed := []string{b, a}[i]
+		if err := store.RemoveResourceServer(t.Context(), f.pool, f.orgID, removed); err != nil {
+			t.Fatal(err)
+		}
+		if status, reply := f.post(t, form); status != 400 || reply["error"] != "invalid_target" || reply["access_token"] != nil {
+			t.Fatalf("%s ignored a removed resource: %d", form.Get("grant_type"), status)
+		}
+		f.registerResource(t, removed)
+		status, reply := f.post(t, form)
+		token, _ := reply["access_token"].(string)
+		rt, _ := reply["refresh_token"].(string)
+		if status != 200 || token == "" || rt == "" {
+			t.Fatalf("%s failed: %d", form.Get("grant_type"), status)
+		}
+		if got := audienceOf(t, token); !slices.Equal(got, []string{target}) {
+			t.Errorf("%s returned %v, want only %s", form.Get("grant_type"), got, target)
+		}
+		form = url.Values{"client_id": {f.clientID}, "grant_type": {"refresh_token"}, "refresh_token": {rt}}
+	}
+}
+
+func TestNoResourceCanBeAddedAtRedemption(t *testing.T) {
+	f := newTokenFixture(t)
+	const api = "https://api.example.test/mcp"
+	f.registerResource(t, api)
+	const verifier = "verifier-no-resource-granted-0123456789abcdefghijk"
+	form := f.redeem(f.issueCode(t, verifier), verifier)
+	form.Set("resource", api)
+	status, reply := f.post(t, form)
+	if status != 400 || reply["error"] != "invalid_target" || reply["access_token"] != nil {
+		t.Fatalf("new audience gave %d %v", status, reply["error"])
+	}
+	form.Del("resource")
+	if status, _ := f.post(t, form); status != 200 {
+		t.Fatalf("retry failed: %d", status)
+	}
 }

@@ -219,6 +219,10 @@ async function main() {
     };
 
     if (CONSOLE) {
+      const { testMCP } = await import("./mcp-e2e.mjs");
+      await testMCP({ goto, evalJS, check, email: EMAIL, password: PASSWORD,
+        metadata: process.env.SIGNARI_TEST_MCP_METADATA });
+      await S("Network.clearBrowserCookies");
       const { testRegistration } = await import("./registration-e2e.mjs");
       await testRegistration({ goto, evalJS, check, email: EMAIL, password: PASSWORD, registrationToken });
       await S("Network.clearBrowserCookies");

@@ -298,7 +298,7 @@ func Build(cfg Config) (*Metadata, error) {
 		// Note what advertising it does NOT mean: asking for `groups` gets a
 		// client nothing unless an operator has also released groups to that
 		// client. Both gates apply, and only one of them is the client's to pass.
-		ScopesSupported: []string{"openid", "profile", "email", "address", "phone", "groups", "offline_access"},
+		ScopesSupported: oauth.StandardScopes(),
 		// Advertised because it works end to end: bound at the token endpoint,
 		// enforced at the resource. A client reads this to decide whether to
 		// generate a key at all.

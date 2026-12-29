@@ -5,13 +5,13 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/url"
-	"signari.dev/engine/internal/rar"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"signari.dev/engine/internal/clients"
+	"signari.dev/engine/internal/rar"
 )
 
 // AuthzRequest is a parsed, not-yet-validated /oauth2/authorize request.
@@ -176,6 +176,31 @@ type AuthzError struct {
 }
 
 func (e *AuthzError) Error() string { return e.Code + ": " + e.Description }
+
+// StandardScopes returns the scopes that need no local declaration.
+func StandardScopes() []string {
+	return []string{"openid", "profile", "email", "address", "phone", "groups", "offline_access"}
+}
+
+// An OAuth client can request API access without requesting an identity
+// token. Require an API scope and a target. The caller still checks the
+// client's scope list and the organisation's resource registrations.
+func apiScopes(scopes, resources []string) bool {
+	if len(resources) == 0 {
+		return false
+	}
+	api := false
+	for _, scope := range scopes {
+		if scope == "offline_access" {
+			continue
+		}
+		if containsStr(StandardScopes(), scope) {
+			return false
+		}
+		api = true
+	}
+	return api
+}
 
 func direct(code, desc string) *AuthzError {
 	return &AuthzError{Code: code, Description: desc, Disposition: DispositionDirect}
@@ -380,9 +405,10 @@ func ValidateAuthz(req AuthzRequest, c *clients.Client, lookupErr error) *AuthzE
 	if len(scopes) == 0 && req.RawAuthorizationDetails == "" {
 		return redirectErr("invalid_scope", "at least the openid scope is required")
 	}
-	if len(scopes) > 0 && !containsStr(scopes, "openid") &&
-		(len(wallet) == 0 || NormaliseResponseType(req.ResponseType) != "code") {
-		return redirectErr("invalid_scope", "the openid scope is required")
+	if len(scopes) > 0 && !containsStr(scopes, "openid") {
+		if NormaliseResponseType(req.ResponseType) != "code" || (len(wallet) == 0 && !apiScopes(ordinary, req.Resources)) {
+			return redirectErr("invalid_scope", "request openid for sign-in, or an API scope with its resource for a code")
+		}
 	}
 	if bad := c.UnknownScopes(ordinary); len(bad) > 0 {
 		return redirectErr("invalid_scope",

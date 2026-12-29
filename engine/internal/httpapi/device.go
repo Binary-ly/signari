@@ -486,7 +486,7 @@ func (s *Server) clientDisplayName(ctx context.Context, r *http.Request, clientI
 
 // issueDeviceTokens mints the token set for an approved device.
 //
-// Goes through mintSet like every other grant, so a device token is subject to
+// Uses the shared token issuer so a device token is subject to
 // the same DPoP binding, resource indicators, group claims and audit trail. A
 // second minting path would be a second place for those to be forgotten.
 func (s *Server) issueDeviceTokens(w http.ResponseWriter, r *http.Request,

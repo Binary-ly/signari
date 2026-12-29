@@ -51,6 +51,7 @@ org=$(PGOPTIONS='-c role=signari_maintenance' psql -X -qAt -v ON_ERROR_STOP=1 "$
   "INSERT INTO core.organizations (instance_id, slug, display_name) SELECT id, 'browser', 'Browser' FROM core.instances RETURNING id")
 cli user create -org "$org" -email "$person" -password "$SIGNARI_TEST_PASSWORD"
 cli role grant -org "$org" -email "$person" -role org-owner
+mcp_metadata=$(bash interop/mcp-guide.sh "$work" "$org")
 made=$("$work/signari" client create -org "$org" -client-id console -name Console -redirect "$SIGNARI_CONSOLE_REDIRECT_URI")
 secret=$(awk '$1=="client_secret" {print $2}' <<<"$made")
 test -n "$secret"
@@ -210,6 +211,7 @@ wait_for http://localhost:8000/up
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 failed=0
 SIGNARI_TEST_REGISTRATION_TOKEN="$registration_token" \
+SIGNARI_TEST_MCP_METADATA="$mcp_metadata" \
 SIGNARI_TEST_VISIT_OFFER="$work/visit-offer" \
 SIGNARI_TEST_VERIFIER_CERT="$work/verifier.crt" \
 SIGNARI_TEST_PUSH_SECRET="$push_secret" SIGNARI_TEST_PING_SECRET="$ping_secret" \

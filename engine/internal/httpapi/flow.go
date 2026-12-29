@@ -1596,6 +1596,12 @@ type tokenResponse struct {
 func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	orgID, userID, sid, nonce string, scopes, resources []string,
 	details []rar.Detail, familyID string) (*tokenResponse, []byte, error) {
+	return s.mintForTargets(ctx, tx, c, orgID, userID, sid, nonce, scopes, resources, nil, details, familyID)
+}
+
+func (s *Server) mintForTargets(ctx context.Context, tx pgx.Tx, c *clients.Client,
+	orgID, userID, sid, nonce string, scopes, resources, targets []string,
+	details []rar.Detail, familyID string) (*tokenResponse, []byte, error) {
 
 	// The DPoP thumbprint for this request, if the caller proved possession of a
 	// key at the token endpoint. Carried on the context rather than as another
@@ -1647,27 +1653,20 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 
 	issuer := s.issuerFor(c)
 
-	// RFC 8707: the requested resources become the AUDIENCE.
-	//
-	// Until now `resource` was parsed, stored and carried through refresh, and
-	// then quietly dropped -- every access token was audienced to the client
-	// itself. That means a token a client obtained for the billing API is
-	// equally valid at the admin API, because neither can tell them apart: the
-	// only audience either sees is "this client". Asking for a narrow token and
-	// receiving a universal one is the opposite of what the parameter is for.
-	//
-	// With resources present, they ARE the audience. The client id stays only
-	// when none were requested, which preserves today's behaviour for callers
-	// that do not use the parameter.
-	audience := []string{c.ClientID}
-	if len(resources) > 0 {
-		audience = resources
-	}
-	// Details of a credential are what the token is for, on every token of the
-	// grant, so that a refresh stays good for issuance and nothing else.
+	// Keep the full, freshly checked grant for refresh. Credential issuance
+	// has its own target check and always uses the issuer's audience.
 	credentials := len(rar.CredentialConfigurations(details)) > 0
+	var audience []string
 	if issuanceAudienceFrom(ctx) || credentials {
 		audience = []string{s.credentialAudience()}
+	} else {
+		audience, err = accessTargets(resources, targets)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(audience) == 0 {
+			audience = []string{c.ClientID}
+		}
 	}
 
 	// The actor behind this session, if an administrator started it.
@@ -2020,8 +2019,8 @@ func (s *Server) mintTokens(ctx context.Context, tx pgx.Tx, c *clients.Client, g
 		return nil, err
 	}
 	ctx = withIDTokenClaims(withGrantedACR(ctx, g.ACR), g.IDTokenClaims)
-	resp, _, err := s.mintSet(ctx, tx, c, g.OrgID, g.UserID, g.SessionID, g.Nonce,
-		g.Scopes, g.Resources, granted, "")
+	resp, _, err := s.mintForTargets(ctx, tx, c, g.OrgID, g.UserID, g.SessionID, g.Nonce,
+		g.Scopes, g.Resources, targets, granted, "")
 	if err != nil {
 		return resp, err
 	}
@@ -2070,8 +2069,8 @@ func (s *Server) mintFromGrant(ctx context.Context, tx pgx.Tx, c *clients.Client
 	}
 	// The ID token claims the authorization asked for, kept on the family, so a
 	// refreshed ID token carries what the first one did (OIDC Core §12.2).
-	resp, rtHash, err := s.mintSet(withIDTokenClaims(ctx, g.IDTokenClaims), tx, c, g.OrgID, g.UserID, g.SessionID, "",
-		scopes, g.Resources, granted, g.FamilyID)
+	resp, rtHash, err := s.mintForTargets(withIDTokenClaims(ctx, g.IDTokenClaims), tx, c, g.OrgID, g.UserID, g.SessionID, "",
+		scopes, g.Resources, targets, granted, g.FamilyID)
 	if err != nil {
 		return resp, rtHash, err
 	}

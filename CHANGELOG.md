@@ -6,6 +6,14 @@ and its entry says how.
 
 ## Unreleased
 
+- **[API access](docs/resource-indicators.md).** A client can request an
+  authorization code with an API scope and a registered resource without
+  asking for an ID token. See the [MCP guide](docs/mcp-authorization.md).
+  Code exchange and refresh now honor a request for a subset of approved
+  resources. A resource outside that grant returns `invalid_target`.
+  Clients that used to send an unrelated resource must correct it or
+  start a new authorization.
+
 - **RADIUS.** Use [`signari radius add-client -secret-file`](docs/radius.md#register-a-device-and-start-the-listener)
   to keep the network device's shared secret out of command arguments.
   Existing registrations and the `-secret` option still work.

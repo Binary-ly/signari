@@ -181,8 +181,6 @@ func checkJSONExample(page, block string) error {
 		block = strings.TrimPrefix(block, "POST /oauth2/register\n")
 	case "data-export.md":
 		block = strings.NewReplacer("[ … ]", "[]", ", … }", " }").Replace(block)
-	case "mcp-authorization.md":
-		block = strings.ReplaceAll(block, ", ...,", ",")
 	}
 	var value any
 	return json.Unmarshal([]byte(block), &value)

@@ -1,27 +1,7 @@
 // Package signari is the Admin API client the Terraform provider uses.
 //
-// # Why this provider is different from every other one in this field
-//
-// Terraform's read-modify-write cycle has a hole in it that everybody lives
-// with. `plan` reads the world, a human reads the plan, `apply` writes it -- and
-// between the read and the write, anything may have changed. Another apply from
-// a colleague, a CI pipeline, somebody in the console. Terraform detects nothing:
-// it sends the update, the server takes it, and the other change is gone.
-//
-// The usual mitigations are all outside the API: state locking (protects the
-// STATE file, not the server), `-refresh=true` (narrows the window, never closes
-// it), and telling people not to touch the console.
-//
-// This provider closes it, because the API it talks to supports RFC 7232
-// preconditions. Every read records the configuration version; every write sends
-// it back as If-Match. If anything moved in between, the server refuses with 412
-// and Terraform reports a conflict instead of silently winning.
-//
-// That is only possible because the server offers it. Surveyed on 25 August 2026
-// against current upstream source, the comparable admin APIs in this field are
-// last-write-wins: no If-Match handling, and no precondition field on any write
-// message. A provider for one of those cannot offer this no matter how it is
-// written.
+// Updates and deletions carry the version the provider read. A refused
+// precondition tells the operator to review a new plan.
 package signari
 
 import (
@@ -68,8 +48,8 @@ type ErrConflict struct {
 
 func (e *ErrConflict) Error() string {
 	return fmt.Sprintf("The plan expected version %d and Signari reported version %d. "+
-		"Signari refused this write. Earlier writes may have succeeded. "+
-		"Run `terraform plan` again and review the changes.", e.Expected, e.Actual)
+		"This edit was stopped. Earlier writes may have succeeded. "+
+		"Run `terraform plan` or `tofu plan` again and review the changes.", e.Expected, e.Actual)
 }
 
 // ErrNotFound is a 404, which Terraform turns into "removed outside Terraform".
@@ -186,6 +166,8 @@ func (c *Client) once(ctx context.Context, method, path string, blob []byte, has
 		}
 		_ = json.Unmarshal(out, &pf)
 		return nil, 0, &ErrConflict{Expected: pf.Expected, Actual: pf.Current}
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		return nil, 0, &APIError{Status: resp.StatusCode, Code: "unexpected_redirect", Detail: "Configure the final Admin API endpoint directly"}
 	case resp.StatusCode >= 400:
 		var e struct {
 			Error  string `json:"error"`

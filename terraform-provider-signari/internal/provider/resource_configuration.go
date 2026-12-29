@@ -14,6 +14,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"signari.dev/terraform-provider-signari/internal/signari"
 )
 
 // signari_organization_configuration applies an organisation's configuration
@@ -238,34 +240,53 @@ func (r *configurationResource) ModifyPlan(ctx context.Context, req resource.Mod
 		resp.Diagnostics.AddError("planning the configuration", err.Error())
 		return
 	}
+	// The CLI plans again immediately before apply. Its prior state is
+	// the refresh saved with the plan. Replacing planned_at on this pass
+	// turns an outside edit into an inconsistent final plan diagnostic.
+	var state configurationModel
+	version := answer.ConfigVersion
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		read := state.ConfigVersion.ValueInt64()
+		if r.data.conditional && read > 0 && read != version {
+			if !r.data.chain.covers(read, version) {
+				failed(&resp.Diagnostics, "planning the configuration", &signari.ErrConflict{Expected: read, Actual: version})
+				return
+			}
+			// Keep the reviewed version stable. write advances If-Match
+			// only over the versions accounted for by this provider.
+			version = read
+		}
+	}
 	lines := answer.lines()
 	switch {
 	case len(lines) > 0:
 		// An apply will run, conditional on the version this dry run saw;
 		// what it reads back and mints is known after.
 		plan.Changes = stringList(ctx, lines, &resp.Diagnostics)
-		plan.PlannedAt = types.Int64Value(answer.ConfigVersion)
+		plan.PlannedAt = types.Int64Value(version)
 		plan.Drift = types.ListUnknown(types.StringType)
 		plan.Minted = types.MapUnknown(types.StringType)
 		plan.ConfigVersion = types.Int64Unknown()
 	case !req.State.Raw.IsNull():
 		// Nothing to do: everything computed stays as it is, or every plan
 		// would differ from the last apply's lines.
-		var state configurationModel
-		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 		plan.Changes, plan.Drift, plan.Minted = state.Changes, state.Drift, state.Minted
 		plan.PlannedAt, plan.ConfigVersion = state.PlannedAt, state.ConfigVersion
 		if !state.Document.Equal(plan.Document) || !state.Prune.Equal(plan.Prune) || !state.OrgID.Equal(plan.OrgID) || state.PlannedAt.ValueInt64() <= 0 {
 			// A changed file can already match the deployment. Its apply
 			// still needs the current dry run's version, including on import.
-			plan.PlannedAt = types.Int64Value(answer.ConfigVersion)
+			plan.PlannedAt = types.Int64Value(version)
 			plan.ConfigVersion = types.Int64Unknown()
 			plan.Changes = stringList(ctx, lines, &resp.Diagnostics)
 			plan.Drift = types.ListUnknown(types.StringType)
 		}
 	default:
 		plan.Changes = stringList(ctx, lines, &resp.Diagnostics)
-		plan.PlannedAt = types.Int64Value(answer.ConfigVersion)
+		plan.PlannedAt = types.Int64Value(version)
 	}
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, plan)...)
 }

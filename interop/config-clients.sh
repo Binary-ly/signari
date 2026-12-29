@@ -13,10 +13,12 @@ cleanup() {
   rm -f "$work/key"
 }
 trap cleanup EXIT
-unset SIGNARI_ADMIN_ENDPOINT SIGNARI_ADMIN_CLIENT_KEY SIGNARI_ADMIN_CLIENT_CERT SIGNARI_ADMIN_URL
+unset SIGNARI_ADMIN_ENDPOINT SIGNARI_ADMIN_CLIENT_KEY SIGNARI_ADMIN_CLIENT_CERT SIGNARI_ADMIN_URL SIGNARI_ADMIN_CA_FILE
 unset SIGNARI_ADMIN_TOKEN SIGNARI_E2E_ORG_CREATE SIGNARI_ROOT_KEY SIGNARI_TEST_DSN
 unset PGHOSTADDR PGOPTIONS PGPASSWORD PGSERVICE PGSSLMODE DATABASE_URL
 go -C engine build -mod=readonly -o "$work/signari" ./cmd/signari
+mkdir "$work/override"
+go -C terraform-provider-signari build -mod=readonly -o "$work/override/terraform-provider-signari" .
 db=postgres://postgres@127.0.0.1:5432/config_clients
 psql -X -v ON_ERROR_STOP=1 postgres://postgres@127.0.0.1:5432/postgres -c 'CREATE DATABASE config_clients'
 SIGNARI_DSN="$db" "$work/signari" migrate bootstrap
@@ -72,6 +74,11 @@ SIGNARI_E2E_TOKEN=$("$work/signari" admin-token create -org "$org" -name config-
   awk '$1 ~ /^sgnadm_/ {print $1}')
 [[ "$SIGNARI_E2E_TOKEN" =~ ^sgnadm_[a-zA-Z0-9_-]+$ ]]
 echo "::add-mask::$SIGNARI_E2E_TOKEN"
+# The guide must also work with only the three scopes it asks readers for.
+guide_token=$("$work/signari" admin-token create -org "$org" -name guide -expires-in 10m \
+  -scopes clients:write,groups:write,users:write | awk '$1 ~ /^sgnadm_/ {print $1}')
+[[ "$guide_token" =~ ^sgnadm_[a-zA-Z0-9_-]+$ ]]
+echo "::add-mask::$guide_token"
 "$work/signari" serve -addr 127.0.0.1:18547 -admin-addr 127.0.0.1:18548 \
   -tls-cert deploy/tls/engine.crt -tls-key deploy/tls/engine.key >"$work/engine.log" 2>&1 &
 pid=$!
@@ -84,9 +91,10 @@ done
 kill -0 "$pid"
 curl --noproxy '*' --cacert deploy/tls/ca.crt --max-time 2 -fsS -o /dev/null "$SIGNARI_ISSUER/readyz"
 export SIGNARI_E2E_ENDPOINT=https://127.0.0.1:18548 SIGNARI_E2E_TOKEN
-export SSL_CERT_FILE="$PWD/deploy/tls/ca.crt" NO_PROXY=127.0.0.1,localhost
+export SIGNARI_ADMIN_CA_FILE="$PWD/deploy/tls/ca.crt" NO_PROXY=127.0.0.1,localhost
+SIGNARI_GUIDE_TOKEN="$guide_token" python3 interop/provider-cli.py "$work" "$RUNNER_TEMP/tofu"
 # All the tests use one version counter. Run the packages in sequence.
-SIGNARI_E2E_CONFIG_WRITE=1 go -C operator test -mod=readonly -p 1 -count=1 -timeout=90s -v -run '^TestE2E' ./internal/admin | tee "$work/operator.log"
+SSL_CERT_FILE="$SIGNARI_ADMIN_CA_FILE" SIGNARI_E2E_CONFIG_WRITE=1 go -C operator test -mod=readonly -p 1 -count=1 -timeout=90s -v -run '^TestE2E' ./internal/admin | tee "$work/operator.log"
 go -C terraform-provider-signari test -mod=readonly -p 1 -count=1 -timeout=90s -v -run '^TestE2E' \
   ./internal/signari ./internal/provider | tee "$work/terraform.log"
 grep -q '^--- PASS: TestE2EPlanAndApplyAtTheSameVersion ' "$work/operator.log"

@@ -26,7 +26,7 @@ func TestE2EAnAdminTokenIsMintedUsedAndRevoked(t *testing.T) {
 		t.Skip("SIGNARI_E2E_ENDPOINT, SIGNARI_E2E_TOKEN and SIGNARI_E2E_ORG_ID not set")
 	}
 	ctx := context.Background()
-	api := &signari.Client{Endpoint: endpoint, Token: token}
+	api := fixtureClient(t, endpoint, token)
 	h := newHarness[adminTokenModel](t, &adminTokenResource{}, &providerData{client: api, conditional: true})
 	scopes, _ := types.SetValueFrom(ctx, types.StringType, []string{"groups:read"})
 	st, d := h.create(adminTokenModel{ID: types.StringUnknown(), Name: types.StringValue(fmt.Sprintf("tf-%d",
@@ -40,7 +40,7 @@ func TestE2EAnAdminTokenIsMintedUsedAndRevoked(t *testing.T) {
 	if m.ConfigVersion.ValueInt64() <= 0 || m.Secret.ValueString() == "" || m.ExpiresAt.ValueString() == "" {
 		t.Fatalf("the apply kept no secret or expiry: %+v", m.ExpiresAt)
 	}
-	as := &signari.Client{Endpoint: endpoint, Token: m.Secret.ValueString()}
+	as := fixtureClient(t, endpoint, m.Secret.ValueString())
 	var page map[string]any
 	if _, err := as.Get(ctx, "/admin/groups", &page); err != nil {
 		t.Errorf("the minted token cannot do what its scope allows: %v", err)

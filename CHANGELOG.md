@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **Terraform provider.** You can trust a private Admin API certificate
+  with `SIGNARI_ADMIN_CA_FILE`. Set the final HTTPS address before you
+  upgrade. The provider refuses redirects and accepts HTTP only on loopback
+  without TLS settings. When someone changes an existing configuration
+  after you save a plan, the provider tells you to review a new plan.
+  [Try the provider with OpenTofu](terraform-provider-signari/README.md#try-the-provider).
+
 - **Configuration plans.** [Preview a group and apply it](docs/config-as-code.md#planning-and-applying).
   One apply now advances the configuration version once, so a second
   Terraform edit can proceed. Terraform and the Kubernetes operator reject

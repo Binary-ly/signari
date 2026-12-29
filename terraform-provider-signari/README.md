@@ -7,69 +7,82 @@ and apply changes through the [Admin API](../docs/admin-api.md). Start with
 [the available resources](#resources-and-data-sources) to see which settings
 you can manage.
 
+## Try the provider
+
+You'll need Go, Terraform or OpenTofu, and a test organisation in Signari.
+The [example](examples/getting-started/main.tf) registers an application,
+creates a user and a group, then adds the user to the group. Pick an
+organisation without an `engineering` group or an `ada@example.test` user.
+The application ID `guide-web` must be available across the deployment.
+
+Use a [dedicated token](../docs/admin-tokens.md) for the test organisation.
+Give it `clients:write`, `groups:write` and `users:write`. Supply the token
+through `SIGNARI_ADMIN_TOKEN` in your environment. Set
+`SIGNARI_ADMIN_ENDPOINT` to the final HTTPS address of the Admin API and
+`TF_VAR_org_id` to the organisation's ID. If you use a private certificate
+authority, also set `SIGNARI_ADMIN_CA_FILE` to its PEM file.
+
 ## Build the provider
 
-You need Go, Terraform and access to Signari's Admin API. Use a
-[dedicated token](../docs/admin-tokens.md) for Terraform.
-
-Build the provider in `terraform-provider-signari` and tell Terraform where to
-find it. If you already have a `provider_installation` block in
-`~/.terraformrc`, merge the override into that block instead of adding another:
+In a new shell, start in `terraform-provider-signari`. Use a private working
+directory outside the repository. Saved plans and state can contain secrets.
 
 ```sh
-go build -o ~/.terraform.d/signari-provider/terraform-provider-signari .
-cat >> ~/.terraformrc <<EOF
+umask 077
+work=$(mktemp -d)
+mkdir "$work/override"
+go build -o "$work/override/terraform-provider-signari" .
+cp examples/getting-started/main.tf "$work/main.tf"
+cd "$work"
+export TF_CLI_CONFIG_FILE="$work/dev.tfrc"
+cat > "$TF_CLI_CONFIG_FILE" <<EOF
 provider_installation {
   dev_overrides {
-    "binary-ly/signari" = "$HOME/.terraform.d/signari-provider"
+    "binary-ly/signari" = "$work/override"
   }
-  direct {}
 }
 EOF
 ```
 
-With that override, `terraform plan` and `terraform apply` use the build directly,
-and `terraform init` is not needed for this provider.
+The override tells the CLI to use your local build. The development
+override warning is expected. Skip `init` for this example. Your usual
+provider settings still apply in other shells.
 
-```hcl
-terraform {
-  required_providers {
-    signari = {
-      source = "binary-ly/signari"
-    }
-  }
-}
+## Review the changes
 
-provider "signari" {
-  # or SIGNARI_ADMIN_ENDPOINT / SIGNARI_ADMIN_TOKEN, which is the better place:
-  # a token in a .tf file is a token in version control.
-  endpoint = "https://admin.internal.example.com"
-}
+The commands below use OpenTofu. If you use Terraform, replace `tofu`
+with `terraform`. Use the same CLI for every step.
 
-resource "signari_client" "web" {
-  client_id     = "web-app"
-  org_id        = "bf55447f-3bf0-4275-aed2-c8728678c190"
-  display_name  = "Web application"
-  redirect_uris = ["https://app.example.com/callback"]
-}
-
-resource "signari_group" "engineering" {
-  org_id       = signari_client.web.org_id
-  name         = "engineering"
-  display_name = "Engineering"
-}
-
-resource "signari_user" "ada" {
-  org_id       = signari_client.web.org_id
-  email        = "ada@example.com"
-  display_name = "Ada Lovelace"
-}
-
-resource "signari_group_member" "ada_engineering" {
-  group_id = signari_group.engineering.id
-  user_id  = signari_user.ada.id
-}
+```sh
+tofu validate
+tofu plan -out=reviewed.plan
 ```
+
+Look for four additions with no changes or deletions. Check the organisation
+ID before continuing. Applying a saved plan starts the work immediately.
+
+```sh
+tofu apply reviewed.plan
+tofu plan
+```
+
+The next plan should show no changes. If another administrator has edited
+the configuration, review a fresh plan before applying again.
+
+To remove the test resources, review the deletion plan first:
+
+```sh
+tofu plan -destroy -out=remove.plan
+```
+
+Check that only the four test resources appear. Then remove them:
+
+```sh
+tofu apply remove.plan
+```
+
+Close the test shell and delete the temporary directory, including the plans
+and any state backups. Revoke the test token when you finish.
 
 ## Resources and data sources
 
@@ -108,7 +121,7 @@ the access policy, the sign-in flow and the rest.
 
 ```hcl
 resource "signari_organization_configuration" "acme" {
-  org_id   = "bf55447f-3bf0-4275-aed2-c8728678c190"
+  org_id   = var.org_id
   document = file("${path.module}/signari.yaml")
 }
 ```
@@ -116,9 +129,9 @@ resource "signari_organization_configuration" "acme" {
 - **The plan shows the engine's plan.** `changes` is the dry run of the planned
   document, one line per change, so `terraform plan` lists what will be
   created, updated and deleted, and which of those are destructive.
-- **The apply is conditional on that plan.** `planned_at` is the version the dry
-  run saw, and the apply is sent it as `If-Match`. A deployment that moved after
-  `terraform plan` is refused rather than overwritten with a plan nobody read.
+- **The apply checks the plan by default.** `planned_at` records the version
+  you reviewed. Signari checks `If-Match` before it makes the change.
+  If someone else edits the configuration, run a new plan and review it.
 - **Drift is put back.** A refresh runs the dry run of the document in state.
   Anything the deployment holds differently is `drift`, and drift plans an
   apply that restores the document.
@@ -219,17 +232,11 @@ that exists to be sent back on the next write, not a property of the object.
 conditional request. A change to `client_id`, `org_id` or `public`
 **replaces** the client, and the plan says so: the client is deleted and
 created again, with a new secret, and every token issued under the old one
-stops working. Until October 2026 the Admin API could not rename a client or
-change its redirect URIs, so a change to either replaced it too.
+stops working.
 
-Before that, there was a time when this was an in-place update that sent
-`enabled` alone and wrote the new values into state. The apply reported
-success, the next plan was empty, and the server still held the old redirect
-URIs. Every create and update is read back, so state records what the server
-holds rather than what was asked for, and the server now refuses a field it
-cannot set rather than dropping it. `redirect_uris` is a set, because the server
-holds one: reordering it is not a change. A change made outside Terraform shows
-in the next refresh, and the plan after it puts the configuration back.
+Reordering `redirect_uris` leaves the registration alone. If someone changes
+a redirect address outside Terraform, the next refresh shows the difference.
+Review the address before applying the plan.
 
 ## Destroying a client
 
@@ -243,9 +250,16 @@ without a foreign key.
 
 | Provider argument | Environment variable | Notes |
 |---|---|---|
-| `endpoint` | `SIGNARI_ADMIN_ENDPOINT` | Base URL of the Admin API. |
+| `endpoint` | `SIGNARI_ADMIN_ENDPOINT` | Final HTTPS base URL of the Admin API. |
+| — | `SIGNARI_ADMIN_CA_FILE` | PEM file of trusted issuers for this connection. Omit to use system trust. |
+| — | `SIGNARI_ADMIN_CLIENT_CERT`, `SIGNARI_ADMIN_CLIENT_KEY` | Client certificate and key for mutual TLS. Set both together. |
 | `token` | `SIGNARI_ADMIN_TOKEN` | From `signari admin-token create`. |
 | `conditional_writes` | — | Defaults to `true`. |
+
+When you set a CA file, only the issuers in that file are trusted for this
+connection. The certificate must match the endpoint's hostname. The provider
+refuses redirects. Local tests can use HTTP on loopback when no certificate
+settings are present.
 
 The token needs the read and write scopes of what the configuration manages:
 `clients:read` and `clients:write` for clients, `groups:read` and
@@ -269,10 +283,10 @@ go test ./...
 Unit tests run against an in-process fake and need nothing else.
 
 CI runs the [configuration guide](../docs/config-as-code.md#planning-and-applying)
-and exercises the Go provider and its HTTP client against a temporary
-Signari server over HTTPS. These checks include two writes from one plan,
-a conflicting change from another writer and token revocation. They use the
-Terraform framework directly.
+and exercises the provider against a temporary Signari instance over HTTPS.
+[OpenTofu runs the example](../interop/provider-cli.py) with the local
+provider binary. It checks saved plans, conflicts, token revocation and
+cleanup. Separate tests exercise the Go framework and HTTP client.
 
 To run the same client and provider tests locally, use a disposable test
 organisation and application. Set `SIGNARI_E2E_ENDPOINT` to the HTTPS Admin

@@ -124,7 +124,7 @@ func TestE2EARelationLivesThroughAnApply(t *testing.T) {
 	if endpoint == "" || token == "" || org == "" {
 		t.Skip("SIGNARI_E2E_ENDPOINT, SIGNARI_E2E_TOKEN and SIGNARI_E2E_ORG_ID not set")
 	}
-	api := &signari.Client{Endpoint: endpoint, Token: token}
+	api := fixtureClient(t, endpoint, token)
 	h := newHarness[relationModel](t, &relationResource{}, &providerData{client: api, conditional: true})
 	subject := fmt.Sprintf("team:e2e-%d#member", time.Now().UnixNano())
 	state, d := h.create(relationModel{OrgID: types.StringValue(org), Subject: types.StringValue(subject),

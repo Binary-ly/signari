@@ -30,7 +30,7 @@ func TestE2EARedirectURIChangeReachesTheServer(t *testing.T) {
 		t.Skip("SIGNARI_E2E_ENDPOINT, SIGNARI_E2E_TOKEN and SIGNARI_E2E_ORG_ID not set")
 	}
 	ctx := context.Background()
-	api := &signari.Client{Endpoint: endpoint, Token: token}
+	api := fixtureClient(t, endpoint, token)
 	r, _ := clientSchema(t)
 	r.data = &providerData{client: api, conditional: true}
 	sch := &resource.SchemaResponse{}
@@ -148,4 +148,13 @@ func TestE2EARedirectURIChangeReachesTheServer(t *testing.T) {
 	if _, _, err := api.GetClient(ctx, id); !errors.Is(err, signari.ErrNotFound) {
 		t.Errorf("after destroy the client still reads back (%v)", err)
 	}
+}
+
+func fixtureClient(t *testing.T, endpoint, token string) *signari.Client {
+	t.Helper()
+	api, err := signari.NewClient(endpoint, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return api
 }

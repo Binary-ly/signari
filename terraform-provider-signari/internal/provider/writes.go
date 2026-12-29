@@ -27,6 +27,15 @@ type writeChain struct {
 	base, head int64
 }
 
+// covers reports whether this apply produced every step between two
+// observations. A parallel resource may have advanced head again since
+// the preview. The eventual write still checks the latest head.
+func (c *writeChain) covers(before, after int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return before > 0 && before >= c.base && after > before && after <= c.head
+}
+
 // Terraform represents both null and unknown integers as zero when read
 // with ValueInt64. Only an explicit creation has no previous observation.
 type writeBase struct {

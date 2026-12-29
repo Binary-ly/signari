@@ -165,7 +165,9 @@ func TestPlanWithNewDocumentAndNoChangesUsesTheLatestRead(t *testing.T) {
 	d := &providerData{conditional: true, client: &signari.Client{Endpoint: srv.URL}}
 	h := newHarness[configurationModel](t, &configurationResource{}, d)
 	prior := configurationModel{ID: types.StringValue("org"), OrgID: types.StringValue("org"), Document: types.StringValue("version: 1"), Prune: types.BoolValue(false),
-		PlannedAt: types.Int64Value(5), ConfigVersion: types.Int64Value(5), Minted: types.MapNull(types.StringType), Changes: types.ListNull(types.StringType), Drift: types.ListNull(types.StringType)}
+		PlannedAt: types.Int64Value(5), ConfigVersion: types.Int64Value(9), Minted: types.MapNull(types.StringType), Changes: types.ListNull(types.StringType), Drift: types.ListNull(types.StringType)}
+	// The last apply was at 5, but the refresh that starts the plan
+	// read version 9. The saved plan retains that refresh at apply.
 	st := h.state(prior)
 	for _, changed := range []bool{false, true} {
 		plan := prior
@@ -220,5 +222,31 @@ func TestRevocationUsesTheVersionFromTheTokenList(t *testing.T) {
 	d := h.destroy(st)
 	if !d.HasError() || !strings.Contains(fmt.Sprint(d), "changed since") || deletes.Load() != 1 {
 		t.Fatalf("improper revocation: %v", d)
+	}
+}
+
+func TestFilePlanDistinguishesOwnedWritesFromOutsideChanges(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"25"`)
+		fmt.Fprint(w, `{"dry_run":true,"changes":[{"kind":"group","action":"update","name":"ops"}],"update":1,"config_version":25}`)
+	}))
+	defer srv.Close()
+	d := &providerData{conditional: true, client: &signari.Client{Endpoint: srv.URL}}
+	h := newHarness[configurationModel](t, &configurationResource{}, d)
+	before := configurationModel{ID: types.StringValue("org"), OrgID: types.StringValue("org"), Document: types.StringValue("version: 1"),
+		Prune: types.BoolValue(false), ConfigVersion: types.Int64Value(24), PlannedAt: types.Int64Value(16),
+		Changes: types.ListNull(types.StringType), Drift: types.ListNull(types.StringType), Minted: types.MapNull(types.StringType)}
+	proposed := before
+	proposed.Document = types.StringValue("version: 1\ngroups:\n  - name: ops\n")
+	if _, diag := h.planned(h.state(before), proposed); !diag.HasError() || !strings.Contains(fmt.Sprint(diag), "changed since") {
+		t.Fatalf("expected conflict on replan, got %v", diag)
+	}
+	if err := d.write(observed(24), func(int64) (int64, error) { return 25, nil }); err != nil {
+		t.Fatal(err)
+	}
+	p, diag := h.planned(h.state(before), proposed)
+	var plan configurationModel
+	if diag.HasError() || p.Get(t.Context(), &plan).HasError() || plan.PlannedAt.ValueInt64() != 24 {
+		t.Fatalf("own write moved the reviewed version: %v", diag)
 	}
 }

@@ -258,7 +258,19 @@ jobs:
       - name: Check reconciliation with a fake Kubernetes cluster
         working-directory: operator
         run: go test -count=1 ./...
-      - name: Verify Terraform and operator plans against the Admin API
+      - name: Verify the OpenTofu CLI archive
+        working-directory: .
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive=tofu_1.13.14_linux_amd64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 60 \
+            "https://github.com/opentofu/opentofu/releases/download/v1.13.14/$archive" -o "$archive"
+          # Pin taken from the release's signed SHA256SUMS.
+          echo "0d0db2d476be176904cb4f3052560ee9ca2c85cf6c8d707186988ffd4ef18bea  $archive" | sha256sum --check -
+          unzip -q "$archive" tofu
+      - name: Verify the Terraform provider with OpenTofu and the operator against the Admin API
         working-directory: .
         timeout-minutes: 10
         run: bash interop/config-clients.sh

@@ -89,7 +89,7 @@
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Run the Go, TypeScript and curl Admin API examples" },
-        { "kind": "workflow", "workflow": "ci.yml", "job": "provider", "step": "Verify Terraform and operator plans against the Admin API" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "provider", "step": "Verify the Terraform provider with OpenTofu and the operator against the Admin API" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify network sign-in with the independent EAP client" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "console-go", "step": "Require a second factor in the real console sign-in" }

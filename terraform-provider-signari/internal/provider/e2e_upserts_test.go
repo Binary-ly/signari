@@ -11,8 +11,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-
-	"signari.dev/terraform-provider-signari/internal/signari"
 )
 
 // An application's group release, a scope and a protected host against a
@@ -26,7 +24,7 @@ func TestE2EReleasesScopesAndHostsLiveThroughAnApply(t *testing.T) {
 		t.Skip("SIGNARI_E2E_ENDPOINT, SIGNARI_E2E_TOKEN, SIGNARI_E2E_ORG_ID and SIGNARI_E2E_CLIENT_ID not set")
 	}
 	ctx := context.Background()
-	api := &signari.Client{Endpoint: endpoint, Token: token}
+	api := fixtureClient(t, endpoint, token)
 	apply := func() *providerData { return &providerData{client: api, conditional: true} }
 	n := time.Now().UnixNano()
 	must := func(step string, d diag.Diagnostics) {

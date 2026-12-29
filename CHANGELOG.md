@@ -6,6 +6,8 @@ and its entry says how.
 
 ## Unreleased
 
+- The PHP console updates `nette/php-generator` to 4.2.6 and `nette/utils`
+  to 4.1.7 to address two upstream security advisories.
 - On the [device sign-in page](docs/device-flow.md#rate-limiting), confirming
   a code you already entered no longer uses a second code attempt. Older
   themes still work. Device and backchannel sign-ins collect an approval in

@@ -194,6 +194,35 @@ func TestBrokenExamplesAreRejected(t *testing.T) {
 	}
 }
 
+// TestNginxForwardAuth runs these two fixed files against a test issuer.
+// Treat guide text as data, never as configuration for a running process.
+func TestNginxExamplesMatchTheRunningCheck(t *testing.T) {
+	root := repoRoot(t)
+	page := readRaw(t, filepath.Join(root, "docs/forward-auth.md"))
+	fence := regexp.MustCompile("(?ms)^```nginx\\n(.*?)^```[ \\t]*$")
+	blocks := fence.FindAllStringSubmatch(page, -1)
+	files := []string{"nginx.conf", "nginx-own.conf"}
+	if len(blocks) != len(files) {
+		t.Fatalf("found %d nginx examples, expected %d", len(blocks), len(files))
+	}
+	normalize := func(config string) string {
+		var directives []string
+		for _, line := range strings.Split(config, "\n") {
+			line = strings.TrimSpace(line)
+			if line != "" && !strings.HasPrefix(line, "#") {
+				directives = append(directives, line)
+			}
+		}
+		return strings.Join(directives, "\n")
+	}
+	for i, name := range files {
+		input := readRaw(t, filepath.Join(root, "engine/internal/httpapi/testdata", name))
+		if normalize(blocks[i][1]) != normalize(input) {
+			t.Errorf("forward-auth.md example %d differs from %s used by TestNginxForwardAuth", i+1, name)
+		}
+	}
+}
+
 func TestShellExamplePlaceholders(t *testing.T) {
 	if err := checkExample("sample.md", "sh", "signari client create -org <org-id>\n"); err == nil {
 		t.Error("accepted a placeholder parsed as an incomplete redirection")

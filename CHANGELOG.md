@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Forward authentication](docs/forward-auth.md#nginx).** If you copied
+  the nginx example, configure a trusted CA bundle and enable certificate
+  verification for requests to Signari. The Traefik, Caddy and Envoy
+  examples now copy all five identity headers from Signari, including
+  groups and the signed identity. Update your proxy configuration and
+  check it before reloading. An engine upgrade leaves those files alone.
+
 - **[API access](docs/resource-indicators.md).** A client can request an
   authorization code with an API scope and a registered resource without
   asking for an ID token. See the [MCP guide](docs/mcp-authorization.md).

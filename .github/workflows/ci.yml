@@ -64,7 +64,7 @@ jobs:
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod +x /usr/sbin/policy-rc.d
           echo 'slapd slapd/no_configuration boolean true' | sudo debconf-set-selections
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils slapd freeradius-utils eapoltest krb5-kdc krb5-admin-server
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils slapd freeradius-utils eapoltest krb5-kdc krb5-admin-server nginx
           sudo rm /usr/sbin/policy-rc.d
       - name: Record external LDAP and RADIUS clients against the protocol listeners
         env:
@@ -113,6 +113,10 @@ jobs:
             go run ./cmd/signari instance create -issuer https://ci.signari.test
           PGOPTIONS='-c role=signari_maintenance' psql -q -h localhost -U postgres signari_ci -c \
             "INSERT INTO core.organizations (instance_id, slug, display_name) SELECT id, 'ci', 'CI' FROM core.instances LIMIT 1"
+      - name: Check both forward authentication examples with nginx
+        run: |
+          nginx -v
+          go test -count=1 -v -run '^Test(Nginx|ForwardAuthIdentityHeaders)' ./internal/httpapi ./internal/docsync
       - name: Verify directory sync against OpenLDAP
         run: |
           set -o pipefail

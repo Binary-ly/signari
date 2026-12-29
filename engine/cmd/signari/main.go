@@ -9111,12 +9111,12 @@ func promptSet(ctx context.Context, conn *pgx.Conn, orgID, slug, path string) er
 		fmt.Printf("    %-10s %s%s\n", f.Type, f.Label, req)
 	}
 	if once {
-		fmt.Println("  asked until answered, then never again")
+		fmt.Println("  asked until this version is answered")
 	} else {
-		fmt.Println("  asked on EVERY sign-in")
+		fmt.Println("  asked each time sign-in reaches the prompt stage")
 	}
-	fmt.Println("\nIt is shown between authentication and the session, on every")
-	fmt.Println("sign-in route -- password, passkey, MFA, Kerberos and federated.")
+	fmt.Println("\nThe built-in sign-in flow asks before creating a session.")
+	fmt.Println("For a custom flow, run signari doctor to check for routes that skip the prompt stage.")
 	return nil
 }
 

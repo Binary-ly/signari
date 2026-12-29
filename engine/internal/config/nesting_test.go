@@ -102,8 +102,8 @@ func TestMemberOfIsPlannedAppliedAndExported(t *testing.T) {
 	}
 }
 
-// A loop among the file's own nestings is refused with no database; one closed through
-// the organisation's is refused when applied; a parent nobody has is refused when planned.
+// A loop in the file is refused offline. A loop through existing groups is
+// refused both in the preview and at write time if the plan has gone stale.
 func TestMemberOfThatCannotBeHonouredIsRefused(t *testing.T) {
 	_, err := Parse([]byte(`version: 1
 groups:
@@ -126,26 +126,45 @@ groups:
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	p := fmt.Sprintf("cfg-loop-%d-", time.Now().UnixNano())
-	first := &File{Groups: []Group{{Name: p + "a", MemberOf: in(p + "b")}, {Name: p + "b"}}}
-	plan, err := BuildPlan(ctx, tx, org, first, false)
+	a, b, middle := p+"a", p+"b", p+"middle"
+	base := &File{Groups: []Group{{Name: a}, {Name: b}, {Name: middle}}}
+	plan, err := BuildPlan(ctx, tx, org, base, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(ctx, tx, org, base, plan); err != nil {
+		t.Fatal(err)
+	}
+	closing := &File{Groups: []Group{{Name: b, MemberOf: in(a)}, {Name: a}}}
+	if err := closing.Validate(); err != nil {
+		t.Fatalf("the file alone has no loop and should validate: %v", err)
+	}
+	earlier, err := BuildPlan(ctx, tx, org, closing, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := &File{Groups: []Group{{Name: a, MemberOf: in(middle)}, {Name: middle, MemberOf: in(b)}}}
+	plan, err = BuildPlan(ctx, tx, org, first, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := Apply(ctx, tx, org, first, plan); err != nil {
 		t.Fatal(err)
 	}
-	closing := &File{Groups: []Group{{Name: p + "b", MemberOf: in(p + "a")}}}
-	if err := closing.Validate(); err != nil {
-		t.Fatalf("the file alone has no loop and should validate: %v", err)
+	if _, err := BuildPlan(ctx, tx, org, closing, false); err == nil || !strings.Contains(err.Error(), "loop") || strings.Contains(err.Error(), middle) {
+		t.Errorf("expected loop refusal without revealing the stored path, got %v", err)
+	}
+	clear := &File{Groups: []Group{{Name: b, MemberOf: in(a)}, {Name: a, MemberOf: in()}}}
+	if _, err := BuildPlan(ctx, tx, org, clear, false); err != nil {
+		t.Errorf("an explicit empty list breaks the loop: %v", err)
+	}
+	if _, err := BuildPlan(ctx, tx, org, &File{Groups: []Group{{Name: b, MemberOf: in(a)}}}, true); err == nil || !strings.Contains(err.Error(), "does not have") {
+		t.Errorf("a parent due for pruning was accepted: %v", err)
 	}
 	if _, err := tx.Exec(ctx, "SAVEPOINT before_loop"); err != nil {
 		t.Fatal(err)
 	}
-	plan, err = BuildPlan(ctx, tx, org, closing, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := Apply(ctx, tx, org, closing, plan); err == nil || !strings.Contains(err.Error(), "loop") {
+	if err := Apply(ctx, tx, org, closing, earlier); err == nil || !strings.Contains(err.Error(), "loop") {
 		t.Errorf("a file closing a loop through the organisation's nesting: %v, want it refused", err)
 	}
 	if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT before_loop"); err != nil {

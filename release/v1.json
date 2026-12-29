@@ -95,6 +95,7 @@
       "evidence": [
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Apply the prompt, group and scope guides" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Run the Go, TypeScript and curl Admin API examples" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Check both forward authentication examples with nginx" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify UMA owner approval and denial over HTTPS" },

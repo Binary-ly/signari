@@ -664,9 +664,10 @@ afterwards.
 
 ### Groups and names
 
-A group's `member_of`, left out, keeps the group where it is, and `[]` takes it
-out of everything. A loop among the file's own groups is refused by `signari
-plan`. See [groups inside groups](groups.md#groups-inside-groups).
+Leave out `member_of` to keep a group's current parents. Use `member_of: []`
+to remove them all. `signari plan` checks for loops through the groups in
+the file and the existing groups in the organisation. See
+[groups inside groups](groups.md#groups-inside-groups).
 
 A client's `localized_names` are written by Best Current Practice (BCP) 47 tag,
 the standard code for a language. Left out, they are kept, and `{}` takes them away.
@@ -681,12 +682,20 @@ A claim mapper names its client or says `all_clients`, so the wider disclosure i
 never what a missing line means. A prompt a pruned file leaves out is **disabled,
 not deleted**: its answers are the record of who agreed to what.
 
+Set [`once`](prompts.md#once) explicitly when moving a prompt into this
+file. Here it defaults to `false`, so the prompt appears each time the
+person reaches that stage.
+
 ### Attributes, scopes and sign-up
 
 An attribute's `personal` is fixed once declared, since it decides whether the
 values are sealed. Its `value_type` changes only while nobody holds a value. A
 file that asks otherwise is refused at the plan, before anything is written.
 Pruning an attribute erases every person's value of it, which the plan says.
+
+Set `advertise: true` to list a scope in the public discovery document.
+This file defaults to `false`. The Admin API's individual scope endpoint
+defaults to `true`. Neither setting grants a client access.
 
 A scope a claim mapper is gated on is not pruned while the mapper stays. The
 sign-up rule's groups must be the organisation's or the file's own.

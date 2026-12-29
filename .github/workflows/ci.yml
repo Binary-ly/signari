@@ -185,6 +185,15 @@ jobs:
       # config_version. Seed once, then give each package its own copy.
       - name: Isolate PostgreSQL fixtures by Go package
         run: ../scripts/ci-package-db.sh --prepare
+      - name: Apply the prompt, group and scope guides
+        run: |
+          set -euo pipefail
+          go test -exec "$GITHUB_WORKSPACE/scripts/ci-package-db.sh" -count=1 -v \
+            -run '^Test(PromptGuideInstallsThePublishedFields|NestedGroupGuideChangesEffectiveMembership|BrokerScopeGuideDeclaresOnePrivateScope|BrokerScopeGuideWorksThroughTheAPI)$' \
+            ./cmd/signari ./internal/adminapi | tee "$RUNNER_TEMP/guide-writes.log"
+          for check in PromptGuideInstallsThePublishedFields NestedGroupGuideChangesEffectiveMembership BrokerScopeGuideDeclaresOnePrivateScope BrokerScopeGuideWorksThroughTheAPI; do
+            grep -q "^--- PASS: Test$check " "$RUNNER_TEMP/guide-writes.log"
+          done
       # Twice, back to back: shared-test-state failures show up on the second
       # run, and they have reached main before. Thirty minutes, not go test's
       # default ten: httpapi alone takes eleven on a four-core machine.

@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Sign-in prompts](docs/prompts.md#check-a-custom-sign-in-flow).**
+  `signari doctor` warns when a custom sign-in flow has a route that can
+  skip an enabled prompt. The warning leaves the flow unchanged.
+- **[Nested groups](docs/groups.md).** `signari plan` now catches loops
+  that involve groups already in the organisation. The database still
+  checks for loops when you apply a change.
+
 - **[YAML files](docs/upgrading.md#check-your-yaml-files).**
   Signari now refuses a file with more than one document. Older versions
   used only the first. Existing rules stay in effect. Run `signari doctor`

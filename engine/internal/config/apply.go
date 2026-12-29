@@ -279,6 +279,11 @@ func BuildPlanWith(ctx context.Context, tx pgx.Tx, orgID string, f *File, prune 
 	}
 	p := &Plan{opts: opts}
 
+	// read has already loaded all the organisation's groups and parents.
+	// Check the proposed graph against that same snapshot, without a query
+	// per group. The database still checks each write against concurrent edits.
+	declared := keyBy(f.Groups, func(g Group) string { return g.Name })
+	checkNesting := false
 	for _, g := range f.Groups {
 		have, ok := cur.groups[g.Name]
 		// What it is to be inside, when the file says: each the organisation's or
@@ -286,17 +291,23 @@ func BuildPlanWith(ctx context.Context, tx pgx.Tx, orgID string, f *File, prune 
 		var nests bool
 		var inside []string
 		if want := g.memberOf(); g.MemberOf != nil {
-			missing, err := missingGroups(ctx, tx, orgID, f, prune, want)
-			if err != nil {
-				return nil, err
+			var missing []string
+			for _, name := range want {
+				_, inFile := declared[name]
+				_, exists := cur.groups[name]
+				if !inFile && (prune || !exists) {
+					missing = append(missing, name)
+				}
 			}
 			if len(missing) > 0 {
+				sort.Strings(missing)
 				return nil, refuse("group %s: member_of names %s, which the organisation does not have; "+
 					"declare it in groups", g.Name, strings.Join(missing, ", "))
 			}
 			nests = !sameSet(have.memberOf(), want)
 			if nests && len(want) > 0 {
-				inside = insideThroughFile(f.Groups, g.Name)
+				checkNesting = true
+				inside = insideThroughFile(declared, g.Name)
 			}
 		}
 		switch {
@@ -312,6 +323,12 @@ func BuildPlanWith(ctx context.Context, tx pgx.Tx, orgID string, f *File, prune 
 			p.Add(Change{Action: "update", Kind: "group", Name: g.Name,
 				Detail: "the groups it is inside: " + strings.Join(sortedCopy(g.memberOf()), ", "), Inside: inside})
 		}
+	}
+
+	if checkNesting && nestingLoop(f.Groups, declared, cur.groups) != nil {
+		// An error may reach a caller before the plan's scope checks. Do
+		// not list groups learned from the deployment in this message.
+		return nil, refuse("groups: member_of would make a loop with an existing nesting. Check the groups already inside each other")
 	}
 
 	for _, c := range f.Clients {

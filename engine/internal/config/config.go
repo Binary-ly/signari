@@ -130,14 +130,10 @@ type Group struct {
 	MemberOf *[]string `yaml:"member_of,omitempty"`
 }
 
-// nestingLoop is a path of names that comes back to where it started through the
-// file's member_of, or nil when there is none. Depth first, in the file's order, so
-// the loop named is the same on every run.
-func nestingLoop(groups []Group) []string {
-	parents := map[string][]string{}
-	for _, g := range groups {
-		parents[g.Name] = g.memberOf()
-	}
+// nestingLoop walks the file in order. During validation it follows only the
+// file's edges. During planning, omitted groups and omitted member_of retain
+// their stored parents. An explicit empty list cuts off the walk.
+func nestingLoop(groups []Group, declared, stored map[string]Group) []string {
 	const (
 		unseen = iota
 		onPath
@@ -159,7 +155,11 @@ func nestingLoop(groups []Group) []string {
 		}
 		state[name] = onPath
 		path = append(path, name)
-		for _, p := range parents[name] {
+		g := declared[name]
+		if g.MemberOf == nil {
+			g = stored[name]
+		}
+		for _, p := range g.memberOf() {
 			if loop := visit(p); loop != nil {
 				return loop
 			}
@@ -179,14 +179,10 @@ func nestingLoop(groups []Group) []string {
 // insideThroughFile is every group name reachable upward from name by the file's
 // member_of, without name itself, sorted. A group the file says nothing about ends the
 // walk there: what it is inside already, the database answers for.
-func insideThroughFile(groups []Group, name string) []string {
-	parents := map[string][]string{}
-	for _, g := range groups {
-		parents[g.Name] = g.memberOf()
-	}
+func insideThroughFile(declared map[string]Group, name string) []string {
 	seen := map[string]bool{name: true}
 	var out []string
-	queue := append([]string{}, parents[name]...)
+	queue := append([]string{}, declared[name].memberOf()...)
 	for len(queue) > 0 {
 		n := queue[0]
 		queue = queue[1:]
@@ -195,7 +191,7 @@ func insideThroughFile(groups []Group, name string) []string {
 		}
 		seen[n] = true
 		out = append(out, n)
-		queue = append(queue, parents[n]...)
+		queue = append(queue, declared[n].memberOf()...)
 	}
 	sort.Strings(out)
 	return out
@@ -385,15 +381,16 @@ func (f *File) Validate() error {
 		problems = append(problems, fmt.Sprintf(format, args...))
 	}
 
-	seenGroup := map[string]bool{}
+	seenGroup := map[string]Group{}
 	for i, g := range f.Groups {
+		_, duplicate := seenGroup[g.Name]
 		switch {
 		case g.Name == "":
 			add("groups[%d]: name is required", i)
-		case seenGroup[g.Name]:
+		case duplicate:
 			add("groups[%d]: %q appears twice", i, g.Name)
 		}
-		seenGroup[g.Name] = true
+		seenGroup[g.Name] = g
 		seenParent := map[string]bool{}
 		for _, parent := range g.memberOf() {
 			switch {
@@ -407,10 +404,9 @@ func (f *File) Validate() error {
 			seenParent[parent] = true
 		}
 	}
-	// A loop among the file's own nestings is refused here, where `signari plan`
-	// in CI sees it with no database; one closed through the organisation's
-	// existing nestings is refused by the database when the file is applied.
-	if loop := nestingLoop(f.Groups); loop != nil {
+	// Refuse a loop in the file even offline. BuildPlan also checks against
+	// the organisation's existing nestings before showing a preview.
+	if loop := nestingLoop(f.Groups, seenGroup, nil); loop != nil {
 		add("groups: member_of makes a loop, %s: each would be inside itself", strings.Join(loop, " -> "))
 	}
 

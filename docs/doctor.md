@@ -162,7 +162,7 @@ exists that this table does not name, or this table names one that does not exis
 | `external sign-in providers` | Generic OIDC providers that allow sign-up while not trusting their own email verification | info |
 | `delivery queue` | Sign-out notices and security events that ran out of retries and were parked | critical |
 | `access policy` | Missing policies, missing location data or [extra YAML documents](upgrading.md#check-your-yaml-files) | critical for extra documents, otherwise warning |
-| `sign-in flows` | Stored flows that have extra YAML documents, fail to load, branch on a condition no provider answers, or refuse a passkey or provider sign-in people use | critical |
+| `sign-in flows` | Stored flows that have extra YAML documents, fail to load, skip an [enabled prompt](prompts.md#check-a-custom-sign-in-flow), branch on a condition no provider answers, or refuse a passkey or provider sign-in people use | critical for unreadable flows or extra documents, otherwise warning |
 | `claim mapper scopes` | Claims released only for a scope nobody defined, so they reach nobody | warning |
 | `provider signing` | Extension providers called without a signing secret | warning |
 | `extension hooks` | Extension providers registered on a hook nothing consults | warning |

@@ -467,34 +467,59 @@ const (
 
 // admitsProof is AdmitsProof worked out.
 func (fl *Flow) admitsProof(stage StageName) bool {
+	return fl.hasSignInPath(stage, false)
+}
+
+// UnpromptedProof names a way to reach a session with an outstanding
+// prompt and no prompt stage on that path. This diagnostic describes the
+// flow, not an individual account. Never use it to decide a sign-in.
+func (fl *Flow) UnpromptedProof() StageName {
+	for _, stage := range proofStages {
+		if fl.hasSignInPath(stage, true) {
+			return stage
+		}
+	}
+	return ""
+}
+
+// Look for a possible journey with exactly the presented proof. For the
+// prompt diagnostic, keep prompts_pending true and look for a path that
+// skips the stage. Paths() alone can lose that assignment when deduplicating.
+func (fl *Flow) hasSignInPath(stage StageName, skipPending bool) bool {
 	want, ok := signInProofs[stage]
 	if !ok || fl.On != Authentication {
 		return false
 	}
 	conds := fl.Conditions()
 	if len(conds) > maxEnumeratedConditions {
-		return true
+		// Without a witness, neither warn of a skipped prompt nor hide a proof.
+		return !skipPending
 	}
-	other := map[string]bool{}
-	for _, c := range signInProofs {
-		if c != want {
-			other[string(c)] = true
+	// Only vary independent conditions. Unset proof flags read false.
+	conds = slices.DeleteFunc(conds, func(name string) bool {
+		if skipPending && name == string(CondPromptsPending) {
+			return true
 		}
-	}
-	for mask := 0; mask < 1<<len(conds); mask++ {
-		st, impossible := State{string(want): true}, false
-		for i, c := range conds {
-			if c == string(want) {
-				continue
+		for _, c := range signInProofs {
+			if name == string(c) {
+				return true
 			}
-			st[c] = mask&(1<<i) != 0
-			impossible = impossible || (st[c] && other[c])
 		}
-		if impossible {
-			continue
+		return false
+	})
+	for mask := 0; mask < 1<<len(conds); mask++ {
+		st := State{string(want): true}
+		if skipPending {
+			st[string(CondPromptsPending)] = true
+		}
+		for i, c := range conds {
+			st[c] = mask&(1<<i) != 0
 		}
 		plan := fl.Plan(st)
 		if len(plan) == 0 || plan[len(plan)-1] != StageSession {
+			continue
+		}
+		if skipPending && slices.Contains(plan, StagePrompt) {
 			continue
 		}
 		admitted := true

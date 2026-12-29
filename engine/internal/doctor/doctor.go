@@ -1052,7 +1052,9 @@ func checkSignInFlows(ctx context.Context, conn interface {
 }, r *Report) error {
 	r.ran("sign-in flows")
 	rows, err := conn.Query(ctx, `
-		SELECT o.id::text, o.slug, f.document FROM core.sign_in_flows f
+		SELECT o.id::text, o.slug, f.document,
+		       EXISTS (SELECT 1 FROM core.prompts p WHERE p.org_id = f.org_id AND p.enabled)
+		  FROM core.sign_in_flows f
 		JOIN core.organizations o ON o.id = f.org_id ORDER BY o.slug`)
 	if err != nil {
 		return fmt.Errorf("reading sign-in flows: %w", err)
@@ -1064,7 +1066,8 @@ func checkSignInFlows(ctx context.Context, conn interface {
 	var loaded []applied
 	for rows.Next() {
 		var orgID, slug, doc string
-		if err := rows.Scan(&orgID, &slug, &doc); err != nil {
+		var enabledPrompts bool
+		if err := rows.Scan(&orgID, &slug, &doc, &enabledPrompts); err != nil {
 			rows.Close()
 			return err
 		}
@@ -1078,9 +1081,15 @@ func checkSignInFlows(ctx context.Context, conn interface {
 					"exactly what the engine refuses")
 			continue
 		}
-		for i := range file.Flows {
-			if file.Flows[i].On == flow.Authentication {
-				loaded = append(loaded, applied{orgID, slug, &file.Flows[i]})
+		// The engine selects the first matching designation. An absent
+		// authentication flow uses the built-in prompt stage.
+		if fl, ok := file.For(flow.Authentication); ok {
+			loaded = append(loaded, applied{orgID, slug, fl})
+			if enabledPrompts {
+				if proof := fl.UnpromptedProof(); proof != "" {
+					r.add(Warning, "flows", fmt.Sprintf("the sign-in flow %q in %s can reach a session by %s without answering an enabled prompt", fl.Name, slug, proof),
+						"Review the routes in `signari flow paths`. To require a reply, add `{stage: prompt, when: prompts_pending}` before `session` and update the flow tests.")
+				}
 			}
 		}
 	}

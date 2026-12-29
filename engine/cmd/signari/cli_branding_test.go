@@ -269,9 +269,9 @@ func TestASignInPromptIsDefinedChangedAndSwitchedOff(t *testing.T) {
 	out, err = brandtCLI(t, dsn, "prompt", "set", "-org", org, "-prompt-file", file)
 	brandtSays(t, "prompt set", out, err, "prompt terms, version 1", "Terms of service",
 		"checkbox   I accept the terms of service (required)", "select     Which team are you in? (required)",
-		"asked until answered, then never again")
+		"asked until this version is answered")
 	out, err = brandtCLI(t, dsn, "prompt", "set", "-org", org, "-prompt-file", every, "-slug", "terms")
-	brandtSays(t, "prompt set with a new title", out, err, "prompt terms, version 2", "asked on EVERY sign-in")
+	brandtSays(t, "prompt set with a new title", out, err, "prompt terms, version 2", "asked each time sign-in reaches the prompt stage")
 	out, err = brandtCLI(t, dsn, "prompt", "set", "-org", org, "-prompt-file", every)
 	brandtSays(t, "prompt set unchanged", out, err, "prompt terms, version 2")
 

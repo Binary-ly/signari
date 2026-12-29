@@ -39,10 +39,11 @@ export SIGNARI_TEST_PASSWORD="$(openssl rand -hex 24)"
 echo "::add-mask::$SIGNARI_TEST_PASSWORD"
 person=owner@example.test
 cli() { "$work/signari" "$@" >/dev/null; }
-guide_cli() {
+guide_run() {
   env -i PATH="$PATH" python3 interop/wallet-guide.py "$@" || return 1
-  cli "$@"
+  "$work/signari" "$@"
 }
+guide_cli() { guide_run "$@" >/dev/null; }
 cli migrate up
 cli instance create -issuer "$SIGNARI_ISSUER" -name "Browser test"
 cli instance webauthn -issuer "$SIGNARI_ISSUER" -rp-id localhost -name "Browser test"
@@ -112,6 +113,12 @@ echo "::add-mask::$SIGNARI_TEST_UPSTREAM_PASSWORD"
   guide_cli credential define -org "$partner" -credential-configuration StaffID \
     -vct https://example.com/staff-id -always sub -selective email,preferred_username,email_verified \
     -valid-for 720h -wallet-initiated -revocable
+  guide_cli credential define -org "$partner" -credential-configuration VisitPass \
+    -vct https://example.com/visitor -always sub -selective email -valid-for 720h
+  guide_run credential offer -org "$partner" -email linked@example.test -client-id badge-wallet \
+    -credential-configuration VisitPass -credential-issuer "$SIGNARI_ISSUER" -authorization-code -by-reference |
+    awk '/^openid-credential-offer:/{print}' >"$work/visit-offer"
+  test -s "$work/visit-offer"
   printf '%s' "$partner" > "$work/badge-org"
   cli saml add-sp -org "$partner" -name "Broker" -nameid-format emailAddress \
     -entity-id https://localhost:8443 -acs https://localhost:8443/saml/source/partner/acs
@@ -186,6 +193,7 @@ wait_for http://localhost:8000/up
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 failed=0
 SIGNARI_TEST_REGISTRATION_TOKEN="$registration_token" \
+SIGNARI_TEST_VISIT_OFFER="$work/visit-offer" \
 SIGNARI_TEST_VERIFIER_CERT="$work/verifier.crt" \
 SIGNARI_TEST_PUSH_SECRET="$push_secret" SIGNARI_TEST_PING_SECRET="$ping_secret" \
 NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt" SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \

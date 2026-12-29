@@ -29,6 +29,7 @@ async function request(address, expected, options = {}) {
   if (options.method === "POST" || url.pathname.startsWith("/oid4vci/offer/")) {
     check(response.headers.get("cache-control")?.includes("no-store"), "Missing no-store at " + endpoint);
   }
+  if (expected === 404) return;
   return response.json();
 }
 
@@ -54,6 +55,7 @@ async function run() {
   const redeem = status => request(server.token_endpoint, status, { method: "POST",
     body: new URLSearchParams({ grant_type: grant, "pre-authorized_code": code["pre-authorized_code"], tx_code: tx }) });
   const tokens = await redeem(200);
+  if (deferred) await request(link.searchParams.get("credential_offer_uri"), 404);
   check(tokens.access_token && !tokens.id_token && !tokens.refresh_token, "Unexpected token response");
   check((await redeem(400)).error === "invalid_grant", "Offer was not single use");
   const post = (endpoint, body, status) => request(endpoint, status, { method: "POST",

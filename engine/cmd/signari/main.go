@@ -10291,7 +10291,12 @@ func credentialOffer(ctx context.Context, conn *pgx.Conn, orgID, email, clientID
 	// finds out otherwise is the holder, standing wherever they scanned it.
 	spec := store.OfferSpec{UserID: userID, ClientID: clientID, CredentialIssuer: ci, ConfigIDs: ids,
 		TxCode: wantTxCode, TxLength: txLength, TTL: ttl, AuthorizationCode: authorizationCode}
-	minted, err := store.MintCredentialOffer(ctx, conn, orgID, spec)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	minted, err := store.MintCredentialOffer(ctx, tx, orgID, spec)
 	if errors.Is(err, store.ErrOfferClientCannotRedeem) {
 		return fmt.Errorf("%w. Give the client that grant with `signari client set-grants`", err)
 	}
@@ -10305,30 +10310,29 @@ func credentialOffer(ctx context.Context, conn *pgx.Conn, orgID, email, clientID
 		return err
 	}
 
-	fmt.Printf("credential offer for %s\n", email)
-	fmt.Printf("  issuer    : %s\n", ci)
-	fmt.Printf("  credential: %s\n", strings.Join(ids, ", "))
-	fmt.Printf("  expires   : %s from now\n", ttl)
-	fmt.Printf("\n%s\n", blob)
-	// §G.7.1: the wallet is invoked with the offer by value in a query
-	// parameter, or by reference to where to fetch it. Printed rather than
-	// rendered as a QR code, because whatever puts this on a screen is the
-	// operator's own front desk software, and a terminal is not where a holder
-	// scans anything.
+	// Publish the reference and its code together. Print neither until
+	// the wallet can use the offer.
+	var invocation string
 	if byReference {
 		root, err := rootKey()
 		if err != nil {
 			return err
 		}
-		invocation, err := store.OfferByReference(ctx, conn, root, orgID, blob, ttl)
+		invocation, err = store.OfferByReference(ctx, tx, root, orgID, blob, ttl)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("\n%s\n", invocation)
 	} else {
-		fmt.Printf("\n%s://?credential_offer=%s\n",
-			oid4vci.CredentialOfferURIScheme, url.QueryEscape(string(blob)))
+		invocation = oid4vci.CredentialOfferURIScheme + "://?credential_offer=" + url.QueryEscape(string(blob))
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	fmt.Printf("credential offer for %s\n", email)
+	fmt.Printf("  issuer    : %s\n", ci)
+	fmt.Printf("  credential: %s\n", strings.Join(ids, ", "))
+	fmt.Printf("  expires   : %s from now\n", ttl)
+	fmt.Printf("\n%s\n\n%s\n", blob, invocation)
 	if txPlain != "" {
 		// Deliberately separate from everything above. §3.5: the transaction code
 		// "MUST be sent via a different channel than the Credential Offer" —

@@ -361,10 +361,14 @@ it here instead. The person scans a short address (§4.1.3):
 openid-credential-offer://?credential_offer_uri=https%3A%2F%2Fid.example%2Foid4vci%2Foffer%2F...
 ```
 
-The offer holds a pre-authorized code. So it is sealed under the root key, only
-the handle's hash is stored, it is served `no-store`, and it goes when the code
-does. The address is as good as the code to whoever has it. So use a transaction
-code for an offer shown where others can see it.
+Keep this link private. Signari encrypts the offer and tells the wallet
+to skip caching it. The wallet can fetch it again until the offer expires,
+the holder uses it or the transaction code runs out of attempts. After
+that, the link returns HTTP 404. Ask the issuer for a new offer.
+
+For a pre-authorized offer, send the transaction code separately. If the
+issuer fails to sign the access token, the wallet can retry the same
+offer while it is still valid.
 
 ## What became of a credential
 
@@ -498,42 +502,51 @@ The wallet can later [present the badge](wallet-sign-in.md#use-a-staff-badge)
 to a separate application. Receiving the badge does not sign the holder
 in to that application.
 
-**An offer to sign in with.** `credential offer -authorization-code` (or
-`authorization_code` at the Admin API) makes an offer of a closed credential, which
-the holder signs in to take up. It carries an `issuer_state` and no code:
+### Invite one person to collect a credential
 
-```json
-{"credential_issuer": "https://id.example.com",
- "credential_configuration_ids": ["Employee"],
- "grants": {"authorization_code": {"issuer_state": "..."}}}
+A visitor pass belongs to one person. Use the `badge-wallet` client you
+set up above. Replace `holder@example.com` with an account in your test
+organisation. Leave off `-wallet-initiated` so the pass needs an invitation.
+
+Define the pass and create a sign-in link for the visitor:
+
+```sh
+signari credential define -org '<uuid>' -credential-configuration VisitPass \
+  -vct https://example.com/visitor -always sub -selective email -valid-for 720h
+signari credential offer -org '<uuid>' -email holder@example.com -client-id badge-wallet \
+  -credential-configuration VisitPass -credential-issuer https://id.example.com \
+  -authorization-code -by-reference
 ```
 
-§5.1.3 warns that a state "could have been injected by an attacker", so it decides
-nothing about who is signing in. It counts only for the person the offer names,
-through the client it names, for what it names, once. For anybody else it is
-ignored.
+1. Give the visitor the line starting with `openid-credential-offer://`.
+   The link lasts five minutes by default. The visitor signs in, so there
+   is no transaction code.
+2. The wallet fetches the offer from `credential_offer_uri`. It reads
+   `issuer_state` from `grants.authorization_code`.
+3. The wallet makes the [same request](#choose-the-fields) with `VisitPass`
+   in place of `StaffID`. It sends `issuer_state` unchanged alongside its
+   own fresh `state` and code challenge. The wallet checks its own `state`
+   when the visitor returns.
+4. Sign in with the invited account. Decline once to check that the wallet
+   receives `access_denied`. Open the same link again and approve. This
+   time the wallet receives an authorization code and the link stops working.
 
-The offer is spent when the code is issued, not when the consent screen is drawn.
-So looking twice costs nothing, and of two racing requests one gets a code.
+Signing in with a different account leaves the offer available to the
+visitor. When a wallet sends `issuer_state`, the account, wallet and all
+requested credentials must match the offer. For an open credential such
+as the test staff badge, leave out `issuer_state` to ask without an offer.
 
-A state is kept in the column a pre-authorized code is, under a hash no code can
-match. That is because a code is a bearer secret, and a state travels through a
-browser's address bar. Presented as a code, it is unknown, to this release and to
-the last.
+### Collect the credential after sign-in
 
-**The token** is good at the credential endpoint and nowhere else, and a refresh
-of the grant is the same. So details of this type are asked for alone. Another
-detail beside them would be approved on the screen, and carried by a token no
-resource server accepts.
+Exchange the authorization code with the original code verifier. The
+access token works only at the credential endpoint. Request any unrelated
+permissions separately.
 
-The token says what it was granted, in its own signed `authorization_details`
-claim, and needs no offer behind it. The token response returns those details with
-`credential_identifiers`, here the configuration's ID, since each configuration
-makes one credential from one person's record.
+Read `credential_identifiers` in the token response's `authorization_details`.
+Use the returned identifier in the credential request. For the visitor
+pass it is `VisitPass`. For the staff badge it is `StaffID`.
 
-A wallet then asks by identifier. §8.2 lets it use nothing else, and in turn an
-identifier from a token that was given none is refused. A wallet's request then
-looks like this:
+Send the staff badge identifier with the wallet's proof:
 
 ```json
 {"credential_identifier": "StaffID", "proofs": {"jwt": ["..."]}}

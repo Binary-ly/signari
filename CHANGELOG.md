@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **Credential offers.** A failed token signature leaves the offer available
+  for retry. Used, expired or exhausted offers stop appearing at their links.
+  Before [inviting a holder to sign in](docs/oid4vci.md#invite-one-person-to-collect-a-credential),
+  allow the wallet to request `openid_credential`. Wallets that send
+  `issuer_state` must request only the credentials in that offer.
+
 - **Wallet consent.** Holders can see which credential fields are always
   visible, which they can choose to reveal and which the wallet requires.
   A wallet that asks for specific fields receives the fixed claims and

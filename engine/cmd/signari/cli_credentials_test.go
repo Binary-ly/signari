@@ -254,6 +254,21 @@ func TestACredentialOfferIsMintedOnlyForAGrantTheWalletClientCanRedeem(t *testin
 		return clientsValue[int](t, db, `SELECT count(*) FROM core.preauthorized_codes WHERE org_id = $1::uuid`, d.org)
 	}
 
+	cli.refused("openid_credential", "credential offer", offer("-authorization-code")...)
+	cli.must("rar register", "-org", d.org, "-type", "openid_credential", "-fields", "locations")
+	cli.refused("signari rar allow", "credential offer", offer("-authorization-code")...)
+	if codes() != 0 {
+		t.Fatal("a wallet without permission left an unusable offer")
+	}
+	cli.must("rar allow", "-client-id", wallet, "-type", "openid_credential")
+	t.Run("failed publication creates no offer", func(t *testing.T) {
+		t.Setenv("SIGNARI_ROOT_KEY_FILE", "")
+		t.Setenv("SIGNARI_ROOT_KEY", "invalid")
+		out, err := cli.run("credential offer", offer("-authorization-code", "-by-reference")...)
+		if err == nil || codes() != 0 || strings.Contains(out, "issuer_state") {
+			t.Fatal("a failed publication saved or displayed a code")
+		}
+	})
 	out := cli.must("credential offer", offer("-authorization-code")...)
 	clientsSays(t, out, "credential offer for "+strings.ToUpper(email), "issuer    : "+d.issuer,
 		"credential: "+badge, "expires   : 5m0s from now")

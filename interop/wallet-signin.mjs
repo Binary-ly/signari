@@ -57,11 +57,25 @@ async function exchange(origin, flow, reply) {
   }));
 }
 
-async function receiveBadge(tokens) {
+const staff = { id: "StaffID", vct: type, revocable: true };
+const visitor = { id: "VisitPass", vct: "https://example.com/visitor", revocable: false };
+
+async function offerState(address) {
+  const response = await request(address);
+  requireTest(response.headers.get("cache-control") === "no-store", "Cacheable credential offer");
+  const offer = await response.json();
+  const grant = offer.grants?.authorization_code;
+  requireTest(offer.credential_issuer === issuer && quote(offer.credential_configuration_ids) === quote([visitor.id]) &&
+    Object.keys(offer.grants).length === 1 && grant?.issuer_state && Object.keys(grant).length === 1,
+    "Unexpected sign-in offer");
+  return grant.issuer_state;
+}
+
+async function receiveBadge(tokens, config) {
   const details = tokens.authorization_details;
   const grant = details?.[0];
   requireTest(tokens.access_token && !tokens.id_token && !tokens.refresh_token &&
-    details?.length === 1 && grant.type === "openid_credential" && grant.credential_configuration_id === "StaffID" &&
+    details?.length === 1 && grant.type === "openid_credential" && grant.credential_configuration_id === config.id &&
     grant.credential_identifiers?.length === 1 && !grant.signari_credential_version, "Credential grant mismatch");
   const meta = await json(issuer + "/.well-known/openid-credential-issuer");
   requireTest(meta.credential_issuer === issuer && meta.nonce_endpoint === issuer + "/oid4vci/nonce" &&
@@ -83,13 +97,13 @@ async function receiveBadge(tokens) {
   requireTest(metadata.issuer === issuer && metadata.jwks_uri === issuer + "/oauth2/jwks", "Credential key metadata");
   const keys = createLocalJWKSet(await json(metadata.jwks_uri));
   const { payload } = await jwtVerify(signed, keys, { issuer, algorithms: ["ES256"], typ: "dc+sd-jwt",
-    requiredClaims: ["iat", "exp", "cnf", "status", "sub"] });
+    requiredClaims: ["iat", "exp", "cnf", "sub", ...(config.revocable ? ["status"] : [])] });
   const [, name, value] = JSON.parse(Buffer.from(encoded, "base64url"));
-  requireTest(payload.vct === type && payload.cnf.jwk.x === jwk.x && payload.cnf.jwk.y === jwk.y &&
+  requireTest(payload.vct === config.vct && payload.cnf.jwk.x === jwk.x && payload.cnf.jwk.y === jwk.y &&
     !("email" in payload) && !("preferred_username" in payload) && !("email_verified" in payload) &&
     payload._sd_alg === "sha-256" && payload._sd.includes(hash(encoded)) &&
     name === "email" && value === "linked@example.test", "Credential did not match consent");
-  return { signed, privateKey, keys, place: payload.status.status_list };
+  return { signed, privateKey, keys, place: payload.status?.status_list };
 }
 
 async function badgeStatus({ place, keys }) {
@@ -177,28 +191,35 @@ export async function testWalletSignIn({ goto, evalJS, check, clearCookies, pass
     callbacks.delete(path);
     return params;
   }
-  async function consent(decision) {
+  async function consent(decision, { account, state } = {}) {
+    const config = state ? visitor : staff;
     const flow = begin("badge-wallet", wallet + "/issued", { authorization_details: quote([{
-      type: "openid_credential", credential_configuration_id: "StaffID", locations: [issuer],
+      type: "openid_credential", credential_configuration_id: config.id, locations: [issuer],
       claims: [{ path: ["email"], mandatory: true }],
-    }]) });
+    }]), ...(state ? { issuer_state: state } : {}) });
     await goto(issuer + "/oauth2/authorize?" + flow.params);
-    if (decision === "deny") {
+    if (account) {
       await wait("location.origin===" + quote(issuer) + " && !!document.querySelector('input[name=password]')", "issuer sign-in");
       requireTest(await evalJS(`(() => {
         const f = document.querySelector("form[action='/login']");
         if (location.origin !== "${issuer}" || f?.method !== "post" || new URL(f.action).origin !== "${issuer}") return false;
-        f.elements.username.value = "linked@example.test";
+        f.elements.username.value = ${quote(account)};
         f.elements.password.value = ${quote(password)};
         f.requestSubmit();
         return true;
       })()`), "Unexpected issuer login form");
     }
+    if (decision === "refused") {
+      const reply = await take("/issued");
+      requireTest(reply.get("error") === "access_denied" && !reply.has("code") &&
+        reply.get("state") === flow.state, "Invalid offer returned a code or lost state");
+      return;
+    }
     await wait(`location.origin === "${issuer}" && document.querySelector("form[action='/consent'] input[name=client_id]")?.value === "badge-wallet"`, "wallet consent");
     const rows = await evalJS(`Array.from(document.querySelectorAll(".detail .drow"), el => [
       el.querySelector(".dlabel").textContent, el.querySelector(".dval").textContent])`);
     const fields = new Map(rows);
-    requireTest(fields.get("Credential") === "StaffID" && fields.get("Always visible") === "sub" &&
+    requireTest(fields.get("Credential") === config.id && fields.get("Always visible") === "sub" &&
       fields.get("Holder chooses") === "email" && fields.get("Required by wallet") === "email", "Unexpected consent fields");
     await evalJS(`document.querySelector("button[value=${decision}]").click()`);
     const reply = await take("/issued");
@@ -224,9 +245,25 @@ export async function testWalletSignIn({ goto, evalJS, check, clearCookies, pass
     await once(phone.listen(8766, "127.0.0.1"), "listening");
     await once(rp.listen(8765, "127.0.0.1"), "listening");
     await clearCookies();
-    await consent("deny");
+    const link = new URL(readFileSync(process.env.SIGNARI_TEST_VISIT_OFFER, "utf8").trim());
+    const address = link.searchParams.get("credential_offer_uri");
+    requireTest(link.protocol === "openid-credential-offer:" && !link.searchParams.has("credential_offer") &&
+      address?.startsWith(issuer + "/oid4vci/offer/"), "Unexpected visitor offer address");
+    const state = await offerState(address);
+    await consent("refused", { account: "member@example.test", state });
+    check("a different account cannot accept the visitor pass", true);
+    await clearCookies();
+    await consent("deny", { account: "linked@example.test", state });
+    requireTest(await offerState(address) === state, "Declining spent or changed the offer");
+    await receiveBadge(await consent("allow", { state }), visitor);
+    check("the intended holder can return after declining and collect the visitor pass", true);
+    await request(address, {}, 404);
+    await consent("refused", { state });
+    check("a used offer disappears and the issuer refuses its state on a new request", true);
+    await clearCookies();
+    await consent("deny", { account: "linked@example.test" });
     check("declining wallet consent returns no code to the wallet", true);
-    const badge = await receiveBadge(await consent("allow"));
+    const badge = await receiveBadge(await consent("allow"), staff);
     requireTest(await badgeStatus(badge) === 0, "Badge was not valid");
     check("holder consent matches the fixed subject and single email disclosure", true);
     await clearCookies();

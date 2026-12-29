@@ -11,6 +11,8 @@ if verifier:
     substitutions.update({"-client-key-file": "verifier.key", "-client-cert-file": "verifier-chain.pem",
                           "-issuer": "https://id.example.com", "-wallet-url": "https://wallet.example.com/present",
                           "-subject": "https://id.example.com|<subject>", "-email": "member@example.com"})
+elif "-email" in expected and expected[expected.index("-email") + 1] == "linked@example.test":
+    substitutions["-email"] = "holder@example.com"
 for flag, placeholder in substitutions.items():
     if flag in expected:
         expected[expected.index(flag) + 1] = placeholder

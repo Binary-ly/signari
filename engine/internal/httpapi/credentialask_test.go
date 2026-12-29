@@ -427,6 +427,9 @@ func TestAClosedCredentialNeedsAnOfferToThisPerson(t *testing.T) {
 		defer cancel()
 		_, _ = c.f.pool.Exec(cleanup, `DELETE FROM core.clients WHERE client_id = $1`, otherWallet)
 	})
+	if err := store.AllowClientDetailType(ctx, c.f.pool, otherWallet, rar.CredentialType); err != nil {
+		t.Fatal(err)
+	}
 	refused(c.authorize(c.request(detailsFor("ClosedCredential"), mint(c.f.userID, otherWallet, "ClosedCredential"))),
 		"an offer through another client")
 
@@ -469,7 +472,7 @@ func TestAnIssuerStateIsNeverAPreAuthorizedCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := minted.Offer.Grants.AuthorizationCode.IssuerState
-	if _, err := store.LookupPreAuthorizedCode(ctx, c.f.pool, store.HashToken(state)); err != store.ErrPreAuthUnknown {
+	if _, err := store.LookupPreAuthorizedCode(ctx, c.f.pool, state); err != store.ErrPreAuthUnknown {
 		t.Errorf("a state was found as a pre-authorized code: %v", err)
 	}
 }

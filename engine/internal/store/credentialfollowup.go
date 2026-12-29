@@ -71,20 +71,48 @@ func OfferByReference(ctx context.Context, q outpostDB, root *keys.RootKey, orgI
 }
 
 // CredentialOfferByHandle is a kept offer's JSON, or nil for a handle that is unknown,
-// expired or another instance's.
+// expired, spent, out of attempts or on another instance.
 func CredentialOfferByHandle(ctx context.Context, q rowQuerier, root *keys.RootKey, handle, instanceID string) ([]byte, error) {
 	var sealed []byte
+	var orgID string
 	err := q.QueryRow(ctx, `
-		SELECT offer_sealed FROM core.credential_offers
-		 WHERE handle_hash = $1 AND expires_at > now() AND `+InInstance("org_id", "$2"),
-		HashToken(handle), instanceID).Scan(&sealed)
+		SELECT offer_sealed, org_id::text FROM core.credential_offers
+		 WHERE handle_hash = $1 AND expires_at > clock_timestamp() AND `+InInstance("org_id", "$2"),
+		HashToken(handle), instanceID).Scan(&sealed, &orgID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return root.Open(sealed, sealContextCredentialOffer)
+	raw, err := root.Open(sealed, sealContextCredentialOffer)
+	if err != nil {
+		return nil, err
+	}
+	var offer oid4vci.Offer
+	if err := json.Unmarshal(raw, &offer); err != nil {
+		return nil, err
+	}
+	pre, auth := offer.Grants.PreAuthorized, offer.Grants.AuthorizationCode
+	var hash []byte
+	switch {
+	case pre != nil && auth == nil && pre.Code != "":
+		hash = HashToken(pre.Code)
+	case auth != nil && pre == nil && auth.IssuerState != "":
+		hash = issuerStateHash(auth.IssuerState)
+	default:
+		return nil, nil
+	}
+	var live bool
+	err = q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM core.preauthorized_codes
+		 WHERE code_hash = $1 AND org_id = $2::uuid AND redeemed_at IS NULL
+		   AND expires_at > clock_timestamp() AND tx_attempts < $3)`,
+		hash, orgID, oid4vci.MaxTxCodeAttempts).Scan(&live)
+	if err != nil || !live {
+		return nil, err
+	}
+	return raw, nil
 }
 
 // SweepExpiredCredentialOffers removes kept offers whose code is over.

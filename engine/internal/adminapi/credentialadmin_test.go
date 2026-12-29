@@ -166,7 +166,7 @@ func TestCredentialIssuanceIsConfiguredThroughTheAPI(t *testing.T) {
 		!strings.HasPrefix(fmtAny(out["offer_uri"]), oid4vci.CredentialOfferURIScheme+"://?credential_offer=") {
 		t.Fatalf("the offer answered %v", out)
 	}
-	stored, err := store.LookupPreAuthorizedCode(ctx, s.db, store.HashToken(code))
+	stored, err := store.LookupPreAuthorizedCode(ctx, s.db, code)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,8 +181,18 @@ func TestCredentialIssuanceIsConfiguredThroughTheAPI(t *testing.T) {
 		WHERE client_id = $1 AND NOT grant_types @> ARRAY['authorization_code']`, client); err != nil {
 		t.Fatal(err)
 	}
-	signingIn := answer(http.MethodPost, offers, map[string]any{"client_id": client,
-		"credential_configurations": []string{config}, "authorization_code": true}, http.StatusCreated)
+	signIn := map[string]any{"client_id": client, "credential_configurations": []string{config}, "authorization_code": true}
+	if out := answer(http.MethodPost, offers, signIn, http.StatusBadRequest); out["error"] != "invalid_credential" {
+		t.Fatal("an unregistered wallet could receive a sign-in offer")
+	}
+	if err := store.RegisterDetailType(ctx, s.db, org, store.DetailType{Type: "openid_credential",
+		Fields: []string{"locations"}, Required: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AllowClientDetailType(ctx, s.db, client, "openid_credential"); err != nil {
+		t.Fatal(err)
+	}
+	signingIn := answer(http.MethodPost, offers, signIn, http.StatusCreated)
 	inner, _ := signingIn["offer"].(map[string]any)
 	granted, _ := inner["grants"].(map[string]any)
 	byCode, _ := granted["authorization_code"].(map[string]any)

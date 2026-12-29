@@ -20,6 +20,10 @@ import { join } from "node:path";
 
 const [BASE, EMAIL, argumentPassword] = process.argv.slice(2);
 const PASSWORD = process.env.SIGNARI_TEST_PASSWORD || argumentPassword;
+const partnerPassword = process.env.SIGNARI_TEST_UPSTREAM_PASSWORD;
+// The test driver fills in the forms. Its Chrome child needs neither secret.
+delete process.env.SIGNARI_TEST_PASSWORD;
+delete process.env.SIGNARI_TEST_UPSTREAM_PASSWORD;
 const CONSOLE = process.env.SIGNARI_TEST_CONSOLE;
 const testPin = process.env.SIGNARI_TEST_SPKI;
 if ((CONSOLE || testPin) && (CONSOLE !== "http://localhost:8000" || BASE !== "https://localhost:8443")) {
@@ -307,6 +311,11 @@ async function main() {
       await device.finishWithPasskey();
     }
     await S("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
+    if (CONSOLE) {
+      const { testFederation } = await import("./federation-e2e.mjs");
+      await testFederation({ goto, evalJS, check, password: partnerPassword,
+        clearCookies: () => S("Network.clearBrowserCookies") });
+    }
     ws.close();
   } finally {
     chrome.kill();

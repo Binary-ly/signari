@@ -5,12 +5,18 @@ umask 077
 : "${RUNNER_TEMP:?Run in the console-go job}"
 work=$(mktemp -d "$RUNNER_TEMP/signari-console.XXXXXXXX")
 cleanup() {
-  if [[ -n ${console_pid:-} ]]; then kill "$console_pid" 2>/dev/null || true; fi
-  if [[ -n ${engine_pid:-} ]]; then kill "$engine_pid" 2>/dev/null || true; fi
+  local pid
+  for pid in "${console_pid:-}" "${engine_pid:-}" "${upstream_pid:-}"; do
+    if [[ -n "$pid" ]]; then
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    fi
+  done
 }
 trap cleanup EXIT
 wait_for() {
-  for _ in {1..50}; do
+  local attempt
+  for ((attempt = 0; attempt < ${2:-50}; attempt++)); do
     if curl --max-time 2 --cacert deploy/tls/ca.crt -fs -o /dev/null "$1"; then return; fi
     sleep .4
   done
@@ -50,13 +56,54 @@ cli client set-first-party -client-id console
 cli client create -org "$org" -client-id device-guide -public -name 'Example TV' -redirect https://localhost:8443/unused
 cli client set-grants -client-id device-guide -grant-types urn:ietf:params:oauth:grant-type:device_code
 cli client set-acr -client-id device-guide -minimum-acr 2
-"$work/signari" serve -addr 127.0.0.1:8443 -admin-addr 127.0.0.1:8090 \
+
+# An independent database, root key and browser site for the SAML provider.
+# A second port on localhost alone would share the issuer's browser cookies.
+upstream=https://127.0.0.1:8444
+upstream_db=postgres://postgres@127.0.0.1:5432/console_federation
+psql -X -v ON_ERROR_STOP=1 postgres://postgres@127.0.0.1:5432/postgres -c 'CREATE DATABASE console_federation'
+SIGNARI_DSN="$upstream_db" "$work/signari" migrate bootstrap
+export SIGNARI_TEST_UPSTREAM_PASSWORD="$(openssl rand -hex 24)"
+echo "::add-mask::$SIGNARI_TEST_UPSTREAM_PASSWORD"
+(
+  unset SIGNARI_CONSOLE_CLIENT_ID SIGNARI_CONSOLE_REDIRECT_URI SIGNARI_TEST_PASSWORD
+  export SIGNARI_ISSUER="$upstream" SIGNARI_ROOT_KEY="$(openssl rand -base64 32)"
+  export SIGNARI_DSN=postgres://signari_engine@127.0.0.1:5432/console_federation
+  cli migrate up
+  cli instance create -issuer "$upstream" -name "Partner"
+  partner=$(PGOPTIONS='-c role=signari_maintenance' psql -X -qAt -v ON_ERROR_STOP=1 "$upstream_db" -c \
+    "INSERT INTO core.organizations (instance_id, slug, display_name) SELECT id, 'partner', 'Partner' FROM core.instances RETURNING id")
+  for email in member@example.test linked@example.test; do
+    cli user create -org "$partner" -email "$email" -password "$SIGNARI_TEST_UPSTREAM_PASSWORD"
+  done
+  cli saml add-sp -org "$partner" -name "Broker" -nameid-format emailAddress \
+    -entity-id https://localhost:8443 -acs https://localhost:8443/saml/source/partner/acs
+  cli saml signing -entity-id https://localhost:8443 -sign-responses
+  unset SIGNARI_TEST_UPSTREAM_PASSWORD
+  exec "$work/signari" serve -addr 127.0.0.1:8444 -admin-addr 127.0.0.1:8091 \
+    -tls-cert deploy/tls/engine.crt -tls-key deploy/tls/engine.key
+) >"$work/upstream.log" 2>&1 &
+upstream_pid=$!
+# This process runs the partner's migrations before starting its listener.
+wait_for "$upstream/readyz" 150
+curl --max-time 5 --cacert deploy/tls/ca.crt -fsS "$upstream/saml/metadata" > "$work/partner.xml"
+# Only the metadata file relies on its verified local HTTPS origin. The
+# provider must sign the assertion. Leave unsolicited sign-ins disabled.
+cli idp add -org "$org" -slug partner -kind saml -name Partner -nameid-format emailAddress \
+  -metadata "$work/partner.xml" -metadata-unsigned -allow-signup=false -allow-linking=false
+cli user create -org "$org" -email member@example.test -password "$(openssl rand -hex 24)"
+cli idp link -slug partner -subject linked@example.test -email member@example.test
+cli client create -org "$org" -client-id federation-guide -public -name 'Federation test' \
+  -redirect http://127.0.0.1:8765/callback
+cli client set-first-party -client-id federation-guide
+env -u SIGNARI_TEST_UPSTREAM_PASSWORD -u SIGNARI_TEST_PASSWORD \
+  "$work/signari" serve -addr 127.0.0.1:8443 -admin-addr 127.0.0.1:8090 \
   -tls-cert deploy/tls/engine.crt -tls-key deploy/tls/engine.key >"$work/engine.log" 2>&1 &
 engine_pid=$!
 wait_for "$SIGNARI_ISSUER/readyz"
 
 (
-  unset SIGNARI_DSN SIGNARI_ROOT_KEY CONSOLE_MAINTENANCE_URL SIGNARI_TEST_PASSWORD
+  unset SIGNARI_DSN SIGNARI_ROOT_KEY CONSOLE_MAINTENANCE_URL SIGNARI_TEST_PASSWORD SIGNARI_TEST_UPSTREAM_PASSWORD
   export APP_ENV=local APP_URL=http://localhost:8000 SERVER_HOST=127.0.0.1 SERVER_PORT=8000 SESSION_SECURE_COOKIE=false
   export SIGNARI_CONSOLE_CLIENT_SECRET="$secret" SIGNARI_ADMIN_URL=https://127.0.0.1:8090
   export DATABASE_URL=postgres://signari_admin@127.0.0.1:5432/console_browser?sslmode=disable
@@ -72,7 +119,7 @@ wait_for http://localhost:8000/up
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 failed=0
 NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt" SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
-  env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 110 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1
+  env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 140 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1
 
 if [[ $failed == 1 ]]; then
   # No identifiers or tokens. Confirm whether the engine recorded a second

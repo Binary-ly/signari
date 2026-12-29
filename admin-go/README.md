@@ -4,7 +4,8 @@ This module is the administration console being rebuilt on [Laravel Go](https://
 Go framework, to replace the PHP console in `admin/`. It is a preview, separate from the release. The PHP
 console stays the one that ships until this one does everything it does, test for test.
 
-The console requires Go 1.27.5 or newer. The engine keeps its own Go version.
+The console uses [Laravel Go v0.7.0](https://github.com/laravel/go-framework/tree/v0.7.0)
+and requires Go 1.27.5 or newer. The engine keeps its own Go version.
 
 ## Where it is
 

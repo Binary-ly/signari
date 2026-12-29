@@ -64,28 +64,29 @@ func checkSecretFile(info os.FileInfo, path string) error {
 	return nil
 }
 
-// readLDAPPassword keeps whitespace in passwords. Validate the opened file
-// before reading it. An empty password must never become an anonymous bind.
-func readLDAPPassword(path string) (string, error) {
+// readPrivateLine preserves spaces and removes only the final line ending.
+// Check the opened file before reading it. An empty value must never
+// become an anonymous bind or a generated replacement secret.
+func readPrivateLine(path, flagName string) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return "", fmt.Errorf("-ldap-password-file: %w", err)
+		return "", fmt.Errorf("%s: %w", flagName, err)
 	}
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("-ldap-password-file must name a regular file")
+		return "", fmt.Errorf("%s must name a regular file", flagName)
 	}
 	f, err := os.Open(path) // #nosec G304 -- local CLI input, never an API path
 	if err != nil {
-		return "", fmt.Errorf("-ldap-password-file: %w", err)
+		return "", fmt.Errorf("%s: %w", flagName, err)
 	}
 	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil {
-		return "", fmt.Errorf("-ldap-password-file: %w", err)
+		return "", fmt.Errorf("%s: %w", flagName, err)
 	}
 	perm := opened.Mode().Perm()
 	if !os.SameFile(info, opened) || !opened.Mode().IsRegular() || (perm != 0o400 && perm != 0o600) {
-		return "", fmt.Errorf("-ldap-password-file must be a private file with mode 0400 or 0600")
+		return "", fmt.Errorf("%s must be a private file with mode 0400 or 0600", flagName)
 	}
 	if err := checkSecretFile(opened, path); err != nil {
 		return "", err
@@ -93,11 +94,11 @@ func readLDAPPassword(path string) (string, error) {
 	const limit = 64 << 10
 	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return "", fmt.Errorf("-ldap-password-file: %w", err)
+		return "", fmt.Errorf("%s: %w", flagName, err)
 	}
 	password := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
 	if len(raw) > limit || password == "" || strings.ContainsAny(password, "\r\n") {
-		return "", fmt.Errorf("-ldap-password-file must contain one nonempty line in at most 64 KiB")
+		return "", fmt.Errorf("%s must contain one nonempty line in at most 64 KiB", flagName)
 	}
 	return password, nil
 }

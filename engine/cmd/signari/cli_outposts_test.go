@@ -325,6 +325,78 @@ func TestAnOutpostRunStopsAtWhatItCannotServe(t *testing.T) {
 	}
 }
 
+func TestRADIUSClientSecretFile(t *testing.T) {
+	dsn, db, org := outpOrg(t)
+	const secret = " secret-with-significant-spaces "
+	path := filepath.Join(t.TempDir(), "radius")
+	args := []string{"radius", "add-client", "-org", org, "-name", "example", "-network", "192.0.2.12/32"}
+	check := func(want string, extra ...string) {
+		t.Helper()
+		out, err := outpCLI(t, dsn, append(args, extra...)...)
+		if strings.Contains(out+fmt.Sprint(err), strings.TrimSpace(secret)) {
+			t.Fatal("secret in CLI output")
+		}
+		if want != "" {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("wanted %q, got %v", want, err)
+			}
+			return
+		}
+		if err != nil || !strings.Contains(out, "registered example") {
+			t.Fatalf("file registration: %v", err)
+		}
+	}
+	check("choose either", "-secret", secret, "-secret-file", path)
+	check("choose either", "-secret=", "-secret-file", path)
+	check("choose either", "-secret", secret, "-secret-file=")
+	check("-secret-file", "-secret-file=")
+	for _, value := range []string{"", secret + "\nextra", strings.Repeat("x", 65537)} {
+		if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		check("one nonempty line", "-secret-file", path)
+	}
+	if err := os.WriteFile(path, []byte("short\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("at least", "-secret-file", path)
+	if err := os.WriteFile(path, []byte(secret+"\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	check("private file", "-secret-file", path)
+	if err := os.Chmod(path, 0400); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("engine setting", func(t *testing.T) {
+		t.Setenv("SIGNARI_ROOT_KEY_FILE", path)
+		out, err := outpCLI(t, dsn, append(args, "-secret-file", path)...)
+		if err == nil || !strings.Contains(err.Error(), "SIGNARI_ROOT_KEY_FILE") || strings.Contains(out+err.Error(), secret) {
+			t.Fatal("did not refuse engine setting safely")
+		}
+	})
+	var rows int
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM core.radius_clients WHERE org_id=$1", org).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("failed attempt wrote a row: %d (%v)", rows, err)
+	}
+	check("", "-secret-file", path)
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	root, err := rootKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clients, err := loadRADIUSClients(t.Context(), pool, org, root)
+	if err != nil || len(clients) != 1 || clients[0].Secret != secret {
+		t.Fatal("listener did not recover the exact value")
+	}
+}
+
 // A network device is registered with a secret the listener unseals, listed
 // across the deployment, taken out of service so the listener no longer loads
 // it and put back; a group is given a VLAN and a filter and has them taken away.

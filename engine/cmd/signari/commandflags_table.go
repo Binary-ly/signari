@@ -248,7 +248,7 @@ var commandFlags = map[string][]string{
 	"rac limits":                      {"max-connections", "max-duration", "org", "slug"},
 	"rac list":                        {"o"},
 	"rac set-parameters":              {"org", "rac-params", "slug"},
-	"radius add-client":               {"name", "network", "org", "secret"},
+	"radius add-client":               {"name", "network", "org", "secret", "secret-file"},
 	"radius authorize":                {"filter-id", "group", "org", "priority", "radius-class", "remove", "session-timeout", "vendor-attributes", "vlan"},
 	"radius disable-client":           {"name", "org"},
 	"radius enable-client":            {"name", "org"},

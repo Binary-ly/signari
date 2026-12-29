@@ -177,7 +177,7 @@ func serveDeployment(t *testing.T) serveFixture {
 		}
 	}
 	if _, err := captureStdout(t, func() error {
-		return radiusAddClient(ctx, conn, d.orgA, "switch", "127.0.0.0/8", serveSwitchSecret)
+		return radiusAddClient(ctx, conn, d.orgA, "switch", "127.0.0.0/8", serveSwitchSecret, "")
 	}); err != nil {
 		t.Fatal(err)
 	}

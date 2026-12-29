@@ -53,7 +53,7 @@ func TestLDAPPasswordFile(t *testing.T) {
 	path := filepath.Join(dir, "bind")
 	checkRefused := func(p string) {
 		t.Helper()
-		v, err := readLDAPPassword(p)
+		v, err := readPrivateLine(p, "-ldap-password-file")
 		if err == nil || v != "" || strings.Contains(err.Error(), "private-value") {
 			t.Error("expected refusal without disclosing the credential")
 		}
@@ -64,7 +64,7 @@ func TestLDAPPasswordFile(t *testing.T) {
 		if err := os.WriteFile(path, []byte(" private-value "+suffix), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := readLDAPPassword(path); err != nil || got != " private-value " {
+		if got, err := readPrivateLine(path, "-ldap-password-file"); err != nil || got != " private-value " {
 			t.Error("the reader must preserve spaces and remove one line ending")
 		}
 	}
@@ -86,7 +86,7 @@ func TestLDAPPasswordFile(t *testing.T) {
 	if err := os.Chmod(path, 0o400); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readLDAPPassword(path); err != nil {
+	if _, err := readPrivateLine(path, "-ldap-password-file"); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("SIGNARI_ROOT_KEY_FILE", path)

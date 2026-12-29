@@ -747,7 +747,8 @@ func run(args []string) (err error) {
 	providerTimeout := fs.Duration("provider-timeout", 2*time.Second, "how long to wait for it (max 5s)")
 	providerPosition := fs.Int("position", 0, "when a provider is asked among its hook's, lowest first")
 	radiusNet := fs.String("network", "", "CIDR the RADIUS device sends from, e.g. 10.0.0.0/24")
-	radiusSecret := fs.String("secret", "", "shared secret configured on the RADIUS device")
+	radiusSecret := fs.String("secret", "", "shared secret configured on the RADIUS device (prefer -secret-file)")
+	radiusSecretFile := fs.String("secret-file", "", "private file holding the RADIUS device's shared secret on one line")
 	tokenScopes := fs.String("scopes", "",
 		"comma-separated admin token scopes, e.g. users:write,clients:write, or what a resource's metadata offers (resource add)")
 	roleName := fs.String("role", "", "an administrative role: org-owner, user-manager, app-manager or auditor")
@@ -1827,24 +1828,15 @@ func run(args []string) (err error) {
 	case "import pskc":
 		return importPSKC(ctx, conn, *orgID, *file, *pskcKeyFile, *pskcAssignments, !*apply)
 	case "dir add":
-		var fileGiven, passwordGiven bool
-		fs.Visit(func(f *flag.Flag) {
-			switch f.Name {
-			case "ldap-password-file":
-				fileGiven = true
-			case "ldap-password":
-				passwordGiven = true
-			}
-		})
 		bindPassword := *ldapPassword
-		if fileGiven {
-			if passwordGiven {
+		if flagGiven(fs, "ldap-password-file") {
+			if flagGiven(fs, "ldap-password") {
 				return usageError{errors.New("choose either -ldap-password-file or -ldap-password")}
 			}
 			if *kind != "ldap" || strings.TrimSpace(*ldapBindDN) == "" {
 				return usageError{errors.New("-ldap-password-file requires -kind ldap and -ldap-bind-dn")}
 			}
-			bindPassword, err = readLDAPPassword(*ldapPasswordFile)
+			bindPassword, err = readPrivateLine(*ldapPasswordFile, "-ldap-password-file")
 			if err != nil {
 				return err
 			}
@@ -1948,7 +1940,10 @@ func run(args []string) (err error) {
 	case "provider claims":
 		return providerClaimsSet(ctx, conn, *orgID, *providerHook, *name, *providerClaims)
 	case "radius add-client":
-		return radiusAddClient(ctx, conn, *orgID, *name, *radiusNet, *radiusSecret)
+		if flagGiven(fs, "secret-file") && flagGiven(fs, "secret") {
+			return usageError{errors.New("choose either -secret-file or -secret")}
+		}
+		return radiusAddClient(ctx, conn, *orgID, *name, *radiusNet, *radiusSecret, *radiusSecretFile)
 	case "radius disable-client":
 		return radiusSetClientEnabled(ctx, conn, *orgID, *name, false)
 	case "radius enable-client":
@@ -6264,7 +6259,7 @@ func truncate(s string, n int) string {
 }
 
 // radiusAddClient registers a network device permitted to send Access-Requests.
-func radiusAddClient(ctx context.Context, conn *pgx.Conn, orgID, name, network, secret string) error {
+func radiusAddClient(ctx context.Context, conn *pgx.Conn, orgID, name, network, secret, secretFile string) error {
 	switch {
 	case orgID == "":
 		return fmt.Errorf("give -org, the organisation uuid this device authenticates against")
@@ -6273,8 +6268,15 @@ func radiusAddClient(ctx context.Context, conn *pgx.Conn, orgID, name, network, 
 	case network == "":
 		return fmt.Errorf("give -network, the CIDR the device sends from, e.g. 10.0.0.0/24")
 	}
+	if secretFile != "" {
+		var err error
+		secret, err = readPrivateLine(secretFile, "-secret-file")
+		if err != nil {
+			return err
+		}
+	}
 	if secret == "" {
-		return fmt.Errorf("give -secret, the shared secret configured on the device")
+		return fmt.Errorf("give -secret-file or -secret for the shared secret configured on the device")
 	}
 	root, err := rootKey()
 	if err != nil {

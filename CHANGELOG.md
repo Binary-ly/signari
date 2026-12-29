@@ -6,6 +6,10 @@ and its entry says how.
 
 ## Unreleased
 
+- **RADIUS.** Use [`signari radius add-client -secret-file`](docs/radius.md#register-a-device-and-start-the-listener)
+  to keep the network device's shared secret out of command arguments.
+  Existing registrations and the `-secret` option still work.
+
 - **Device benchmarks.** [Ordinary polling](tools/bench/README.md#repeating-a-device-measurement)
   now reports the wait and request time separately. Rapid polling uses
   fresh codes after warm-up and separates pending replies from slowdowns.

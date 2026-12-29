@@ -14,6 +14,7 @@ testing](../deploy/conformance/README.md).
 | Protocol | Software | What the run established |
 |---|---|---|
 | [Forward authentication](forward-auth.md#nginx) | nginx 1.31.11 and 1.24.0 | The application received the signed-in account and its released group. nginx refused a certificate with the wrong name and a certificate it did not trust. |
+| [Forward authentication](forward-auth.md#traefik) | Caddy 2.11.9, Traefik 3.8.3 and Envoy 1.40.2 | Browsers received a sign-in redirect and API clients received 401. The next request reflected changes to group disclosure and account status. |
 | [Security Assertion Markup Language (SAML)](saml.md) | Shibboleth SP 3.4.1 | The application accepted an artifact response signed with RSA and SHA-256. A browser reached the protected page. |
 | [SAML sign-out](saml.md) | Shibboleth SP 3.4.1 | Signari read the sign-out address from the application's metadata. Ending the session sent a sign-out request over SOAP. The same browser had to sign in again. |
 | [Lightweight Directory Access Protocol (LDAP)](ldap.md) | OpenLDAP command line client, version unrecorded | With 2,000 people, `ldapsearch` found people by name and number, read group membership and paged through results. Signari refused a write. |
@@ -21,6 +22,11 @@ testing](../deploy/conformance/README.md).
 | [Active Directory sync](ldap-source.md#check-an-active-directory-source) | Samba AD DC 4.22.11 | Signari excluded computers, followed a move and rename, and removed and restored access through a nested group. |
 | [Certificate wifi](eap-tls.md#check-the-result) | hostapd 2.10 and wpa_supplicant 2.10 | The client reached only its assigned network. With no group assignment, access depended on the access point's default network policy. |
 | [System for Cross-domain Identity Management (SCIM)](scim.md) | SCIMMY 1.3.5 | Signari read three linked accounts over two pages. It suspended one account, removed that member and kept the other two. It restored membership after the service enabled the original account. |
+
+The [four-proxy test](../release/evidence/g2.4-forward-auth-2026-12-29.md)
+on 29 December 2026 used Signari revision `5a0d4cee` on Ubuntu 24.04.
+All four proxies refused a certificate for the wrong host and one from
+an untrusted issuer. The tests used local connections and a test account.
 
 The [nginx tests](../release/evidence/g2.4-nginx-2026-12-29.md) on
 29 December 2026 used Signari revision `386fd8a8`. A test application

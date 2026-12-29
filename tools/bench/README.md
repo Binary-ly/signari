@@ -288,10 +288,74 @@ orders. It draws no conclusion about password sign-in from service data.
 
 Exit code 10 means there are findings to review. Exit code 0 means the
 checks found no changes. Other codes indicate a failed check.
+
+## Run the quarterly review
+
 The [quarterly workflow](../../.github/workflows/comparison.yml) runs on
-the second day of January, April, July and October. It can open one issue
-per quarter for a maintainer. Manual runs only write a summary. Neither
-run starts a lab or publishes new measurements.
+the second day of January, April, July and October at 08:23 UTC.
+It checks the published tables and looks for a reviewed copy of both
+studies in `tools/bench/results/quarterly.json`. A missing or invalid file
+is a finding. The scheduled job can open one issue per quarter. Manual
+runs only write a summary. Neither job starts machines or edits the page.
+
+Run the measurements on an isolated Linux host. Keep the GitHub token
+and production data off that machine.
+
+1. [Save the current pins](#review-the-comparison) in a full checkout.
+   Build those revisions and check the running versions. A later change
+   outside `engine` leaves the Signari pin intact.
+2. Build the driver with `go build -o ./bench .` in this directory.
+   Put the files below together in a private directory outside the
+   checkout. Set `LAB` to that path and `RUN` to a new output directory
+   outside the checkout. Use the same deployments for both studies.
+3. Run the command below on the first day of the quarter in UTC. For
+   recurring checks, use a timer on the isolated host with a new set of
+   reviewed inputs and a new output directory each quarter.
+
+| File in the lab | What to supply |
+| --- | --- |
+| `pins.json` | The five versions and commits from the review |
+| `services.json` | [Five service clients](#five-local-providers) in column order, mode 0600 |
+| `signins.json` | [Four sign-in clients](#compare-four-password-providers-on-one-machine) in the same order, mode 0600 |
+| `groups` | [Five application and database mappings](#measure-cpu-and-memory-on-linux), one per line |
+| `lab.pem` | Test CA certificate for the loopback TLS listener on port 8443 |
+
+```sh
+python3 -B quarterly.py --run --lab "$LAB" --output "$RUN"
+```
+
+The driver checks both setups before timing any requests. It uses two
+Go processors and runs the 150 service windows followed by 40 sign-in
+visits. Allow at least 4 hours, 35 minutes and 50 seconds. The commands
+have a combined timeout of six hours. Arrange host shutdown separately.
+Keep partial files private when a run stops.
+
+For example, on a lab host set to UTC, this optional user crontab entry
+starts the driver at 01:00 on the first day of each quarter. It expects
+the checkout in `$HOME/signari` and the approved files in a private
+directory such as `$HOME/studies/2027-01`. Create that directory for
+each planned run. The command stops if it is missing or `run` exists.
+
+```cron
+0 1 1 1,4,7,10 * umask 077 && lab="$HOME/studies/$(date -u +\%Y-\%m)" && python3 -B "$HOME/signari/tools/bench/quarterly.py" --run --lab "$lab" --output "$lab/run" >> "$lab/review.log" 2>&1
+```
+
+Inspect `$RUN/quarterly.json` and the host and build records. Only the
+aggregate file is needed for review. Take it to a full checkout with
+GitHub read access and run the following command from this directory.
+
+```sh
+python3 -B review.py --quarterly "$RUN/quarterly.json" --report review.md
+```
+
+Both schedules must fit in the current UTC quarter, start less than
+90 days ago and match the latest pins. The application and database
+limits must stay the same across both studies. The review checks whether
+the highest rate or lowest p99 now belongs to a different provider in
+each original group. It also flags changes in errors and refusals.
+The file alone cannot prove which binaries ran or identify the host.
+Review those records before approving any aggregate file for the default
+branch. Keep the fixtures, group paths and lab logs private.
 
 ## Five local providers
 

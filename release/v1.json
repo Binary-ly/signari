@@ -212,7 +212,10 @@
       "gate": "Ahead",
       "claim": "The tables stay true",
       "proof": "A scheduled job re-runs both tables against each rival's newest release every quarter and opens an issue for any row that flips",
-      "needs": ["run fresh matched workloads from the quarterly review and verify issue delivery when a measured lead or feature changes"]
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "v1check", "step": "Check benchmark measurements and repeated rounds"}
+      ],
+      "needs": ["verify a scheduled two-study lab run on current builds and delivery of a review issue for a changed result or feature"]
     },
     {
       "id": "G6.1",

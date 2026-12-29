@@ -1,6 +1,7 @@
 import copy
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 from datetime import date, timedelta
 import unittest
@@ -41,12 +42,90 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue(all(x.startswith("Column B") for x in findings))
         self.assertTrue(any("Repeat measurements" in item for item in findings))
 
+    def test_new_measurement_survives_a_docs_commit_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "engine").mkdir()
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=tmp, text=True).strip()
+
+            def commit(path):
+                (root / path).write_text(path)
+                git("add", path)
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-qm", path)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q")
+            with patch("review.PAGE", root / "page.md"):
+                published = commit("engine/original")
+                fresh = commit("engine/revised")
+                commit("review.json")
+                self.assertEqual(review.engine_revision(published), fresh)
+                changed = commit("engine/new")
+                self.assertEqual(review.engine_revision(published), changed)
+
+    def test_quarterly_review_requires_both_schedules_on_current_builds(self):
+        from datetime import datetime, timezone
+        with tempfile.TemporaryDirectory() as tmp:
+            report, bundle = (Path(tmp) / name for name in ("report", "quarterly.json"))
+            now = datetime(2027, 1, 2, 8, 23, tzinfo=timezone.utc)
+            study = dict(schema="quarterly-v1", pins=review.release_pins(self.pins),
+                         started_utc="2027-01-01T01:00:00Z", finished_utc="2027-01-01T06:00:00Z",
+                         services=self.service_study(), signins=four_signins([self.versions[c] for c in "ABCD"]))
+
+            def run(data=None, current=self.pins):
+                if data is not None:
+                    bundle.write_text(json.dumps(data))
+                with patch("sys.argv", ["review", "--report", str(report), "--quarterly", str(bundle)]), \
+                     patch("review.datetime") as clock, \
+                     patch("review.latest", side_effect=[current[c] for c in "BCDE"]), \
+                     patch("review.engine_revision", return_value=current["A"][1]), \
+                     patch("review.check_sources", return_value=[]):
+                    clock.now.return_value = now
+                    self.assertEqual(review.main(), 10)
+                return report.read_text()
+
+            self.assertIn("missing", run())
+            body = run(study)
+            self.assertIn("150 service", body)
+            self.assertIn("40 sign-in", body)
+            self.assertIn("discovery_saturation_4w (ABCDE) per_second changed from A to B.", body)
+            self.assertIn("primary_password_12w_reused (AB)", body)
+            self.assertNotIn("primary_password_12w_reused (ABCD)", body)
+            for failure, data in [
+                ("incomplete", dict(study, signins=study["signins"][:-1])),
+                ("stale", dict(study, started_utc="2026-12-31T20:00:00Z", finished_utc="2027-01-01T01:00:00Z")),
+                ("future", dict(study, finished_utc="2027-01-03T00:00:00Z")),
+                ("extra", dict(study, password="private-example")),
+            ]:
+                with self.subTest(failure=failure):
+                    body = run(data)
+                    self.assertIn("No new leads", body)
+                    self.assertNotIn("changed from A to B", body)
+                    self.assertNotIn("private-example", body)
+            body = run(study, dict(self.pins, B=(self.versions["B"], "a"*40)))
+            self.assertIn("pins", body)
+            self.assertNotIn("changed from A to B", body)
+
     def test_missing_evidence_is_not_a_pass(self):
         def unavailable(*args):
             raise RuntimeError("request failed")
         findings = review.check_sources(self.columns, self.pins, unavailable)
         self.assertEqual(len(findings), 90)
         self.assertTrue(all("unavailable" in item for item in findings))
+
+    def test_report_a_unique_moved_citation_without_inferring_a_feature_change(self):
+        ref = review.Source("o/p", "a"*40, "test", 2, 3)
+
+        def inspect(new):
+            return review.check_file([("row", ref)], "b"*40,
+                                     lambda repo, rev, path: [b"x", b"y", b"z"] if rev == ref.revision else new)
+
+        self.assertEqual(inspect([b"y", b"z"]), ["row cited lines moved intact to L1-L2."])
+        for data in ([b"y", b"z", b"y", b"z"], [b"y"], [b"x", b"y", b"w"]):
+            self.assertEqual(inspect(data), ["row source changed or moved"])
 
     def test_bad_path_or_pin(self):
         ref = self.columns["B"][1][1]

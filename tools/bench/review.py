@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 import check_comparison
 import check_signins
+import quarterly
 from check_visits import PAGE, RESULTS, PASSWORD, FRESH, MACHINE, validate, verify, require
 
 COLUMNS = "ABCDE"
@@ -121,8 +122,15 @@ def engine_revision(measured):
     def rev(spec):
         return subprocess.check_output(["git", "rev-parse", "--verify", spec],
                                        cwd=PAGE.parent, text=True).strip()
-    # A docs-only merge should not invalidate the engine just measured.
-    return measured if rev(measured + ":engine") == rev("HEAD:engine") else rev("HEAD")
+    # Pin the engine before the lab run. Adding its report must not change
+    # the pin, even if the engine already differs from the published build.
+    tree = rev("HEAD:engine")
+    if rev(measured + ":engine") == tree:
+        return measured
+    revision = subprocess.check_output(["git", "rev-list", "-1", "HEAD", "--", ":(top)engine"],
+                                       cwd=PAGE.parent, text=True).strip()
+    require(revision and rev(revision + ":engine") == tree, "cannot identify current engine")
+    return revision
 
 
 def check_file(group, revision, read):
@@ -131,10 +139,17 @@ def check_file(group, revision, read):
     new = read(ref.repo, revision, ref.path)
     changes = []
     for row, cite in group:
+        block = old[cite.first-1:cite.last]
         if len(old) < cite.last:
             changes.append(row + " has an invalid original line range")
-        elif old[cite.first-1:cite.last] != new[cite.first-1:cite.last]:
-            changes.append(row + " source changed or moved")
+        elif block != new[cite.first-1:cite.last]:
+            # A line shift still needs a human to check the surrounding code.
+            matches = (i for i, line in enumerate(new) if line == block[0] and new[i:i+len(block)] == block)
+            first = next(matches, None)
+            if first is not None and next(matches, None) is None:
+                changes.append(f"{row} cited lines moved intact to L{first+1}-L{first+len(block)}.")
+            else:
+                changes.append(row + " source changed or moved")
     return changes
 
 
@@ -154,7 +169,7 @@ def check_sources(columns, current, read=source_file):
             name = f"feature {index}" if index else "discovery"
             grouped.setdefault(ref.path, []).append((f"Column {column}, {name}", ref))
         jobs.extend((group, revision) for group in grouped.values())
-    with ThreadPoolExecutor(max_workers=3) as workers:
+    with ThreadPoolExecutor(max_workers=2) as workers:
         futures = [workers.submit(check_file, group, revision, read) for group, revision in jobs]
         for (group, _), future in zip(jobs, futures):
             try:
@@ -213,7 +228,10 @@ def compare_services(records, versions, candidate, current, pins):
     require(pins == release_pins(current), "release or commit changed since the study was prepared")
     grouped = check_comparison.validate(candidate, [pins[k]["version"] for k in COLUMNS],
                                         services=True, resources=True)
-    before = validate(records, versions)
+    return service_changes(validate(records, versions), grouped)
+
+
+def service_changes(before, grouped):
     after = {}
     notes = []
     cases = []
@@ -236,7 +254,10 @@ def compare_signins(records, versions, candidate, current, pins):
     """Compare only within the two original pairs, separately for each transport."""
     require(pins == release_pins(current), "release or commit changed since the study was prepared")
     grouped = check_signins.check(candidate, [pins[k]["version"] for k in "ABCD"], four=True)
-    before = validate(records, versions)
+    return signin_changes(validate(records, versions), grouped)
+
+
+def signin_changes(before, grouped):
     after = {}
     for (mode, warm, seconds, column), visits in grouped.items():
         case = {"reused": PASSWORD, "fresh": FRESH}[mode]
@@ -246,6 +267,31 @@ def compare_signins(records, versions, candidate, current, pins):
                                     errors=m["errors"], shed=m["shed"])
                                for m in (v["measured"] for v in visits)]
     return changes(before, after, (PASSWORD, FRESH))
+
+
+def review_quarter(path, current, before, now):
+    def reject(reason):
+        return ("No new leads were calculated.",
+                [reason + " Run both studies with current pins and review the results."])
+
+    if not path.exists():
+        return reject("This quarter's lab measurements are missing.")
+    try:
+        study = quarterly.read_json(path)
+        services, signins = quarterly.validate(study, now)
+    except quarterly.StaleStudy:
+        return reject("The lab measurements are stale or from a previous quarter.")
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        # Never copy input, exception messages or arbitrary field names into issues.
+        return reject("The lab file failed validation. Check both schedules, times and resource limits.")
+    if study["started_utc"][:10] < RESULTS.stem:
+        return reject("The lab measurements predate the published study.")
+    if set(current) != set(COLUMNS) or study["pins"] != release_pins(current):
+        return reject("The lab pins differ from the latest verified builds or could not be verified.")
+    scope = (f"Compared 150 service windows and 40 sign-in visits from {study['finished_utc'][:10]} "
+             "with the published results. The five rounds and two original orders use different methods. "
+             "Sign-in changes are limited to the original pairs AB and CD.")
+    return scope, service_changes(before, services) + signin_changes(before, signins)
 
 
 def age_warning(measured, today):
@@ -260,20 +306,22 @@ def main():
     mode.add_argument("--candidate", type=Path, help="new visits from a separate, isolated lab")
     mode.add_argument("--service-study", type=Path, help="five verified rounds with resource measurements")
     mode.add_argument("--sign-in-study", type=Path, help="four password providers on one host over five rounds")
+    mode.add_argument("--quarterly", type=Path, help="require both studies for this quarter with matching limits")
     mode.add_argument("--save-pins", type=Path, help="save current releases and commits before measuring")
     parser.add_argument("--pins", type=Path, help="original release labels and commits for a five-round study")
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
     if bool(args.service_study or args.sign_in_study) != bool(args.pins):
         parser.error("supply --pins with either --service-study or --sign-in-study")
-    for path in (args.pins, args.candidate, args.service_study, args.sign_in_study, args.save_pins):
+    for path in (args.pins, args.candidate, args.service_study, args.sign_in_study, args.save_pins, args.quarterly):
         if path and args.report.resolve() == path.resolve():
             parser.error("use a separate report file")
     page = PAGE.read_text(encoding="utf-8")
     records = load_rows(RESULTS)
     verify(page, records)
     columns = evidence(page)
-    today = datetime.now(timezone.utc).date()
+    now = datetime.now(timezone.utc)
+    today = now.date()
     findings = age_warning(date.fromisoformat(RESULTS.stem), today)
     current = {}
     for key, (version, refs) in columns.items():
@@ -288,7 +336,10 @@ def main():
             findings.append(f"Column {key} latest release could not be verified.")
     findings.extend(check_sources(columns, current))
     versions = {k: v for k, (v, _) in columns.items()}
-    if args.candidate:
+    if args.quarterly:
+        scope, notes = review_quarter(args.quarterly, current, validate(records, versions), now)
+        findings.extend(notes)
+    elif args.candidate:
         require(len(current) == 5, "cannot verify new visits without all five revisions")
         findings.extend(compare_visits(records, versions,
                                         load_rows(args.candidate), {k: v for k, (v, _) in current.items()}))
@@ -318,7 +369,7 @@ def main():
               "Source changes need human review. No verdict has been published.", ""]
     report.extend("- " + item for item in findings)
     args.report.write_text("\n".join(report) + "\n", encoding="utf-8")
-    print(f"Checked {len(records)} visits. {len(findings)} items to review.")
+    print(f"Checked {len(records)} published visits. Findings for review: {len(findings)}.")
     return 10 if findings else 0
 
 

@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Recompute the public tables and check current sources
+      - name: Check both lab schedules, public tables and current sources
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,7 +32,8 @@ jobs:
           set -euo pipefail
           report="$RUNNER_TEMP/review.md"
           status=0
-          python3 -B tools/bench/review.py --report "$report" || status=$?
+          python3 -B tools/bench/review.py --report "$report" \
+            --quarterly tools/bench/results/quarterly.json || status=$?
           case "$status" in
             0) cat "$report" >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
             10) ;; # A valid report found changes for a maintainer.

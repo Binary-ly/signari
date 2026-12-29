@@ -7,19 +7,34 @@ const issuer = "https://localhost:8443";
 const client = "device-guide";
 const grant = "urn:ietf:params:oauth:grant-type:device_code";
 
-async function request(path, { form, access, status = 200 } = {}) {
+async function request(path, { form, access } = {}) {
   const response = await fetch(issuer + path, {
     method: form ? "POST" : "GET",
     body: form && new URLSearchParams(form),
     headers: access ? { Authorization: "Bearer " + access } : {},
     redirect: "error", signal: AbortSignal.timeout(5000),
   });
-  if (response.status !== status) throw new Error(path + " returned HTTP " + response.status);
+  if (response.status !== 200 && !(path === "/oauth2/token" && response.status === 400)) {
+    throw new Error(path + " returned HTTP " + response.status);
+  }
   // Never include a raw token response in an exception or the job log.
-  return response.json().catch(() => { throw new Error(path + " returned invalid JSON"); });
+  const body = await response.json().catch(err => {
+    if (err.name === "TimeoutError") throw err;
+    throw new Error(path + " returned invalid JSON");
+  });
+  if (path === "/oauth2/token") {
+    if (response.status === 400) {
+      if (!body.error || ["access_token", "id_token", "refresh_token"].some(k => k in body)) {
+        throw new Error("Expected an OAuth error without credentials");
+      }
+    } else if (!body.id_token || !body.access_token || "error" in body) {
+      throw new Error("Approved device did not get both tokens");
+    }
+  }
+  return body;
 }
 
-async function start() {
+export async function start() {
   const data = await request("/oauth2/device_authorization", {
     form: { client_id: client, scope: "openid profile" },
   });
@@ -32,26 +47,33 @@ async function start() {
   }
   // Use real elapsed time, including the browser steps. Leave a little
   // margin at the boundary and count from receipt of the previous response.
-  let last = performance.now();
+  const received = performance.now();
+  let last = received;
+  const exchange = () => request("/oauth2/token", {
+    form: { grant_type: grant, device_code, client_id: client },
+  });
   async function poll(expectedError) {
     const delay = last + interval * 1000 + 100 - performance.now();
     if (delay > 0) await sleep(delay);
-    const body = await request("/oauth2/token", {
-      form: { grant_type: grant, device_code, client_id: client },
-      status: expectedError ? 400 : 200,
-    });
+    const body = await exchange();
     last = performance.now();
-    if (expectedError) {
-      if (body.error !== expectedError ||
-          ["access_token", "id_token", "refresh_token"].some(k => k in body)) {
-        throw new Error("Expected " + expectedError + " without credentials");
-      }
-    } else if (!body.id_token || !body.access_token || body.error) {
-      throw new Error("Approved device did not get both tokens");
-    }
+    if (body.error !== expectedError) throw new Error("Unexpected device response");
     return body;
   }
-  return { user_code, verification_uri, verification_uri_complete, poll };
+  return { user_code, verification_uri, verification_uri_complete, poll, received,
+    interval, expires_in: data.expires_in, exchange };
+}
+
+export async function verifyDevice(tokens) {
+  const keys = createLocalJWKSet(await request("/oauth2/jwks"));
+  const { payload } = await jwtVerify(tokens.id_token, keys, {
+    issuer, audience: client, algorithms: ["ES256"], requiredClaims: ["sub", "exp", "iat", "sid", "amr"],
+  });
+  const user = await request("/oauth2/userinfo", { access: tokens.access_token });
+  if (!payload.sub || user.sub !== payload.sub || !payload.sid || !Array.isArray(payload.amr) ||
+      !payload.amr.includes("mfa") || !payload.amr.some(m => m === "hwk" || m === "swk")) {
+    throw new Error("Device did not receive the passkey session's identity and factors");
+  }
 }
 
 export async function startDeviceTest({ goto, evalJS, check }) {
@@ -72,7 +94,7 @@ export async function startDeviceTest({ goto, evalJS, check }) {
     }
     throw new Error("Device page did not show " + stage);
   }
-  async function decide(tv, prefilled, decision, result) {
+  async function decide(tv, prefilled, decision, result, beforeClick) {
     await goto(prefilled ? tv.verification_uri_complete : tv.verification_uri);
     const code = JSON.stringify(tv.user_code);
     await waitFor(`document.querySelector("#uc")?.value === ${prefilled ? code : '""'}`, "code entry");
@@ -84,6 +106,7 @@ export async function startDeviceTest({ goto, evalJS, check }) {
       [...document.querySelectorAll("li")].map(li => li.textContent).join(" ") === "openid profile" &&
       document.querySelector('button[value=approve]') && document.querySelector('button[value=deny]') !== null`,
       "the application, both scopes and both decisions");
+    if (beforeClick) await beforeClick();
     await evalJS(`document.querySelector("button[value=${decision}]").click()`);
     await waitFor(result, "the decision");
   }
@@ -94,18 +117,9 @@ export async function startDeviceTest({ goto, evalJS, check }) {
   check("password alone leaves the device waiting for a second factor", true);
 
   return {
-    async finishWithPasskey() {
+    async finishWithPasskey(companion) {
       await decide(tv, true, "approve", 'document.querySelector("h1")?.innerText === "Device connected"');
-      const tokens = await tv.poll();
-      const keys = createLocalJWKSet(await request("/oauth2/jwks"));
-      const { payload } = await jwtVerify(tokens.id_token, keys, {
-        issuer, audience: client, algorithms: ["ES256"], requiredClaims: ["sub", "exp", "iat", "sid", "amr"],
-      });
-      const user = await request("/oauth2/userinfo", { access: tokens.access_token });
-      if (!payload.sub || user.sub !== payload.sub || !payload.sid || !Array.isArray(payload.amr) ||
-          !payload.amr.includes("mfa") || !payload.amr.some(m => m === "hwk" || m === "swk")) {
-        throw new Error("Device did not receive the passkey session's identity and factors");
-      }
+      await verifyDevice(await tv.poll());
       check("same device request succeeds with passkey MFA and matching UserInfo", true);
       await tv.poll("expired_token");
       check("replaying the approved device code returns no tokens", true);
@@ -114,6 +128,9 @@ export async function startDeviceTest({ goto, evalJS, check }) {
       await decide(other, true, "deny", 'document.querySelector("h1")?.innerText === "Request refused"');
       await other.poll("access_denied");
       check("refusing the second device returns no tokens", true);
+
+      const { testReturnChannel } = await import("./device-return.mjs");
+      await testReturnChannel({ decide, companion, check });
     },
   };
 }

@@ -24,6 +24,7 @@ wait_for() {
   exit 1
 }
 
+node --test interop/device-poll.test.mjs
 go -C engine build -o "$work/signari" ./cmd/signari
 go -C admin-go build -o "$work/console" .
 db=postgres://postgres@127.0.0.1:5432/console_browser
@@ -135,7 +136,7 @@ pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubi
 failed=0
 SIGNARI_TEST_PUSH_SECRET="$push_secret" SIGNARI_TEST_PING_SECRET="$ping_secret" \
 NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt" SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
-  env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 140 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1
+  env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 210 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1
 
 if [[ $failed == 1 ]]; then
   # No identifiers or tokens. Confirm whether the engine recorded a second

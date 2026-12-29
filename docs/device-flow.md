@@ -58,6 +58,27 @@ If you open the same request in two tabs, only the first decision counts.
 Refusing in the second tab cannot undo an approval. If the page says the
 request is no longer waiting, check whether the device signed in.
 
+## When the device should check
+
+In the example above, the TV waits five seconds before asking for tokens.
+If Signari answers `authorization_pending`, the TV waits another five
+seconds from the response. A `slow_down` reply adds five seconds to
+every remaining wait. If a connection times out, double the wait.
+Stop on success, refusal, expiry or any other error.
+
+Some TVs already have a secure connection to a paired phone. After
+choosing **Allow** or **Refuse**, the person can tap **I've finished**
+in the phone application. The TV can wait for that message before its first
+request. Only Signari's token response tells the TV whether it can sign
+the person in. Keep the device code and tokens on the TV.
+
+The [example client](../interop/device-poll.mjs) waits at least one
+interval even if the message arrives early. If the message never arrives,
+it starts polling after two intervals. An early approval can take longer
+in that case. Without a paired phone, use ordinary polling from the start.
+Your application provides the connection, as described in
+[RFC 8628 §3.5](https://www.rfc-editor.org/rfc/rfc8628.html#section-3.5).
+
 ## Device code phishing
 
 An attacker starts the flow on their own device and gets
@@ -185,12 +206,11 @@ signari client set-grants -client-id '<id>' \
 | approve, then poll after the waiting period | tokens issued |
 | **replay the same device code** | `expired_token`, single use |
 
-In the ID token that is issued:
-
-- `sub` matches the person who approved;
-- `amr`, the methods they signed in with, is `["pwd"]`, which matches how they
-  signed in;
-- `sid` binds it to the browser session that granted it.
+In the ID token, `sub` identifies the person who approved the request.
+The `amr` claim lists how they signed in. For example, `["pwd"]` means
+they used a password. An application that requires a second factor
+must wait until the person signs in with that extra protection and
+approves the request. The `sid` claim identifies that browser session.
 
 ## Single credential path
 

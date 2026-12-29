@@ -152,10 +152,10 @@ async function main() {
     });
     check("virtual authenticator attached", !!authenticatorId);
 
-    const evalJS = async (expr) => {
-      const r = await S("Runtime.evaluate", {
+    const evalJS = async (expr, tab = sessionId) => {
+      const r = await cdp.send("Runtime.evaluate", {
         expression: expr, awaitPromise: true, returnByValue: true,
-      });
+      }, tab);
       if (r.exceptionDetails) {
         throw new Error(r.exceptionDetails.exception?.description || "js error");
       }
@@ -311,7 +311,17 @@ async function main() {
       c.credentialId === creds.credentials[0].credentialId && c.signCount > creds.credentials[0].signCount));
     if (CONSOLE) {
       await consoleAccess(true);
-      await device.finishWithPasskey();
+      // Pair the companion before the decision, in a separate tab. No
+      // application script needs access to the issuer's page or cookies.
+      await device.finishWithPasskey(async (url, run) => {
+        const { targetId } = await cdp.send("Target.createTarget", { url, background: true });
+        try {
+          const tab = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+          await run(expr => evalJS(expr, tab.sessionId));
+        } finally {
+          await cdp.send("Target.closeTarget", { targetId });
+        }
+      });
       const { testBackchannel } = await import("./ciba-e2e.mjs");
       await testBackchannel({ goto, evalJS, check, clients, email: EMAIL });
     }

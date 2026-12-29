@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- **Device and backchannel sign-in.** When a poll waits for a database
+  lock, Signari now checks expiry and records the poll time after the
+  wait. A code that expired during the wait could previously appear
+  to be pending.
+
 - **Backchannel sign-in.** [Push clients](docs/ciba.md#set-up-a-callback)
   now receive a refusal when the person declines. Successful responses
   bind the signed ID token to the request and the tokens delivered with

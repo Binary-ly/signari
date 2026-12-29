@@ -534,6 +534,15 @@ When comparing runs, record the client settings, worker count, database
 latency and the number of rejected requests. Measure the time from approval
 to a successful exchange separately. This workload never approves a code.
 
+The [browser check](../interop/device-return.mjs) measures the time of
+the click, the confirmation on screen, the message from the paired phone
+and each token request. Both clients aim to click 6.5 seconds after
+receiving the code. At that point the ordinary client has usually made
+one request and is waiting to try again. The [paired client](device-flow.md#when-the-device-should-check)
+can make its first request as soon as the message arrives. The check
+uses a local connection and an automated click. A person using a phone
+would also need time to return to the application and send the message.
+
 ## Reproducing
 
 The harness is [the bench tool](../tools/bench/README.md), in `tools/bench`. It

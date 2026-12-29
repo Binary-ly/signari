@@ -180,25 +180,29 @@ func PollDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 
 // pollStatement is a poll's verdict, and for a poll that is answered without tokens, its
 // record: when it came, and the interval grown by five seconds when it came too soon
-// (RFC 8628 §3.5). A statement modifying in WITH runs once whether or not the query reads it.
+// (RFC 8628 §3.5). Sample the database clock once after acquiring the row.
+// now() would count time spent waiting for the lock towards the next interval
+// and could report a pending grant that expired during the wait.
 const pollStatement = `
-	WITH cur AS (
+	WITH cur AS MATERIALIZED (
 		SELECT id, client_id, status, interval_s, expires_at, last_polled_at, redeemed_at
 		  FROM core.device_authorizations
 		 WHERE device_code_hash = $1 AND flow = $2
 		   FOR UPDATE),
+	stamped AS MATERIALIZED (
+		SELECT cur.*, clock_timestamp() AS polled_at FROM cur),
 	verdict AS (
-		SELECT id, CASE
+		SELECT id, polled_at, CASE
 		         WHEN client_id <> $3 THEN 'wrong_client'
-		         WHEN now() > expires_at OR redeemed_at IS NOT NULL THEN 'unknown'
+		         WHEN polled_at >= expires_at OR redeemed_at IS NOT NULL THEN 'unknown'
 		         WHEN last_polled_at IS NOT NULL
-		              AND now() - last_polled_at < make_interval(secs => interval_s::double precision) THEN 'slow_down'
+		              AND polled_at - last_polled_at < make_interval(secs => interval_s::double precision) THEN 'slow_down'
 		         ELSE status
 		       END AS outcome
-		  FROM cur),
+		  FROM stamped),
 	polled AS (
 		UPDATE core.device_authorizations d
-		   SET last_polled_at = now(),
+		   SET last_polled_at = v.polled_at,
 		       interval_s = d.interval_s + CASE WHEN v.outcome = 'slow_down' THEN 5 ELSE 0 END
 		  FROM verdict v
 		 WHERE d.id = v.id AND v.outcome IN ('slow_down', 'pending', 'denied'))
@@ -218,15 +222,18 @@ func redeemDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 	d := &DeviceAuthorization{}
 	var lastPolled *time.Time
 	var redeemed *time.Time
+	var polledAt time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT id::text, org_id::text, client_id, scope, resource, status,
-		       COALESCE(user_id::text,''), COALESCE(sid,''), interval_s,
-		       expires_at, last_polled_at, redeemed_at
-		FROM core.device_authorizations
-		WHERE device_code_hash = $1 AND flow = $2
-		FOR UPDATE`, deviceHash, flow).
+		WITH locked AS MATERIALIZED (
+			SELECT id::text, org_id::text, client_id, scope, resource, status,
+			       COALESCE(user_id::text,''), COALESCE(sid,''), interval_s,
+			       expires_at, last_polled_at, redeemed_at
+			FROM core.device_authorizations
+			WHERE device_code_hash = $1 AND flow = $2
+			FOR UPDATE)
+		SELECT locked.*, clock_timestamp() FROM locked`, deviceHash, flow).
 		Scan(&d.ID, &d.OrgID, &d.ClientID, &d.Scope, &d.Resource, &d.Status,
-			&d.UserID, &d.SID, &d.Interval, &d.ExpiresAt, &lastPolled, &redeemed)
+			&d.UserID, &d.SID, &d.Interval, &d.ExpiresAt, &lastPolled, &redeemed, &polledAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrDeviceCodeUnknown
@@ -240,7 +247,7 @@ func redeemDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 	}
 
 	// Expiry next: an expired approval is not an approval.
-	if time.Now().After(d.ExpiresAt) {
+	if !polledAt.Before(d.ExpiresAt) {
 		return nil, ErrDeviceCodeUnknown
 	}
 	if redeemed != nil {
@@ -252,14 +259,14 @@ func redeemDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 	// Polling discipline. Checked BEFORE the status so a device that hammers the
 	// endpoint is slowed whether or not the person has approved yet -- otherwise
 	// the rule would only apply to the boring case.
-	if lastPolled != nil && time.Since(*lastPolled) < time.Duration(d.Interval)*time.Second {
+	if lastPolled != nil && polledAt.Sub(*lastPolled) < time.Duration(d.Interval)*time.Second {
 		// RFC 8628 §3.5: each slow_down adds 5 seconds to the client's interval.
 		// Persisted so the requirement is real rather than a suggestion the
 		// client is free to ignore.
 		if _, err := tx.Exec(ctx, `
 			UPDATE core.device_authorizations
-			SET last_polled_at = now(), interval_s = interval_s + 5
-			WHERE id = $1::uuid`, d.ID); err != nil {
+			SET last_polled_at = $2, interval_s = interval_s + 5
+			WHERE id = $1::uuid`, d.ID, polledAt); err != nil {
 			return nil, err
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -270,8 +277,8 @@ func redeemDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 
 	if d.Status != "approved" {
 		if _, err := tx.Exec(ctx,
-			`UPDATE core.device_authorizations SET last_polled_at = now() WHERE id = $1::uuid`,
-			d.ID); err != nil {
+			`UPDATE core.device_authorizations SET last_polled_at = $2 WHERE id = $1::uuid`,
+			d.ID, polledAt); err != nil {
 			return nil, err
 		}
 		if err := tx.Commit(ctx); err != nil {

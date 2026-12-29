@@ -319,6 +319,78 @@ func TestDeviceDecisionWriteFailureIsNotARefusal(t *testing.T) {
 	}
 }
 
+// A lock holder need not change the row. Time alone can invalidate the
+// grant, and a pending poll must not backdate the next polling interval.
+func TestDevicePollClockAfterLock(t *testing.T) {
+	f := newCIBAFixture(t)
+	for i, tc := range []struct {
+		flow   string
+		expire bool
+	}{
+		{"device", true}, {"ciba", true}, {"device", false}, {"ciba", false},
+	} {
+		t.Run(fmt.Sprintf("%s/expire=%t", tc.flow, tc.expire), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			var code string
+			if tc.flow == "device" {
+				_, code = pendingDevice(t, f, i)
+			} else {
+				code = f.request(t)
+			}
+			hash := store.HashToken(code)
+			if tc.expire {
+				if _, err := f.pool.Exec(ctx, `UPDATE core.device_authorizations
+					SET expires_at=clock_timestamp()+interval '1 second' WHERE device_code_hash=$1`, hash); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lock, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = lock.Rollback(context.Background()) }()
+			var owner int
+			if err := lock.QueryRow(ctx, `SELECT pg_backend_pid() FROM core.device_authorizations
+				WHERE device_code_hash=$1 FOR UPDATE`, hash).Scan(&owner); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := store.PollDeviceCode(ctx, f.pool, hash, f.clientID, tc.flow)
+				done <- err
+			}()
+			waitForDeviceLock(t, ctx, lock, owner, done)
+			want := store.ErrDeviceCodePending
+			if tc.expire {
+				want = store.ErrDeviceCodeUnknown
+				if _, err := lock.Exec(ctx, `SELECT pg_sleep_until(expires_at)
+					FROM core.device_authorizations WHERE device_code_hash=$1`, hash); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var beforeRelease time.Time
+			if err := lock.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&beforeRelease); err != nil {
+				t.Fatal(err)
+			}
+			if err := lock.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; !errors.Is(err, want) {
+				t.Errorf("after waiting for the lock got %v, want %v", err, want)
+			}
+			var last *time.Time
+			if err := f.pool.QueryRow(ctx, `SELECT last_polled_at FROM core.device_authorizations
+				WHERE device_code_hash=$1`, hash).Scan(&last); err != nil {
+				t.Fatal(err)
+			}
+			if tc.expire && last != nil || !tc.expire && (last == nil || last.Before(beforeRelease)) {
+				t.Errorf("unexpected poll timestamp %v, lock still held at %v", last, beforeRelease)
+			}
+		})
+	}
+}
+
 func TestDeviceDecisionChecksExpiryAfterLock(t *testing.T) {
 	f := newCIBAFixture(t)
 	sid := f.sessionFor(t, f.userID)

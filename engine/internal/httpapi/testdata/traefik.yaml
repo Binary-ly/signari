@@ -1,0 +1,18 @@
+http:
+  middlewares:
+    signari:
+      forwardAuth:
+        address: https://auth.example.com/proxy/verify/redirect
+        trustForwardHeader: false
+        authResponseHeaders:
+          - X-Forwarded-User
+          - X-Forwarded-Email
+          - X-Forwarded-Sub
+          - X-Forwarded-Groups
+          - X-Forwarded-Jwt
+  routers:
+    n8n:
+      rule: Host(`n8n.example.com`)
+      middlewares: [signari]
+      service: n8n
+      tls: {}

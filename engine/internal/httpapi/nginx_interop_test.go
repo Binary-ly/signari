@@ -39,7 +39,7 @@ var nginxOwn string
 
 // A fresh test certificate shared by the two HTTPS listeners. Trust it
 // only in this client and this nginx process.
-func nginxCertificate(t *testing.T, dir string, hosts ...string) (tls.Certificate, *x509.CertPool) {
+func proxyTestCertificate(t *testing.T, dir string, hosts ...string) (tls.Certificate, *x509.CertPool) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -69,6 +69,32 @@ func nginxCertificate(t *testing.T, dir string, hosts ...string) (tls.Certificat
 		t.Fatal("test trust store")
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, roots
+}
+
+// Count the TLS attempts separately from HTTP requests. A route that
+// never talks to the issuer cannot prove a certificate was rejected.
+func proxyIssuer(t *testing.T, pa *proxyAuthz, cert tls.Certificate, name string) (*httptest.Server, *atomic.Int32, *atomic.Int32) {
+	t.Helper()
+	var handshakes, checks atomic.Int32
+	routes := pa.f.srv.Routes()
+	auth := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		checks.Add(1)
+		if r.TLS == nil || r.TLS.ServerName != name {
+			t.Error("wrong TLS server name")
+		}
+		routes.ServeHTTP(w, r)
+	}))
+	auth.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12,
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			if hello.ServerName == name {
+				handshakes.Add(1)
+			}
+			return nil, nil
+		},
+	}
+	auth.StartTLS()
+	t.Cleanup(auth.Close)
+	return auth, &handshakes, &checks
 }
 
 func startNginx(t *testing.T, bin, dir, conf string) {
@@ -137,22 +163,11 @@ func TestNginxForwardAuth(t *testing.T) {
 			if peer == "wrong_name" {
 				certName = "different.test"
 			}
-			cert, roots := nginxCertificate(t, dir, certName, pa.own)
+			cert, roots := proxyTestCertificate(t, dir, certName, pa.own)
 			if peer == "untrusted" {
-				cert, _ = nginxCertificate(t, t.TempDir(), name)
+				cert, _ = proxyTestCertificate(t, t.TempDir(), name)
 			}
-			var checks atomic.Int32
-			routes := pa.f.srv.Routes()
-			auth := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				checks.Add(1)
-				if r.TLS == nil || r.TLS.ServerName != name {
-					t.Error("issuer connection missing the expected server name")
-				}
-				routes.ServeHTTP(w, r)
-			}))
-			auth.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-			auth.StartTLS()
-			t.Cleanup(auth.Close)
+			auth, handshakes, checks := proxyIssuer(t, pa, cert, name)
 			var visits atomic.Int32
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				visits.Add(1)
@@ -240,7 +255,11 @@ http {
 			}
 			if peer != "trusted" {
 				ask("GET", site+"/static/app.js", 500)
+				first := handshakes.Load()
 				ask("GET", site+pathProxyBegin, 502)
+				if first == 0 || handshakes.Load() <= first {
+					t.Fatal("expected both routes to attempt TLS with the issuer")
+				}
 				if checks.Load() != 0 {
 					t.Fatal("nginx sent a request to the wrong TLS peer")
 				}

@@ -226,15 +226,18 @@ person behind them sees an error page and is never sent to sign in.
 accepting `text/html`) with `302` to sign in. It keeps the `401` for everything
 else, so an API client is not handed a redirect to a page it cannot use.
 
-The recipes below are for Traefik 3.1 and Caddy 2.8.
+The examples use Traefik 3.8 and Caddy 2.11. Keep certificate verification
+enabled on the connection to Signari. For a private issuer, configure
+the proxy to trust the certificate authority that signed its certificate.
 
 Check yours with `signari proxy check`. Its browser probe fails a set-up that
 strands a browser on the `401`.
 
 ### Traefik
 
-In Traefik, Signari is a `forwardAuth` middleware, which you attach to every
-router:
+In Traefik, attach the [`forwardAuth` middleware](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/forwardauth/)
+to every router for the application. This example assumes the router
+uses an HTTPS entry point and you have defined the `n8n` service:
 
 ```yaml
 http:
@@ -258,6 +261,7 @@ http:
       rule: Host(`n8n.example.com`)
       middlewares: [signari]   # attach to EVERY router, not just this one
       service: n8n
+      tls: {}
 ```
 
 ### Caddy
@@ -282,13 +286,13 @@ n8n.example.com {
 Envoy uses its `ext_authz` filter, over HTTP. It relays a refusal to the browser as
 Traefik and Caddy do, so it too points at `/proxy/verify/redirect`.
 
-Envoy 1.31 differs from them in two ways. It adds the request's own path and query
+Envoy 1.40 differs from them in two ways. It adds the request's own path and query
 to that path, asking at `/proxy/verify/redirect/dashboard?tab=1`. It also asks with
 the request's own method.
 
-Signari answers anything below the path, by any method. It reads what is asked
-about from the `X-Forwarded-*` headers. Envoy sets none of its own, so the
-configuration tells it to set them:
+Use this filter chain on the HTTPS listener. Define an `n8n` cluster for
+the application and a `signari` cluster for the issuer. Signari reads
+the original address and method from the headers in `headers_to_add`:
 
 ```yaml
 - name: envoy.filters.network.http_connection_manager
@@ -299,7 +303,14 @@ configuration tells it to set them:
     # so a rule for one path can be asked about another.
     normalize_path: true
     merge_slashes: true
-    route_config: { ... }   # the application's routes
+    route_config:
+      name: protected
+      virtual_hosts:
+      - name: n8n
+        domains: [n8n.example.com]
+        routes:
+        - match: {prefix: "/"}
+          route: {cluster: n8n}
     http_filters:
     - name: envoy.filters.http.ext_authz
       typed_config:
@@ -333,15 +344,14 @@ configuration tells it to set them:
         "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
 ```
 
-In this example, `signari` is a cluster for Signari's address. In its
-[`UpstreamTlsContext`](https://www.envoyproxy.io/docs/envoy/v1.31.10/intro/arch_overview/security/ssl),
+In the `signari` cluster's
+[`UpstreamTlsContext`](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/security/ssl),
 set `sni` to `auth.example.com`. Set `trusted_ca` in the validation context
 and use `match_typed_subject_alt_names` to require that DNS name on the
 certificate. A trusted certificate for another host must fail the check.
 
-`allowed_headers` belongs on
-`ExtAuthz` itself. Envoy 1.31 still takes it inside `authorization_request`, and
-warns that this is going.
+Keep `allowed_headers` on the
+[`ExtAuthz` filter](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/ext_authz/v3/ext_authz.proto).
 
 ## Prove it works
 

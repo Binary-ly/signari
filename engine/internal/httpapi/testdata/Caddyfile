@@ -1,0 +1,7 @@
+n8n.example.com {
+    forward_auth https://auth.example.com {
+        uri /proxy/verify/redirect
+        copy_headers X-Forwarded-User X-Forwarded-Email X-Forwarded-Sub X-Forwarded-Groups X-Forwarded-Jwt
+    }
+    reverse_proxy n8n:5678
+}

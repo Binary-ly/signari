@@ -117,6 +117,30 @@ jobs:
         run: |
           nginx -v
           go test -count=1 -v -run '^Test(Nginx|ForwardAuthIdentityHeaders)' ./internal/httpapi ./internal/docsync
+      - name: Cache the three Linux proxy downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/proxy-downloads
+          key: proxy-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('interop/proxy-releases.sh') }}
+      - name: Verify forward authentication through Caddy, Traefik and Envoy
+        timeout-minutes: 12
+        env:
+          SIGNARI_REQUIRE_RELAYS: "1"
+        run: |
+          set -euo pipefail
+          bash ../interop/proxy-releases.sh "$RUNNER_TEMP/proxy-downloads" "$RUNNER_TEMP/proxy-bin"
+          export PATH="$RUNNER_TEMP/proxy-bin:$PATH"
+          caddy version
+          traefik version
+          envoy --version
+          log="$RUNNER_TEMP/proxy-tests.log"
+          go test -count=1 -v -run '^TestForwardAuth(RelayRecipes|Relays|IdentityHeaders)$' ./internal/httpapi ./internal/docsync | tee "$log"
+          grep -q '^--- PASS: TestForwardAuthRelayRecipes ' "$log"
+          for server in caddy traefik envoy; do
+            for check in trusted wrong_name untrusted; do
+              grep -Fq -- "--- PASS: TestForwardAuthRelays/$server/$check " "$log"
+            done
+          done
       - name: Verify directory sync against OpenLDAP
         run: |
           set -o pipefail

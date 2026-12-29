@@ -15,6 +15,15 @@ import (
 
 // Applying a plan to the local directory.
 
+// Both a pool and a transaction provide these operations. During a sync
+// the attribute and membership passes use the same transaction as the
+// account changes. A nested Begin on pgx.Tx is a savepoint.
+type syncDB interface {
+	Begin(context.Context) (pgx.Tx, error)
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	SendBatch(context.Context, *pgx.Batch) pgx.BatchResults
+}
+
 // LoadLocal reads the users this source has previously linked, plus the
 // organisation's active count for the ceiling.
 //
@@ -23,7 +32,7 @@ import (
 // expected, a nested loop was chosen, and 106,351 people were each compared with all 100,000
 // links, 566 seconds for a sync with nothing to do. Apart, each is a read of its own table
 // however stale the statistics, and the join is a map.
-func LoadLocal(ctx context.Context, db *pgxpool.Pool, sourceID, orgID string) ([]LocalUser, error) {
+func LoadLocal(ctx context.Context, db syncDB, sourceID, orgID string) ([]LocalUser, error) {
 	type link struct{ remoteID, name string }
 	links := map[string]link{}
 	var out []LocalUser
@@ -85,6 +94,12 @@ const bulkAnalyseFloor = 1000
 // than trusted from the caller: this is the function that does the damage, and a
 // safety rule enforced only at the call site is one a future caller forgets.
 func Apply(ctx context.Context, db *pgxpool.Pool, sourceID, orgID string, p *Plan) error {
+	return applyWithRelated(ctx, db, sourceID, orgID, p, nil)
+}
+
+// Related changes need the links created by this plan. Commit once all
+// passes have succeeded, then refresh statistics outside the transaction.
+func applyWithRelated(ctx context.Context, db *pgxpool.Pool, sourceID, orgID string, p *Plan, related func(pgx.Tx) error) error {
 	if !p.Safe() {
 		return fmt.Errorf("refusing to apply: %s", p.Refused)
 	}
@@ -129,6 +144,11 @@ func Apply(ctx context.Context, db *pgxpool.Pool, sourceID, orgID string, p *Pla
 		return err
 	}
 
+	if related != nil {
+		if err := related(tx); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}

@@ -7130,6 +7130,9 @@ func dirSync(ctx context.Context, conn *pgx.Conn, givenOrg, slug string, apply b
 	if r.Attributes != "" {
 		fmt.Printf("\n  Attributes: %s\n", r.Attributes)
 	}
+	if r.Groups != "" {
+		fmt.Printf("\n  Groups: %s\n", r.Groups)
+	}
 	switch {
 	case errors.Is(err, directory.ErrSourceUnknown):
 		return fmt.Errorf("no enabled directory source with slug %q", slug)
@@ -7137,16 +7140,15 @@ func dirSync(ctx context.Context, conn *pgx.Conn, givenOrg, slug string, apply b
 		// Non-zero: this is the case a cron job must notice.
 		return fmt.Errorf("sync refused")
 	case err != nil:
-		if r.Groups != "" {
-			fmt.Printf("\n  Groups: %s\n", r.Groups)
-		}
 		return err
 	}
 	if !r.Applied {
-		fmt.Println("\n  DRY RUN -- nothing was written. Re-run with -apply.")
+		fmt.Println("\n  DRY RUN -- nothing was written.")
 		if r.DryRunConfigured {
-			fmt.Println("  (this source is also configured dry_run=true in the database)")
+			fmt.Println("  This source is configured dry_run=true. Review the plan before enabling writes.")
+			fmt.Println("  Use signari dir set with -dry-run=false for this source first.")
 		}
+		fmt.Println("  To save changes, run signari dir sync for this source with -apply.")
 		return nil
 	}
 	fmt.Println("\n  Applied.")
@@ -7154,9 +7156,6 @@ func dirSync(ctx context.Context, conn *pgx.Conn, givenOrg, slug string, apply b
 		fmt.Println("\n  Group mappings are configured but this source does not fetch")
 		fmt.Println("  group memberships, so nothing was changed. `signari dir set")
 		fmt.Println("  -fetch-groups` turns it on.")
-	}
-	if r.Groups != "" {
-		fmt.Printf("\n  Groups: %s\n", r.Groups)
 	}
 	return nil
 }

@@ -211,25 +211,26 @@ func BuildPlan(remote []RemoteUser, local []LocalUser, onMissing string,
 	return p
 }
 
+// Compare counts before rounding. At a 20% ceiling, removing 20 of 99
+// exceeds the limit. A zero ceiling allows no removals, even one in 1,000.
+func exceedsRemovalLimit(removed, total, percent int) bool {
+	return total > 0 && int64(removed)*100 > int64(total)*int64(percent)
+}
+
 // checkCeiling refuses a plan that removes too much.
 func (p *Plan) checkCeiling(maxPercent int) {
 	_, _, deactivate, _ := p.Counts()
-	if deactivate == 0 || p.ActiveBefore == 0 {
-		return
-	}
-
-	share := deactivate * 100 / p.ActiveBefore
-	if share <= maxPercent {
+	if !exceedsRemovalLimit(deactivate, p.ActiveBefore, maxPercent) {
 		return
 	}
 
 	p.Refused = fmt.Sprintf(
-		"this sync would deactivate %d of %d active users (%d%%), over the %d%% ceiling. "+
+		"this sync would deactivate %d of %d active users, over the %d%% ceiling. "+
 			"Nothing has been applied. A cliff like this is almost always a bad fetch "+
 			"-- a filter matching too little, a truncated page, an upstream outage -- "+
 			"rather than that many people leaving at once. Check the plan, and raise "+
 			"the ceiling deliberately if it is genuinely correct",
-		deactivate, p.ActiveBefore, share, maxPercent)
+		deactivate, p.ActiveBefore, maxPercent)
 }
 
 // Describe renders a plan for a human, deactivations first.

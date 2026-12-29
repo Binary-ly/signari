@@ -133,9 +133,22 @@ func TestEachURLIsHeldToTheRule(t *testing.T) {
 	if err := spec("ldap://a.test ldap://b.test", true).Validate(); err != nil {
 		t.Errorf("two with StartTLS: %v", err)
 	}
-	for _, url := range []string{"ldaps://a.test ldap://b.test", "ldaps://a.test http://b.test", "a.test"} {
+	for _, url := range []string{"ldaps://a.test ldap://b.test", "ldaps://a.test http://b.test", "a.test",
+		" ", "ldaps://", "ldaps://a.test ldaps://:636", "ldaps://reader@a.test"} {
 		if err := spec(url, false).Validate(); !errors.Is(err, ErrSourceInvalid) {
 			t.Errorf("%s answered %v", url, err)
+		}
+	}
+}
+
+func TestDirectoryReplicaHostnames(t *testing.T) {
+	for address, want := range map[string]string{
+		"ldaps://one.test:636": "one.test", "ldap://two.test:389": "two.test",
+		"ldap://[::1]:1389": "::1", "ldap://127.0.0.1": "127.0.0.1",
+	} {
+		u, err := ldapEndpoint(address, true)
+		if err != nil || u.Hostname() != want {
+			t.Fatalf("replica %q: got %v, %v", address, u, err)
 		}
 	}
 }

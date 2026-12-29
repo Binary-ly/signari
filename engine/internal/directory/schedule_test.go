@@ -196,3 +196,64 @@ func TestSettingAScheduleAppliesNothingAtOnce(t *testing.T) {
 		t.Error("stopping the schedule left it")
 	}
 }
+
+// A refusal in the group pass must not commit earlier account and
+// attribute changes or advance the source's last successful run.
+func TestDirectoryGroupRefusalKeepsPreviousSyncIntact(t *testing.T) {
+	pool := testDB(t)
+	ctx := t.Context()
+	root := attributeRoot(t)
+	org, source, remote, user := mappedPeople(t, pool)
+	var group string
+	if err := pool.QueryRow(ctx, `INSERT INTO core.groups(org_id,name,display_name) VALUES ($1::uuid,'staff','Staff') RETURNING id::text`, org).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO core.directory_group_map(source_id,org_id,remote_group,group_id) VALUES ($1::uuid,$2::uuid,'staff',$3::uuid)`, source, org, group); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO core.group_members(group_id,user_id,org_id) VALUES ($1::uuid,$2::uuid,$3::uuid)`, group, user["a"], org); err != nil {
+		t.Fatal(err)
+	}
+	var last time.Time
+	if err := pool.QueryRow(ctx, "SELECT last_sync_at FROM core.directory_sources WHERE id=$1::uuid", source).Scan(&last); err != nil {
+		t.Fatal(err)
+	}
+	src := &loadedSource{id: source, onMissing: "report", maxPct: 20, fetchGroups: true, attributeMap: allFeeds}
+	previous := remote[0].Email
+	remote[0].Email = "renamed-" + previous
+	remote[0].Attributes = map[string]string{"department": "Accounts", "employee_number": "24"}
+	remote = append(remote, RemoteUser{ID: "new", Name: "New", Email: "new-" + previous, Groups: []string{"staff"}})
+	for _, apply := range []bool{false, true} {
+		var report SyncReport
+		err := reconcile(ctx, pool, root, src, org, remote, apply, &report)
+		if !errors.Is(err, ErrSyncRefused) || report.Applied || !strings.Contains(report.Groups, "remove 1 of 1") {
+			t.Errorf("apply=%v: wanted group refusal without a commit, applied=%v groups=%q err=%v", apply, report.Applied, report.Groups, err)
+		}
+		var intact bool
+		err = pool.QueryRow(ctx, `SELECT
+    (SELECT count(*) FROM core.users WHERE org_id=$1::uuid)=2
+    AND EXISTS(SELECT 1 FROM core.users WHERE id=$2::uuid AND email=$3)
+    AND NOT EXISTS(SELECT 1 FROM core.user_attributes WHERE user_id=$2::uuid)
+    AND EXISTS(SELECT 1 FROM core.group_members WHERE user_id=$2::uuid AND group_id=$4::uuid)
+    AND EXISTS(SELECT 1 FROM core.directory_sources WHERE id=$5::uuid AND last_sync_at=$6)`,
+			org, user["a"], previous, group, source, last).Scan(&intact)
+		if err != nil || !intact {
+			t.Errorf("apply=%v: refused sync changed data or the success timestamp: %v", apply, err)
+		}
+	}
+	// Keep the existing membership. This time the same import must commit
+	// all three passes, including a group for the newly created person.
+	remote[0].Groups = []string{"staff"}
+	var report SyncReport
+	if err := reconcile(ctx, pool, root, src, org, remote, true, &report); err != nil || !report.Applied {
+		t.Fatalf("retry after correction: %v", err)
+	}
+	var members int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM core.group_members WHERE group_id=$1::uuid", group).Scan(&members); err != nil || members != 2 {
+		t.Fatalf("new and existing memberships: %d, %v", members, err)
+	}
+	next, err := planAttributes(ctx, pool, root, source, org, allFeeds, remote)
+	if err != nil || len(next.sets) != 0 || len(next.clears) != 0 {
+		t.Fatalf("attributes did not persist: %v", err)
+	}
+}

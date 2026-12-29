@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -31,7 +32,8 @@ import (
 //
 // So every flavour is read through its own immutable attribute:
 //
-//	OpenLDAP / FreeIPA   entryUUID   a UUID string
+//	OpenLDAP             entryUUID   a UUID string
+//	FreeIPA              ipaUniqueID a UUID string
 //	Active Directory     objectGUID  binary, hex-encoded here
 //
 // Getting this wrong is not a subtle bug: it is a mass lockout on the day
@@ -231,7 +233,7 @@ func (s *LDAPSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 			// Some directories keep mail elsewhere or nowhere. The uid is not an
 			// address, so it is used only as a last resort and the caller can see
 			// what happened in the plan.
-			email = e.GetAttributeValue(uidAttr)
+			email = e.GetEqualFoldAttributeValue(uidAttr)
 		}
 		var groups []string
 		if s.GroupAttribute != "" {
@@ -239,7 +241,7 @@ func (s *LDAPSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 			// GetAttributeValue returns one -- which would silently reduce
 			// everybody to their alphabetically-first membership and propose
 			// removing the rest.
-			groups = e.GetAttributeValues(s.GroupAttribute)
+			groups = e.GetEqualFoldAttributeValues(s.GroupAttribute)
 		}
 		var values map[string]string
 		for remote, local := range mapped {
@@ -352,13 +354,13 @@ func (s *LDAPSource) immutableID(e *ldap.Entry, attr string) string {
 		// objectGUID is binary. Hex here rather than the Microsoft display form:
 		// the value only has to be stable and comparable, and the display form
 		// reorders bytes in a way that is easy to get subtly wrong.
-		raw := e.GetRawAttributeValue(attr)
+		raw := e.GetEqualFoldRawAttributeValue(attr)
 		if len(raw) == 0 {
 			return ""
 		}
 		return hex.EncodeToString(raw)
 	}
-	return e.GetAttributeValue(attr)
+	return e.GetEqualFoldAttributeValue(attr)
 }
 
 // disabled reads whether the directory considers this account switched off.
@@ -366,7 +368,7 @@ func (s *LDAPSource) disabled(e *ldap.Entry, attr string) bool {
 	if attr == "" {
 		return false
 	}
-	v := e.GetAttributeValue(attr)
+	v := e.GetEqualFoldAttributeValue(attr)
 	switch s.Flavour {
 	case FlavourAD:
 		// userAccountControl is a bit field; 0x2 is ACCOUNTDISABLE. Parsed as an
@@ -406,24 +408,46 @@ func (s *LDAPSource) connect(ctx context.Context) (ldapConn, string, error) {
 	return nil, "", errors.Join(failures...)
 }
 
-func (s *LDAPSource) dial(ctx context.Context, url string) (ldapConn, error) {
+// Check each replica both at registration and before opening a connection.
+func ldapEndpoint(address string, startTLS bool) (*url.URL, error) {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" || u.User != nil {
+		return nil, errors.New("an LDAP server URL needs a hostname and no credentials")
+	}
+	if !strings.HasPrefix(address, "ldap://") && !strings.HasPrefix(address, "ldaps://") {
+		return nil, fmt.Errorf("%q is not an ldap:// or ldaps:// URL", address)
+	}
+	if u.Scheme == "ldap" && !startTLS {
+		return nil, fmt.Errorf("refusing a plaintext bind to %q: the bind password can usually "+
+			"read the whole directory. Use ldaps:// or leave StartTLS on", address)
+	}
+	return u, nil
+}
+
+func (s *LDAPSource) dial(ctx context.Context, address string) (ldapConn, error) {
 	if s.Dial != nil {
-		return s.Dial(ctx, url)
+		return s.Dial(ctx, address)
 	}
 
-	tlsCfg := &tls.Config{RootCAs: s.CAs, MinVersion: tls.VersionTLS12}
-
-	conn, err := ldap.DialURL(url, ldap.DialWithTLSConfig(tlsCfg))
+	// StartTLS upgrades an existing connection. Unlike a direct TLS dial,
+	// it cannot infer which replica's certificate it must verify.
+	u, err := ldapEndpoint(address, s.StartTLS)
 	if err != nil {
-		return nil, fmt.Errorf("connecting to %q: %w", url, err)
+		return nil, err
+	}
+	tlsCfg := &tls.Config{ServerName: u.Hostname(), RootCAs: s.CAs, MinVersion: tls.VersionTLS12}
+
+	conn, err := ldap.DialURL(address, ldap.DialWithTLSConfig(tlsCfg))
+	if err != nil {
+		return nil, fmt.Errorf("connecting to %q: %w", address, err)
 	}
 	conn.SetTimeout(30 * time.Second)
 
-	if s.StartTLS && strings.HasPrefix(url, "ldap://") {
+	if u.Scheme == "ldap" {
 		if err := conn.StartTLS(tlsCfg); err != nil {
 			_ = conn.Close()
 			return nil, fmt.Errorf("StartTLS on %q: %w (a bind over plaintext sends "+
-				"the bind password in the clear)", url, err)
+				"the bind password in the clear)", address, err)
 		}
 	}
 	return conn, nil

@@ -98,7 +98,7 @@ func (s *SourceSpec) Validate() error {
 		s.Tenant = c.TenantID
 	case "ldap":
 		switch {
-		case s.LDAPURL == "" || s.LDAPBaseDN == "":
+		case strings.TrimSpace(s.LDAPURL) == "" || s.LDAPBaseDN == "":
 			return sourceInvalid{"give the LDAP URL and base DN"}
 		case s.LDAPFlavour != "openldap" && s.LDAPFlavour != "ad" && s.LDAPFlavour != "freeipa":
 			return sourceInvalid{fmt.Sprintf("the LDAP flavour is openldap, ad or freeipa: it decides which "+
@@ -107,13 +107,9 @@ func (s *SourceSpec) Validate() error {
 		}
 		// Each of them, since a failover is when nobody is watching what it would
 		// send the password to.
-		for _, url := range strings.Fields(s.LDAPURL) {
-			switch {
-			case !strings.HasPrefix(url, "ldap://") && !strings.HasPrefix(url, "ldaps://"):
-				return sourceInvalid{fmt.Sprintf("%q is not an ldap:// or ldaps:// URL", url)}
-			case strings.HasPrefix(url, "ldap://") && !s.LDAPStartTLS:
-				return sourceInvalid{fmt.Sprintf("refusing a plaintext bind to %q: the bind password can usually "+
-					"read the whole directory. Use ldaps:// or leave StartTLS on", url)}
+		for _, address := range strings.Fields(s.LDAPURL) {
+			if _, err := ldapEndpoint(address, s.LDAPStartTLS); err != nil {
+				return sourceInvalid{err.Error()}
 			}
 		}
 		if s.LDAPCAPEM != "" {
@@ -394,11 +390,10 @@ func mappingEnds(ctx context.Context, q DB, orgID, slug, local string) (sourceID
 // SyncReport is what one sync found and did.
 type SyncReport struct {
 	Upstream, ActiveBefore int
-	// Plan describes what the people pass would do, Groups what the group
-	// pass did, Attributes what the attribute pass would do or did, each as the
-	// command prints it.
+	// Each pass describes the proposed changes. Only Applied means all
+	// three passes committed.
 	Plan, Groups, Attributes string
-	// Applied is false for a dry run: asked for, or configured on the source.
+	// Applied stays false for previews, refusals and failed writes.
 	Applied, DryRunConfigured bool
 	// GroupsSkipped is set when mappings exist and the source does not fetch
 	// group memberships, so nothing about groups was changed.
@@ -468,34 +463,35 @@ func reconcile(ctx context.Context, pool *pgxpool.Pool, root *keys.RootKey, src 
 		RecordFailure(ctx, pool, src.id, fmt.Errorf("sync refused: %s", plan.Refused))
 		return ErrSyncRefused
 	}
-	if src.dryRun || !apply {
-		preview, err := planAttributes(ctx, pool, root, src.id, orgID, src.attributeMap, remote)
+	// A preview uses existing links. An apply sees newly created links
+	// too, on the same connection that wrote the people. No directory
+	// network request takes place inside this transaction.
+	related := func(db syncDB, write bool) error {
+		attrs, err := planAttributes(ctx, db, root, src.id, orgID, src.attributeMap, remote)
 		if err != nil {
 			return err
 		}
-		r.Attributes = preview.describe()
-		return nil
+		if write {
+			if err := applyAttributes(ctx, db, root, src.id, orgID, attrs); err != nil {
+				return err
+			}
+		}
+		r.Attributes = attrs.describe()
+		return syncGroups(ctx, db, src, orgID, remote, local, write, r)
 	}
-	if err := Apply(ctx, pool, src.id, orgID, plan); err != nil {
-		RecordFailure(ctx, pool, src.id, err)
-		return err
-	}
-	r.Applied = true
-	// After the people pass, so somebody it just created has theirs.
-	attrs, err := planAttributes(ctx, pool, root, src.id, orgID, src.attributeMap, remote)
-	if err == nil {
-		err = applyAttributes(ctx, pool, root, src.id, orgID, attrs)
+	if src.dryRun || !apply {
+		err = related(pool, false)
+	} else {
+		err = applyWithRelated(ctx, pool, src.id, orgID, plan, func(tx pgx.Tx) error {
+			return related(tx, true)
+		})
+		r.Applied = err == nil
 	}
 	if err != nil {
+		// Write the error after rollback so the next scheduled run sees it.
 		RecordFailure(ctx, pool, src.id, err)
-		return err
 	}
-	r.Attributes = attrs.describe()
-	if err := syncGroups(ctx, pool, src.id, orgID, remote, src.maxPct, src.fetchGroups, r); err != nil {
-		RecordFailure(ctx, pool, src.id, err)
-		return err
-	}
-	return nil
+	return err
 }
 
 // loadedSource is a source as a sync or a test reads it, its credentials opened.
@@ -605,8 +601,9 @@ func TestSource(ctx context.Context, pool *pgxpool.Pool, root *keys.RootKey, org
 // nothing unless the source fetches groups, because a source with no group
 // attribute returns everybody in no groups, which is "this source has
 // nothing to say about groups", not "everybody left every group".
-func syncGroups(ctx context.Context, pool *pgxpool.Pool, sourceID, orgID string, remote []RemoteUser,
-	maxPct int, fetchesGroups bool, r *SyncReport) error {
+func syncGroups(ctx context.Context, pool syncDB, src *loadedSource, orgID string, remote []RemoteUser,
+	byRemote []LocalUser, write bool, r *SyncReport) error {
+	sourceID := src.id
 	mappings, err := LoadGroupMappings(ctx, pool, sourceID)
 	if err != nil {
 		return err
@@ -614,17 +611,21 @@ func syncGroups(ctx context.Context, pool *pgxpool.Pool, sourceID, orgID string,
 	if len(mappings) == 0 {
 		return nil
 	}
-	if !fetchesGroups {
+	if !src.fetchGroups {
 		r.GroupsSkipped = true
 		return nil
 	}
-	byRemote, err := LoadLocal(ctx, pool, sourceID, orgID)
-	if err != nil {
-		return err
+	if write {
+		byRemote, err = LoadLocal(ctx, pool, sourceID, orgID)
+		if err != nil {
+			return err
+		}
 	}
 	localOf := make(map[string]string, len(byRemote))
 	for _, l := range byRemote {
-		localOf[l.RemoteID] = l.UserID
+		if l.RemoteID != "" {
+			localOf[l.RemoteID] = l.UserID
+		}
 	}
 	remoteGroups := map[string][]string{}
 	for _, u := range remote {
@@ -636,10 +637,13 @@ func syncGroups(ctx context.Context, pool *pgxpool.Pool, sourceID, orgID string,
 	if err != nil {
 		return err
 	}
-	gp := BuildGroupPlan(mappings, remoteGroups, current, maxPct)
+	gp := BuildGroupPlan(mappings, remoteGroups, current, src.maxPct)
 	r.Groups = gp.Describe()
 	if !gp.Safe() {
-		return fmt.Errorf("group sync refused")
+		return fmt.Errorf("%w: %s", ErrSyncRefused, gp.Refused)
+	}
+	if !write {
+		return nil
 	}
 	return ApplyGroupPlan(ctx, pool, sourceID, orgID, gp)
 }

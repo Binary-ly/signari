@@ -276,3 +276,70 @@ func BenchmarkASyncOfAHundredThousand(b *testing.B) {
 		run("updating 100,000")
 	}
 }
+
+// A group sync holds the same transaction as the account import. A move
+// between groups should cost one insert and one delete at either size.
+func TestDirectoryMembershipChangesUseBoundedStatements(t *testing.T) {
+	dsn := os.Getenv("SIGNARI_TEST_DSN")
+	if dsn == "" {
+		t.Skip("SIGNARI_TEST_DSN not set")
+	}
+	pool, spent := countedPool(t, dsn)
+	ctx := t.Context()
+	exercise := func(size int) int64 {
+		t.Helper()
+		org, src := fixture(t, pool)
+		seedLinked(t, pool, org, src, size)
+		local, err := LoadLocal(ctx, pool, src, org)
+		if err != nil || len(local) != size {
+			t.Fatalf("linked people: %d, %v", len(local), err)
+		}
+		group := func(name string) string {
+			var id string
+			if err := pool.QueryRow(ctx, "INSERT INTO core.groups(org_id,name,display_name) VALUES ($1::uuid,$2,$2) RETURNING id::text", org, name).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		old, next, manual := group("old"), group("next"), group("manual")
+		// Alternate directions so losing the pairing of the two arrays
+		// would also delete a membership that should be retained.
+		desired, current := map[string][]string{}, map[string][]string{}
+		var users, from, to []string
+		for i, u := range local {
+			have, want, name := old, next, "new"
+			if i%2 != 0 {
+				have, want, name = next, old, "old"
+			}
+			desired[u.UserID] = []string{name}
+			current[u.UserID] = []string{have}
+			users = append(users, u.UserID)
+			from = append(from, have)
+			to = append(to, want)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO core.group_members(org_id,group_id,user_id)
+			SELECT $1::uuid, m.gid, m.uid FROM unnest($2::uuid[], $3::uuid[]) AS m(uid,gid)
+			UNION ALL SELECT $1::uuid, $4::uuid, unnest($2::uuid[])`, org, users, from, manual); err != nil {
+			t.Fatal(err)
+		}
+		plan := BuildGroupPlan([]GroupMapping{{RemoteGroup: "old", GroupID: old}, {RemoteGroup: "new", GroupID: next}}, desired, current, 100)
+		before := spent.n.Load()
+		if err := ApplyGroupPlan(ctx, pool, src, org, plan); err != nil {
+			t.Fatal(err)
+		}
+		cost := spent.n.Load() - before
+		var total, correct int
+		err = pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE gm.group_id = m.gid OR gm.group_id = $4::uuid)
+			FROM core.group_members gm JOIN unnest($2::uuid[], $3::uuid[]) AS m(uid,gid) ON m.uid=gm.user_id
+			WHERE gm.org_id=$1::uuid`, org, users, to, manual).Scan(&total, &correct)
+		if err != nil || total != 2*size || correct != total {
+			t.Fatalf("correct and manual memberships %d of %d, want %d: %v", correct, total, 2*size, err)
+		}
+		return cost
+	}
+	one, many := exercise(1), exercise(1000)
+	t.Logf("Statements to move 1 / 1000 people: %d / %d", one, many)
+	if one == 0 || many != one {
+		t.Errorf("statement count grew from %d to %d", one, many)
+	}
+}

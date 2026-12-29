@@ -308,3 +308,29 @@ func TestBindDNWithoutPasswordIsRefused(t *testing.T) {
 		t.Fatalf("bound as %q; it should not have reached the wire", f.boundAs)
 	}
 }
+
+func TestDirectoryAttributeNamesIgnoreCase(t *testing.T) {
+	for _, tc := range []struct {
+		flavour  LDAPFlavour
+		attrs    map[string][]string
+		id       string
+		disabled bool
+	}{
+		{FlavourOpenLDAP, map[string][]string{"ENTRYuuid": {"one"}, "UID": {"first"}}, "one", false},
+		{FlavourFreeIPA, map[string][]string{"IPAUNIQUEID": {"two"}, "UID": {"first"}, "NSACCOUNTLOCK": {"TRUE"}}, "two", true},
+		{FlavourAD, map[string][]string{"OBJECTguid": {"1234567890123456"}, "samaccountname": {"first"}, "useraccountcontrol": {"514"}}, "31323334353637383930313233343536", true},
+	} {
+		t.Run(string(tc.flavour), func(t *testing.T) {
+			tc.attrs["memberOf"] = []string{"cn=accounts", "cn=staff"}
+			s := sourceWith(&fakeLDAP{entries: []*ldap.Entry{entry("uid=first,dc=example", tc.attrs)}}, tc.flavour)
+			s.GroupAttribute = "MEMBEROF"
+			got, err := s.Fetch(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0].ID != tc.id || got[0].Email != "first" || got[0].Suspended != tc.disabled || strings.Join(got[0].Groups, ";") != "cn=accounts;cn=staff" {
+				t.Errorf("wrong account or membership after attribute casing changed: %+v", got)
+			}
+		})
+	}
+}

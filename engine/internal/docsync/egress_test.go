@@ -35,8 +35,6 @@ var clientsOutsideSafedial = map[string]string{
 	// now use safedial.
 	"engine/internal/provision/entra.go": "graph.microsoft.com and login.microsoftonline.com " +
 		"are constants, the tenant only a path segment",
-	"engine/internal/directory/entra.go": "graph.microsoft.com and login.microsoftonline.com " +
-		"are constants, the tenant only a path segment",
 	"engine/internal/outbox/tls.go": "safedial's transport; under SIGNARI_ALLOW_PRIVATE_DELIVERY " +
 		"safedial's private-allowing one, which still refuses the metadata address",
 	"engine/internal/outpost/outpost.go": "the outpost agent calling its own engine, run by the " +

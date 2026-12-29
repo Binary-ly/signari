@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- **Cloud directory sync.** Signari now requests nested group IDs from
+  Microsoft Graph with the required query settings. It asks Google for
+  only the fields it uses. A failed or incomplete page stops the sync
+  before any accounts or groups change. Review the [permissions and
+  page limits](docs/directory-sync.md#a-failed-page-is-an-error) before upgrading.
 - **Network sign-in.** Signari now stops at startup if it cannot recognise
   the [certificate field](docs/eap-tls.md#which-field-is-the-identity) you choose
   for EAP-TLS. Leaving it unset still selects the common name. The `upn`

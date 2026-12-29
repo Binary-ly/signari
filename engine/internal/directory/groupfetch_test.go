@@ -70,7 +70,7 @@ func TestEntraReportsEveryGroupAPersonIsInWhenAsked(t *testing.T) {
 		t.Errorf("groups reported: %v and %v; want both pages for u1 and an empty list for u2", got[0].Groups, got[1].Groups)
 	}
 	src.Filter = "denied"
-	if _, err := src.Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "GroupMember.Read.All") {
+	if _, err := src.Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "User.Read.All") {
 		t.Errorf("a refused group read gave %v; want an error naming the permission, never a short list", err)
 	}
 }
@@ -82,7 +82,7 @@ func TestGoogleReportsEveryGroupAPersonIsInWhenAsked(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "fake-token", "expires_in": 3600})
 		case r.URL.Path == "/admin/directory/v1/users":
 			_ = json.NewEncoder(w).Encode(map[string]any{"users": []map[string]any{
-				{"id": "1", "primaryEmail": "a@example.test"}, {"id": "2", "primaryEmail": "b@example.test"},
+				user("1", "a@example.test", false, false), user("2", "b@example.test", false, false),
 			}})
 		case r.URL.Path == "/admin/directory/v1/groups":
 			if r.URL.Query().Get("userKey") == "1" && r.URL.Query().Get("pageToken") == "" {
@@ -94,7 +94,7 @@ func TestGoogleReportsEveryGroupAPersonIsInWhenAsked(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"groups": []map[string]any{{"email": "all@example.test"}}})
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{})
+			_ = json.NewEncoder(w).Encode(map[string]any{"kind": "directory#groups"})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}

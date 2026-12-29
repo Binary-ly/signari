@@ -24,6 +24,18 @@ records disappear](#guard-against-mass-deactivation).
 
 ## Add a source and sync it
 
+Keep credential files out of source control. Give Signari read access only.
+
+- **Google Workspace.** Set up [domain-wide delegation](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority)
+  for the service account. Grant the scope
+  `https://www.googleapis.com/auth/admin.directory.user.readonly`.
+  Save the service account key as `service-account.json`.
+- **Microsoft Entra ID.** Register an application and get
+  [administrator consent](https://learn.microsoft.com/en-us/graph/auth-v2-service)
+  for the Microsoft Graph application permission `User.Read.All`.
+  In `entra.json`, use the fields `tenant_id`, `client_id` and `client_secret`.
+  Enter the secret value in the last field. The secret ID will not work.
+
 Choose one source. For Google Workspace, name the Google administrator the
 service account acts as with `-impersonate`:
 
@@ -40,7 +52,8 @@ signari dir add -org '<uuid>' -kind entra -slug tenant -file entra.json
 
 For Active Directory or FreeIPA, follow [LDAP as a source](ldap-source.md).
 
-Use the source name you chose above in both commands. For example, preview
+Use the name you chose in every command below. For example, replace
+`workspace` with `tenant` for the Entra example. Preview
 what would change for `workspace` without saving anything:
 
 ```sh
@@ -141,22 +154,17 @@ to see the error and the time of the last successful sync.
 
 ## A failed page is an error
 
-The Google and Entra adapters both treat a failure part-way through pagination
-as an **error**, never as a shorter list. The reconciler cannot tell "these are
-all the people" from "these are the ones read before something broke". So the
-fetch must not return a partial list.
+Google and Entra return large lists in pages. If a page fails, Signari
+keeps the previous accounts and memberships. This also happens when a
+page repeats, a person appears twice or a required account field is missing.
+Check `signari dir list` for the error. Run another preview before applying
+the changes.
 
-- **Google** paginates with `nextPageToken`. A service account also needs
-  domain-wide delegation and an administrator to impersonate. That is checked up
-  front, because Google's 403 does not say what is missing.
-- **Entra** paginates with an absolute `@odata.nextLink` carrying an opaque skip
-  token, followed *as given*. Rebuilding the query from parts loses the token,
-  and reads page one again in a loop.
-
-Both cap pagination at 500 pages rather than looping without bound.
-
-Google's scope is `admin.directory.user.readonly`. A sync only reads the
-directory, so it is not given write access to Workspace.
+Signari reads up to 500 pages of people and 100 pages of groups per person.
+Each response can contain up to 16 MiB. A request that exceeds a limit
+stops the sync. Signari uses Google's `nextPageToken` or the complete
+Microsoft Graph `@odata.nextLink` for the next page. It refuses redirects
+and links to a different service.
 
 ## On a schedule
 
@@ -216,12 +224,18 @@ distinguished name (DN), its full name in the directory:
 | Source | What a group is called | Nesting | Needs |
 |---|---|---|---|
 | LDAP | its DN, from `memberOf` or `-group-attribute` | Active Directory: resolved for each mapped group with the in-chain matching rule; elsewhere, direct only | read access to the attribute |
-| Entra | its object id | transitive (`transitiveMemberOf`) | `GroupMember.Read.All` |
+| Entra | its object ID | direct and nested groups (`transitiveMemberOf`) | `User.Read.All` for group IDs |
 | Google | its address | direct only | `admin.directory.group.readonly` delegated |
 
-The names are chosen so that a mapping cannot be claimed from upstream. A display
-name is not unique, and anybody able to create a group could give one the name
-of a mapped group. An ID, an address or a DN cannot be reused that way.
+For Google, also delegate
+`https://www.googleapis.com/auth/admin.directory.group.readonly`.
+Review the mapping if a group changes address or someone reuses its address.
+
+For Entra, use the group ID even if the display name looks unique.
+[Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/user-list-transitivememberof?view=graph-rest-1.0)
+uses an index for this group query. Recent changes may take time to appear.
+If you use hidden memberships, check the `Member.Read.Hidden` permission.
+Confirm the expected memberships in a preview before you apply changes.
 
 A source that does not fetch groups changes no membership. That is different
 from a source saying somebody is in no groups. Removals are bounded by the same
@@ -241,7 +255,7 @@ The **LDAP** source works with OpenLDAP, over Transport Layer Security
 a rename across organisational units and a server-side size limit. See
 [LDAP as a source](ldap-source.md).
 
-The Google and Entra adapters follow the documented response shapes. Pagination,
-error handling, credential exchange and the reconciler work against those shapes.
-**Whether real Google and real Microsoft match them is not yet known.** Run a dry
-run first, and read it.
+The [Google and Entra tests](../engine/internal/directory/cloud_test.go)
+use simulated services and a real PostgreSQL database. They check a failed
+membership page and a successful retry. We still need to verify these
+steps against live directories.

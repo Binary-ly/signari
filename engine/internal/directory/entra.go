@@ -7,9 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
-
-	"signari.dev/engine/internal/tracing"
 )
 
 // Microsoft Entra ID, through Microsoft Graph.
@@ -46,7 +43,7 @@ type EntraSource struct {
 	Filter string
 	// Groups asks Graph for each person's groups, reported by object
 	// id: a display name is not unique, and anybody who can create a group
-	// could name one after a mapped group. Needs GroupMember.Read.All.
+	// could name one after a mapped group. User.Read.All suffices for the ID.
 	Groups bool
 
 	Client   *http.Client
@@ -65,14 +62,32 @@ func (e *EntraSource) tokenURL() string {
 	if e.TokenURL != "" {
 		return e.TokenURL
 	}
-	return "https://login.microsoftonline.com/" + e.Creds.TenantID + "/oauth2/v2.0/token"
+	return "https://login.microsoftonline.com/" + url.PathEscape(e.Creds.TenantID) + "/oauth2/v2.0/token"
 }
 
-func (e *EntraSource) client() *http.Client {
-	if e.Client != nil {
-		return e.Client
+// The continuation URL is opaque, but its origin is not. Check it before
+// attaching the token and preserve the query exactly as Graph supplied it.
+func (e *EntraSource) page(ctx context.Context, next, token string, groups bool, dest any) error {
+	base, err := url.Parse(e.baseURL())
+	if err != nil {
+		return fmt.Errorf("invalid Microsoft Graph base URL")
 	}
-	return &http.Client{Timeout: 30 * time.Second, Transport: &tracing.Transport{Base: http.DefaultTransport}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, next, nil)
+	if err != nil || !strings.EqualFold(req.URL.Scheme, base.Scheme) || !strings.EqualFold(req.URL.Host, base.Host) ||
+		req.URL.User != nil || req.URL.Fragment != "" {
+		return fmt.Errorf("invalid Microsoft Graph continuation URL")
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	if groups {
+		// The cast to microsoft.graph.group is an advanced query. The header
+		// must be sent again on every page, even when $count is no longer in
+		// the supplied URL.
+		req.Header.Set("ConsistencyLevel", "eventual")
+		return readCloud(cloudClient(e.Client), req, dest, "reading Microsoft Graph group memberships",
+			"check User.Read.All application consent and any hidden membership permissions")
+	}
+	return readCloud(cloudClient(e.Client), req, dest, "reading Microsoft Graph users",
+		"check the User.Read.All application permission and admin consent")
 }
 
 // Fetch returns every user in the tenant.
@@ -96,55 +111,32 @@ func (e *EntraSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 	next := e.baseURL() + "/v1.0/users?" + q.Encode()
 
 	var out []RemoteUser
-	for page := 0; next != ""; page++ {
-		if page > 500 {
-			return nil, fmt.Errorf("the user list did not terminate after %d pages; "+
-				"refusing to continue rather than growing without bound", page)
+	pages := pageHistory{}
+	for next != "" {
+		if err := pages.visit(next, 500); err != nil {
+			return nil, err
 		}
-
-		req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, next, nil)
-		if rerr != nil {
-			return nil, rerr
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-
-		resp, derr := e.client().Do(req)
-		if derr != nil {
-			return nil, fmt.Errorf("reading the Entra directory: %w", derr)
-		}
-
 		var body struct {
 			Value []struct {
 				ID                string `json:"id"`
 				UserPrincipalName string `json:"userPrincipalName"`
 				Mail              string `json:"mail"`
 				DisplayName       string `json:"displayName"`
-				AccountEnabled    bool   `json:"accountEnabled"`
+				AccountEnabled    *bool  `json:"accountEnabled"`
 			} `json:"value"`
 			NextLink string `json:"@odata.nextLink"`
-			Error    struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
 		}
-		decErr := json.NewDecoder(resp.Body).Decode(&body)
-		status := resp.StatusCode
-		_ = resp.Body.Close()
-
-		if status != http.StatusOK {
-			msg := body.Error.Message
-			if status == http.StatusForbidden {
-				msg += " -- this usually means the app registration lacks the " +
-					"User.Read.All application permission, or admin consent was " +
-					"never granted for it"
-			}
-			return nil, fmt.Errorf("the Microsoft Graph API answered %d: %s", status, msg)
+		if err := e.page(ctx, next, token, false, &body); err != nil {
+			return nil, err
 		}
-		if decErr != nil {
-			return nil, fmt.Errorf("the Microsoft Graph answer did not parse: %w", decErr)
+		if body.Value == nil {
+			return nil, fmt.Errorf("missing user list in the Microsoft Graph response")
 		}
 
 		for _, u := range body.Value {
+			if u.AccountEnabled == nil {
+				return nil, fmt.Errorf("missing accountEnabled in Microsoft Graph, check the app's read permissions")
+			}
 			// mail is the routable address and is often empty; the principal name
 			// always exists. Preferring mail and falling back is what matches how
 			// people actually sign in.
@@ -156,7 +148,7 @@ func (e *EntraSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 				ID:        u.ID,
 				Email:     email,
 				Name:      u.DisplayName,
-				Suspended: !u.AccountEnabled,
+				Suspended: !*u.AccountEnabled,
 			})
 		}
 
@@ -164,6 +156,9 @@ func (e *EntraSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 		// skip tokens; rebuilding the query from parts silently loses them and
 		// re-reads page one forever.
 		next = body.NextLink
+	}
+	if err := validatePeople(out); err != nil {
+		return nil, err
 	}
 	if e.Groups {
 		for i := range out {
@@ -183,49 +178,43 @@ func (e *EntraSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 func (e *EntraSource) groupIDs(ctx context.Context, token, userID string) ([]string, error) {
 	q := url.Values{}
 	q.Set("$select", "id")
+	q.Set("$count", "true")
 	q.Set("$top", "999")
 	next := e.baseURL() + "/v1.0/users/" + url.PathEscape(userID) +
 		"/transitiveMemberOf/microsoft.graph.group?" + q.Encode()
 	ids := []string{}
-	for page := 0; next != ""; page++ {
-		if page > 100 {
-			return nil, fmt.Errorf("the groups of %s did not terminate after %d pages", userID, page)
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, next, nil)
-		if err != nil {
+	var expected *int
+	pages := pageHistory{}
+	for next != "" {
+		if err := pages.visit(next, 100); err != nil {
 			return nil, err
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		resp, err := e.client().Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("reading the groups of %s: %w", userID, err)
-		}
 		var body struct {
+			Count *int `json:"@odata.count"`
 			Value []struct {
 				ID string `json:"id"`
 			} `json:"value"`
 			NextLink string `json:"@odata.nextLink"`
-			Error    struct {
-				Message string `json:"message"`
-			} `json:"error"`
 		}
-		decErr := json.NewDecoder(resp.Body).Decode(&body)
-		status := resp.StatusCode
-		_ = resp.Body.Close()
-		if status != http.StatusOK {
-			msg := body.Error.Message
-			if status == http.StatusForbidden {
-				msg += " -- group sync needs the GroupMember.Read.All application permission"
-			}
-			return nil, fmt.Errorf("the Microsoft Graph API answered %d for the groups of %s: %s", status, userID, msg)
+		if err := e.page(ctx, next, token, true, &body); err != nil {
+			return nil, err
 		}
-		if decErr != nil {
-			return nil, fmt.Errorf("the Microsoft Graph group answer did not parse: %w", decErr)
+		if body.Value == nil {
+			return nil, fmt.Errorf("missing group list in the Microsoft Graph response")
+		}
+		if len(pages) == 1 {
+			expected = body.Count
 		}
 		for _, g := range body.Value {
+			if strings.TrimSpace(g.ID) == "" {
+				return nil, fmt.Errorf("missing group ID in the Microsoft Graph response")
+			}
 			ids = append(ids, g.ID)
 		}
 		next = body.NextLink
+	}
+	if expected != nil && *expected != len(ids) {
+		return nil, fmt.Errorf("inconsistent Microsoft Graph group count, retry the sync")
 	}
 	return ids, nil
 }
@@ -246,23 +235,14 @@ func (e *EntraSource) accessToken(ctx context.Context) (string, error) {
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	resp, err := e.client().Do(req)
-	if err != nil {
-		return "", fmt.Errorf("getting an Entra access token: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
 	var body struct {
-		AccessToken      string `json:"access_token"`
-		Error            string `json:"error"`
-		ErrorDescription string `json:"error_description"`
+		AccessToken string `json:"access_token"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return "", fmt.Errorf("the token response did not parse: %w", err)
+	if err := readCloud(cloudClient(e.Client), req, &body, "getting a Microsoft Entra access token", ""); err != nil {
+		return "", err
 	}
 	if body.AccessToken == "" {
-		return "", fmt.Errorf("the Microsoft Entra token endpoint refused the credential: %s %s",
-			body.Error, body.ErrorDescription)
+		return "", fmt.Errorf("missing Microsoft Entra access token")
 	}
 	return body.AccessToken, nil
 }

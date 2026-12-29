@@ -400,6 +400,10 @@ type SyncReport struct {
 	GroupsSkipped bool
 }
 
+type directoryReader interface {
+	Fetch(context.Context) ([]RemoteUser, error)
+}
+
 // Sync runs one reconciliation of the organisation's enabled source of that
 // slug: fetch who is upstream, plan the changes here, and apply them unless
 // it is a dry run, then the group memberships. A plan past the removal
@@ -414,16 +418,12 @@ func Sync(ctx context.Context, pool *pgxpool.Pool, root *keys.RootKey, orgID, sl
 	}
 	r.DryRunConfigured = src.dryRun
 
-	var remote []RemoteUser
+	var reader directoryReader
 	switch src.kind {
 	case "google", "entra":
-		var fetcher interface {
-			Fetch(context.Context) ([]RemoteUser, error)
-		}
-		if fetcher, err = src.apiSource(); err != nil {
+		if reader, err = src.apiSource(); err != nil {
 			return r, err
 		}
-		remote, err = fetcher.Fetch(ctx)
 	case "ldap":
 		var ldapSrc *LDAPSource
 		if ldapSrc, err = src.ldapSource(); err != nil {
@@ -439,13 +439,23 @@ func Sync(ctx context.Context, pool *pgxpool.Pool, root *keys.RootKey, orgID, sl
 				ldapSrc.NestedGroups = append(ldapSrc.NestedGroups, m.RemoteGroup)
 			}
 		}
-		remote, err = ldapSrc.Fetch(ctx)
+		reader = ldapSrc
+	default:
+		return r, ErrSourceUnknown
 	}
+	err = syncFrom(ctx, pool, root, src, orgID, reader, apply, &r)
+	return r, err
+}
+
+// A failed read must not turn into an empty directory or a partial plan.
+func syncFrom(ctx context.Context, pool *pgxpool.Pool, root *keys.RootKey, src *loadedSource,
+	orgID string, reader directoryReader, apply bool, r *SyncReport) error {
+	remote, err := reader.Fetch(ctx)
 	if err != nil {
 		RecordFailure(ctx, pool, src.id, err)
-		return r, err
+		return err
 	}
-	return r, reconcile(ctx, pool, root, src, orgID, remote, apply, &r)
+	return reconcile(ctx, pool, root, src, orgID, remote, apply, r)
 }
 
 // reconcile is a sync once the directory has answered. A refusal goes on the source
@@ -531,9 +541,7 @@ func loadSource(ctx context.Context, pool *pgxpool.Pool, root *keys.RootKey, org
 	return s, nil
 }
 
-func (s *loadedSource) apiSource() (interface {
-	Fetch(context.Context) ([]RemoteUser, error)
-}, error) {
+func (s *loadedSource) apiSource() (directoryReader, error) {
 	if s.kind == "google" {
 		creds, err := ParseGoogleCredentials(s.raw)
 		if err != nil {

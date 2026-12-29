@@ -138,11 +138,12 @@ where it stopped:
 | `connect` | No server could be reached, or TLS failed |
 | `bind` | The directory answered and refused the credentials |
 | `search` | The bind worked and the search failed or found nobody, so the base DN or the filter is wrong |
-| `identity` | An entry has no value for what this flavour tracks people by, so the flavour is wrong for this server |
+| `identity` | Check the directory flavour and the reader's access to identifiers and account status. |
 
-It reads five entries. A server that stops there on a size limit has still
-answered, so that counts as success. `dir sync` is what proves the whole
-directory reads, and its paged search treats a short list as a failure.
+The test checks up to five people, even if the server sends more.
+Run `dir sync` without `-apply` to preview the full directory. If the
+server reports a size limit during a sync, Signari stops without saving
+a partial list.
 
 ## Reading more than a flavour names
 
@@ -209,13 +210,23 @@ An entry without its flavour's identifier is **refused**, never imported under
 the DN. Importing under the DN would lock out everyone in an OU tree on the day
 it is reorganised.
 
-Choosing the wrong flavour is reported as a configuration error:
+## Check an Active Directory source
 
-```
-every one of the 143 entries found lacks "objectGUID". This is usually the wrong
-flavour: Active Directory uses objectGUID, OpenLDAP and FreeIPA use entryUUID or
-ipaUniqueID
-```
+Choose `-ldap-flavour ad` and set the base DN to include the places
+where people may move. The default filter excludes computers. Signari
+uses the [16-byte identifier](https://learn.microsoft.com/en-us/windows/desktop/ad/naming-properties)
+to follow a person across a move or a rename.
+
+Make sure the directory reader can read both `objectGUID` and
+[`userAccountControl`](https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/useraccountcontrol-manipulate-account-properties)
+for everyone in scope. If either value is missing or invalid, Signari
+stops the sync. Fix the reader's permissions and preview again before
+you enable writes.
+
+For [mapped groups](directory-sync.md#groups), Signari also checks
+membership through nested groups. If a membership refers to a person
+missing from the initial search, or two entries have the same identifier,
+retry the preview after directory changes have settled.
 
 ## An example with OpenLDAP
 

@@ -112,7 +112,7 @@ func TestAConnectionTestSaysWhereItStopped(t *testing.T) {
 	if !r.OK || r.Server != "ldaps://b.test" || r.Found != testEntries {
 		t.Errorf("a full directory: %+v", r)
 	}
-	if f.searched == nil || f.searched.SizeLimit != testEntries {
+	if f.searched == nil || f.searched.SizeLimit != testEntries || !f.searched.EnforceSizeLimit {
 		t.Errorf("searched %+v", f.searched)
 	}
 	if f.pageSize != 0 {

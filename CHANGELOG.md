@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **Active Directory.** Signari stops a sync when account flags or
+  identifiers are unreadable, an identifier repeats or a nested group
+  search returns a person outside the initial result. Check
+  [directory reader permissions](docs/ldap-source.md#check-an-active-directory-source)
+  before upgrading. LDAP connection tests now process at most five
+  entries even when the server returns more.
+
 - **Directory sync.** A returning user with a changed email now gets the
   new address and access in one transaction. A changed address loses its
   old verification. If the directory cannot change an administrator's

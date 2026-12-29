@@ -149,10 +149,10 @@ Each skip is recorded as `directory.privileged_skipped`, and the rest of the run
 carries on. Deactivation is never skipped, because a departed administrator must
 stop getting in.
 
-Somebody a paged fetch returns twice is one person, and the later entry is the
-one kept. Two different entries with one address are two people claiming one
-account. A source links a person once, so the run stops, names the address and
-changes nothing. Fix it upstream and sync again.
+With Active Directory, Entra or Google, a repeated identifier stops
+the sync. Check the results of a fresh preview. If two new people
+share one email address, Signari refuses the import. Correct the
+address upstream and sync again.
 
 Signari fetches the directory before it starts writing. It then saves
 accounts, mapped attributes and group memberships in one transaction.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -216,9 +217,19 @@ func (s *LDAPSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 	}
 
 	out := make([]RemoteUser, 0, len(res.Entries))
+	// Conflicting snapshots cannot safely determine status or groups.
+	var adIndex map[string]int
+	if s.Flavour == FlavourAD {
+		adIndex = make(map[string]int, len(res.Entries))
+	}
 	var missingID int
 	for _, e := range res.Entries {
 		id := s.immutableID(e, idAttr)
+		if adIndex != nil {
+			if err := recordADAccount(adIndex, id, len(out)); err != nil {
+				return nil, err
+			}
+		}
 		if id == "" {
 			// Cannot be tracked across a rename or a move. Counted and reported
 			// rather than falling back to the DN, which is the mistake that
@@ -254,11 +265,15 @@ func (s *LDAPSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 			}
 		}
 
+		suspended, err := s.disabled(e, disabledAttr)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, RemoteUser{
 			ID:         id,
 			Email:      email,
 			Name:       e.GetEqualFoldAttributeValue(nameAttr),
-			Suspended:  s.disabled(e, disabledAttr),
+			Suspended:  suspended,
 			Groups:     groups,
 			Attributes: values,
 		})
@@ -275,7 +290,7 @@ func (s *LDAPSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 			missingID, missingID+len(out), idAttr)
 	}
 	if s.Flavour == FlavourAD && s.GroupAttribute != "" {
-		if err := s.addNestedMembers(conn, filter, idAttr, pageSize, out); err != nil {
+		if err := s.addNestedMembers(conn, filter, idAttr, pageSize, out, adIndex); err != nil {
 			return nil, err
 		}
 	}
@@ -324,11 +339,7 @@ func (s *LDAPSource) bind(conn ldapConn) error {
 // any depth. A failed search is an error, never a partial answer: a missing
 // page would read as people leaving the group.
 func (s *LDAPSource) addNestedMembers(conn ldapConn, userFilter, idAttr string, pageSize uint32,
-	users []RemoteUser) error {
-	index := make(map[string]int, len(users))
-	for i, u := range users {
-		index[u.ID] = i
-	}
+	users []RemoteUser, index map[string]int) error {
 	for _, group := range s.NestedGroups {
 		filter := "(&" + userFilter + "(memberOf:1.2.840.113556.1.4.1941:=" + ldap.EscapeFilter(group) + "))"
 		res, err := conn.SearchWithPaging(ldap.NewSearchRequest(
@@ -338,13 +349,33 @@ func (s *LDAPSource) addNestedMembers(conn ldapConn, userFilter, idAttr string, 
 			return fmt.Errorf("resolving the members of %q through nested groups: %w", group, err)
 		}
 		for _, e := range res.Entries {
-			i, ok := index[s.immutableID(e, idAttr)]
-			if !ok || slices.Contains(users[i].Groups, group) {
+			id := s.immutableID(e, idAttr)
+			if id == "" {
+				return errADIdentifier
+			}
+			i, ok := index[id]
+			if !ok {
+				return errors.New("Active Directory returned a group member outside the initial search, retry the sync")
+			}
+			if slices.Contains(users[i].Groups, group) {
 				continue
 			}
 			users[i].Groups = append(users[i].Groups, group)
 		}
 	}
+	return nil
+}
+
+var errADIdentifier = errors.New("Active Directory needs one readable 16-byte objectGUID per person, check the flavour and reader permissions")
+
+func recordADAccount(index map[string]int, id string, position int) error {
+	if id == "" {
+		return errADIdentifier
+	}
+	if _, seen := index[id]; seen {
+		return errors.New("Active Directory returned a repeated objectGUID, retry the read")
+	}
+	index[id] = position
 	return nil
 }
 
@@ -354,36 +385,35 @@ func (s *LDAPSource) immutableID(e *ldap.Entry, attr string) string {
 		// objectGUID is binary. Hex here rather than the Microsoft display form:
 		// the value only has to be stable and comparable, and the display form
 		// reorders bytes in a way that is easy to get subtly wrong.
-		raw := e.GetEqualFoldRawAttributeValue(attr)
-		if len(raw) == 0 {
+		raw := e.GetEqualFoldRawAttributeValues(attr)
+		if len(raw) != 1 || len(raw[0]) != 16 {
 			return ""
 		}
-		return hex.EncodeToString(raw)
+		return hex.EncodeToString(raw[0])
 	}
 	return e.GetEqualFoldAttributeValue(attr)
 }
 
 // disabled reads whether the directory considers this account switched off.
-func (s *LDAPSource) disabled(e *ldap.Entry, attr string) bool {
-	if attr == "" {
-		return false
-	}
-	v := e.GetEqualFoldAttributeValue(attr)
+func (s *LDAPSource) disabled(e *ldap.Entry, attr string) (bool, error) {
 	switch s.Flavour {
 	case FlavourAD:
-		// userAccountControl is a bit field; 0x2 is ACCOUNTDISABLE. Parsed as an
-		// integer rather than string-matched, because the other bits vary and a
-		// substring test would be wrong for most accounts.
-		var n int64
-		if _, err := fmt.Sscanf(v, "%d", &n); err != nil {
-			return false
+		// Missing status must never look like an enabled account. Parse
+		// the whole decimal field, including when the other bits vary.
+		values := e.GetEqualFoldAttributeValues(attr)
+		if len(values) != 1 {
+			return false, errors.New("Active Directory needs one readable userAccountControl per person, check the reader permissions")
 		}
-		return n&0x2 != 0
+		n, err := strconv.ParseUint(values[0], 10, 32)
+		if err != nil {
+			return false, errors.New("Active Directory returned an invalid userAccountControl value")
+		}
+		return n&0x2 != 0, nil // ACCOUNTDISABLE
 	case FlavourFreeIPA:
 		// nsAccountLock is the string "TRUE" when locked.
-		return strings.EqualFold(strings.TrimSpace(v), "true")
+		return strings.EqualFold(strings.TrimSpace(e.GetEqualFoldAttributeValue(attr)), "true"), nil
 	}
-	return false
+	return false, nil
 }
 
 // connect reaches the first server that answers, of those URL lists separated by
@@ -488,15 +518,22 @@ func (s *LDAPSource) Test(ctx context.Context) TestResult {
 		r.Server = server
 		return r
 	}
-	_, mailAttr, _, idAttr, _ := s.attributes()
+	_, mailAttr, _, idAttr, disabledAttr := s.attributes()
+	attrs := []string{idAttr, mailAttr}
+	if disabledAttr != "" {
+		attrs = append(attrs, disabledAttr)
+	}
 	filter := s.Filter
 	if filter == "" {
 		filter = s.defaultFilter()
 	}
-	res, err := conn.Search(ldap.NewSearchRequest(s.BaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases,
-		testEntries, 0, false, filter, []string{idAttr, mailAttr}, nil))
-	// A size limit reached is the limit this asked for.
-	if err != nil && !ldap.IsErrorWithCode(err, ldap.LDAPResultSizeLimitExceeded) {
+	req := ldap.NewSearchRequest(s.BaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases,
+		testEntries, 0, false, filter, attrs, nil)
+	// Some servers return more than the requested sample. Stop parsing
+	// locally too. Only this probe may use a size-limited result.
+	req.EnforceSizeLimit = true
+	res, err := conn.Search(req)
+	if err != nil && !ldap.IsErrorWithCode(err, ldap.LDAPResultSizeLimitExceeded) && !errors.Is(err, ldap.ErrSizeLimitExceeded) {
 		r := failedAt("search", fmt.Errorf("searching %q: %w", s.BaseDN, err))
 		r.Server = server
 		return r
@@ -505,11 +542,20 @@ func (s *LDAPSource) Test(ctx context.Context) TestResult {
 		return TestResult{Step: "search", Server: server, Detail: fmt.Sprintf("nothing under %q matches %s: a sync "+
 			"would find nobody, and read that as everybody having left", s.BaseDN, filter)}
 	}
-	for _, e := range res.Entries {
-		if s.immutableID(e, idAttr) == "" {
+	seen := make(map[string]int, testEntries)
+	for i, e := range res.Entries {
+		id := s.immutableID(e, idAttr)
+		if s.Flavour == FlavourAD {
+			if err := recordADAccount(seen, id, i); err != nil {
+				return TestResult{Step: "identity", Server: server, Found: len(res.Entries), Detail: err.Error()}
+			}
+		} else if id == "" {
 			return TestResult{Step: "identity", Server: server, Found: len(res.Entries), Detail: fmt.Sprintf(
 				"%s lacks %q, which this flavour tracks people by. Active Directory uses objectGUID, OpenLDAP "+
 					"and FreeIPA use entryUUID or ipaUniqueID", e.DN, idAttr)}
+		}
+		if _, err := s.disabled(e, disabledAttr); err != nil {
+			return TestResult{Step: "identity", Server: server, Found: len(res.Entries), Detail: err.Error()}
 		}
 	}
 	return TestResult{OK: true, Server: server, Found: len(res.Entries)}

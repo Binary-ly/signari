@@ -175,3 +175,33 @@ func TestActiveDirectoryResolvesNestedMembershipOfAMappedGroup(t *testing.T) {
 		t.Errorf("the in-chain search %q is not limited to people", last)
 	}
 }
+
+// A member that cannot be matched to the initial read is not evidence
+// that the people we already know have left their groups.
+func TestADRejectsInconsistentMembershipReads(t *testing.T) {
+	const group = "CN=Staff,DC=example,DC=test"
+	const guid = "0123456789abcdef"
+	user := entry("cn=a,dc=example,dc=test", map[string][]string{
+		"objectGUID": {guid}, "mail": {"a@example.test"}, "userAccountControl": {"512"},
+	})
+	for _, tc := range []struct {
+		name   string
+		users  []*ldap.Entry
+		member *ldap.Entry
+	}{
+		{"repeated account", []*ldap.Entry{user, user}, user},
+		{"missing identifier", []*ldap.Entry{user}, entry("cn=a,dc=example,dc=test", nil)},
+		{"unseen member", []*ldap.Entry{user}, entry("cn=b,dc=example,dc=test", map[string][]string{"objectGUID": {"fedcba9876543210"}})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &nestedLDAP{fakeLDAP: fakeLDAP{entries: tc.users}, members: map[string][]*ldap.Entry{group: {tc.member}}}
+			s := sourceWith(&f.fakeLDAP, FlavourAD)
+			s.Dial = func(context.Context, string) (ldapConn, error) { return f, nil }
+			s.GroupAttribute = "memberOf"
+			s.NestedGroups = []string{group}
+			if got, err := s.Fetch(t.Context()); err == nil || got != nil {
+				t.Fatalf("expected the full read to fail, got %d entries, %v", len(got), err)
+			}
+		})
+	}
+}

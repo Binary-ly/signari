@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- **[SAML request signatures](docs/saml.md#signing-requests-from-shibboleth).**
+  Signari's metadata now tells applications which SHA-256 methods to use.
+  Refresh the metadata in Shibboleth. For browserless sign-in with an RSA
+  key, set the signature and digest methods explicitly.
+
 - **[Linux directory accounts](docs/ldap.md#check-imported-numbers).**
   If an imported user number matches a group number in the same
   organisation, Signari withholds the person's POSIX account details.

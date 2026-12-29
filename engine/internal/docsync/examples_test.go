@@ -294,6 +294,24 @@ func TestSSSDExampleMatchesTheLinuxCheck(t *testing.T) {
 	}
 }
 
+// The SP loads this configuration in a disposable VM. Treat the guide as data.
+func TestShibbolethSigningExampleMatchesTheECPCheck(t *testing.T) {
+	root := repoRoot(t)
+	guide := readRaw(t, filepath.Join(root, "docs/saml.md"))
+	drill := readRaw(t, filepath.Join(root, "interop/shibboleth.sh"))
+	_, section, ok := strings.Cut(guide, "### Signing requests from Shibboleth")
+	_, block, opened := strings.Cut(section, "```text\n")
+	example, _, closed := strings.Cut(block, "\n```")
+	if !ok || !opened || !closed || len(strings.Fields(example)) != 3 {
+		t.Fatal("missing Shibboleth signing example")
+	}
+	for _, setting := range strings.Fields(example) {
+		if !strings.Contains(drill, setting) {
+			t.Errorf("Shibboleth check does not use %s", setting)
+		}
+	}
+}
+
 func TestShellExamplePlaceholders(t *testing.T) {
 	if err := checkExample("sample.md", "sh", "signari client create -org <org-id>\n"); err == nil {
 		t.Error("accepted a placeholder parsed as an incomplete redirection")

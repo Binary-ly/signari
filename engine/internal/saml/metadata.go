@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/beevik/etree"
+	dsig "github.com/russellhaering/goxmldsig"
 )
 
 const (
@@ -94,6 +95,18 @@ func Metadata(in MetadataInput) (string, error) {
 	// reports the default -- false, what a newly registered provider gets -- and
 	// `?sp=<entityID>` reports what is actually configured for that one.
 	idp.CreateAttr("WantAuthnRequestsSigned", boolAttr(in.WantAuthnRequestsSigned))
+
+	// SAML Metadata Profile for Algorithm Support. These preferences are
+	// for messages we receive, independent of the key we use for assertions.
+	// Without them Shibboleth SP 3.4.1 can fall back to SHA-1, which we refuse.
+	ext := idp.CreateElement("md:Extensions")
+	ext.CreateAttr("xmlns:alg", "urn:oasis:names:tc:SAML:metadata:algsupport")
+	ext.CreateElement("alg:DigestMethod").CreateAttr("Algorithm", algSHA256)
+	ext.CreateElement("alg:SigningMethod").CreateAttr("Algorithm", sigAlgRSASHA256)
+	ec := ext.CreateElement("alg:SigningMethod")
+	ec.CreateAttr("Algorithm", dsig.ECDSASHA256SignatureMethod)
+	ec.CreateAttr("MinKeySize", "256")
+	ec.CreateAttr("MaxKeySize", "256")
 
 	for _, der := range in.Certificates {
 		kd := idp.CreateElement("md:KeyDescriptor")

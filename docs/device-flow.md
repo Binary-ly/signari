@@ -51,6 +51,13 @@ Both URI forms are returned. The plain one is what a person types. The
 `_complete` variant carries the code, so a person who scans a QR code on the
 screen does not type anything.
 
+Check the application name and the permissions it asks for. Choose **Allow**
+only if you started this sign-in. Otherwise, choose **Refuse**.
+
+If you open the same request in two tabs, only the first decision counts.
+Refusing in the second tab cannot undo an approval. If the page says the
+request is no longer waiting, check whether the device signed in.
+
 ## Device code phishing
 
 An attacker starts the flow on their own device and gets

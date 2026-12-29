@@ -334,6 +334,21 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	// Only report a decision that this request actually recorded. A
+	// refusal in a second tab cannot undo an earlier approval.
+	decided := func(err error) bool {
+		switch {
+		case err == nil:
+			return true
+		case errors.Is(err, store.ErrDeviceCodeUnknown):
+			render("", "That request is no longer waiting. Check the device before starting again.", nil)
+		default:
+			s.log.ErrorContext(ctx, "recording a device decision", "err", err)
+			render("", "We could not confirm your choice. Check the device and try again.", nil)
+		}
+		return false
+	}
+
 	switch r.PostForm.Get("decision") {
 	case "approve":
 		// The access policy, as at the authorization endpoint. The device grant
@@ -349,13 +364,15 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 			})
 			// Refused as a denial, so the waiting device is told access_denied
 			// rather than left polling until the code expires.
-			s.refuseDeviceAuthorization(ctx, d)
-			render("", pd.Message, nil)
+			if decided(store.DenyDeviceAuthorization(ctx, s.db, d.ID)) {
+				render("", pd.Message, nil)
+			}
 			return
 		}
 		if s.clientAccessRefused(ctx, orgID, d.ClientID, userID) {
-			s.refuseDeviceAuthorization(ctx, d)
-			render("", clientAccessRefusal, nil)
+			if decided(store.DenyDeviceAuthorization(ctx, s.db, d.ID)) {
+				render("", clientAccessRefusal, nil)
+			}
 			return
 		}
 		// The client's floor (clientacr.go). Not a denial: the device keeps
@@ -369,34 +386,22 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 			render("", floorRefusal(floor)+" Sign out, sign in again with it, then enter the code again.", nil)
 			return
 		}
-		if err := store.ApproveDeviceAuthorization(ctx, s.db, d.ID, userID, sid); err != nil {
-			render("", "That request is no longer waiting. Start again on the device.", nil)
+		if !decided(store.ApproveDeviceAuthorization(ctx, s.db, d.ID, userID, sid)) {
 			return
 		}
 		s.log.InfoContext(ctx, "device authorization approved", "client_id", d.ClientID,
 			"user_id", userID, "correlation_id", correlationID(ctx))
-		s.releaseCIBAPing(ctx, d.ID)
-		s.releaseCIBAPush(ctx, d)
 		s.renderPage(w, r, "device", map[string]any{"Done": true})
 	case "deny":
-		s.refuseDeviceAuthorization(ctx, d)
-		s.renderPage(w, r, "device", map[string]any{"Denied": true})
+		if decided(store.DenyDeviceAuthorization(ctx, s.db, d.ID)) {
+			s.renderPage(w, r, "device", map[string]any{"Denied": true})
+		}
 	default:
 		// First POST: the code was right, so show what is being authorised and
 		// ask. The confirmation step is the only place a phished user is told
 		// what they are actually approving.
 		render(oauth.FormatUserCode(typed), "", d)
 	}
-}
-
-// refuseDeviceAuthorization denies a waiting request and tells whoever waits.
-// Shared by a person pressing deny and the access policy refusing an approval,
-// so both end the wait the same way.
-func (s *Server) refuseDeviceAuthorization(ctx context.Context, d *store.DeviceAuthorization) {
-	if err := store.DenyDeviceAuthorization(ctx, s.db, d.ID); err != nil {
-		s.log.ErrorContext(ctx, "denying a device authorization", "err", err)
-	}
-	s.announceDenial(ctx, d.ID)
 }
 
 // announceDenial tells a waiting CIBA client that the answer was no.

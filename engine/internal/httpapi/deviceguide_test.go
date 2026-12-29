@@ -101,9 +101,18 @@ func TestDeviceGuideFromStartThroughSingleUse(t *testing.T) {
 		!strings.Contains(html, "openid") || !strings.Contains(html, "profile") {
 		t.Fatal("confirmation should identify the application and requested scopes")
 	}
+	trips := countRoundTripsOf(t, f.srv)
+	checkNoDelivery := func() {
+		t.Helper()
+		sql := trips.String()
+		if strings.Contains(sql, "UPDATE core.outbox") || strings.Contains(sql, "DELETE FROM core.outbox") {
+			t.Fatal("device confirmation touched backchannel deliveries")
+		}
+	}
 	f.formPost(t, cookie, "/device", "/device", url.Values{
 		"user_code": {code}, "decision": {"approve"}, "device_receipt": {proof[1]},
 	})
+	checkNoDelivery()
 	receiptCharges(t, f, 1, 1)
 	// Move only this fixture past the new ten-second wait. Keep the real
 	// interval and prove a premature second poll increased it by five.
@@ -131,9 +140,11 @@ func TestDeviceGuideFromStartThroughSingleUse(t *testing.T) {
 	public, _ := denied["user_code"].(string)
 	private, _ := denied["device_code"].(string)
 	receipt := receiptPage(t, f, cookie, public)
+	trips.reset()
 	f.formPost(t, cookie, "/device", "/device", url.Values{
 		"user_code": {public}, "decision": {"deny"}, "device_receipt": {receipt},
 	})
+	checkNoDelivery()
 	poll(private, "access_denied")
 	receiptCharges(t, f, 2, 2)
 }

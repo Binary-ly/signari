@@ -15,6 +15,9 @@ and its entry says how.
   a code you already entered no longer uses a second code attempt. Older
   themes still work. Device and backchannel sign-ins collect an approval in
   fewer database calls and check that the session belongs to the approver.
+- When two tabs answer the same device request, the second tab can no longer
+  report a refusal after the first approved it. Signari also checks that the
+  code is still valid after waiting for the database.
 - When token issuance takes a second or longer, `expires_in` now reports the
   whole seconds left on the access token. The engine withholds the token if
   less than a second remains or the database fails to commit the exchange.

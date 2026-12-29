@@ -559,11 +559,8 @@ func (s *Server) decideBackchannel(w http.ResponseWriter, r *http.Request,
 			Detail:        map[string]any{"request_id": id},
 		})
 
-		// The result, delivered. This page is the only place a CIBA request is
-		// decided, and it decided and stopped: ping and push -- both advertised
-		// in discovery -- parked a delivery at the request and nothing here ever
-		// released it, so neither mode ever told its client anything. The device
-		// page that did call these cannot see a CIBA request at all.
+		// Only the backchannel flow has parked notifications. Release
+		// them here, after the account page recorded the decision.
 		if d != nil {
 			if approve {
 				d.SID = sid

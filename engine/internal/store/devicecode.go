@@ -81,7 +81,7 @@ func LookupUserCode(ctx context.Context, db *pgxpool.Pool, userHash []byte) (*De
 	err := db.QueryRow(ctx, `
 		SELECT id::text, org_id::text, client_id, scope, resource, status, interval_s, expires_at
 		FROM core.device_authorizations
-		WHERE user_code_hash = $1 AND status = 'pending' AND expires_at > now()`,
+		WHERE user_code_hash = $1 AND flow = 'device' AND status = 'pending' AND expires_at > now()`,
 		userHash).Scan(&d.ID, &d.OrgID, &d.ClientID, &d.Scope, &d.Resource, &d.Status,
 		&d.Interval, &d.ExpiresAt)
 	if err != nil {
@@ -95,27 +95,35 @@ func LookupUserCode(ctx context.Context, db *pgxpool.Pool, userHash []byte) (*De
 
 // ApproveDeviceAuthorization records that a person allowed the device.
 func ApproveDeviceAuthorization(ctx context.Context, db *pgxpool.Pool, id, userID, sid string) error {
-	tag, err := db.Exec(ctx, `
-		UPDATE core.device_authorizations
-		SET status = 'approved', user_id = $2::uuid, sid = $3
-		WHERE id = $1::uuid AND status = 'pending' AND expires_at > now()`,
-		id, userID, sid)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		// Already decided, or expired between the screen rendering and the click.
-		return ErrDeviceCodeUnknown
-	}
-	return nil
+	return decideDeviceAuthorization(ctx, db, id, "approved", &userID, &sid)
 }
 
 // DenyDeviceAuthorization records a refusal.
 func DenyDeviceAuthorization(ctx context.Context, db *pgxpool.Pool, id string) error {
-	_, err := db.Exec(ctx, `
-		UPDATE core.device_authorizations SET status = 'denied'
-		WHERE id = $1::uuid AND status = 'pending'`, id)
-	return err
+	return decideDeviceAuthorization(ctx, db, id, "denied", nil, nil)
+}
+
+// The code lookup may have raced another tab or a poll. Lock the pending
+// device request first, then check the time. Even clock_timestamp() in a
+// plain UPDATE's WHERE could run before the wait for an unchanged row.
+func decideDeviceAuthorization(ctx context.Context, db *pgxpool.Pool, id, status string, userID, sid *string) error {
+	tag, err := db.Exec(ctx, `
+		WITH waiting AS MATERIALIZED (
+			SELECT id, expires_at FROM core.device_authorizations
+			WHERE id = $1::uuid AND flow = 'device' AND status = 'pending'
+			FOR UPDATE
+		)
+		UPDATE core.device_authorizations
+		SET status = $2, user_id = $3::uuid, sid = $4
+		WHERE id = (SELECT id FROM waiting WHERE expires_at > clock_timestamp())`,
+		id, status, userID, sid)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrDeviceCodeUnknown
+	}
+	return nil
 }
 
 // ErrDeviceCodeWrongClient means the code was issued to a different client.

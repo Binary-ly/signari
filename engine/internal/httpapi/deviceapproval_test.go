@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"signari.dev/engine/internal/store"
@@ -163,25 +167,7 @@ func TestApprovalWaitsForCurrentState(t *testing.T) {
 				}
 				done <- err
 			}()
-			// Wait for the poll to reach this transaction's lock. A timer
-			// alone would miss a stale session read on a slow test host.
-			for {
-				var blocked bool
-				if err := lock.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks
-				    WHERE NOT granted AND $1::integer = ANY(pg_blocking_pids(pid)))`, owner).Scan(&blocked); err != nil {
-					t.Fatal(err)
-				}
-				if blocked {
-					break
-				}
-				select {
-				case err := <-done:
-					t.Fatalf("poll returned before the lock was released: %v", err)
-				case <-ctx.Done():
-					t.Fatal(ctx.Err())
-				case <-time.After(10 * time.Millisecond):
-				}
-			}
+			waitForDeviceLock(t, ctx, lock, owner, done)
 			var want error
 			switch change {
 			case "cancel":
@@ -229,5 +215,173 @@ func TestApprovalWaitsForCurrentState(t *testing.T) {
 				t.Fatalf("polled %v, spent %v, interval %d", polled, spent, interval)
 			}
 		})
+	}
+}
+
+// Wait for the query to reach this transaction's lock. A timer alone
+// could miss a stale read on a slow test host.
+func waitForDeviceLock(t *testing.T, ctx context.Context, lock pgx.Tx, owner int, done <-chan error) {
+	t.Helper()
+	for {
+		var blocked bool
+		if err := lock.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks
+			WHERE NOT granted AND $1::integer = ANY(pg_blocking_pids(pid)))`, owner).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("request returned before the lock was released: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+// Both tabs passed the code check. The first approval commits while the
+// refusal is waiting to write. Only the first decision can be reported.
+func TestDeviceLateRefusalDoesNotClaimSuccess(t *testing.T) {
+	f, cookie := receiptFixture(t)
+	id, code := receiptCode(t, f)
+	proof := receiptPage(t, f, cookie, code)
+	req := f.signedInForm(t, cookie, "/device", "/device", url.Values{
+		"user_code": {code}, "device_receipt": {proof}, "decision": {"deny"},
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	var owner int
+	if err := tx.QueryRow(ctx, `UPDATE core.device_authorizations
+		SET status='approved', user_id=$2::uuid, sid=(SELECT sid FROM core.sessions WHERE cookie_hash=$3)
+		WHERE id=$1::uuid RETURNING pg_backend_pid()`, id, f.userID, store.HashToken(cookie)).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	done := make(chan error, 1)
+	go func() {
+		f.srv.Routes().ServeHTTP(rec, req.WithContext(ctx))
+		done <- nil
+	}()
+	waitForDeviceLock(t, ctx, tx, owner, done)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	body := rec.Body.String()
+	if f.requestStatus(t, id) != "approved" || !strings.Contains(body, "no longer waiting") || strings.Contains(body, "Request refused") {
+		t.Fatal("late refusal must show a stale request and leave the earlier approval intact")
+	}
+}
+
+func TestDeviceDecisionWriteFailureIsNotARefusal(t *testing.T) {
+	f, cookie := receiptFixture(t)
+	ctx := t.Context()
+	id, code := receiptCode(t, f)
+	proof := receiptPage(t, f, cookie, code)
+	cfg := f.pool.Config()
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "200ms"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	f.srv.db = pool
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, "SELECT id FROM core.device_authorizations WHERE id=$1::uuid FOR UPDATE", id); err != nil {
+		t.Fatal(err)
+	}
+	deny := func() string {
+		rec := f.formPost(t, cookie, "/device", "/device", url.Values{
+			"user_code": {code}, "device_receipt": {proof}, "decision": {"deny"},
+		})
+		return rec.Body.String()
+	}
+	body := deny()
+	if !strings.Contains(body, "could not confirm") || strings.Contains(body, "Request refused") || f.requestStatus(t, id) != "pending" {
+		t.Fatal("a failed write must leave the request pending and show that the decision was not confirmed")
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(deny(), "Request refused") || f.requestStatus(t, id) != "denied" {
+		t.Fatal("the device refusal could not be retried after the database recovered")
+	}
+}
+
+func TestDeviceDecisionChecksExpiryAfterLock(t *testing.T) {
+	f := newCIBAFixture(t)
+	sid := f.sessionFor(t, f.userID)
+	for i, decision := range []string{"approve", "deny"} {
+		t.Run(decision, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			id, _ := pendingDevice(t, f, i)
+			if _, err := f.pool.Exec(ctx, `UPDATE core.device_authorizations SET expires_at=clock_timestamp()+interval '1 second'
+				WHERE id=$1::uuid`, id); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			var owner int
+			if err := tx.QueryRow(ctx, "SELECT pg_backend_pid() FROM core.device_authorizations WHERE id=$1::uuid FOR UPDATE", id).Scan(&owner); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				if decision == "approve" {
+					done <- store.ApproveDeviceAuthorization(ctx, f.pool, id, f.userID, sid)
+				} else {
+					done <- store.DenyDeviceAuthorization(ctx, f.pool, id)
+				}
+			}()
+			waitForDeviceLock(t, ctx, tx, owner, done)
+			// No write by the lock holder. The row itself is unchanged.
+			if _, err := tx.Exec(ctx, "SELECT pg_sleep_until(expires_at) FROM core.device_authorizations WHERE id=$1::uuid", id); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; !errors.Is(err, store.ErrDeviceCodeUnknown) {
+				t.Fatalf("expired while waiting, got %v", err)
+			}
+			var pending bool
+			if err := f.pool.QueryRow(ctx, "SELECT status='pending' FROM core.device_authorizations WHERE id=$1::uuid", id).Scan(&pending); err != nil || !pending {
+				t.Fatalf("expired decision changed state: %v", err)
+			}
+		})
+	}
+}
+
+func TestDeviceDecisionLeavesBackchannelRequestAlone(t *testing.T) {
+	f := newCIBAFixture(t)
+	ctx := t.Context()
+	req := f.request(t)
+	var id string
+	if err := f.pool.QueryRow(ctx, "SELECT id::text FROM core.device_authorizations WHERE device_code_hash=$1", store.HashToken(req)).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DenyDeviceAuthorization(ctx, f.pool, id); !errors.Is(err, store.ErrDeviceCodeUnknown) {
+		t.Errorf("device refusal on a backchannel request: %v", err)
+	}
+	if err := store.ApproveDeviceAuthorization(ctx, f.pool, id, f.userID, f.sessionFor(t, f.userID)); !errors.Is(err, store.ErrDeviceCodeUnknown) {
+		t.Errorf("device approval on a backchannel request: %v", err)
+	}
+	if err := f.approve(t, req, f.userID); err != nil {
+		t.Fatalf("the backchannel request did not stay pending: %v", err)
 	}
 }

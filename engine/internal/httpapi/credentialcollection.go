@@ -26,6 +26,7 @@ type credentialCollection struct {
 	configuration oid4vci.Configuration
 	holderKeys    []*jose.JSONWebKey
 	nonceHashes   [][]byte
+	encrypted     bool
 }
 
 var (
@@ -46,6 +47,9 @@ func (s *Server) completeCredential(w http.ResponseWriter, r *http.Request, seal
 			if err := store.ClaimCredentialNonces(ctx, tx, c.nonceHashes); err != nil {
 				return err
 			}
+			if err := store.LockCredentialPolicy(ctx, tx, s.instanceID, c.encrypted, seal != nil); err != nil {
+				return err
+			}
 		} else {
 			parked, err := store.LockCredentialRequest(ctx, tx, c.transaction, claims.JTI, claims.Subject)
 			if err != nil {
@@ -53,6 +57,9 @@ func (s *Server) completeCredential(w http.ResponseWriter, r *http.Request, seal
 			}
 			if parked == nil {
 				return errCollectionUnknown
+			}
+			if err := store.LockCredentialPolicy(ctx, tx, s.instanceID, c.encrypted, seal != nil); err != nil {
+				return err
 			}
 			if parked.Terms == nil || parked.Terms.ID != parked.Configuration || !parked.Terms.Deferred {
 				return errCollectionDenied
@@ -85,6 +92,8 @@ func (s *Server) completeCredential(w http.ResponseWriter, r *http.Request, seal
 		return err
 	})
 	switch {
+	case errors.Is(err, store.ErrCredentialEncryptionRequired):
+		writeCredentialError(w, http.StatusBadRequest, "invalid_encryption_parameters", err.Error())
 	case errors.Is(err, store.ErrNonceUnknown):
 		writeCredentialError(w, http.StatusBadRequest, "invalid_nonce", errCredentialNonce.Error())
 	case errors.Is(err, errCollectionUnknown):

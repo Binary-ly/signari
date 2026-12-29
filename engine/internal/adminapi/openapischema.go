@@ -178,6 +178,9 @@ func withVersion(props map[string]jsonSchema) map[string]jsonSchema {
 // Every field is optional: a pointer is "absent leaves it as it is", and the
 // handler names what it requires when it refuses.
 func requestSchema(t reflect.Type) jsonSchema {
+	if t == typeOf[putCredentialPolicyRequest]() {
+		return object([]string{"mode"}, map[string]jsonSchema{"mode": credentialModeSchema()})
+	}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -1017,6 +1020,8 @@ var opSchemas = map[string]opSchema{
 	"DELETE /admin/instances/{instanceID}/client-metadata-rules": {http.StatusOK, nil, object(
 		[]string{"instance_id", "url_prefix", "removed", "clients_removed", "config_version"}, withVersion(map[string]jsonSchema{
 			"instance_id": uuidStr(), "url_prefix": str(), "removed": boolean(), "clients_removed": integer()}))},
+	"GET /admin/instances/{instanceID}/credential-encryption-policy": {http.StatusOK, nil, credentialPolicySchema()},
+	"PUT /admin/instances/{instanceID}/credential-encryption-policy": {http.StatusOK, typeOf[putCredentialPolicyRequest](), credentialPolicySchema()},
 	"POST /admin/instances/{instanceID}/credential-encryption-key": {http.StatusOK, nil, object(
 		[]string{"instance_id", "kid", "config_version"}, withVersion(map[string]jsonSchema{
 			"instance_id": uuidStr(), "kid": str()}))},

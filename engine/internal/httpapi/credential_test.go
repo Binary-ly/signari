@@ -64,9 +64,20 @@ func (wa *wallet) proof(t *testing.T, audience, nonce string) string {
 	return s
 }
 
+// Use the same issuer boundary as a running server, even on a shared test database.
+func bindWalletIssuer(t *testing.T, srv *Server, org string) {
+	t.Helper()
+	var id string
+	if err := srv.db.QueryRow(t.Context(), "SELECT instance_id::text FROM core.organizations WHERE id=$1", org).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	srv.SetInstance(id)
+}
+
 // configureCredential registers what this deployment issues.
 func configureCredential(t *testing.T, f *tokenFixture) {
 	t.Helper()
+	bindWalletIssuer(t, f.srv, f.orgID)
 	if _, err := f.pool.Exec(context.Background(), `
 		INSERT INTO core.credential_configurations
 			(org_id, config_id, vct, always_claims, selective_claims, lifetime, display_name)
@@ -490,6 +501,7 @@ func TestACredentialRequestWithoutAProofIsRefused(t *testing.T) {
 // `credential_issuer` must equal the identifier the wallet built the URL from.
 func TestCredentialIssuerMetadata(t *testing.T) {
 	f := newTokenFixture(t)
+	bindWalletIssuer(t, f.srv, f.orgID)
 
 	// Asserted on THIS configuration, not on the deployment being empty.
 	//

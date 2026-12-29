@@ -217,6 +217,7 @@ There is **no** `signari delete`.
 | `signari credential roots` | List the CAs `x5c` key proofs may verify to |
 | `signari credential untrust-root` | `-org <id> -name <n>`: withdraw one; chains to it are refused from the next credential request |
 | `signari credential encryption-key` | Make a new key for wallets to encrypt a credential request to, and offer encrypted credentials. Again, it rotates: the previous key still opens, the one before stops ([a credential only the wallet can read](oid4vci.md#a-credential-only-the-wallet-can-read)) |
+| `signari credential encryption-policy` | Show the issuer's policy. Set `-credential-encryption` to `optional`, `request` or `both`. Publish a key before requiring encryption. [Choose when wallets must encrypt](oid4vci.md#choose-when-wallets-must-encrypt). |
 | `signari credential offer` | Offer a credential to one person. Use `-by-reference` for a short link. Use `-authorization-code` to require sign-in and allow the wallet to request `openid_credential` first. See [Invite one person](oid4vci.md#invite-one-person-to-collect-a-credential). |
 
 ## Keys and audit

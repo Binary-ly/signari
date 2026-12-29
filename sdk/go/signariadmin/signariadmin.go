@@ -824,6 +824,13 @@ type GetInstancesInstanceIDClientMetadataRulesResponseRulesItem struct {
 	URLPrefix string   `json:"url_prefix"`
 }
 
+// GetInstancesInstanceIDCredentialEncryptionPolicyResponse is a JSON object of the Admin API.
+type GetInstancesInstanceIDCredentialEncryptionPolicyResponse struct {
+	ConfigVersion int64  `json:"config_version"`
+	InstanceID    string `json:"instance_id"`
+	Mode          string `json:"mode"`
+}
+
 // GetInstancesInstanceIDFederationResponse is a JSON object of the Admin API.
 type GetInstancesInstanceIDFederationResponse struct {
 	AuthorityHints   []string `json:"authority_hints"`
@@ -3538,6 +3545,18 @@ type PutInstancesInstanceIDClientMetadataRulesResponse struct {
 	URLPrefix     string `json:"url_prefix"`
 }
 
+// PutInstancesInstanceIDCredentialEncryptionPolicyRequest is a JSON object of the Admin API.
+type PutInstancesInstanceIDCredentialEncryptionPolicyRequest struct {
+	Mode *string `json:"mode,omitempty"`
+}
+
+// PutInstancesInstanceIDCredentialEncryptionPolicyResponse is a JSON object of the Admin API.
+type PutInstancesInstanceIDCredentialEncryptionPolicyResponse struct {
+	ConfigVersion int64  `json:"config_version"`
+	InstanceID    string `json:"instance_id"`
+	Mode          string `json:"mode"`
+}
+
 // PutInstancesInstanceIDFederationRequest is a JSON object of the Admin API.
 type PutInstancesInstanceIDFederationRequest struct {
 	AuthorityHints   *[]string `json:"authority_hints,omitempty"`
@@ -5047,6 +5066,18 @@ func (c *Client) GetInstancesInstanceIDBrand(ctx context.Context, instanceID str
 func (c *Client) GetInstancesInstanceIDClientMetadataRules(ctx context.Context, instanceID string, opts ...Option) (*GetInstancesInstanceIDClientMetadataRulesResponse, int64, error) {
 	var out GetInstancesInstanceIDClientMetadataRulesResponse
 	v, err := c.call(ctx, "GET", "/admin/instances/"+url.PathEscape(instanceID)+"/client-metadata-rules", nil, &out, opts)
+	if err != nil {
+		return nil, v, err
+	}
+	return &out, v, nil
+}
+
+// GetInstancesInstanceIDCredentialEncryptionPolicy is GET
+// /admin/instances/{instanceID}/credential-encryption-policy: Read the issuer's wallet encryption
+// policy. Needs config:read.
+func (c *Client) GetInstancesInstanceIDCredentialEncryptionPolicy(ctx context.Context, instanceID string, opts ...Option) (*GetInstancesInstanceIDCredentialEncryptionPolicyResponse, int64, error) {
+	var out GetInstancesInstanceIDCredentialEncryptionPolicyResponse
+	v, err := c.call(ctx, "GET", "/admin/instances/"+url.PathEscape(instanceID)+"/credential-encryption-policy", nil, &out, opts)
 	if err != nil {
 		return nil, v, err
 	}
@@ -6728,6 +6759,18 @@ func (c *Client) PutInstancesInstanceIDBrand(ctx context.Context, instanceID str
 func (c *Client) PutInstancesInstanceIDClientMetadataRules(ctx context.Context, instanceID string, body PutInstancesInstanceIDClientMetadataRulesRequest, opts ...Option) (*PutInstancesInstanceIDClientMetadataRulesResponse, int64, error) {
 	var out PutInstancesInstanceIDClientMetadataRulesResponse
 	v, err := c.call(ctx, "PUT", "/admin/instances/"+url.PathEscape(instanceID)+"/client-metadata-rules", body, &out, opts)
+	if err != nil {
+		return nil, v, err
+	}
+	return &out, v, nil
+}
+
+// PutInstancesInstanceIDCredentialEncryptionPolicy is PUT
+// /admin/instances/{instanceID}/credential-encryption-policy: Set the issuer's wallet encryption
+// policy to optional, request or both. Needs organizations:write.
+func (c *Client) PutInstancesInstanceIDCredentialEncryptionPolicy(ctx context.Context, instanceID string, body PutInstancesInstanceIDCredentialEncryptionPolicyRequest, opts ...Option) (*PutInstancesInstanceIDCredentialEncryptionPolicyResponse, int64, error) {
+	var out PutInstancesInstanceIDCredentialEncryptionPolicyResponse
+	v, err := c.call(ctx, "PUT", "/admin/instances/"+url.PathEscape(instanceID)+"/credential-encryption-policy", body, &out, opts)
 	if err != nil {
 		return nil, v, err
 	}

@@ -79,6 +79,7 @@ func preAuthForm(code, txCode string) url.Values {
 // without that record the endpoint refuses every token it is shown.
 func TestARedeemedOffersTokenMintsTheOfferedCredential(t *testing.T) {
 	f := newTokenFixture(t)
+	bindWalletIssuer(t, f.srv, f.orgID)
 	f.allowPreAuthGrant(t)
 	if _, err := f.pool.Exec(context.Background(), `
 		INSERT INTO core.credential_configurations

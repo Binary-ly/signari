@@ -69,6 +69,7 @@ var commandFlags = map[string][]string{
 	"credential decide":               {"decision", "org", "request"},
 	"credential define":               {"always", "brand-name", "credential-configuration", "credential-format", "deferred", "org", "require-key-attestation", "revocable", "selective", "valid-for", "vct", "wallet-initiated"},
 	"credential encryption-key":       {},
+	"credential encryption-policy":    {"credential-encryption"},
 	"credential issued":               {"email", "o", "org"},
 	"credential list":                 {"o"},
 	"credential offer":                {"authorization-code", "by-reference", "client-id", "credential-configuration", "credential-issuer", "email", "issuer", "offer-expires", "org", "tx-code", "tx-code-length"},

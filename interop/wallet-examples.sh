@@ -38,7 +38,7 @@ run_wallet() {
       while read -r phase; do
         case "$phase" in
           rotate)
-            [[ "$mode" == encrypted && ( -z "$steps" || "$steps" == " rotate" ) ]]
+            [[ "$mode" == both && ( -z "$steps" || "$steps" == " rotate" ) ]]
             cli credential encryption-key >/dev/null
             ;;
           approve)
@@ -57,15 +57,24 @@ run_wallet() {
         steps="$steps $phase"
       done
       expected=""
-      if [[ $mode == encrypted ]]; then expected=" rotate rotate"; fi
+      if [[ $mode == both ]]; then expected=" rotate rotate"; fi
       if [[ $kind == StaffBadge ]]; then expected+=" approve revoke"; fi
       [[ "$steps" == "$expected verified" ]]
-      echo "Wallet $kind$steps"
+      echo "Wallet $kind $mode$steps"
     )
 }
 
-run_wallet IdentityCredential json
-run_wallet StaffBadge json
+policy() {
+  cli credential encryption-policy -credential-encryption "$1" >/dev/null
+  [[ $(cli credential encryption-policy) == "$SIGNARI_ISSUER credential encryption: $1" ]]
+}
+[[ $(cli credential encryption-policy) == "$SIGNARI_ISSUER credential encryption: optional" ]]
+run_wallet IdentityCredential optional
+run_wallet StaffBadge optional
 cli credential encryption-key >/dev/null
-run_wallet IdentityCredential encrypted
-run_wallet StaffBadge encrypted
+policy request
+run_wallet IdentityCredential request
+policy both
+run_wallet IdentityCredential both
+run_wallet StaffBadge both
+policy optional

@@ -275,6 +275,7 @@ verifiable credentials:
   credential untrust-root  stop trusting a CA for x5c key proofs
   credential roots         the CAs x5c key proofs may verify to
   credential encryption-key  make a new key for wallets to encrypt to
+  credential encryption-policy  show or set the issuer's wallet encryption requirements
   credential issued        what has been issued and can be revoked
   credential revoke        take back one credential, or all a person holds
   attester add           trust a Client Attester's public keys
@@ -1070,6 +1071,8 @@ func run(args []string) (err error) {
 	credConfigs := fs.String("credential-configuration", "",
 		"comma-separated credential_configuration_id values, as they appear in the "+
 			"Credential Issuer's metadata (credential offer)")
+	credEncryption := fs.String("credential-encryption", "",
+		"`credential encryption-policy`: optional, request or both. Omit to read the current policy")
 	credIssuer := fs.String("credential-issuer", "",
 		"the Credential Issuer identifier the wallet fetches metadata from. "+
 			"Defaults to -issuer, which is right only when this deployment is both")
@@ -2067,6 +2070,10 @@ func run(args []string) (err error) {
 		return credentialUntrustRoot(ctx, conn, *orgID, *name)
 	case "credential encryption-key":
 		return credentialEncryptionKey(ctx, conn)
+	case "credential encryption-policy":
+		var change bool
+		fs.Visit(func(f *flag.Flag) { change = change || f.Name == "credential-encryption" })
+		return credentialPolicy(ctx, conn, *credEncryption, change)
 	case "resource add":
 		return resourceAdd(ctx, conn, *orgID, *resourceURI, *name, *tokenScopes)
 	case "resource list":
@@ -10836,6 +10843,10 @@ func credentialEncryptionKey(ctx context.Context, conn *pgx.Conn) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// Take the configuration lock before the rotation lock, as the Admin API does.
+	if err := store.LockConfigVersion(ctx, tx); err != nil {
+		return err
+	}
 	key, err := keys.RotateEncryptionKey(ctx, tx, instanceID, root, "cli")
 	if err != nil {
 		return err

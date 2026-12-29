@@ -494,6 +494,12 @@ export class SignariAdmin {
     return this.call<GetInstancesInstanceIDClientMetadataRulesResponse>("GET", `/admin/instances/${encodeURIComponent(instanceID)}/client-metadata-rules`, undefined, opts)
   }
 
+  // GET /admin/instances/{instanceID}/credential-encryption-policy: Read the issuer's wallet
+  // encryption policy. Needs config:read.
+  getInstancesInstanceIDCredentialEncryptionPolicy(instanceID: string, opts: CallOptions = {}): Promise<Answer<GetInstancesInstanceIDCredentialEncryptionPolicyResponse>> {
+    return this.call<GetInstancesInstanceIDCredentialEncryptionPolicyResponse>("GET", `/admin/instances/${encodeURIComponent(instanceID)}/credential-encryption-policy`, undefined, opts)
+  }
+
   // GET /admin/instances/{instanceID}/federation: Whether the instance is a federation entity, and
   // whatit publishes. Needs config:read.
   getInstancesInstanceIDFederation(instanceID: string, opts: CallOptions = {}): Promise<Answer<GetInstancesInstanceIDFederationResponse>> {
@@ -1378,6 +1384,12 @@ export class SignariAdmin {
   // Needs organizations:write.
   putInstancesInstanceIDClientMetadataRules(instanceID: string, body: PutInstancesInstanceIDClientMetadataRulesRequest, opts: CallOptions = {}): Promise<Answer<PutInstancesInstanceIDClientMetadataRulesResponse>> {
     return this.call<PutInstancesInstanceIDClientMetadataRulesResponse>("PUT", `/admin/instances/${encodeURIComponent(instanceID)}/client-metadata-rules`, body, opts)
+  }
+
+  // PUT /admin/instances/{instanceID}/credential-encryption-policy: Set the issuer's wallet
+  // encryption policy to optional, request or both. Needs organizations:write.
+  putInstancesInstanceIDCredentialEncryptionPolicy(instanceID: string, body: PutInstancesInstanceIDCredentialEncryptionPolicyRequest, opts: CallOptions = {}): Promise<Answer<PutInstancesInstanceIDCredentialEncryptionPolicyResponse>> {
+    return this.call<PutInstancesInstanceIDCredentialEncryptionPolicyResponse>("PUT", `/admin/instances/${encodeURIComponent(instanceID)}/credential-encryption-policy`, body, opts)
   }
 
   // PUT /admin/instances/{instanceID}/federation: Make the instance a federation entity, or change
@@ -2286,6 +2298,13 @@ export interface GetInstancesInstanceIDClientMetadataRulesResponseRulesItem {
   org_id: string
   scopes: string[]
   url_prefix: string
+}
+
+/** A JSON object of the Admin API. */
+export interface GetInstancesInstanceIDCredentialEncryptionPolicyResponse {
+  config_version: number
+  instance_id: string
+  mode: string
 }
 
 /** A JSON object of the Admin API. */
@@ -5000,6 +5019,18 @@ export interface PutInstancesInstanceIDClientMetadataRulesResponse {
   config_version: number
   instance_id: string
   url_prefix: string
+}
+
+/** A JSON object of the Admin API. */
+export interface PutInstancesInstanceIDCredentialEncryptionPolicyRequest {
+  mode?: string
+}
+
+/** A JSON object of the Admin API. */
+export interface PutInstancesInstanceIDCredentialEncryptionPolicyResponse {
+  config_version: number
+  instance_id: string
+  mode: string
 }
 
 /** A JSON object of the Admin API. */

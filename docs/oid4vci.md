@@ -609,6 +609,52 @@ JSON Web Key Set ([JWKS](glossary.md#jwks)).
 The command `signari keys rotate` leaves it alone. The command
 `signari keys rewrap-root` protects it with the new root key.
 
+### Choose when wallets must encrypt
+
+This setting applies to every organisation on the issuer selected by
+`SIGNARI_ISSUER`. Upgrade every node to a version that supports schema
+0311 and this policy before requiring encryption. Older nodes ignore
+the setting. Existing issuers start in `optional` mode.
+
+Read the current policy:
+
+```sh
+signari credential encryption-policy
+```
+
+| Mode | Incoming request | Successful or pending reply |
+|---|---|---|
+| `optional` | JSON or encrypted | JSON unless the wallet requests encryption |
+| `request` | Encrypted | JSON unless the wallet requests encryption |
+| `both` | Encrypted | Encrypted with a public key supplied by the wallet |
+
+Publish a key first. Check that your wallets can send encrypted requests
+before requiring them. A change takes effect immediately, including when
+a wallet returns for an approval it requested earlier.
+
+Require encrypted requests:
+
+```sh
+signari credential encryption-policy -credential-encryption request
+```
+
+Once every wallet can also supply a reply key, require both directions:
+
+```sh
+signari credential encryption-policy -credential-encryption both
+```
+
+Check the issuer metadata again. In `both` mode, `encryption_required` is
+`true` in both entries. A wallet must send its reply key inside every
+encrypted request, including polls. If it forgets the key, it receives
+`invalid_encryption_parameters` and can retry without losing its approval.
+
+To allow plain requests again while keeping the key available, run:
+
+```sh
+signari credential encryption-policy -credential-encryption optional
+```
+
 ### Send and collect an encrypted credential
 
 1. Generate a wallet key pair for the response. Keep the private key
@@ -728,8 +774,8 @@ is kept.
 - **ISO mdoc** (`mso_mdoc`), which needs COSE, and **`ldp_vc`**, which needs JSON-LD
   canonicalization. The `format` column has a CHECK constraint listing what is
   signed, so adding one is a migration, not a rewrite.
-- **Requiring encryption.** `encryption_required` is `false` both ways, and the
-  metadata names no `zip_values_supported`, so a compressed request is refused.
+- **Compression.** The metadata omits `zip_values_supported`. Send
+  encrypted messages without compression.
 - A credential requested by **`scope`** (§5.1.2). A wallet asks with
   authorization details, and the metadata names no scope for it to use instead.
 

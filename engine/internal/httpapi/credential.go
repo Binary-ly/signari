@@ -244,9 +244,8 @@ func (s *Server) handleCredential(w http.ResponseWriter, r *http.Request) {
 			"the request body is not JSON")
 		return
 	}
-	seal, serr := sealFor(req.ResponseEncryption, encrypted)
-	if serr != nil {
-		writeCredentialError(w, http.StatusBadRequest, "invalid_encryption_parameters", serr.Error())
+	seal, ok := s.credentialReply(w, r, req.ResponseEncryption, encrypted)
+	if !ok {
 		return
 	}
 	proofs, verr := req.Validate()
@@ -484,7 +483,7 @@ func (s *Server) handleCredential(w http.ResponseWriter, r *http.Request) {
 		holderKeys = append(holderKeys, key)
 	}
 
-	c := credentialCollection{orgID: orgID, configuration: cfg, holderKeys: holderKeys, nonceHashes: hashes}
+	c := credentialCollection{orgID: orgID, configuration: cfg, holderKeys: holderKeys, nonceHashes: hashes, encrypted: encrypted}
 	if cfg.Deferred {
 		s.deferCredential(w, r, seal, claims, c)
 		return
@@ -507,6 +506,9 @@ func (s *Server) deferCredential(w http.ResponseWriter, r *http.Request, seal *c
 		if err := store.ClaimCredentialNonces(ctx, tx, c.nonceHashes); err != nil {
 			return err
 		}
+		if err := store.LockCredentialPolicy(ctx, tx, s.instanceID, c.encrypted, seal != nil); err != nil {
+			return err
+		}
 		keysJSON, err := json.Marshal(c.holderKeys)
 		if err != nil {
 			return err
@@ -518,6 +520,10 @@ func (s *Server) deferCredential(w http.ResponseWriter, r *http.Request, seal *c
 		body, err = seal.encode(map[string]any{"transaction_id": transaction, "interval": deferredInterval})
 		return err
 	})
+	if errors.Is(err, store.ErrCredentialEncryptionRequired) {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_encryption_parameters", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNonceUnknown) {
 		writeCredentialError(w, http.StatusBadRequest, "invalid_nonce", errCredentialNonce.Error())
 		return
@@ -553,12 +559,11 @@ func (s *Server) handleDeferredCredential(w http.ResponseWriter, r *http.Request
 		writeCredentialError(w, http.StatusBadRequest, "invalid_credential_request", "give a transaction_id")
 		return
 	}
-	seal, serr := sealFor(req.ResponseEncryption, encrypted)
-	if serr != nil {
-		writeCredentialError(w, http.StatusBadRequest, "invalid_encryption_parameters", serr.Error())
+	seal, ok := s.credentialReply(w, r, req.ResponseEncryption, encrypted)
+	if !ok {
 		return
 	}
-	s.completeCredential(w, r, seal, claims, credentialCollection{transaction: req.TransactionID})
+	s.completeCredential(w, r, seal, claims, credentialCollection{transaction: req.TransactionID, encrypted: encrypted})
 }
 
 // errCredentialNonce is a proof whose c_nonce is not one this issuer gave out and has
@@ -707,7 +712,13 @@ func (s *Server) handleCredentialIssuerMetadata(w http.ResponseWriter, r *http.R
 		},
 		"credential_configurations_supported": supported,
 	}
-	for name, value := range s.credentialEncryptionMetadata(r) {
+	encryption, err := s.credentialEncryptionMetadata(r)
+	if err != nil {
+		s.log.ErrorContext(ctx, "loading credential encryption metadata", "err", err)
+		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
+		return
+	}
+	for name, value := range encryption {
 		document[name] = value
 	}
 	writeJSON(w, http.StatusOK, document)

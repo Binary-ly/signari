@@ -9,6 +9,12 @@ It is generated from the migrations the binary embeds, by `engine/internal/migra
 `TestTheSchemaVersionNotesAreCurrent`; do not edit it by hand. How to upgrade, and what
 "compatible" lets you do during one, is in [Upgrading](upgrading.md).
 
+## 0311 credential_encryption_policy
+
+Compatible with the release before: its binary may still serve this schema.
+
+Issuers can require encrypted wallet requests or both requests and responses. Existing issuers keep optional encryption. Upgrade every serving node before enabling a requirement. Older nodes ignore it.
+
 ## 0310 deferred_credential_terms
 
 Compatible with the release before: its binary may still serve this schema.

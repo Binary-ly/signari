@@ -638,6 +638,8 @@ func (s *Server) Routes() http.Handler {
 		route("GET /admin/instances/{instanceID}/keys", ScopeConfigRead, s.listSigningKeys)
 		route("POST /admin/instances/{instanceID}/keys/rotate", ScopeOrganizationsWrite, s.rotateSigningKeys)
 		route("POST /admin/instances/{instanceID}/credential-encryption-key", ScopeOrganizationsWrite, s.rotateCredentialEncryptionKey)
+		route("GET /admin/instances/{instanceID}/credential-encryption-policy", ScopeConfigRead, s.getCredentialPolicy)
+		route("PUT /admin/instances/{instanceID}/credential-encryption-policy", ScopeOrganizationsWrite, s.putCredentialPolicy)
 		route("POST /admin/instances/{instanceID}/keys/retire", ScopeOrganizationsWrite, s.retireSigningKeys)
 
 		// OpenID Federation and Trust Marks (federation.go), signed with the

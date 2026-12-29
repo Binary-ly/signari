@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **Wallet encryption policy.** Schema 0311 keeps encryption optional
+  for existing issuers. Upgrade all serving nodes before requiring
+  encryption. Older nodes ignore the setting. Publish a key, then
+  [choose when wallets must encrypt](docs/oid4vci.md#choose-when-wallets-must-encrypt)
+  using the CLI or Admin API. The policy also covers pending approvals.
+
 - **Wallet delivery.** A signing or encryption failure before commit
   leaves the holder's challenge available for retry. Concurrent issuer
   key rotations run in sequence. Wallets must send `application/json`

@@ -30,6 +30,7 @@ type credentialFlow struct {
 func newCredentialFlow(t *testing.T) *credentialFlow {
 	t.Helper()
 	f := newSignInFixture(t)
+	bindWalletIssuer(t, f.srv, f.orgID)
 	ctx := context.Background()
 	if err := store.RegisterDetailType(ctx, f.pool, f.orgID, store.DetailType{Type: rar.CredentialType,
 		Fields: []string{rar.FieldLocations}, Required: []string{}}); err != nil {

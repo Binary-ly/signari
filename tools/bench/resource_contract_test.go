@@ -111,5 +111,23 @@ func TestResourceSchedulesReachBothReaders(t *testing.T) {
 			verify(visit["warm_resources"])
 		}
 	}
-	t.Logf("%d service windows and %d sign-in visits verified", len(services)*5, len(logins)*2)
+	for _, w := range fourLoginPlan() {
+		encode(loginVisit{w, versions[w.Target[0]-'A'], sampleLoginPhase(w.Mode, w.Warmup), sampleLoginPhase(w.Mode, w.Seconds)})
+	}
+	four := check(append([]string{"check_signins.py", "--four", file}, versions[:4]...)...)
+	if len(four) != 8 {
+		t.Fatalf("got %d four-provider summaries", len(four))
+	}
+	for _, entry := range four {
+		rounds := entry["rounds"].([]any)
+		if len(rounds) != 5 || entry["median_rate"] != float64(100) {
+			t.Fatal("missing sign-in round or median")
+		}
+		for _, row := range rounds {
+			visit := row.(map[string]any)
+			verify(visit["resources"])
+			verify(visit["warm_resources"])
+		}
+	}
+	t.Logf("%d service windows, %d diagnostic and %d four-provider sign-in visits verified", len(services)*5, len(logins)*2, len(four)*5)
 }

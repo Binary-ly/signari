@@ -11,6 +11,7 @@ import subprocess
 from urllib.parse import quote
 
 import check_comparison
+import check_signins
 from check_visits import PAGE, RESULTS, PASSWORD, FRESH, MACHINE, validate, verify, require
 
 COLUMNS = "ABCDE"
@@ -231,6 +232,22 @@ def compare_services(records, versions, candidate, current, pins):
     return changes(before, after, cases) + notes
 
 
+def compare_signins(records, versions, candidate, current, pins):
+    """Compare only within the two original pairs, separately for each transport."""
+    require(pins == release_pins(current), "release or commit changed since the study was prepared")
+    grouped = check_signins.check(candidate, [pins[k]["version"] for k in "ABCD"], four=True)
+    before = validate(records, versions)
+    after = {}
+    for (mode, warm, seconds, column), visits in grouped.items():
+        case = {"reused": PASSWORD, "fresh": FRESH}[mode]
+        require(all((r["workers"], r["warmup_s"], r["duration_s"]) == (12, warm, seconds)
+                    for r in before[case, column]), "sign-in schedules differ")
+        after[case, column] = [dict(per_second=m["per_second"], p99_ms=m["total"]["p99_ms"],
+                                    errors=m["errors"], shed=m["shed"])
+                               for m in (v["measured"] for v in visits)]
+    return changes(before, after, (PASSWORD, FRESH))
+
+
 def age_warning(measured, today):
     days = (today - measured).days
     require(days >= 0, "measurement date in the future")
@@ -242,13 +259,14 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--candidate", type=Path, help="new visits from a separate, isolated lab")
     mode.add_argument("--service-study", type=Path, help="five verified rounds with resource measurements")
+    mode.add_argument("--sign-in-study", type=Path, help="four password providers on one host over five rounds")
     mode.add_argument("--save-pins", type=Path, help="save current releases and commits before measuring")
-    parser.add_argument("--pins", type=Path, help="original release labels for --service-study")
+    parser.add_argument("--pins", type=Path, help="original release labels and commits for a five-round study")
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
-    if bool(args.service_study) != bool(args.pins):
-        parser.error("--service-study and --pins must be supplied together")
-    for path in (args.pins, args.candidate, args.service_study, args.save_pins):
+    if bool(args.service_study or args.sign_in_study) != bool(args.pins):
+        parser.error("supply --pins with either --service-study or --sign-in-study")
+    for path in (args.pins, args.candidate, args.service_study, args.sign_in_study, args.save_pins):
         if path and args.report.resolve() == path.resolve():
             parser.error("use a separate report file")
     page = PAGE.read_text(encoding="utf-8")
@@ -275,6 +293,12 @@ def main():
         findings.extend(compare_visits(records, versions,
                                         load_rows(args.candidate), {k: v for k, (v, _) in current.items()}))
         scope = "Compared new lab visits with the published visits."
+    elif args.sign_in_study:
+        pins = json.loads(args.pins.read_text(encoding="utf-8"))
+        findings.extend(compare_signins(records, versions, load_rows(args.sign_in_study), current, pins))
+        scope = ("Compared five sign-in rounds on one host with the published two orders. "
+                 "Only compare within the original pairs AB and CD. Review changes in light of "
+                 "the different methods. Service requests were not measured again.")
     elif args.service_study:
         pins = json.loads(args.pins.read_text(encoding="utf-8"))
         findings.extend(compare_services(records, versions, load_rows(args.service_study), current, pins))

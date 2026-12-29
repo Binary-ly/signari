@@ -241,7 +241,7 @@ record. The review reports a change in the leader only for comparable
 groups. A clear lead requires separate ranges and no refusals or errors
 for that provider. The review also flags new or resolved failures.
 
-For a new five-round service study, save the versions and exact commits
+For either five-round study, save the versions and exact commits
 before setting up the lab. Use a new filename for each study. A report
 with changes returns 10, even when it saved all five pins.
 
@@ -443,6 +443,54 @@ minute and requests finishing after the window. The overall rate uses
 the full elapsed time. Never add step percentiles. If a refusal, an
 error or an unexpected connection count stops the run, retain the
 partial output for diagnosis. The checker requires all 48 visits.
+
+## Compare four password providers on one machine
+
+Use `./bench signins -four -plan` to see the 40 visits. This study uses
+the first four columns of the comparison. Column E sends users to an
+external login service, so it only takes part in the service tests.
+
+1. [Save the release pins](#review-the-comparison). Use versions A through D
+   from that file for the four applications and the shell variables below.
+2. Follow [the setup for the pair](#set-up-the-pair) for all four columns.
+   Add `c.test` and `d.test` to the same TLS listener. Set `FOUR` to the
+   private file containing all four entries. Use `-port` if the loopback
+   listener uses a different port between 1024 and 65535.
+3. Use C's JSON identification and password flow, with consent if required.
+   Use D's built-in two-page HTML login for the name and password. Record
+   the policies and password costs. If the flow requests another factor
+   or enrollment, stop and report the mismatch. Keep protections in place.
+4. Set `FOUR_GROUPS` to the [Linux group mapping](#measure-cpu-and-memory-on-linux)
+   with four lines in A through D order. The timed run requires these
+   counters for both warm-up and measurement.
+
+Check the local setup first. This completes four sign-ins per provider.
+It prints no timing results.
+
+```sh
+./bench signins -four -check -ca lab.pem -cgroups "$FOUR_GROUPS" < "$FOUR"
+```
+
+Each round uses 12 workers. Workers reuse a connection for a 120-second
+warm-up and then measure for 360 seconds with a new pool. They also test
+one full TLS handshake per sign-in for 65 seconds after a 10-second warm-up.
+Each provider takes each position once in the first four rounds. Round five
+reverses the first order. Allow at least 185 minutes plus setup and time for
+pending requests to finish. The runner stops at 235 minutes. Use a separate
+shutdown deadline for rented machines.
+
+```sh
+./bench signins -four -run -ca lab.pem -cgroups "$FOUR_GROUPS" < "$FOUR" > four.jsonl
+python3 -B check_signins.py --four four.jsonl "$A" "$B" "$C" "$D"
+python3 -B review.py --sign-in-study four.jsonl --pins pins.json --report sign-in-review.md
+```
+
+The checker reports five rates per provider and connection policy, their
+median and observed range, and the median of each latency percentile.
+It rejects missing visits, different resource limits, errors and refusals.
+Keep partial logs for diagnosis. The review compares changes in the lead
+only within the original pairs A and B, and C and D. The published pairs
+ran on separate machines.
 
 ## Measure CPU and memory on Linux
 

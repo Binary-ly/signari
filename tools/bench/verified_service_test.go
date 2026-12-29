@@ -131,6 +131,14 @@ func serviceLab(t *testing.T) (*config, *atomic.Value, string) {
 			http.NotFound(w, r)
 		}
 	}))
+	ca := startLabTLS(t, srv)
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	return &config{Issuer: srv.URL, ClientID: "test-client", ClientSecret: "test-only", DiscoveryVersion: "1.0.0", httpRoots: roots, Concurrency: 1}, &fault, ca
+}
+
+func startLabTLS(t *testing.T, srv *httptest.Server) string {
+	t.Helper()
 	tlsKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -148,9 +156,7 @@ func serviceLab(t *testing.T) (*config, *atomic.Value, string) {
 	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: raw}), 0600); err != nil {
 		t.Fatal(err)
 	}
-	roots := x509.NewCertPool()
-	roots.AddCert(srv.Certificate())
-	return &config{Issuer: srv.URL, ClientID: "test-client", ClientSecret: "test-only", DiscoveryVersion: "1.0.0", httpRoots: roots, Concurrency: 1}, &fault, ca
+	return ca
 }
 
 func TestServiceDocumentsKeepEveryKeyAndField(t *testing.T) {

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import review
 import check_comparison
-from test_resources import reading
+from test_resources import four_signins, reading
 from check_visits import PAGE, RESULTS
 
 
@@ -158,6 +158,25 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "five revisions"):
             review.release_pins({"A": self.pins["A"]})
 
+    def test_signin_review_keeps_original_pairs_and_requires_current_revisions(self):
+        rows = four_signins([self.versions[c] for c in "ABCD"])
+        pins = review.release_pins(self.pins)
+
+        def findings():
+            return review.compare_signins(self.records, self.versions, rows, self.pins, pins)
+
+        notes = findings()
+        self.assertTrue(notes)
+        self.assertTrue(all(any(group in note for group in ("(AB)", "(CD)", "(C)")) for note in notes))
+        self.assertFalse(any("saturation" in note for note in notes))
+        rows[-1]["measured"]["shed"] += 1
+        with self.assertRaisesRegex(ValueError, "unsuccessful"):
+            findings()
+        rows[-1]["measured"]["shed"] = 0
+        pins["C"]["commit"] = "a"*40
+        with self.assertRaisesRegex(ValueError, "commit changed"):
+            findings()
+
     def test_service_review_round_trip_and_protected_outputs(self):
         with tempfile.TemporaryDirectory() as folder:
             report, pins, data = (Path(folder) / s for s in ("report", "pins", "rows"))
@@ -177,3 +196,9 @@ class ReviewTests(unittest.TestCase):
             body = report.read_text()
             self.assertIn("Password sign-ins were not measured again", body)
             self.assertIn("changed from A to B", body)
+            rows = four_signins([self.versions[c] for c in "ABCD"])
+            data.write_text("".join(json.dumps(row)+"\n" for row in rows), encoding="utf-8")
+            self.assertEqual(run("--sign-in-study", data, "--pins", pins), 10)
+            body = report.read_text()
+            self.assertIn("original pairs AB and CD", body)
+            self.assertNotIn("discovery_saturation", body)

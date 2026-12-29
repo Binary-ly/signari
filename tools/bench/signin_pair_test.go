@@ -81,17 +81,17 @@ func TestLoginWindowNeedsTheExpectedTLSWork(t *testing.T) {
 
 func TestLoginInputIsLimitedToLocalFixtures(t *testing.T) {
 	good := `[{"issuer":"https://a.test","version":"abcdef123456","client":"demo","secret":"test-secret","password":"test-only"},{"issuer":"https://b.test/realm","version":"1.2.3","client":"demo","secret":"test-secret","password":"test-only"}]`
-	if _, err := readLoginPair(strings.NewReader(good)); err != nil {
+	if _, err := readLoginFixtures(strings.NewReader(good), 2); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{"http://a.test", "https://example.com", "https://a.test:443", "https://x@a.test", "https://b.test", "https://a.test?x"} {
-		_, err := readLoginPair(strings.NewReader(strings.Replace(good, "https://a.test", bad, 1)))
+		_, err := readLoginFixtures(strings.NewReader(strings.Replace(good, "https://a.test", bad, 1)), 2)
 		if err == nil || strings.Contains(err.Error(), "test-secret") {
 			t.Fatalf("bad input handling for %s", bad)
 		}
 	}
 	for _, bad := range []string{good + "{}", strings.Replace(good, "1.2.3", "main", 1), strings.Replace(good, `"password"`, `"username"`, 1)} {
-		if _, err := readLoginPair(strings.NewReader(bad)); err == nil {
+		if _, err := readLoginFixtures(strings.NewReader(bad), 2); err == nil {
 			t.Fatal("accepted malformed fixtures")
 		}
 	}
@@ -99,7 +99,7 @@ func TestLoginInputIsLimitedToLocalFixtures(t *testing.T) {
 
 // A local OIDC test double issues a new nonce-bound token for each code.
 // Require a password and PKCE even on the second visit over a connection.
-func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.Value) {
+func mockLoginServer(t *testing.T) (loginFixture, *httptest.Server, string, *atomic.Value, *[4]atomic.Int32) {
 	t.Helper()
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -113,10 +113,13 @@ func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.
 	var fault atomic.Value
 	fault.Store("")
 	var issued sync.Map
-	f := loginFixture{"1.2.3", "https://a.test", "client", "test-only-secret", "test-only-password"}
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var completed [4]atomic.Int32
+	fixture := loginFixture{"1.2.3", "https://a.test", "client", "test-only-secret", "test-only-password"}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		bad := fault.Load().(string)
-		if r.Host != "a.test" || r.TLS == nil {
+		f := fixture
+		f.Issuer = "https://" + r.Host
+		if len(r.Host) != 6 || r.Host[1:] != ".test" || r.Host[0] < 'a' || r.Host[0] > 'd' || r.TLS == nil || r.TLS.ServerName != r.Host {
 			http.Error(w, "unexpected host", 400)
 			return
 		}
@@ -139,18 +142,60 @@ func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.
 				http.Error(w, "test-only-secret", http.StatusTooManyRequests)
 				return
 			}
-			http.SetCookie(w, &http.Cookie{Name: "browser", Value: "only", Secure: true, Path: "/"})
+			http.SetCookie(w, &http.Cookie{Name: "browser", Value: q.Get("state"), Secure: true, Path: "/"})
+			issued.Store(q.Get("state"), q)
+			switch r.Host {
+			case "c.test":
+				http.Redirect(w, r, "/if/flow/lab/?next=%2Ftest", http.StatusFound)
+				return
+			case "d.test":
+				fmt.Fprint(w, `<form action="/identify"><input name="loginName"><input type="hidden" name="authRequestID" value="session"></form>`)
+				return
+			}
 			action := "/login"
 			if bad == "offsite" {
 				action = "https://b.test/login"
 			}
 			_, _ = fmt.Fprintf(w, `<form action="%s"><input name="username"><input type="password" name="password"><input type="hidden" name="state" value="%s"></form>`, action, q.Get("state"))
-			issued.Store(q.Get("state"), q)
-		case "/login":
-			_, err := r.Cookie("browser")
-			state := r.FormValue("state")
+		case "/if/flow/lab/":
+			http.SetCookie(w, &http.Cookie{Name: "lab_csrf", Value: "once", Secure: true, Path: "/"})
+			fmt.Fprint(w, "<html></html>")
+		case "/identify":
+			if r.Host != "d.test" || r.FormValue("authRequestID") != "session" || !strings.HasSuffix(r.FormValue("loginName"), "@bench.invalid") {
+				http.Error(w, "bad identification", 400)
+				return
+			}
+			fmt.Fprint(w, `<form action="/login"><input name="loginName"><input name="password"><input type="hidden" name="authRequestID" value="session"></form>`)
+		case "/api/v3/flows/executor/lab/", "/login":
+			browser, err := r.Cookie("browser")
+			if err != nil {
+				http.Error(w, "missing browser", 400)
+				return
+			}
+			state, user, password := browser.Value, "", ""
+			switch r.Host {
+			case "c.test":
+				if r.Method == http.MethodGet {
+					fmt.Fprint(w, `{"component":"ak-stage-identification","password_fields":true}`)
+					return
+				}
+				var reply map[string]string
+				if r.Header.Get("X-lab-CSRF") != "once" || json.NewDecoder(r.Body).Decode(&reply) != nil || reply["component"] != "ak-stage-identification" {
+					http.Error(w, "bad challenge", 400)
+					return
+				}
+				user, password = reply["uid_field"], reply["password"]
+			case "d.test":
+				if r.FormValue("authRequestID") == "session" {
+					user, password = r.FormValue("loginName"), r.FormValue("password")
+				}
+			default:
+				if r.FormValue("state") == state {
+					user, password = r.FormValue("username"), r.FormValue("password")
+				}
+			}
 			v, ok := issued.LoadAndDelete(state)
-			if err != nil || !ok || !strings.HasSuffix(r.FormValue("username"), "@bench.invalid") || r.FormValue("password") != f.Password {
+			if !ok || !strings.HasSuffix(user, "@bench.invalid") || password != f.Password {
 				http.Error(w, "bad form", 400)
 				return
 			}
@@ -166,6 +211,10 @@ func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.
 			loc := callback + "?state=" + state + "&code=" + code
 			if bad == "duplicate" {
 				loc += "&code=second"
+			}
+			if r.Host == "c.test" {
+				_ = json.NewEncoder(w).Encode(map[string]string{"component": "xak-flow-redirect", "to": loc})
+				return
 			}
 			http.Redirect(w, r, loc, http.StatusSeeOther)
 		case "/token":
@@ -198,6 +247,7 @@ func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.
 				http.Error(w, "missing bearer", http.StatusUnauthorized)
 				return
 			}
+			completed[r.Host[0]-'a'].Add(1)
 			sub := "one"
 			if bad == "sub" {
 				sub = "different"
@@ -207,10 +257,16 @@ func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.
 			http.NotFound(w, r)
 		}
 	}))
-	t.Cleanup(srv.Close)
+	ca := startLabTLS(t, srv)
+	return fixture, srv, ca, &fault, &completed
+}
+
+func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.Value) {
+	t.Helper()
+	f, srv, _, fault, _ := mockLoginServer(t)
 	factory := func() *http.Transport {
 		tr := srv.Client().Transport.(*http.Transport).Clone()
-		tr.TLSClientConfig.ServerName = "example.com" // httptest certificate
+		tr.TLSClientConfig.ServerName = "a.test"
 		tr.Proxy = nil
 		tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 			if addr != "a.test:443" {
@@ -221,7 +277,7 @@ func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.
 		}
 		return tr
 	}
-	return f, factory, &fault
+	return f, factory, fault
 }
 
 func TestVerifiedSignInRequiresTheWholeFlow(t *testing.T) {

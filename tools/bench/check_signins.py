@@ -1,10 +1,10 @@
-"""Validate both orders and keep warm-up, measured and TLS cases separate."""
+"""Validate sign-in schedules and keep warm-up, measured and TLS cases separate."""
 import argparse
 import json
 import math
 import re
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 from check_visits import counts, latency, positive, require
 from check_resources import check_resources, efficiency
@@ -23,6 +23,14 @@ def plan():
             for target in order:
                 yield dict(mode=mode, order=order, target=target, workers=12,
                            warmup_s=warmup, window_s=seconds)
+
+
+def four_plan():
+    for number, order in enumerate(("ABCD", "BCDA", "CDAB", "DABC", "DCBA"), 1):
+        for mode, warm, seconds in (("reused", 120, 360), ("fresh", 10, 65)):
+            for position, target in enumerate(order, 1):
+                yield dict(round=number, position=position, mode=mode, order=order, target=target,
+                           workers=12, warmup_s=warm, window_s=seconds)
 
 
 def check_phase(label, data, mode, seconds, limits=None):
@@ -49,21 +57,22 @@ def check_phase(label, data, mode, seconds, limits=None):
         require(all(times[k] <= data["total"][k] for k in times), label + " stage exceeds total")
 
 
-def check(records, versions, *, resources=False):
-    require(len(versions) == 2 and all(re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+", v) or
-            (i == 0 and re.fullmatch(r"[a-f0-9]{12}", v)) for i, v in enumerate(versions)),
-            "pin both versions in column order")
-    schedule = list(plan())
+def check(records, versions, *, resources=False, four=False):
+    columns = "ABCD" if four else "AB"
+    require(len(versions) == len(columns) and all(isinstance(v, str) and (re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+", v) or
+            (i == 0 and re.fullmatch(r"[a-f0-9]{12}", v))) for i, v in enumerate(versions)),
+            "pin all versions in column order")
+    schedule = list(four_plan() if four else plan())
     require(len(records) == len(schedule), "incomplete sign-in study")
     groups = {}
-    limits = {} if resources else None
+    limits = {} if four or resources else None
     for index, (record, want) in enumerate(zip(records, schedule), 1):
         label = f"visit {index}"
         require(isinstance(record, dict) and set(record) == set(want) | {"version", "warmup", "measured"},
                 label + " unexpected fields")
         require(all(type(record[k]) is type(v) and record[k] == v for k, v in want.items()),
                 label + " wrong method or order")
-        require(record["version"] == versions["AB".index(want["target"])], label + " wrong version")
+        require(record["version"] == versions[columns.index(want["target"])], label + " wrong version")
         for key, seconds in (("warmup", want["warmup_s"]), ("measured", want["window_s"])):
             check_phase(label + " " + key, record[key], want["mode"], seconds, limits)
         group = (want["mode"], want["warmup_s"], want["window_s"], want["target"])
@@ -71,11 +80,24 @@ def check(records, versions, *, resources=False):
     return groups
 
 
-def summary(records, versions, *, resources=False):
-    # Keep the individual visits. Two orders are not a confidence interval.
-    for (mode, warm, seconds, target), visits in check(records, versions, resources=resources).items():
+def summary(records, versions, *, resources=False, four=False):
+    # Keep individual visits. Observed ranges are not confidence intervals.
+    groups = check(records, versions, resources=resources, four=four)
+    for (mode, warm, seconds, target), visits in groups.items():
         rows = [v["measured"] for v in visits]
         rates = [r["per_second"] for r in rows]
+        if four:
+            yield dict(mode=mode, target=target, version=visits[0]["version"], warmup_s=warm,
+                       window_s=seconds, median_rate=median(rates), low=min(rates), high=max(rates),
+                       median_latency={s: {k: median(r[s][k] for r in rows) for k in rows[0][s]}
+                                       for s in SPANS},
+                       rounds=[dict(round=v["round"], position=v["position"], order=v["order"],
+                                    rate=r["per_second"], warm_rate=v["warmup"]["per_second"],
+                                    ops=r["ops"], errors=r["errors"], shed=r["shed"], full_tls=r["full_tls"],
+                                    completions=r["completions"], latency={s: r[s] for s in SPANS},
+                                    resources=efficiency(r), warm_resources=efficiency(v["warmup"]))
+                               for v, r in zip(visits, rows)])
+            continue
         yield dict(mode=mode, target=target, version=visits[0]["version"], warmup_s=warm,
                    window_s=seconds, mean_rate=mean(rates), low=min(rates), high=max(rates),
                    by_order={v["order"]: dict(rate=v["measured"]["per_second"],
@@ -89,10 +111,11 @@ def summary(records, versions, *, resources=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--four", action="store_true", help="require four providers, five rounds and resources")
     parser.add_argument("--resources", action="store_true", help="require matched application and database counters")
     parser.add_argument("path", type=Path)
-    parser.add_argument("versions", nargs=2)
+    parser.add_argument("versions", nargs="+")
     args = parser.parse_args()
     data = [json.loads(line) for line in args.path.read_text(encoding="utf-8").splitlines()]
-    for entry in summary(data, args.versions, resources=args.resources):
+    for entry in summary(data, args.versions, resources=args.resources, four=args.four):
         print(json.dumps(entry, sort_keys=True))

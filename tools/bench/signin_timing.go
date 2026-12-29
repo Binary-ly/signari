@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -17,12 +18,14 @@ import (
 // difference cannot masquerade as a duration effect. Reverse the order of
 // the cases as well as the providers for the second pass.
 type loginWindow struct {
-	Target  string `json:"target"`
-	Order   string `json:"order"`
-	Mode    string `json:"mode"`
-	Workers int    `json:"workers"`
-	Warmup  int    `json:"warmup_s"`
-	Seconds int    `json:"window_s"`
+	Round    int    `json:"round,omitempty"`
+	Position int    `json:"position,omitempty"`
+	Target   string `json:"target"`
+	Order    string `json:"order"`
+	Mode     string `json:"mode"`
+	Workers  int    `json:"workers"`
+	Warmup   int    `json:"warmup_s"`
+	Seconds  int    `json:"window_s"`
 }
 
 func loginPlan() []loginWindow {
@@ -47,6 +50,25 @@ func loginPlan() []loginWindow {
 			}
 		}
 		slices.Reverse(cases)
+	}
+	return plan
+}
+
+// Four rotations put every provider in every position. Run the first
+// rotation backwards for the fifth observation of each workload.
+func fourLoginPlan() []loginWindow {
+	var plan []loginWindow
+	for round, order := range []string{"ABCD", "BCDA", "CDAB", "DABC", "DCBA"} {
+		for _, w := range []loginWindow{
+			{Mode: "reused", Workers: pairWorkers, Warmup: 120, Seconds: 360},
+			{Mode: "fresh", Workers: pairWorkers, Warmup: 10, Seconds: 65},
+		} {
+			w.Round, w.Order = round+1, order
+			for pos, target := range order {
+				w.Position, w.Target = pos+1, string(target)
+				plan = append(plan, w)
+			}
+		}
 	}
 	return plan
 }
@@ -195,20 +217,30 @@ func pairedSignins(args []string, in io.Reader, out io.Writer) error {
 	plan := opts.Bool("plan", false, "print the schedule offline")
 	check := opts.Bool("check", false, "check the local fixtures")
 	run := opts.Bool("run", false, "execute all timed visits")
-	ca := opts.String("ca", "", "PEM trust bundle for the two test hosts")
+	four := opts.Bool("four", false, "compare four local password providers over five rounds")
+	port := opts.Int("port", 8443, "local TLS listener port")
+	ca := opts.String("ca", "", "PEM trust bundle for the test hosts")
 	groups := opts.String("cgroups", "", "private Linux cgroup v2 mapping")
-	if err := opts.Parse(args); err != nil || opts.NArg() != 0 || (*plan && (*check || *run || *ca != "" || *groups != "")) || (!*plan && *check == *run) {
-		return errors.New("usage: bench signins -plan | (-check | -run) [-ca lab.pem] [-cgroups FILE]")
+	if err := opts.Parse(args); err != nil || opts.NArg() != 0 || *port < 1024 || *port > 65535 ||
+		(*plan && (*check || *run || *ca != "" || *groups != "" || *port != 8443)) || (!*plan && *check == *run) {
+		return errors.New("usage: bench signins [-four] (-plan | -check | -run) [-ca lab.pem] [-port PORT] [-cgroups FILE]")
+	}
+	schedule, count, limit := loginPlan(), 2, 110*time.Minute
+	if *four {
+		if *run && *groups == "" {
+			return errors.New("four-provider timing requires a cgroup mapping")
+		}
+		schedule, count, limit = fourLoginPlan(), 4, 235*time.Minute
 	}
 	if *plan {
-		for _, w := range loginPlan() {
+		for _, w := range schedule {
 			if err := encode.Encode(w); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	fs, err := readLoginPair(in)
+	fs, err := readLoginFixtures(in, count)
 	if err != nil {
 		return err
 	}
@@ -221,11 +253,11 @@ func pairedSignins(args []string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	factory := func() *http.Transport {
-		tr := loopbackTransport()
+		tr := loopbackTransport(strconv.Itoa(*port))
 		tr.TLSClientConfig.RootCAs = roots
 		return tr
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 110*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	providers := make(map[string]*loginProvider)
 	for i, f := range fs {
@@ -243,7 +275,7 @@ func pairedSignins(args []string, in io.Reader, out io.Writer) error {
 	if *check {
 		return nil
 	}
-	for _, w := range loginPlan() {
+	for _, w := range schedule {
 		p := providers[w.Target]
 		visit := loginVisit{loginWindow: w, Version: p.fixture.Version}
 		visit.Warm, err = p.timeLogins(ctx, w.Mode, time.Duration(w.Warmup)*time.Second, factory)

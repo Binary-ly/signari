@@ -9758,7 +9758,7 @@ func authzExpand(ctx context.Context, conn *pgx.Conn, orgID, action, object, for
 	if !defined {
 		return fmt.Errorf("the model defines no action %q on %s", action, otyp)
 	}
-	people, more, err := store.SubjectsWith(ctx, conn, orgID, relations, otyp, oid, authzListLimit, "")
+	people, more, err := store.SubjectsWith(ctx, conn, orgID, "user", relations, otyp, oid, authzListLimit, "")
 	if err != nil {
 		return err
 	}

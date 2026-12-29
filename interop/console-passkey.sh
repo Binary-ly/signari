@@ -124,6 +124,9 @@ env -u SIGNARI_TEST_UPSTREAM_PASSWORD -u SIGNARI_TEST_PASSWORD \
 engine_pid=$!
 wait_for "$SIGNARI_ISSUER/readyz"
 
+# The policy decision endpoint runs on the same synthetic issuer.
+bash interop/authzen-examples.sh "$work" "$org"
+
 (
   unset SIGNARI_DSN SIGNARI_ROOT_KEY CONSOLE_MAINTENANCE_URL SIGNARI_TEST_PASSWORD SIGNARI_TEST_UPSTREAM_PASSWORD
   export APP_ENV=local APP_URL=http://localhost:8000 SERVER_HOST=127.0.0.1 SERVER_PORT=8000 SESSION_SECURE_COOKIE=false

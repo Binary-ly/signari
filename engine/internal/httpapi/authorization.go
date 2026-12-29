@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -50,7 +51,7 @@ func (s *Server) handleAuthzEvaluate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
 		authzError(w, http.StatusBadRequest, "the request body could not be read")
 		return
@@ -77,7 +78,7 @@ func (s *Server) handleAuthzEvaluate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e.note(ctx, req, resp)
-	echoRequestID(w, r)
+
 	writeJSONResponse(w, http.StatusOK, resp)
 }
 
@@ -88,7 +89,7 @@ func (s *Server) handleAuthzEvaluations(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
 	if err != nil {
 		authzError(w, http.StatusBadRequest, "the request body could not be read")
 		return
@@ -113,7 +114,7 @@ func (s *Server) handleAuthzEvaluations(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		e.note(ctx, single, resp)
-		echoRequestID(w, r)
+
 		writeJSONResponse(w, http.StatusOK, resp)
 		return
 	}
@@ -210,7 +211,7 @@ func (s *Server) handleAuthzEvaluations(w http.ResponseWriter, r *http.Request) 
 			break
 		}
 	}
-	echoRequestID(w, r)
+
 	writeJSONResponse(w, http.StatusOK, authzen.EvaluationsResponse{Evaluations: out})
 }
 
@@ -240,7 +241,7 @@ type evaluation struct {
 
 	modelRead bool
 	model     *authzen.Model
-	subjects  map[[2]string]*evaluatedSubject
+	subjects  map[[3]string]*evaluatedSubject
 
 	providerRead bool
 	providers    []*provider.Provider
@@ -254,15 +255,14 @@ type evaluation struct {
 	walked *store.WalkMemo
 }
 
-// evaluatedSubject is what our records say about a subject, by the id it was
-// asked about and the session named.
+// evaluatedSubject is scoped to one request, subject type, ID and session.
 type evaluatedSubject struct {
 	userID string
 	facts  authzen.Facts
 }
 
 func (s *Server) newEvaluation(orgID string) *evaluation {
-	return &evaluation{s: s, orgID: orgID, subjects: map[[2]string]*evaluatedSubject{}, walked: store.NewWalkMemo()}
+	return &evaluation{s: s, orgID: orgID, subjects: map[[3]string]*evaluatedSubject{}, walked: store.NewWalkMemo()}
 }
 
 func (e *evaluation) loadModel(ctx context.Context) (*authzen.Model, error) {
@@ -278,21 +278,16 @@ func (e *evaluation) loadModel(ctx context.Context) (*authzen.Model, error) {
 }
 
 // subject reads the facts from OUR records, never from the request body.
-func (e *evaluation) subject(ctx context.Context, id, sid string) (*evaluatedSubject, error) {
-	key := [2]string{id, sid}
+func (e *evaluation) subject(ctx context.Context, subject authzen.Subject, sid string) (*evaluatedSubject, error) {
+	key := [3]string{subject.Type, subject.ID, sid}
 	if known, ok := e.subjects[key]; ok {
 		return known, nil
 	}
-	userID, err := store.ResolveSubject(ctx, e.s.db, e.orgID, id)
+	userID, facts, err := store.PrincipalFacts(ctx, e.s.db, e.orgID, subject.Type, subject.ID, sid)
 	if err != nil {
 		return nil, err
 	}
-	found := &evaluatedSubject{userID: userID}
-	if userID != "" {
-		if found.facts, err = store.SubjectFacts(ctx, e.s.db, e.orgID, userID, sid); err != nil {
-			return nil, err
-		}
-	}
+	found := &evaluatedSubject{userID: userID, facts: facts}
 	e.subjects[key] = found
 	return found, nil
 }
@@ -311,7 +306,7 @@ func (e *evaluation) readAhead(ctx context.Context, reqs []authzen.Request) erro
 		if !defined {
 			continue
 		}
-		who, err := e.subject(ctx, req.Subject.ID, sessionFromContext(req.Context))
+		who, err := e.subject(ctx, req.Subject, sessionFromContext(req.Context))
 		if err != nil {
 			return err
 		}
@@ -375,7 +370,7 @@ func (e *evaluation) settleUnreached(ctx context.Context, reqs []authzen.Request
 		if !defined || !e.walks(model, req) {
 			continue
 		}
-		who, err := e.subject(ctx, req.Subject.ID, sessionFromContext(req.Context))
+		who, err := e.subject(ctx, req.Subject, sessionFromContext(req.Context))
 		if err != nil {
 			return err
 		}
@@ -471,7 +466,7 @@ func (e *evaluation) decide(ctx context.Context, req authzen.Request) (authzen.R
 		return authzen.Response{
 			Decision: false,
 			Context: authzen.Reasons(
-				"this organisation has no authorization model; run `signari authz model set`",
+				"this organisation has no authorization model; run `signari authz set-model`",
 				"Access is not configured."),
 		}, nil
 	}
@@ -487,7 +482,7 @@ func (e *evaluation) decide(ctx context.Context, req authzen.Request) (authzen.R
 	}
 
 	// Facts from OUR records, never from the request body.
-	who, err := e.subject(ctx, req.Subject.ID, sessionFromContext(req.Context))
+	who, err := e.subject(ctx, req.Subject, sessionFromContext(req.Context))
 	if err != nil {
 		return authzen.Response{}, err
 	}
@@ -512,8 +507,7 @@ func (e *evaluation) decide(ctx context.Context, req authzen.Request) (authzen.R
 		return authzen.Response{}, err
 	}
 	if held == "" && userID != "" && userID != req.Subject.ID {
-		// Asked by email, stored by id, or the other way round. Both are tried
-		// rather than requiring the caller to know which form we keep.
+		// A person asked about by email may hold the grant under their ID.
 		held, err = e.holds(ctx, req.Subject.Type, userID,
 			relations, req.Resource.Type, req.Resource.ID, facts.Groups)
 		if err != nil {
@@ -728,48 +722,53 @@ func (s *Server) handleAuthzSearchResource(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	if req.Subject == nil || req.Subject.ID == "" || req.Action == nil ||
+	if req.Subject == nil || req.Subject.Type == "" || req.Subject.ID == "" || req.Action == nil ||
 		req.Action.Name == "" || req.Resource == nil || req.Resource.Type == "" {
 		authzError(w, http.StatusBadRequest,
-			"subject.id, action.name and resource.type are required")
+			"subject.type, subject.id, action.name and resource.type are required")
 		return
 	}
 
-	model, err := store.LoadModel(ctx, s.db, orgID)
+	limit, after, perr := pageOf(req)
+	if perr != nil {
+		authzError(w, http.StatusBadRequest, perr.Error())
+		return
+	}
+	e := s.newEvaluation(orgID)
+	model, err := e.loadModel(ctx)
 	if err != nil || model == nil {
 		s.searchUnavailable(w, r, err)
 		return
 	}
 	relations, defined := model.RelationsFor(req.Resource.Type, req.Action.Name)
 	if !defined {
-		echoRequestID(w, r)
 		writeJSONResponse(w, http.StatusOK, authzen.SearchResponse{Results: []authzen.Item{}})
 		return
 	}
 
-	facts := s.factsFor(ctx, orgID, req.Subject.ID, req.Context)
-	limit, after, perr := pageOf(req)
-	if perr != nil {
-		authzError(w, http.StatusBadRequest, perr.Error())
+	who, err := e.subject(ctx, *req.Subject, sessionFromContext(req.Context))
+	if err != nil {
+		s.log.ErrorContext(ctx, "reading the search subject", "err", err)
+		authzError(w, http.StatusInternalServerError, "the search could not be run")
 		return
 	}
+	subjects := walkSubjects(authzen.Request{Subject: *req.Subject}, who.userID, who.facts.Groups)
 	everything, werr := s.searchesEverything(ctx, orgID, model, req.Resource.Type, req.Action.Name)
 	if werr != nil {
 		s.log.ErrorContext(ctx, "reading whether a search can start from a row", "err", werr)
 		authzError(w, http.StatusInternalServerError, "the search could not be run")
 		return
 	}
-	ids, more, cursor, err := s.decidedPage(ctx, orgID, limit, after,
+	ids, more, cursor, err := e.decidedPage(ctx, limit, after,
 		func(after string, n int) ([]string, bool, error) {
 			if everything {
 				return store.ObjectsOfType(ctx, s.db, orgID, req.Resource.Type, n, after)
 			}
-			return store.ObjectsWith(ctx, s.db, orgID, req.Subject.Type,
-				req.Subject.ID, relations, req.Resource.Type, facts.Groups, n, after)
+			return store.ObjectsWith(ctx, s.db, orgID, subjects, relations, req.Resource.Type, n, after)
 		},
 		func(id string) authzen.Request {
 			return authzen.Request{Subject: *req.Subject, Action: *req.Action,
-				Resource: authzen.Resource{Type: req.Resource.Type, ID: id}, Context: req.Context}
+				Resource: authzen.Resource{Type: req.Resource.Type, ID: id, Properties: req.Resource.Properties}, Context: req.Context}
 		})
 	if err != nil {
 		s.log.ErrorContext(ctx, "searching resources", "err", err)
@@ -780,7 +779,7 @@ func (s *Server) handleAuthzSearchResource(w http.ResponseWriter, r *http.Reques
 	for _, id := range ids {
 		items = append(items, authzen.Item{Type: req.Resource.Type, ID: id})
 	}
-	echoRequestID(w, r)
+
 	writeJSONResponse(w, http.StatusOK, authzen.SearchResponse{
 		Results: items,
 		Page:    pageResponse(req, items, more, cursor),
@@ -805,7 +804,7 @@ const searchScan = 200
 // The cursor is the last candidate SCANNED, not the last one returned, so the
 // next page resumes after everything already considered. A page may come back
 // short, or empty, with a next token when the scan stopped at searchScan.
-func (s *Server) decidedPage(ctx context.Context, orgID string, limit int, after string,
+func (e *evaluation) decidedPage(ctx context.Context, limit int, after string,
 	fetch func(after string, n int) ([]string, bool, error),
 	ask func(id string) authzen.Request) (allowed []string, more bool, cursor string, err error) {
 
@@ -815,9 +814,8 @@ func (s *Server) decidedPage(ctx context.Context, orgID string, limit int, after
 	}
 	cursor = after
 	scanned := 0
-	e := s.newEvaluation(orgID)
 	for {
-		batch, rest, err := fetch(cursor, want)
+		batch, rest, err := fetch(cursor, min(want, searchScan-scanned))
 		if err != nil {
 			return nil, false, "", err
 		}
@@ -872,27 +870,27 @@ func (s *Server) handleAuthzSearchSubject(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if req.Resource == nil || req.Resource.Type == "" || req.Resource.ID == "" ||
+	if req.Subject == nil || req.Subject.Type == "" || req.Resource == nil || req.Resource.Type == "" || req.Resource.ID == "" ||
 		req.Action == nil || req.Action.Name == "" {
 		authzError(w, http.StatusBadRequest,
-			"resource.type, resource.id and action.name are required")
+			"subject.type, resource.type, resource.id and action.name are required")
 		return
 	}
 
-	model, err := store.LoadModel(ctx, s.db, orgID)
+	limit, after, perr := pageOf(req)
+	if perr != nil {
+		authzError(w, http.StatusBadRequest, perr.Error())
+		return
+	}
+	e := s.newEvaluation(orgID)
+	model, err := e.loadModel(ctx)
 	if err != nil || model == nil {
 		s.searchUnavailable(w, r, err)
 		return
 	}
 	relations, defined := model.RelationsFor(req.Resource.Type, req.Action.Name)
 	if !defined {
-		echoRequestID(w, r)
 		writeJSONResponse(w, http.StatusOK, authzen.SearchResponse{Results: []authzen.Item{}})
-		return
-	}
-	limit, after, perr := pageOf(req)
-	if perr != nil {
-		authzError(w, http.StatusBadRequest, perr.Error())
 		return
 	}
 	everything, werr := s.searchesEverything(ctx, orgID, model, req.Resource.Type, req.Action.Name)
@@ -901,16 +899,16 @@ func (s *Server) handleAuthzSearchSubject(w http.ResponseWriter, r *http.Request
 		authzError(w, http.StatusInternalServerError, "the search could not be run")
 		return
 	}
-	ids, more, cursor, err := s.decidedPage(ctx, orgID, limit, after,
+	ids, more, cursor, err := e.decidedPage(ctx, limit, after,
 		func(after string, n int) ([]string, bool, error) {
 			if everything {
-				return store.PeopleInRelations(ctx, s.db, orgID, n, after)
+				return store.SubjectsInRelations(ctx, s.db, orgID, req.Subject.Type, n, after)
 			}
-			return store.SubjectsWith(ctx, s.db, orgID, relations,
+			return store.SubjectsWith(ctx, s.db, orgID, req.Subject.Type, relations,
 				req.Resource.Type, req.Resource.ID, n, after)
 		},
 		func(id string) authzen.Request {
-			return authzen.Request{Subject: authzen.Subject{Type: "user", ID: id},
+			return authzen.Request{Subject: authzen.Subject{Type: req.Subject.Type, ID: id, Properties: req.Subject.Properties},
 				Action: *req.Action, Resource: *req.Resource, Context: req.Context}
 		})
 	if err != nil {
@@ -920,9 +918,9 @@ func (s *Server) handleAuthzSearchSubject(w http.ResponseWriter, r *http.Request
 	}
 	items := make([]authzen.Item, 0, len(ids))
 	for _, id := range ids {
-		items = append(items, authzen.Item{Type: "user", ID: id})
+		items = append(items, authzen.Item{Type: req.Subject.Type, ID: id})
 	}
-	echoRequestID(w, r)
+
 	writeJSONResponse(w, http.StatusOK, authzen.SearchResponse{
 		Results: items,
 		Page:    pageResponse(req, items, more, cursor),
@@ -940,75 +938,57 @@ func (s *Server) handleAuthzSearchAction(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	if req.Subject == nil || req.Subject.ID == "" || req.Resource == nil ||
-		req.Resource.Type == "" {
-		authzError(w, http.StatusBadRequest, "subject.id and resource.type are required")
+	if req.Subject == nil || req.Subject.Type == "" || req.Subject.ID == "" || req.Resource == nil ||
+		req.Resource.Type == "" || req.Resource.ID == "" {
+		authzError(w, http.StatusBadRequest, "subject.type, subject.id, resource.type and resource.id are required")
 		return
 	}
 
-	model, err := store.LoadModel(ctx, s.db, orgID)
+	limit, after, perr := pageOf(req)
+	if perr != nil {
+		authzError(w, http.StatusBadRequest, perr.Error())
+		return
+	}
+	e := s.newEvaluation(orgID)
+	model, err := e.loadModel(ctx)
 	if err != nil || model == nil {
 		s.searchUnavailable(w, r, err)
 		return
 	}
 	t, known := model.Types[req.Resource.Type]
 	if !known {
-		echoRequestID(w, r)
 		writeJSONResponse(w, http.StatusOK, authzen.SearchResponse{Results: []authzen.Item{}})
 		return
 	}
 
-	// Each candidate action goes through `decide`, so the answer here and the
-	// answer to a direct evaluation of the same triple cannot differ. Two code
-	// paths would eventually disagree, and the one nobody tested is the one an
-	// application would rely on.
-	questions := make([]authzen.Request, 0, len(t.Permissions))
-	for action := range t.Permissions {
-		questions = append(questions, authzen.Request{
-			Subject:  *req.Subject,
-			Resource: *req.Resource,
-			Action:   authzen.Action{Name: action},
-			Context:  req.Context,
+	// Walk a stable key order. As with the other searches, the cursor names
+	// the last candidate examined, including a denied action.
+	actions := slices.Sorted(maps.Keys(t.Permissions))
+	names, more, cursor, err := e.decidedPage(ctx, limit, after,
+		func(after string, n int) ([]string, bool, error) {
+			index, found := slices.BinarySearch(actions, after)
+			if found {
+				index++
+			}
+			remaining := actions[index:]
+			return remaining[:min(n, len(remaining))], len(remaining) > n, nil
+		},
+		func(name string) authzen.Request {
+			return authzen.Request{Subject: *req.Subject, Resource: *req.Resource, Action: authzen.Action{Name: name}, Context: req.Context}
 		})
-	}
-	e := s.newEvaluation(orgID)
-	if err := e.readAhead(ctx, questions); err != nil {
+	if err != nil {
 		s.log.ErrorContext(ctx, "searching actions", "err", err)
 		authzError(w, http.StatusInternalServerError, "the search could not be run")
 		return
 	}
-	var items []authzen.Item
-	for _, question := range questions {
-		resp, err := e.decide(ctx, question)
-		if err != nil {
-			s.log.ErrorContext(ctx, "searching actions", "err", err)
-			authzError(w, http.StatusInternalServerError, "the search could not be run")
-			return
-		}
-		if resp.Decision {
-			// `name`, not `id`: the specification's action results carry a name
-			// alone (section 8.6.2), and a client looking for it finds nothing
-			// if we send an id.
-			items = append(items, authzen.Item{Name: question.Action.Name})
-		}
+	items := make([]authzen.Item, 0, len(names))
+	for _, name := range names {
+		items = append(items, authzen.Item{Name: name})
 	}
-	sortItems(items)
-	if items == nil {
-		items = []authzen.Item{}
-	}
-	echoRequestID(w, r)
-	writeJSONResponse(w, http.StatusOK, authzen.SearchResponse{
-		Results: items,
-		Page:    &authzen.PageResponse{Count: len(items)},
-	})
+
+	writeJSONResponse(w, http.StatusOK, authzen.SearchResponse{Results: items, Page: pageResponse(req, items, more, cursor)})
 }
 
-// pageOf reads the request's page object.
-//
-// The token IS the last id of the previous page, base64url so it is opaque to
-// the caller as §8.2 requires ("an opaque string value"). Opaque matters: a
-// caller that can construct a token by hand can walk somebody else's result set
-// from the middle.
 // pageOf reads the pagination parameters and enforces §8.2's request binding.
 //
 //	"When a request contains a token, all entities (e.g., subject, resource,
@@ -1053,22 +1033,15 @@ func pageOf(req authzen.SearchRequest) (limit int, after string, err error) {
 		return 0, "", fmt.Errorf("page.token was issued for a different search: " +
 			"section 8.2 requires every entity and pagination parameter to be " +
 			"identical to the request that produced the token, and at least one " +
-			"of subject, action, resource, context or limit has changed")
+			"of subject, action, resource, context, limit or page properties has changed")
 	}
 	return limit, cursor, nil
 }
 
-// searchFingerprint identifies the request a page token belongs to.
-//
-// Everything §8.2 names -- the entities and the pagination parameters -- and
-// nothing else. The token itself is excluded for the obvious reason, and
-// page.properties is excluded because §8.2.1 allows extensions there whose
-// meaning this PDP does not define.
-//
-// Truncated to twelve bytes. This is a consistency check, not an authenticator:
-// the token is already opaque and a PEP that wants a different search can simply
-// ask for one. Twelve bytes is far past accidental collision and keeps the token
-// short enough to sit in a JSON body without comment.
+// searchFingerprint binds a continuation to the same request. The first
+// request may omit page entirely. Treat that like a token-only page so
+// clients can resume a search that reached the server's scan limit.
+// This is a consistency check. Every page still requires authorization.
 func searchFingerprint(req authzen.SearchRequest) string {
 	h := sha256.New()
 	enc := json.NewEncoder(h)
@@ -1076,8 +1049,13 @@ func searchFingerprint(req authzen.SearchRequest) string {
 	_ = enc.Encode(req.Resource)
 	_ = enc.Encode(req.Action)
 	_ = enc.Encode(req.Context)
-	if req.Page != nil {
-		_ = enc.Encode(req.Page.Limit)
+	page := req.Page
+	if page == nil {
+		page = &authzen.PageRequest{}
+	}
+	_ = enc.Encode(page.Limit)
+	if page.Properties != nil {
+		_ = enc.Encode(page.Properties)
 	}
 	return base64.RawURLEncoding.EncodeToString(h.Sum(nil)[:12])
 }
@@ -1108,21 +1086,6 @@ func pageResponse(req authzen.SearchRequest, items []authzen.Item, more bool, la
 	return p
 }
 
-// factsFor is the shared subject lookup for the search endpoints.
-func (s *Server) factsFor(ctx context.Context, orgID, subjectID string,
-	reqCtx map[string]any) authzen.Facts {
-
-	userID, err := store.ResolveSubject(ctx, s.db, orgID, subjectID)
-	if err != nil || userID == "" {
-		return authzen.Facts{}
-	}
-	facts, err := store.SubjectFacts(ctx, s.db, orgID, userID, sessionFromContext(reqCtx))
-	if err != nil {
-		return authzen.Facts{}
-	}
-	return facts
-}
-
 func (s *Server) searchUnavailable(w http.ResponseWriter, r *http.Request, err error) {
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "loading the authorization model", "err", err)
@@ -1131,13 +1094,12 @@ func (s *Server) searchUnavailable(w http.ResponseWriter, r *http.Request, err e
 	}
 	// No model: an empty result, not an error. "Nothing" is the honest answer
 	// when nothing has been granted.
-	echoRequestID(w, r)
 	writeJSONResponse(w, http.StatusOK, authzen.SearchResponse{Results: []authzen.Item{}})
 }
 
 func decodeSearch(w http.ResponseWriter, r *http.Request) (authzen.SearchRequest, bool) {
 	var req authzen.SearchRequest
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
 		authzError(w, http.StatusBadRequest, "the request body could not be read")
 		return req, false
@@ -1224,14 +1186,6 @@ func joinNames(names []string) string {
 	return out
 }
 
-func sortItems(items []authzen.Item) {
-	for i := 1; i < len(items); i++ {
-		for j := i; j > 0 && items[j].Name < items[j-1].Name; j-- {
-			items[j], items[j-1] = items[j-1], items[j]
-		}
-	}
-}
-
 // authzCaller authenticates the application asking, and tells us which
 // organisation it may ask about.
 //
@@ -1243,6 +1197,8 @@ func sortItems(items []authzen.Item) {
 // The organisation comes from the TOKEN, never from the request. A body-supplied
 // org id is a body-supplied answer to "whose data may I ask about".
 func (s *Server) authzCaller(w http.ResponseWriter, r *http.Request) (string, bool) {
+	// Include the caller's request identifier on errors as well as decisions.
+	echoRequestID(w, r)
 	orgID, kind, _, ok := s.outpostAuth(w, r)
 	if !ok {
 		return "", false

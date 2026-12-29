@@ -243,7 +243,7 @@ func TestSubjectSearchExpandsGroupsToTheirMembers(t *testing.T) {
 		t.Fatalf("granting: %v", err)
 	}
 
-	subjects, _, err := SubjectsWith(ctx, conn, orgID, []string{"viewer"}, "document", doc, 0, "")
+	subjects, _, err := SubjectsWith(ctx, conn, orgID, "user", []string{"viewer"}, "document", doc, 0, "")
 	if err != nil {
 		t.Fatalf("searching: %v", err)
 	}
@@ -352,8 +352,8 @@ func TestSearchPagesRatherThanTruncating(t *testing.T) {
 	after := ""
 	pages := 0
 	for {
-		ids, more, err := ObjectsWith(ctx, conn, orgID, "user", userID,
-			[]string{"owner"}, "pgdoc", nil, 10, after)
+		ids, more, err := ObjectsWith(ctx, conn, orgID, [][2]string{{"user", userID}},
+			[]string{"owner"}, "pgdoc", 10, after)
 		if err != nil {
 			t.Fatalf("page %d: %v", pages, err)
 		}
@@ -386,8 +386,8 @@ func TestSearchPagesRatherThanTruncating(t *testing.T) {
 
 	// The last page must say there is no more. Without that signal a caller
 	// cannot tell "this is the end" from "the token was lost".
-	_, more, err := ObjectsWith(ctx, conn, orgID, "user", userID,
-		[]string{"owner"}, "pgdoc", nil, 10, prefix+"-"+pad(total-1))
+	_, more, err := ObjectsWith(ctx, conn, orgID, [][2]string{{"user", userID}},
+		[]string{"owner"}, "pgdoc", 10, prefix+"-"+pad(total-1))
 	if err != nil {
 		t.Fatal(err)
 	}

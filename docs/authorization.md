@@ -48,6 +48,11 @@ for any [outpost](outposts.md), and give its token to the application that asks.
 The organisation comes from the token, never from the request, so a caller cannot
 ask about another organisation by naming it in the body.
 
+Always send the subject's type. A person and a service can have the same
+ID. For example, `user:billing` and `service:billing` have separate
+permissions. Only a subject of type `user` can inherit a person's groups
+or use their sign-in session. Give a service its own relations.
+
 ## Why this belongs in the identity provider
 
 A standalone policy decision point has to be told about the subject by the
@@ -100,7 +105,8 @@ In this example, a viewer may read, an editor may write, and an owner may
 delete. Deleting also requires a second factor. The test says that an owner may
 read, because an owner is an editor and an editor is a viewer.
 
-Test the model, then install it for an organisation:
+Save the example as `model.yaml`. Replace `<uuid>` with your organisation's
+ID. Test the model, then install it for that organisation:
 
 ```sh
 signari authz test -model-file model.yaml               # no database, for CI
@@ -156,12 +162,16 @@ types:
       member: []
 ```
 
-The first two commands put document 42 in the `reports` folder, and make the
-`eng` team's members its viewers. The third checks whether Alice may read it:
+Save this second model as `folders.yaml`. Installing it replaces the
+organisation's previous model. Try it in a test organisation. Put document
+42 in the `reports` folder, make members of the `eng` team viewers and
+add Alice to that team. The last command should say `ALLOWED`:
 
 ```sh
+signari authz set-model -org '<uuid>' -model-file folders.yaml
 signari authz grant -org '<uuid>' -principal folder:reports -relation parent -object document:42
 signari authz grant -org '<uuid>' -principal team:eng#member -relation viewer -object document:42
+signari authz grant -org '<uuid>' -principal user:alice@example.com -relation member -object team:eng
 signari authz check -org '<uuid>' -principal user:alice@example.com -action read -object document:42
 ```
 
@@ -209,30 +219,24 @@ ALLOWED user:bo may read document:42
 
 ## Paging through search results
 
-A search answers in pages. A response that does not hold the entire result set
-carries a `next_token`, as §8.2.2 requires. A truncated answer without one would
-look complete.
+Each search asks for one kind of result. Include any properties and
+context the decision needs, such as a document's classification.
 
-Search results are paged by keyset, not by `OFFSET`. `OFFSET` re-reads and
-re-sorts everything skipped. So the last page of a large set costs the most, and
-a row inserted mid-walk shifts every later page.
+| To find | Send | Each result contains |
+|---|---|---|
+| Subjects | A subject type, an action and a resource with its type and ID | `type` and `id` |
+| Resources | A subject with its type and ID, an action and a resource type | `type` and `id` |
+| Actions | A subject and a resource, each with its type and ID | `name` |
 
-The token is the last ID of the previous page, in base64url so that it is
-opaque, as §8.2 requires. A caller who could construct one by hand could start
-walking somebody else's result set from the middle.
+Set `page.limit` to the number of results you want at a time. To continue,
+copy `page.next_token` from the response into `page.token` on the next
+request. Leave the rest of the question unchanged. If your first request
+omitted `page`, add a page object containing only the token.
 
-Signari fetches one row more than asked for, so it knows whether there is another
-page rather than guessing. A wrong guess gives either an empty final page or a
-truncated result.
-
-Paging through seven documents, three to a page, gives this:
-
-```
-page 1: doc-1,doc-2,doc-3   next_token=ZG9jLTM…
-page 2: doc-4,doc-5,doc-6   next_token=ZG9jLTY…
-page 3: doc-7              next_token='' (end)
-total 7 across 3 pages
-```
+Continue even if a page has no results. Stop when `next_token` is empty
+or there is no page object. A token tells Signari where to resume.
+Signari checks permissions again on each request, so changes to grants
+can affect later pages.
 
 ## PDP metadata
 
@@ -263,27 +267,49 @@ itself, and the caller asserts the rest. The file keeps the two apart, so you ca
 see where the trust boundary is:
 
 ```yaml
-require:
-  post:
-    # Verified by Signari. A caller cannot influence any of these.
+types:
+  invoice:
+    relations: {owner: []}
+    permissions: {post: [owner]}
+    require:
+      post:
+        # Signari checks the account, session and clock.
+        mfa: true
+        subject_active: true
+        email_verified: true
+        any_group: [finance]
+        user_attributes: {cost_centre: ["4100", "4200"]}
+        time:
+          days: [mon, tue, wed, thu, fri]
+          from: "09:00"
+          to: "17:00"
+          zone: "Europe/London"
+        # The calling application supplies these values.
+        asserted:
+          resource: {classification: [internal, restricted]}
+          context: {purpose: [accounting]}
+          networks: ["10.0.0.0/8"]
+tests:
+  - name: post an invoice during office hours
+    subject: user:alice
+    resource: invoice:42
+    action: post
+    relations: [owner]
+    at: "2026-01-12T12:00:00Z"
     mfa: true
-    subject_active: true
     email_verified: true
-    any_group: [finance]
-    user_attributes:           # declared and not personal, as policy.md says
-      cost_centre: ["4100", "4200"]
-    time:
-      days: [mon, tue, wed, thu, fri]
-      from: "09:00"
-      to: "17:00"
-      zone: "Europe/London"
-
-    # Asserted by the caller. Worth exactly your trust in that caller.
-    asserted:
-      resource:
-        classification: [internal, restricted]
-      networks: ["10.0.0.0/8"]
+    groups: [finance]
+    attributes: {cost_centre: "4100"}
+    resource_properties: {classification: internal}
+    context: {purpose: accounting}
+    ip: 10.1.2.3
+    allow: true
 ```
+
+You can run this example with `signari authz test -model-file model.yaml`.
+Before installing it, declare `cost_centre` as a non-personal account
+attribute. Only trust the values under `asserted` when you trust the
+application to check them.
 
 For example, suppose the `owner` relation is intact, and the caller asserts
 `"subject_active": true` in the resource properties. Deactivating the account in
@@ -333,9 +359,18 @@ their risk:
 ```yaml
 types:
   document:
+    relations: {owner: []}
+    permissions: {read: [owner], edit: [owner]}
     require:
       read: {max_risk: 10}
       edit: {device_managed: true}
+tests:
+  - subject: user:alice
+    resource: document:42
+    action: edit
+    relations: [owner]
+    device_managed: false
+    allow: false
 ```
 
 `device_managed`, `device_compliant` and `max_risk` read what a sign-in showed,
@@ -343,7 +378,12 @@ kept with the session it made. A decision comes from an application, with no
 browser behind it to ask. Pass the session in the request, as for `mfa`:
 
 ```json
-{"subject": {...}, "action": {...}, "resource": {...}, "context": {"sid": "<sid>"}}
+{
+  "subject": {"type": "user", "id": "alice@example.com"},
+  "action": {"name": "edit"},
+  "resource": {"type": "document", "id": "42"},
+  "context": {"sid": "<sid>"}
+}
 ```
 
 With no live session of that subject named, all three refuse: a missing score is
@@ -452,10 +492,9 @@ A grant made to a group that does not exist yet is kept. That is also how access
 is granted ahead of the sync that creates the group. `signari doctor`
 warns about each one, since a group created under that name receives it.
 
-Signari resolves group grants itself: the caller does not say which groups the
-subject is in. `search/subject` expands a group grant to its members, because
-"who can read this" is a question about people, and `group:finance` alone does
-not answer it.
+Signari looks up group membership itself. When you search for subjects
+of type `user`, Signari expands a group grant to its members. To find
+the group itself, search for subjects of type `group`.
 
 Every search result is one an evaluation of the same question allows. Each
 candidate the relation graph finds is evaluated in full, through the same
@@ -615,18 +654,21 @@ These bodies are answered as shown:
 subject and resource results (§8.5.2). Getting this wrong means a client looking
 for `name` finds nothing.
 
-**`X-Request-ID` is echoed** when the caller sends one.
+Signari echoes an `X-Request-ID` of up to 200 bytes, including on error
+responses. Each request can contain up to 1 MiB of JSON, or 4 MiB for a
+batch. Larger requests return HTTP 400 without a decision.
 
 ## Denial reasons
 
-Every denial carries two reasons, one for the administrator and one for the
-person:
+The first model requires a second factor to delete a document. If the
+caller names no session, the owner receives a denial. Show only
+`reason_user` to the person. Keep `reason_admin` for administrators:
 
 ```json
 {
   "decision": false,
   "context": {
-    "reason_admin": {"403": "the subject holds owner but the action requires a second factor, which this request did not show"},
+    "reason_admin": {"403": "the subject holds owner but the action requires a second factor, and no live session for this subject was named, so nothing could be shown -- pass the session's sid in `context`"},
     "reason_user":  {"403": "You need to sign in again with additional verification."}
   }
 }

@@ -342,8 +342,9 @@ type ModelTest struct {
 	// At pins the clock, as RFC 3339. A time-window rule whose tests only pass
 	// between nine and five is a test nobody can run in CI.
 	At string `yaml:"at" json:"at,omitempty"`
-	// ResourceProps and IP are what a caller would have asserted.
+	// The request data a caller would have asserted.
 	ResourceProps map[string]any `yaml:"resource_properties" json:"resource_properties,omitempty"`
+	Context       map[string]any `yaml:"context" json:"context,omitempty"`
 	IP            string         `yaml:"ip" json:"ip,omitempty"`
 
 	Allow bool `yaml:"allow" json:"allow"`
@@ -539,7 +540,12 @@ func (c Condition) validate(typeName, action string) error {
 					"nothing can ever satisfy it", where, key)
 			}
 		}
-		if len(c.Asserted.Resource) == 0 && len(c.Asserted.Networks) == 0 {
+		for key, vals := range c.Asserted.Context {
+			if len(vals) == 0 {
+				return fmt.Errorf("%s: asserted.context.%s allows no values", where, key)
+			}
+		}
+		if len(c.Asserted.Resource) == 0 && len(c.Asserted.Context) == 0 && len(c.Asserted.Networks) == 0 {
 			return fmt.Errorf("%s: `asserted` requires nothing", where)
 		}
 	}
@@ -792,18 +798,16 @@ func (m *Model) RunTests() error {
 		}
 		if granted {
 			if c, has := m.ConditionFor(objType, tc.Action); has {
-				// A case describes a session, which is what its facts are about.
-				f := Facts{
-					FromSession: true,
-					MFA:         tc.MFA, Groups: tc.Groups, DeviceManaged: tc.DeviceManaged,
-					DeviceCompliant: tc.DeviceCompliant, Risk: tc.Risk,
-					EmailVerified: tc.EmailVerified, Attributes: tc.Attributes,
-					ResourceProps: tc.ResourceProps, IP: tc.IP,
+				f := Facts{ResourceProps: tc.ResourceProps, Context: tc.Context, IP: tc.IP}
+				// Older tests can omit the subject. An explicitly typed
+				// non-user cannot supply directory or session facts.
+				if typ, _, typed := ParseRef(tc.Subject); !typed || typ == "user" {
+					f.FromSession = true
+					f.Active = tc.Active == nil || *tc.Active
+					f.MFA, f.Groups, f.EmailVerified = tc.MFA, tc.Groups, tc.EmailVerified
+					f.DeviceManaged, f.DeviceCompliant = tc.DeviceManaged, tc.DeviceCompliant
+					f.Risk, f.Attributes = tc.Risk, tc.Attributes
 				}
-				// A test that does not say defaults to active, because that is
-				// the ordinary case and making every case spell it out would
-				// bury the one that matters.
-				f.Active = tc.Active == nil || *tc.Active
 				if tc.At != "" {
 					at, err := time.Parse(time.RFC3339, tc.At)
 					if err != nil {

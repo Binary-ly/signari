@@ -21,7 +21,7 @@ import (
 var exampleBinary = flag.String("example-binary", "", "absolute path to the CLI for the offline example tests")
 
 // Parse examples as data. A pull request can put anything in a Markdown block,
-// so never hand a block to a running shell. Only the two offline file readers
+// so never hand a block to a running shell. Only the offline file readers
 // below may execute, with a fixed argument list and a temporary input file.
 func TestDocumentedExamples(t *testing.T) {
 	root := repoRoot(t)
@@ -65,22 +65,31 @@ func TestDocumentedExamples(t *testing.T) {
 				t.Errorf("%s: %v", where, err)
 				continue
 			}
-			if bin == "" || (kind != "yaml" && kind != "yml") || !strings.HasPrefix(block, "version: 1\n") {
+			if bin == "" || (kind != "yaml" && kind != "yml") {
 				continue
 			}
-			command, err := readDocFile([]byte(block))
-			if err != nil {
-				t.Errorf("%s: %v", where, err)
-				continue
-			}
-			if command != "flow" && command != "policy" {
+			var command, option string
+			switch {
+			case name == "authorization.md" && strings.HasPrefix(block, "types:\n"):
+				command, option = "authz", "-model-file"
+			case strings.HasPrefix(block, "version: 1\n"):
+				command, err = readDocFile([]byte(block))
+				if err != nil {
+					t.Errorf("%s: %v", where, err)
+					continue
+				}
+				if command != "flow" && command != "policy" {
+					continue
+				}
+				option = "-" + command + "-file"
+			default:
 				continue
 			}
 			input := filepath.Join(t.TempDir(), "example.yaml")
 			if err := os.WriteFile(input, []byte(block), 0600); err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.Command(bin, command, "test", "-"+command+"-file", input)
+			cmd := exec.Command(bin, command, "test", option, input)
 			cmd.Env = []string{"HOME=" + t.TempDir()}
 			if output, err := cmd.CombinedOutput(); err != nil {
 				t.Errorf("%s: %s test: %v\n%s", where, command, err, output)
@@ -92,6 +101,7 @@ func TestDocumentedExamples(t *testing.T) {
 	if bin != "" {
 		minimum["policy"] = 1
 		minimum["flow"] = 2
+		minimum["authz"] = 4
 	}
 	for kind, n := range minimum {
 		if counts[kind] < n {
@@ -166,8 +176,6 @@ func checkJSONExample(page, block string) error {
 		}
 	case "dpop.md":
 		block = strings.TrimPrefix(block, "POST /oauth2/register\n")
-	case "authorization.md":
-		block = strings.ReplaceAll(block, "{...}", "{}")
 	case "data-export.md":
 		block = strings.NewReplacer("[ … ]", "[]", ", … }", " }").Replace(block)
 	case "mcp-authorization.md":

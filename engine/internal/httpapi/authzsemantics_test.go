@@ -41,7 +41,7 @@ func TestTheBatchLoopHasNoContinuePastTheShortCircuit(t *testing.T) {
 		t.Fatal("the evaluations loop was not found; this test needs updating " +
 			"alongside whatever replaced it")
 	}
-	end := strings.Index(body[start:], "\n\techoRequestID(w, r)")
+	end := strings.Index(body[start:], "\n\twriteJSONResponse(w, http.StatusOK, authzen.EvaluationsResponse{")
 	if end < 0 {
 		t.Fatal("could not find the end of the evaluations loop")
 	}

@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **Authorization.** A service with the same ID as a person could inherit
+  that person's group and session facts. Signari now keeps the two
+  identities separate. Give services their own grants. [Searches](docs/authorization.md#paging-through-search-results)
+  respect the requested subject type, resource properties and page size.
+  Include the subject type in all three searches.
+
 - **Dynamic registration.** An initial access token now spends a use
   only when Signari saves the application. Concurrent requests respect
   the organisation's [registration limit](docs/dynamic-registration.md#the-limits).

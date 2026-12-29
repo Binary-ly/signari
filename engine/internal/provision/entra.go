@@ -13,14 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"signari.dev/engine/internal/tracing"
+	"signari.dev/engine/internal/directory"
 )
 
 // Provisioning into Microsoft Entra ID, through Microsoft Graph.
 //
-// Entra is a SCIM *client*, not a SCIM server: you cannot provision into it
-// over SCIM, only out of it. So accounts are written through Graph with an
-// application registration holding User.ReadWrite.All.
+// The native Entra target uses Graph user and group operations. Microsoft
+// also offers a separate SCIM endpoint, which this adapter does not call.
 //
 // # accountEnabled, not delete
 //
@@ -52,10 +51,7 @@ func (e *Entra) base() string {
 }
 
 func (e *Entra) client() *http.Client {
-	if e.HTTP != nil {
-		return e.HTTP
-	}
-	return &http.Client{Timeout: 30 * time.Second, Transport: &tracing.Transport{Base: http.DefaultTransport}}
+	return directory.CloudClient(e.HTTP)
 }
 
 func (e *Entra) bearer(ctx context.Context) (string, error) {
@@ -86,17 +82,18 @@ func (e *Entra) bearer(ctx context.Context) (string, error) {
 		return "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= 400 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return "", fmt.Errorf("entra token endpoint %s: %s", resp.Status,
-			strings.TrimSpace(string(msg)))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("entra token endpoint returned HTTP %d", resp.StatusCode)
 	}
 	var out struct {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int    `json:"expires_in"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := directory.DecodeCloudResponse(resp.Body, &out); err != nil {
 		return "", err
+	}
+	if out.AccessToken == "" {
+		return "", fmt.Errorf("missing Microsoft Entra access token")
 	}
 	e.token = out.AccessToken
 	ttl := time.Duration(out.ExpiresIn) * time.Second
@@ -208,7 +205,11 @@ func (e *Entra) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 		"givenName,surname,accountEnabled,mail", pageSize)
 
 	var out []User
+	var pages inventory
 	for {
+		if err := pages.visit(path); err != nil {
+			return nil, err
+		}
 		var page struct {
 			Value    []entraUser `json:"value"`
 			NextLink string      `json:"@odata.nextLink"`
@@ -216,19 +217,23 @@ func (e *Entra) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 		if err := e.call(ctx, http.MethodGet, path, nil, &page); err != nil {
 			return nil, err
 		}
+		if page.Value == nil {
+			return nil, fmt.Errorf("missing Microsoft Graph user list")
+		}
 		for _, u := range page.Value {
+			if err := pages.record(u.ID); err != nil {
+				return nil, err
+			}
 			out = append(out, toUserFromEntra(u))
 		}
 		if page.NextLink == "" {
 			return out, nil
 		}
-		// Graph returns an absolute URL. Trimming the base back off keeps call()
-		// working with one notion of a path.
-		path = strings.TrimPrefix(page.NextLink, e.base())
-		if strings.HasPrefix(path, "http") {
-			// A different host entirely, which Graph does for some tenants.
-			return out, nil
+		next, err := e.continuation(page.NextLink)
+		if err != nil {
+			return nil, err
 		}
+		path = next
 	}
 }
 
@@ -259,13 +264,13 @@ func (e *Entra) call(ctx context.Context, method, path string, body, out any) er
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("microsoft graph %s %s: %s: %s", method, path, resp.Status,
 			strings.TrimSpace(string(msg)))
 	}
 	if out != nil {
-		return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
+		return directory.DecodeCloudResponse(resp.Body, out)
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	return nil

@@ -408,14 +408,15 @@ type SyncResult struct {
 	// DryRun is a target that only says what it would do: the pass was a
 	// preview whatever was asked, and sent nothing.
 	DryRun bool
+	// RemovalWarning is present on a blocked apply and its preview.
+	RemovalWarning string
 }
 
 // listPageSize is how many accounts one page of a target's list asks for.
 const listPageSize = 100
 
-// recreateFloor is how many missing accounts are taken on trust. SafetyLimit is
-// a share, and one person of two is not implausible.
-const recreateFloor = 5
+// bulkFloor is the smallest batch subject to the percentage limit.
+const bulkFloor = 5
 
 // missingAccounts says which of the people meant to have an account are linked
 // to one the target no longer lists.
@@ -448,7 +449,7 @@ func missingAccounts(ctx context.Context, client Provisioner, desired []store.SC
 			missing[d.UserID] = true
 		}
 	}
-	if share := float64(len(missing)) / float64(linked); len(missing) >= recreateFloor && share > SafetyLimit {
+	if share := float64(len(missing)) / float64(linked); len(missing) >= bulkFloor && share > SafetyLimit {
 		return nil, fmt.Errorf("the target lists no account for %d of the %d people linked to one (%.0f%%), over "+
 			"the %.0f%% limit, so none were recreated: that is also what a list that came back wrong looks like",
 			len(missing), linked, share*100, SafetyLimit*100)
@@ -471,12 +472,38 @@ type GroupChange struct {
 	MembersSynced bool
 }
 
+// SyncOptions is scoped to exactly one target and one call. Force cannot
+// override a target's dry run or permit recreation from an incomplete read.
+type SyncOptions struct {
+	Apply, Force bool
+}
+
+// removalCheck counts linked accounts only. A new account cannot dilute
+// the limit. Delete applies to all links, even previously suspended ones.
+func removalCheck(desired []store.SCIMDesiredUser, policy string) error {
+	if policy == "nothing" {
+		return nil
+	}
+	managed, removals := 0, 0
+	for _, d := range desired {
+		if d.RemoteID == "" || (!d.PreviousIntent && policy != "delete") {
+			continue
+		}
+		managed++
+		if !d.Active {
+			removals++
+		}
+	}
+	return CheckSafety(removals, managed)
+}
+
 // Sync converges a target on the desired state (store.SCIMDesiredState):
 // accounts created for people who should have one, deactivated or deleted for
 // people who should not, then the members of the groups this deployment
 // created there. With apply false it reports and sends nothing but the reads
 // a group's members need.
-func Sync(ctx context.Context, db DB, t scim.Target, hc *http.Client, apply bool) (SyncResult, error) {
+func Sync(ctx context.Context, db DB, t scim.Target, hc *http.Client, options SyncOptions) (SyncResult, error) {
+	apply := options.Apply
 	var r SyncResult
 	// A target in dry-run mode is previewed, never applied. Applying it reached
 	// a Google or Entra target for real, since neither checks the flag; and at a
@@ -488,6 +515,13 @@ func Sync(ctx context.Context, db DB, t scim.Target, hc *http.Client, apply bool
 	desired, err := store.SCIMDesiredState(ctx, db, t)
 	if err != nil {
 		return r, err
+	}
+	// Decide before any target requests, intent changes or group writes.
+	if guard := removalCheck(desired, t.OnDeactivate); guard != nil && !(apply && options.Force) {
+		r.RemovalWarning = guard.Error()
+		if apply {
+			return r, guard
+		}
 	}
 	client, err := ForTarget(t, hc)
 	if err != nil {
@@ -543,7 +577,11 @@ func Sync(ctx context.Context, db DB, t scim.Target, hc *http.Client, apply bool
 				continue
 			}
 			if !apply {
-				r.Deactivated++
+				if t.OnDeactivate == "delete" {
+					r.Deleted++
+				} else {
+					r.Deactivated++
+				}
 				continue
 			}
 			if err := store.MarkSCIMIntent(ctx, db, t.ID, d.UserID, false); err != nil {

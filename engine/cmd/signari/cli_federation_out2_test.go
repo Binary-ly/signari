@@ -857,3 +857,42 @@ func TestNativeProvisioningTargetsAreRegisteredFromTheirCredentials(t *testing.T
 		t.Errorf("a dry-run sync recorded %d links", n)
 	}
 }
+
+// A single target, reached through the public command and a real TLS
+// connection. The confirmation flag must never turn a preview into a write
+// or authorize a bulk removal at every target with the same slug.
+func TestSCIMBulkRemovalIsConfirmedForOneTarget(t *testing.T) {
+	e := fedoutSetup(t)
+	f := newFedoutSCIM(t)
+	const slug = "office"
+	var ids []string
+	for i := range 20 {
+		ids = append(ids, e.user(t, e.org, fmt.Sprintf("p%d-%d@example.test", i, time.Now().UnixNano())))
+	}
+	target := []string{"-org", e.org, "-slug", slug}
+	e.must(t, "scim add", append(target, "-base-url", f.base(), "-token", "fedout-token")...)
+	e.must(t, "scim sync", append(target, "-apply")...)
+	if got := f.sent("POST /Users"); got != 20 {
+		t.Fatalf("created %d accounts", got)
+	}
+	e.exec(t, `UPDATE core.users SET status='deactivated' WHERE id=ANY($1::uuid[])`, ids[:5])
+	out := e.must(t, "scim sync", target...)
+	fedoutWant(t, "preview", out, "deactivate 5")
+	if strings.Contains(out, "confirmation") {
+		t.Error("exactly 25% should not require confirmation")
+	}
+	e.exec(t, `UPDATE core.users SET status='deactivated' WHERE id=$1::uuid`, ids[5])
+	e.refused(t, "-force requires", "scim sync", "-force", "-apply", "-slug", slug)
+	e.refused(t, "-force requires", "scim sync", "-force", "-apply", "-org", e.org)
+	e.refused(t, "-force requires", "scim sync", append(target, "-force")...)
+	out = e.must(t, "scim sync", target...)
+	fedoutWant(t, "preview", out, "deactivate 6", "confirmation", "6 of 20")
+	e.refused(t, "6 of 20", "scim sync", append(target, "-apply")...)
+	if f.sent("PATCH /Users") != 0 || f.sent("DELETE /Users") != 0 || strings.Count(f.accounts(), "=true") != 20 {
+		t.Fatal("preview or refusal changed accounts")
+	}
+	e.must(t, "scim sync", append(target, "-apply", "-force")...)
+	if f.sent("PATCH /Users") != 6 || strings.Count(f.accounts(), "=false") != 6 {
+		t.Fatal("wrong accounts changed after confirmation")
+	}
+}

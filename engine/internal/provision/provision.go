@@ -2,9 +2,9 @@
 //
 // # One interface, three implementations
 //
-// SCIM is the standard and covers most targets. Google Workspace and Microsoft
-// Entra ID do not accept SCIM as servers -- you provision into them through
-// their own APIs -- so each gets an implementation of the same interface, and
+// SCIM is the standard and covers most targets. The native Google Workspace and
+// Microsoft Entra ID targets use their directory APIs. Each implements the
+// same interface, and
 // everything above it (the plan, the dry run, the link table, the deactivation
 // policy) is shared.
 //
@@ -21,6 +21,7 @@ package provision
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -114,20 +115,17 @@ func (d Drift) Empty() bool {
 // outage, and it is deliberately not configurable to zero.
 const SafetyLimit = 0.25
 
-// CheckSafety refuses a drift that deactivates too much at once.
-func CheckSafety(d Drift, managed int) error {
-	if managed == 0 || len(d.ToDeactivate) == 0 {
+// ErrBulkRemoval means this target has not been written to.
+var ErrBulkRemoval = errors.New("bulk removal needs confirmation")
+
+// CheckSafety uses the same five-account minimum as missing-account
+// recovery. A routine departure in a small team must still revoke access.
+func CheckSafety(removals, managed int) error {
+	if removals < bulkFloor || float64(removals) <= SafetyLimit*float64(managed) {
 		return nil
 	}
-	share := float64(len(d.ToDeactivate)) / float64(managed)
-	if share <= SafetyLimit {
-		return nil
-	}
-	return fmt.Errorf("this would deactivate %d of %d managed accounts (%.0f%%), "+
-		"over the %.0f%% limit. That is what a filter matching nothing looks "+
-		"like, and it is indistinguishable from a company that has genuinely "+
-		"all left. Re-run with -force if it is really what you want",
-		len(d.ToDeactivate), managed, share*100, SafetyLimit*100)
+	return fmt.Errorf("%w for %d of %d managed accounts, over the %.0f%% limit",
+		ErrBulkRemoval, removals, managed, SafetyLimit*100)
 }
 
 // ForTarget returns the provisioner a target needs.

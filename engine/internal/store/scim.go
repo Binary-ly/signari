@@ -103,6 +103,9 @@ type SCIMDesiredUser struct {
 	// RemoteID is empty when this user has never been provisioned to the target.
 	RemoteID string
 	Synced   bool
+	// PreviousIntent is what the last sync asked for. A failed suspension
+	// is retried without counting it as another new removal on each pass.
+	PreviousIntent bool
 }
 
 // SCIMDesiredState lists what a target should hold, from our side.
@@ -140,7 +143,8 @@ func SCIMDesiredState(ctx context.Context, conn Querier, target scim.Target) ([]
 		           SELECT 1 FROM core.groups_of(u.id) gm
 		           WHERE gm.group_id = ANY($3::uuid[]))),
 		       COALESCE(l.remote_id,''),
-		       l.last_synced_at IS NOT NULL
+		       l.last_synced_at IS NOT NULL,
+               COALESCE(l.should_be_active, false)
 		FROM core.users u
 		LEFT JOIN core.scim_links l
 		       ON l.user_id = u.id AND l.target_id = $1::uuid
@@ -171,7 +175,7 @@ func SCIMDesiredState(ctx context.Context, conn Querier, target scim.Target) ([]
 	for rows.Next() {
 		var d SCIMDesiredUser
 		if err := rows.Scan(&d.UserID, &d.UserName, &d.Email, &d.Active,
-			&d.RemoteID, &d.Synced); err != nil {
+			&d.RemoteID, &d.Synced, &d.PreviousIntent); err != nil {
 			return nil, err
 		}
 		d.DisplayName = d.UserName

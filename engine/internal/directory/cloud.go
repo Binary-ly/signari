@@ -13,10 +13,10 @@ import (
 	"signari.dev/engine/internal/safedial"
 )
 
-// The token and Directory endpoints are known. A redirect is never part of
+// CloudClient prepares a client for authenticated directory requests. A redirect is never part of
 // either paging protocol. Don't forward a POST or bearer token, and don't
 // change the caller's client (also used for provisioning).
-func cloudClient(client *http.Client) *http.Client {
+func CloudClient(client *http.Client) *http.Client {
 	if client == nil {
 		client = safedial.Client(30 * time.Second)
 	}
@@ -43,12 +43,18 @@ func readCloud(client *http.Client, req *http.Request, body any, operation, forb
 		}
 		return fmt.Errorf("%s: HTTP %d", operation, resp.StatusCode)
 	}
-	// Ask only for the fields the sync consumes. Bound a single response and
-	// require the transport to report EOF after exactly one JSON value. A
-	// syntactically complete prefix of a failed transfer isn't a complete page.
-	dec := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 16<<20))
+	if err := DecodeCloudResponse(resp.Body, body); err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	return nil
+}
+
+// DecodeCloudResponse requires exactly one JSON value and a clean EOF.
+// A complete prefix of a failed transfer cannot be trusted as a full page.
+func DecodeCloudResponse(reader io.ReadCloser, body any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(nil, reader, 16<<20))
 	if dec.Decode(body) != nil || dec.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("%s: expected a complete JSON response of at most 16 MiB", operation)
+		return errors.New("expected a complete JSON response of at most 16 MiB")
 	}
 	return nil
 }

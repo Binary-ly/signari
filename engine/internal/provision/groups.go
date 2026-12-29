@@ -122,7 +122,11 @@ func (e *Entra) DeleteGroup(ctx context.Context, remoteID string) error {
 func (e *Entra) GroupMembers(ctx context.Context, remoteID string) ([]string, error) {
 	path := "/groups/" + url.PathEscape(remoteID) + "/members?$select=id&$top=999"
 	var out []string
+	var pages inventory
 	for {
+		if err := pages.visit(path); err != nil {
+			return nil, err
+		}
 		var page struct {
 			Value []struct {
 				ID string `json:"id"`
@@ -132,16 +136,21 @@ func (e *Entra) GroupMembers(ctx context.Context, remoteID string) ([]string, er
 		if err := e.call(ctx, http.MethodGet, path, nil, &page); err != nil {
 			return nil, err
 		}
+		if page.Value == nil {
+			return nil, fmt.Errorf("missing Microsoft Graph member list")
+		}
 		for _, m := range page.Value {
+			if err := pages.record(m.ID); err != nil {
+				return nil, err
+			}
 			out = append(out, m.ID)
 		}
 		if page.NextLink == "" {
 			return out, nil
 		}
-		next := strings.TrimPrefix(page.NextLink, e.base())
-		if strings.HasPrefix(next, "http") {
-			// A short list here reads as members to add, then as a refused add.
-			return nil, fmt.Errorf("graph sent the next page of %s to another host", remoteID)
+		next, err := e.continuation(page.NextLink)
+		if err != nil {
+			return nil, err
 		}
 		path = next
 	}
@@ -203,23 +212,34 @@ func (g *Google) DeleteGroup(ctx context.Context, remoteID string) error {
 func (g *Google) GroupMembers(ctx context.Context, remoteID string) ([]string, error) {
 	var out []string
 	pageToken := ""
+	var pages inventory
 	for {
+		if err := pages.visit(pageToken); err != nil {
+			return nil, err
+		}
 		q := url.Values{}
 		q.Set("maxResults", "200")
 		if pageToken != "" {
 			q.Set("pageToken", pageToken)
 		}
 		var page struct {
-			Members []struct {
+			Kind    string `json:"kind"`
+			Members directory.GoogleList[struct {
 				ID string `json:"id"`
-			} `json:"members"`
+			}] `json:"members"`
 			NextPageToken string `json:"nextPageToken"`
 		}
 		if err := g.call(ctx, http.MethodGet, "/admin/directory/v1/groups/"+url.PathEscape(remoteID)+"/members?"+q.Encode(),
 			nil, &page); err != nil {
 			return nil, err
 		}
+		if !directory.GoogleCollection(page.Kind, "members", page.Members != nil) {
+			return nil, fmt.Errorf("unrecognised Google member list")
+		}
 		for _, m := range page.Members {
+			if err := pages.record(m.ID); err != nil {
+				return nil, err
+			}
 			out = append(out, m.ID)
 		}
 		if page.NextPageToken == "" {

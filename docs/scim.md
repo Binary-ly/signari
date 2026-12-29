@@ -16,8 +16,7 @@ Here Signari sends changes to another application. If a directory sends changes 
 Signari, see [Receiving accounts](scim-source.md).
 
 > [!NOTE]
-> To provision into Google Workspace or Microsoft Entra ID, which do not accept
-> SCIM, see [Provisioning to other services](provisioning.md).
+> For the native Google Workspace and Microsoft Entra ID targets, see [Provisioning to other services](provisioning.md).
 
 ## Register a target and sync it
 
@@ -31,6 +30,8 @@ signari scim sync -org '<uuid>' -slug slack
 ```
 
 Check the planned changes, especially any accounts due to lose access.
+If at least five linked accounts and more than 25% would lose access,
+review [the safety limit](provisioning.md#the-safety-limit) before confirming.
 Apply the changes to this target and check the result:
 
 ```sh
@@ -279,7 +280,8 @@ ask.
 To ask, set `-recreate-missing` on `scim add` or `provision add`. Through
 the Admin API or a configuration file, that is `recreate_missing`.
 
-Each sync then lists the target. Somebody active in Signari whose linked account
+Each sync then lists the target. If a page is incomplete or repeats an account,
+Signari stops the read and skips recreation. Somebody active in Signari whose linked account
 is not on the list gets a new one. A preview counts that as `recreated`, without
 sending anything.
 

@@ -112,6 +112,13 @@ type syncRequest struct {
 	Apply bool `json:"apply"`
 }
 
+// Keep confirmation local to provisioning. Directory imports share
+// syncRequest and have their own removal policy.
+type targetSyncRequest struct {
+	Apply bool `json:"apply"`
+	Force bool `json:"force,omitempty"`
+}
+
 const scimTargetRefusal = "write the organisation's people out to another system"
 
 func (s *Server) listSCIMTargets(w http.ResponseWriter, r *http.Request) {
@@ -392,7 +399,7 @@ func (s *Server) syncSCIMTarget(w http.ResponseWriter, r *http.Request) {
 		writeCrossOrg(w, err)
 		return
 	}
-	var req syncRequest
+	var req targetSyncRequest
 	if !decodeStrict(w, r, &req) {
 		return
 	}
@@ -429,7 +436,9 @@ func (s *Server) syncSCIMTarget(w http.ResponseWriter, r *http.Request) {
 	if s.writeSCIMTargetFailure(w, err, orgID) {
 		return
 	}
-	result, syncErr := provision.Sync(ctx, s.db, targets[0], hc, req.Apply)
+	result, syncErr := provision.Sync(ctx, s.db, targets[0], hc, provision.SyncOptions{Apply: req.Apply, Force: req.Force})
+	refused := errors.Is(syncErr, provision.ErrBulkRemoval)
+	applied := req.Apply && !result.DryRun && !refused
 	groups := make([]map[string]any, 0, len(result.Groups))
 	for _, g := range result.Groups {
 		groups = append(groups, map[string]any{"name": g.Name, "add": g.Add, "remove": g.Remove,
@@ -441,16 +450,20 @@ func (s *Server) syncSCIMTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	// A target in dry-run mode is previewed whatever was asked, and applied says
 	// what happened.
-	out := map[string]any{"slug": slug, "applied": req.Apply && !result.DryRun, "created": result.Created,
+	out := map[string]any{"slug": slug, "applied": applied, "created": result.Created,
 		"recreated": result.Recreated, "deactivated": result.Deactivated, "deleted": result.Deleted,
 		"failed": result.Failed, "failures": failures, "groups": groups}
+	if result.RemovalWarning != "" {
+		out["confirmation_required"] = true
+		out["error_detail"] = result.RemovalWarning
+	}
 	if syncErr != nil {
 		out["error_detail"] = syncErr.Error()
 	}
 	// Recorded whether or not every change succeeded: what reached the target
 	// has happened. Unconditional, as above.
 	version, err := s.mutate(ctx, func(tx pgx.Tx) error {
-		detail := map[string]any{"slug": slug, "apply": req.Apply && !result.DryRun, "created": result.Created,
+		detail := map[string]any{"slug": slug, "apply": applied, "force": req.Force, "bulk_removal_refused": refused, "created": result.Created,
 			"recreated": result.Recreated, "deactivated": result.Deactivated, "deleted": result.Deleted,
 			"failed": result.Failed}
 		if syncErr != nil {
@@ -467,7 +480,10 @@ func (s *Server) syncSCIMTarget(w http.ResponseWriter, r *http.Request) {
 	setETag(w, version)
 	out["config_version"] = version
 	status := http.StatusOK
-	if syncErr != nil {
+	if refused {
+		out["error"] = "bulk_removal_refused"
+		status = http.StatusConflict
+	} else if syncErr != nil {
 		// Part of the pass ran; the answer says how far.
 		out["error"] = "sync_incomplete"
 		status = http.StatusBadGateway

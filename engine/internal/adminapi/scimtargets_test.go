@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +28,8 @@ type fakeTarget struct {
 	// an empty list, and strict answers 404 for what is not there.
 	lists, listNothing, strict bool
 	listed                     int
+	pageSize                   int
+	breakPage                  bool
 	// bearers are what each POST /Users authenticated with, clientID and
 	// clientSecret what the token endpoint was asked as by Basic, formID and
 	// formSecret by the form.
@@ -92,6 +96,21 @@ func newFakeTarget(t *testing.T) *fakeTarget {
 			for id := range f.users {
 				resources = append(resources, map[string]any{"id": id, "userName": id})
 			}
+		}
+		if f.pageSize > 0 {
+			sort.Slice(resources, func(i, j int) bool { return resources[i]["id"].(string) < resources[j]["id"].(string) })
+			start, _ := strconv.Atoi(r.URL.Query().Get("startIndex"))
+			if start < 1 || start > len(resources) {
+				answer(w, http.StatusBadRequest, nil)
+				return
+			}
+			if start > 1 && f.breakPage {
+				answer(w, http.StatusOK, map[string]any{})
+				return
+			}
+			page := resources[start-1 : min(start-1+f.pageSize, len(resources))]
+			answer(w, http.StatusOK, map[string]any{"totalResults": len(resources), "itemsPerPage": len(page), "startIndex": start, "Resources": page})
+			return
 		}
 		answer(w, http.StatusOK, map[string]any{"totalResults": len(resources), "Resources": resources})
 	})

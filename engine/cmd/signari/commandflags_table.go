@@ -284,7 +284,7 @@ var commandFlags = map[string][]string{
 	"scim list":                       {"o"},
 	"scim provision-group":            {"group", "org", "slug"},
 	"scim scope":                      {"group", "org", "slug"},
-	"scim sync":                       {"apply", "org", "slug"},
+	"scim sync":                       {"apply", "force", "org", "slug"},
 	"scim verify":                     {"org", "slug"},
 	"scim-source add":                 {"name", "on-deactivate", "org", "slug"},
 	"scim-source disable":             {"org", "slug"},

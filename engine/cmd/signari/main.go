@@ -1044,6 +1044,7 @@ func run(args []string) (err error) {
 	contentEnc := fs.String("enc", "", "`client set-encryption`: the content encryption (default "+
 		tokens.DefaultContentEncryption+")")
 	onlyGroups := fs.String("only", "", "comma-separated groups to release (default: all)")
+	scimForce := fs.Bool("force", false, "confirm a bulk removal for one scim sync with -org, -slug and -apply")
 	apply := fs.Bool("apply", false, "actually make changes (scim sync defaults to a preview)")
 	grantTypes := fs.String("grant-types", "",
 		"comma-separated grant types this client may use, replacing what it has: "+
@@ -2389,7 +2390,7 @@ func run(args []string) (err error) {
 	case "scim list":
 		return scimList(ctx, conn, *outputFormat)
 	case "scim sync":
-		return scimSync(ctx, conn, *orgID, *slug, *apply)
+		return scimSync(ctx, conn, *orgID, *slug, *apply, *scimForce)
 	case "scim verify":
 		return scimVerify(ctx, conn, *orgID, *slug)
 	case "scim scope":
@@ -5322,7 +5323,10 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 }
 
 // scimSync converges each target on the desired state.
-func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply bool) error {
+func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply, force bool) error {
+	if force && (!apply || orgID == "" || only == "") {
+		return fmt.Errorf("-force requires -org, -slug and -apply for a single target")
+	}
 	root, err := rootKey()
 	if err != nil {
 		return err
@@ -5339,7 +5343,13 @@ func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply boo
 			return err
 		}
 		// The same pass the Admin API's sync runs (provision.Sync).
-		r, err := provision.Sync(ctx, conn, t, hc, apply)
+		r, err := provision.Sync(ctx, conn, t, hc, provision.SyncOptions{Apply: apply, Force: force})
+		if errors.Is(err, provision.ErrBulkRemoval) {
+			return fmt.Errorf("target %s: %w. Review the preview before using -force with -org, -slug and -apply", t.Slug, err)
+		}
+		if r.RemovalWarning != "" {
+			fmt.Printf("  %s: %s. Review the scope before using -force with -org, -slug and -apply.\n", t.Slug, r.RemovalWarning)
+		}
 		for _, f := range r.Failures {
 			fmt.Printf("    %s\n", f)
 		}

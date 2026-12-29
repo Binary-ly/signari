@@ -6,6 +6,14 @@ and its entry says how.
 
 ## Unreleased
 
+- **Outbound provisioning.** A [bulk removal](docs/provisioning.md#the-safety-limit)
+  now requires confirmation for at least five linked accounts and more
+  than 25% of managed accounts at a target. Previews distinguish suspensions
+  from deletions. Review the scope before confirming a run.
+- Signari now follows short SCIM pages to the end and refuses incomplete
+  account lists before recreating accounts. The Google and Entra targets
+  also check each page of group members.
+
 - **Cloud directory sync.** Signari now requests nested group IDs from
   Microsoft Graph with the required query settings. It asks Google for
   only the fields it uses. A failed or incomplete page stops the sync

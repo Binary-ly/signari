@@ -3250,22 +3250,24 @@ type PostOrganizationsOrgIDSCIMTargetsSlugAuthorizationCodeResponse struct {
 // PostOrganizationsOrgIDSCIMTargetsSlugSyncRequest is a JSON object of the Admin API.
 type PostOrganizationsOrgIDSCIMTargetsSlugSyncRequest struct {
 	Apply *bool `json:"apply,omitempty"`
+	Force *bool `json:"force,omitempty"`
 }
 
 // PostOrganizationsOrgIDSCIMTargetsSlugSyncResponse is a JSON object of the Admin API.
 type PostOrganizationsOrgIDSCIMTargetsSlugSyncResponse struct {
-	Applied       bool                                                          `json:"applied"`
-	ConfigVersion int64                                                         `json:"config_version"`
-	Created       int64                                                         `json:"created"`
-	Deactivated   int64                                                         `json:"deactivated"`
-	Deleted       int64                                                         `json:"deleted"`
-	Error         string                                                        `json:"error,omitempty"`
-	ErrorDetail   string                                                        `json:"error_detail,omitempty"`
-	Failed        int64                                                         `json:"failed"`
-	Failures      []string                                                      `json:"failures"`
-	Groups        []PostOrganizationsOrgIDSCIMTargetsSlugSyncResponseGroupsItem `json:"groups"`
-	Recreated     int64                                                         `json:"recreated"`
-	Slug          string                                                        `json:"slug"`
+	Applied              bool                                                          `json:"applied"`
+	ConfigVersion        int64                                                         `json:"config_version"`
+	ConfirmationRequired bool                                                          `json:"confirmation_required,omitempty"`
+	Created              int64                                                         `json:"created"`
+	Deactivated          int64                                                         `json:"deactivated"`
+	Deleted              int64                                                         `json:"deleted"`
+	Error                string                                                        `json:"error,omitempty"`
+	ErrorDetail          string                                                        `json:"error_detail,omitempty"`
+	Failed               int64                                                         `json:"failed"`
+	Failures             []string                                                      `json:"failures"`
+	Groups               []PostOrganizationsOrgIDSCIMTargetsSlugSyncResponseGroupsItem `json:"groups"`
+	Recreated            int64                                                         `json:"recreated"`
+	Slug                 string                                                        `json:"slug"`
 }
 
 // PostOrganizationsOrgIDSCIMTargetsSlugSyncResponseGroupsItem is a JSON object of the Admin API.

@@ -87,7 +87,7 @@ type Target struct {
 	// every target did before this existed. Narrowing an existing target is a
 	// mass DEPROVISION at the remote system -- the next reconciliation sees
 	// accounts that should no longer exist and deactivates them -- which is
-	// exactly the shape provision.CheckSafety refuses above 25%.
+	// why provision.CheckSafety checks both the number and share of removals.
 	ScopeGroupIDs []string
 
 	// RecreateMissing has a sync give somebody active here a new account when
@@ -212,7 +212,11 @@ func NewClient(t Target, hc *http.Client) *Client {
 	if hc == nil {
 		hc = safedial.Client(defaultTimeout)
 	}
-	return &Client{target: t, http: hc}
+	// A redirect can change the target, or turn a POST into a read. Neither
+	// is a confirmation that the configured service made the requested change.
+	client := *hc
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Client{target: t, http: &client}
 }
 
 // Error is a SCIM error response, kept structured so the caller can decide
@@ -382,27 +386,49 @@ func (c *Client) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 		pageSize = 100
 	}
 	var all []User
-	start := 1
+	const maximum = 100000
+	seen := make(map[string]bool)
+	total := -1
 	for {
+		start := len(all) + 1
 		q := url.Values{
 			"startIndex": {fmt.Sprint(start)},
 			"count":      {fmt.Sprint(pageSize)},
 		}
-		var list ListResponse
+		// Distinguish a missing total from an explicit empty list. Some
+		// services omit the positioning fields on a single, complete page.
+		var list struct {
+			TotalResults *int   `json:"totalResults"`
+			ItemsPerPage *int   `json:"itemsPerPage"`
+			StartIndex   *int   `json:"startIndex"`
+			Resources    []User `json:"Resources"`
+		}
 		if err := c.do(ctx, http.MethodGet, "/Users?"+q.Encode(), nil, &list); err != nil {
 			return nil, err
 		}
-		all = append(all, list.Resources...)
-
-		// Termination is on what came back, not on totalResults: a target that
-		// reports a total it does not deliver would otherwise loop forever.
-		if len(list.Resources) == 0 || len(all) >= list.TotalResults || len(list.Resources) < pageSize {
-			return all, nil
+		if list.TotalResults == nil || *list.TotalResults < 0 || *list.TotalResults > maximum {
+			return nil, fmt.Errorf("expected totalResults between 0 and %d in the SCIM user list", maximum)
 		}
-		start += len(list.Resources)
-		if start > 100000 {
-			return all, fmt.Errorf("stopped paging after 100000 users; the target is not " +
-				"advancing its pages")
+		if total < 0 {
+			total = *list.TotalResults
+		}
+		n := len(list.Resources)
+		if total != *list.TotalResults || n > total-len(all) || (n == 0 && total != 0) ||
+			(list.StartIndex != nil && *list.StartIndex != start) ||
+			(list.ItemsPerPage != nil && *list.ItemsPerPage != n) {
+			return nil, fmt.Errorf("inconsistent SCIM user page at startIndex %d", start)
+		}
+		for _, u := range list.Resources {
+			if strings.TrimSpace(u.ID) == "" || seen[u.ID] {
+				return nil, fmt.Errorf("missing or repeated ID in SCIM user list")
+			}
+			seen[u.ID] = true
+		}
+		// RFC 7644 section 3.4.2.4 allows the service to return fewer
+		// resources than requested. Continue at the first unread result.
+		all = append(all, list.Resources...)
+		if len(all) == total {
+			return all, nil
 		}
 	}
 }
@@ -426,7 +452,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, into any) er
 		return err
 	}
 
-	if status >= 400 {
+	if status < 200 || status >= 300 {
 		return &Error{
 			Status:   status,
 			Detail:   scimErrorDetail(raw),
@@ -466,7 +492,14 @@ func (c *Client) send(ctx context.Context, method, path string, payload []byte, 
 		return 0, nil, fmt.Errorf("calling the target: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	const maxBody = 4 << 20
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil {
+		return 0, nil, fmt.Errorf("reading the target response: %w", err)
+	}
+	if len(raw) > maxBody {
+		return 0, nil, fmt.Errorf("target response exceeds 4 MiB")
+	}
 	return resp.StatusCode, raw, nil
 }
 

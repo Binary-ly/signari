@@ -88,20 +88,20 @@ func (g *GoogleSource) baseURL() string {
 	return "https://admin.googleapis.com"
 }
 
-// An empty Google collection may contain just its resource kind. An
+// GoogleCollection accepts an empty response with just its resource kind. An
 // unrecognised object must not be taken to mean the collection is empty.
-func googleCollection(kind, collection string, populated bool) bool {
+func GoogleCollection(kind, collection string, populated bool) bool {
 	if kind == "" {
 		return populated
 	}
 	return kind == "directory#"+collection || kind == "admin#directory#"+collection
 }
 
-// Google can omit an empty array. If the field is present, it must
+// GoogleList can be omitted for an empty array. If the field is present, it must
 // actually be an array. A null field is an incomplete response.
-type googleList[T any] []T
+type GoogleList[T any] []T
 
-func (list *googleList[T]) UnmarshalJSON(data []byte) error {
+func (list *GoogleList[T]) UnmarshalJSON(data []byte) error {
 	if len(data) == 0 || data[0] != '[' {
 		return fmt.Errorf("expected a Google Directory list")
 	}
@@ -157,7 +157,7 @@ func (g *GoogleSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 
 		var body struct {
 			Kind  string `json:"kind"`
-			Users googleList[struct {
+			Users GoogleList[struct {
 				ID           string `json:"id"`
 				PrimaryEmail string `json:"primaryEmail"`
 				Name         struct {
@@ -168,10 +168,10 @@ func (g *GoogleSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 			}] `json:"users"`
 			NextPageToken string `json:"nextPageToken"`
 		}
-		if err := readCloud(cloudClient(g.Client), req, &body, "reading Google Directory users", "check domain-wide delegation, the administrator and the directory scope"); err != nil {
+		if err := readCloud(CloudClient(g.Client), req, &body, "reading Google Directory users", "check domain-wide delegation, the administrator and the directory scope"); err != nil {
 			return nil, err
 		}
-		if !googleCollection(body.Kind, "users", body.Users != nil) {
+		if !GoogleCollection(body.Kind, "users", body.Users != nil) {
 			return nil, fmt.Errorf("unrecognised Google Directory user page")
 		}
 		for _, u := range body.Users {
@@ -239,15 +239,15 @@ func (g *GoogleSource) groupEmails(ctx context.Context, token, userKey string) (
 		req.Header.Set("Authorization", "Bearer "+token)
 		var body struct {
 			Kind   string `json:"kind"`
-			Groups googleList[struct {
+			Groups GoogleList[struct {
 				Email string `json:"email"`
 			}] `json:"groups"`
 			NextPageToken string `json:"nextPageToken"`
 		}
-		if err := readCloud(cloudClient(g.Client), req, &body, "reading Google Directory groups", "check domain-wide delegation for "+ScopeGroupRead); err != nil {
+		if err := readCloud(CloudClient(g.Client), req, &body, "reading Google Directory groups", "check domain-wide delegation for "+ScopeGroupRead); err != nil {
 			return nil, err
 		}
-		if !googleCollection(body.Kind, "groups", body.Groups != nil) {
+		if !GoogleCollection(body.Kind, "groups", body.Groups != nil) {
 			return nil, fmt.Errorf("unrecognised Google Directory group page")
 		}
 		for _, gr := range body.Groups {
@@ -327,7 +327,7 @@ func (g *GoogleSource) tokenForScope(ctx context.Context, scope string) (string,
 	var body struct {
 		AccessToken string `json:"access_token"`
 	}
-	if err := readCloud(cloudClient(g.Client), req, &body, "exchanging the Google service account assertion", ""); err != nil {
+	if err := readCloud(CloudClient(g.Client), req, &body, "exchanging the Google service account assertion", ""); err != nil {
 		return "", err
 	}
 	if body.AccessToken == "" {

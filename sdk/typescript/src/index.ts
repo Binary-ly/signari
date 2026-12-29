@@ -4714,12 +4714,14 @@ export interface PostOrganizationsOrgIDSCIMTargetsSlugAuthorizationCodeResponse 
 /** A JSON object of the Admin API. */
 export interface PostOrganizationsOrgIDSCIMTargetsSlugSyncRequest {
   apply?: boolean
+  force?: boolean
 }
 
 /** A JSON object of the Admin API. */
 export interface PostOrganizationsOrgIDSCIMTargetsSlugSyncResponse {
   applied: boolean
   config_version: number
+  confirmation_required?: boolean
   created: number
   deactivated: number
   deleted: number

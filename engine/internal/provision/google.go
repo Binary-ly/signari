@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"signari.dev/engine/internal/directory"
-	"signari.dev/engine/internal/safedial"
 )
 
 // Provisioning into Google Workspace, through the Admin SDK Directory API.
@@ -57,10 +56,7 @@ func (g *Google) base() string {
 // client is the SSRF-safe one, for the reason directory.GoogleSource's is: the
 // token request goes to the token_uri in the stored key file.
 func (g *Google) client() *http.Client {
-	if g.HTTP != nil {
-		return g.HTTP
-	}
-	return safedial.Client(30 * time.Second)
+	return directory.CloudClient(g.HTTP)
 }
 
 // bearer fetches a write-scoped token, cached until shortly before it expires.
@@ -184,8 +180,12 @@ func (g *Google) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 		pageSize = 200
 	}
 	var out []User
+	var pages inventory
 	pageToken := ""
 	for {
+		if err := pages.visit(pageToken); err != nil {
+			return nil, err
+		}
 		q := url.Values{}
 		q.Set("domain", g.Domain)
 		q.Set("maxResults", fmt.Sprint(pageSize))
@@ -193,14 +193,21 @@ func (g *Google) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 			q.Set("pageToken", pageToken)
 		}
 		var page struct {
-			Users         []googleUser `json:"users"`
-			NextPageToken string       `json:"nextPageToken"`
+			Kind          string                           `json:"kind"`
+			Users         directory.GoogleList[googleUser] `json:"users"`
+			NextPageToken string                           `json:"nextPageToken"`
 		}
 		if err := g.call(ctx, http.MethodGet,
 			"/admin/directory/v1/users?"+q.Encode(), nil, &page); err != nil {
 			return nil, err
 		}
+		if !directory.GoogleCollection(page.Kind, "users", page.Users != nil) {
+			return nil, fmt.Errorf("unrecognised Google user list")
+		}
 		for _, u := range page.Users {
+			if err := pages.record(u.ID); err != nil {
+				return nil, err
+			}
 			user := g.toUser(u)
 			// The remote id, which is what the link table stores and what every
 			// later update addresses.
@@ -249,13 +256,13 @@ func (g *Google) call(ctx context.Context, method, path string, body, out any) e
 	if resp.StatusCode == http.StatusNotFound {
 		return fmt.Errorf("google admin API %s %s: %w", method, path, errGoogleNotFound)
 	}
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("google admin API %s %s: %s: %s",
 			method, path, resp.Status, strings.TrimSpace(string(msg)))
 	}
 	if out != nil {
-		return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
+		return directory.DecodeCloudResponse(resp.Body, out)
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	return nil

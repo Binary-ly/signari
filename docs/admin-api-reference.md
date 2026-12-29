@@ -4297,6 +4297,7 @@ Takes:
 | Field | Type | |
 |---|---|---|
 | `apply` | boolean |  |
+| `force` | boolean |  |
 
 Answers:
 
@@ -4304,6 +4305,7 @@ Answers:
 |---|---|---|
 | `applied` | boolean | always |
 | `config_version` | integer | always |
+| `confirmation_required` | boolean |  |
 | `created` | integer | always |
 | `deactivated` | integer | always |
 | `deleted` | integer | always |

@@ -386,8 +386,7 @@ func TestDryRunSendsNothing(t *testing.T) {
 	}
 }
 
-// TestListPagesToCompletion, and terminates even when the target lies about
-// how many results there are.
+// A repeated first page cannot establish which accounts are missing.
 func TestListPagesToCompletion(t *testing.T) {
 	var calls int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -402,11 +401,7 @@ func TestListPagesToCompletion(t *testing.T) {
 
 	c := NewClient(Target{Slug: "liar", BaseURL: srv.URL, Token: "t"}, srv.Client())
 	users, err := c.ListUsers(context.Background(), 10)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	// One short page means the end, regardless of the claimed total.
-	if len(users) != 1 {
-		t.Errorf("read %d users from a target returning short pages", len(users))
+	if err == nil || users != nil || calls != 2 {
+		t.Errorf("expected a refusal on the repeated page, got %d users from %d calls, err=%v", len(users), calls, err)
 	}
 }

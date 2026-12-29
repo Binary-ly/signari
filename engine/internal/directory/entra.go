@@ -83,10 +83,10 @@ func (e *EntraSource) page(ctx context.Context, next, token string, groups bool,
 		// must be sent again on every page, even when $count is no longer in
 		// the supplied URL.
 		req.Header.Set("ConsistencyLevel", "eventual")
-		return readCloud(cloudClient(e.Client), req, dest, "reading Microsoft Graph group memberships",
+		return readCloud(CloudClient(e.Client), req, dest, "reading Microsoft Graph group memberships",
 			"check User.Read.All application consent and any hidden membership permissions")
 	}
-	return readCloud(cloudClient(e.Client), req, dest, "reading Microsoft Graph users",
+	return readCloud(CloudClient(e.Client), req, dest, "reading Microsoft Graph users",
 		"check the User.Read.All application permission and admin consent")
 }
 
@@ -238,7 +238,7 @@ func (e *EntraSource) accessToken(ctx context.Context) (string, error) {
 	var body struct {
 		AccessToken string `json:"access_token"`
 	}
-	if err := readCloud(cloudClient(e.Client), req, &body, "getting a Microsoft Entra access token", ""); err != nil {
+	if err := readCloud(CloudClient(e.Client), req, &body, "getting a Microsoft Entra access token", ""); err != nil {
 		return "", err
 	}
 	if body.AccessToken == "" {

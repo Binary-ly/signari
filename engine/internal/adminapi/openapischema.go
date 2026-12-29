@@ -804,10 +804,11 @@ var opSchemas = map[string]opSchema{
 			"scope_groups": arrayOf(str()), "recreate_missing": boolean(), "compatibility": arrayOf(str())}))},
 	"PUT /admin/organizations/{orgID}/scim-targets/{slug}/groups/{group}":    {http.StatusOK, nil, scimGroupSchema},
 	"DELETE /admin/organizations/{orgID}/scim-targets/{slug}/groups/{group}": {http.StatusOK, nil, scimGroupSchema},
-	"POST /admin/organizations/{orgID}/scim-targets/{slug}/sync": {http.StatusOK, typeOf[syncRequest](), object(
+	"POST /admin/organizations/{orgID}/scim-targets/{slug}/sync": {http.StatusOK, typeOf[targetSyncRequest](), object(
 		[]string{"slug", "applied", "created", "recreated", "deactivated", "deleted", "failed", "failures", "groups",
 			"config_version"}, withVersion(map[string]jsonSchema{"slug": str(), "applied": boolean(),
-			"created": integer(), "recreated": integer(), "deactivated": integer(), "deleted": integer(), "failed": integer(),
+			"confirmation_required": boolean(),
+			"created":               integer(), "recreated": integer(), "deactivated": integer(), "deleted": integer(), "failed": integer(),
 			"failures": arrayOf(str()), "error": str(), "error_detail": str(),
 			"groups": arrayOf(object([]string{"name", "add", "remove", "unreadable", "members_synced"},
 				map[string]jsonSchema{"name": str(), "add": integer(), "remove": integer(), "unreadable": str(),

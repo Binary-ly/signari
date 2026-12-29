@@ -41,8 +41,8 @@ func TestADryRunTargetIsPreviewedEvenWhenASyncIsApplied(t *testing.T) {
 	if got["applied"] != false {
 		t.Errorf("a dry-run target's sync answered applied %v", got["applied"])
 	}
-	// A preview counts every removal as deactivated, whatever the policy.
-	if got["created"] != float64(2) || got["deactivated"] != float64(1) || got["deleted"] != float64(0) ||
+	// A deletion must be recognisable in the preview before a write.
+	if got["created"] != float64(2) || got["deactivated"] != float64(0) || got["deleted"] != float64(1) ||
 		got["failed"] != float64(0) {
 		t.Errorf("the preview: %v", got)
 	}

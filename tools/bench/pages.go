@@ -23,6 +23,7 @@ func (p *softPasskey) attestParts(challenge string) (cdj, object []byte, err err
 	x, y := make([]byte, 32), make([]byte, 32)
 	p.key.X.FillBytes(x)
 	p.key.Y.FillBytes(y)
+	// A COSE EC2 key for ES256 (RFC 9052): kty 2, alg -7, crv 1, x, y.
 	cose := []byte{0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21}
 	cose = append(append(cose, cborBytes(x)...), 0x22)
 	cose = append(cose, cborBytes(y)...)
@@ -73,12 +74,9 @@ func walkPages(ctx context.Context, hc *http.Client, start *http.Request, redire
 			if err != nil {
 				return nil, err
 			}
-			if strings.HasPrefix(loc.String(), redirectURI) {
-				q := loc.Query()
-				if e := q.Get("error"); e != "" {
-					return nil, fmt.Errorf("refused: %s %s", e, q.Get("error_description"))
-				}
-				return q, nil
+			reply, err := callbackReply(loc, redirectURI, start.URL.Query().Get("state"))
+			if err != nil || reply != nil {
+				return reply, err
 			}
 			if next, err = http.NewRequestWithContext(ctx, http.MethodGet, loc.String(), nil); err != nil {
 				return nil, err

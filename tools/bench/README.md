@@ -159,9 +159,9 @@ bench at init: which fields its forms take, how it allows consent, how it finds 
 upstream provider's link, and, where its pages are a front end to an API or its passkeys
 are registered somewhere other than an account page, the hooks that do those (`driver`
 in `signin.go`). Each walks the product's own pages as a browser would, and a run that
-did not do the thing fails rather than reports a number. `BENCH_TRACE=1` prints every
-hop of a sign-in and every search the directory is sent, which is how a driver is
-written.
+did not do the thing fails rather than reports a number. `BENCH_TRACE=1` shows
+the method, status, redirect and form indicators, and field count at each
+sign-in step. It also traces directory searches. Use synthetic test data only.
 
 What differs between products is given as flags rather than assumed:
 

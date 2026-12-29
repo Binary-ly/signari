@@ -46,6 +46,10 @@ echo "::add-mask::$secret"
 cli client set-grants -client-id console -grant-types authorization_code,refresh_token
 cli client set-admin-api -client-id console
 cli client set-first-party -client-id console
+# The device has no client secret and cannot use the console's privileges.
+cli client create -org "$org" -client-id device-guide -public -name 'Example TV' -redirect https://localhost:8443/unused
+cli client set-grants -client-id device-guide -grant-types urn:ietf:params:oauth:grant-type:device_code
+cli client set-acr -client-id device-guide -minimum-acr 2
 "$work/signari" serve -addr 127.0.0.1:8443 -admin-addr 127.0.0.1:8090 \
   -tls-cert deploy/tls/engine.crt -tls-key deploy/tls/engine.key >"$work/engine.log" 2>&1 &
 engine_pid=$!
@@ -63,10 +67,11 @@ wait_for "$SIGNARI_ISSUER/readyz"
 ) >"$work/console.log" 2>&1 &
 console_pid=$!
 wait_for http://localhost:8000/up
-# Trust only the local test leaf for this disposable browser profile.
+# Pin the test leaf for Chrome. The separate Node device client uses the
+# fixture CA for this process only, with HTTPS verification enabled.
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 failed=0
-SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
+NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt" SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
   env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 110 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1
 
 if [[ $failed == 1 ]]; then

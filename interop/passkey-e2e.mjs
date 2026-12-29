@@ -223,8 +223,11 @@ async function main() {
     })()`);
     check("password sign-in", signedIn === 200 || signedIn === 302, `status ${signedIn}`);
 
+    let device;
     if (CONSOLE) {
       check("password session active on engine", await isSignedIn(evalJS));
+      const { startDeviceTest } = await import("./device-e2e.mjs");
+      device = await startDeviceTest({ goto, evalJS, check });
       await consoleAccess(false);
       await goto(BASE + "/account");
     }
@@ -299,7 +302,10 @@ async function main() {
     const after = await S("WebAuthn.getCredentials", { authenticatorId });
     check("authenticator signed a fresh assertion", after.credentials.some(c =>
       c.credentialId === creds.credentials[0].credentialId && c.signCount > creds.credentials[0].signCount));
-    if (CONSOLE) await consoleAccess(true);
+    if (CONSOLE) {
+      await consoleAccess(true);
+      await device.finishWithPasskey();
+    }
     await S("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
     ws.close();
   } finally {

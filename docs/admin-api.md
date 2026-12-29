@@ -18,32 +18,44 @@ or [groups](#groups). The addresses use `clients` for applications and
 
 ## Conditional writes
 
-**Every mutation accepts an `If-Match` precondition, and every response carries an
-`ETag`.**
+Imagine two administrators open the same application. One disables it.
+The other saves an older copy of the settings and enables it again by mistake.
 
-This prevents lost updates. Two administrators open the same client. The first
-disables it. The second, working from a page rendered before that, saves an
-unrelated change, and the client is enabled again. Neither is told.
-The audit trail records two successful updates, because both were.
+To prevent this, read the configuration version from the `ETag` response
+header. Send the same value, including its quotes, as `If-Match` when
+you write. The [Go and TypeScript clients](sdk.md) can do this for you.
 
-To prevent it, keep the `ETag` from a read, and send it back as `If-Match` with
-the write:
+The following script disables a **test application** with the client ID
+`wiki`. Set `SIGNARI_ADMIN_URL` to your private HTTPS address without a
+trailing slash. Set `TOKEN` to a test token with `clients:read` and
+`clients:write`. Save the script as `disable.sh` and run `sh disable.sh`
+with curl 7.76 or later:
 
 ```sh
-# read, and keep the tag
-curl -s -D- https://admin.internal/admin/clients/wiki \
-     -H 'Authorization: Bearer $TOKEN' | grep -i '^etag'
-# ETag: "417"
+set -eu
+url="${SIGNARI_ADMIN_URL:?Set the private Admin API address}/admin/clients/wiki"
+: "${TOKEN:?Set a test token}"
 
-# write only if nothing has changed since
-curl -X PATCH https://admin.internal/admin/clients/wiki \
-     -H 'Authorization: Bearer $TOKEN' \
-     -H 'If-Match: "417"' \
-     -d '{"enabled": false}'
+admin_request() {
+  printf 'Authorization: Bearer %s\n' "$TOKEN" |
+    curl --silent --show-error --fail-with-body --header @- "$@" "$url"
+}
+
+headers=$(admin_request --dump-header - --output /dev/null)
+tag=$(printf '%s\n' "$headers" | awk '
+  tolower($1) == "etag:" { sub(/\r$/, ""); count++; if (NF == 2) value = $2 }
+  END { if (count == 1 && value ~ /^"[1-9][0-9]*"$/) print value }
+')
+if [ -z "$tag" ]; then
+  echo 'No usable version. Stopping before the write.' >&2
+  exit 1
+fi
+admin_request -X PATCH -H "If-Match: $tag" \
+  -H 'Content-Type: application/json' -d '{"enabled":false}'
 ```
 
-If the configuration moved in between, the write is **refused before anything is
-written** and you are told both versions:
+If you read version `417` and the configuration changes to `419`, Signari
+refuses the update with status `412`. Review the changes before trying again:
 
 ```json
 {
@@ -59,14 +71,12 @@ Three rules apply:
 - **A refused precondition writes nothing.** The check runs inside the
   transaction, holding a row lock, before the handler's work, so a 412 never
   arrives after the change has committed.
-- **A malformed `If-Match` is refused, not ignored.** `If-Match: 42` is unquoted,
-  which Request for Comments (RFC) 7232 does not permit, and gets a 400. Ignoring
-  it would perform an unconditional write for a caller who asked for a
-  conditional one.
+- **Use the exact tag.** Signari returns `400` for an empty, repeated,
+  weak or unquoted tag. Keep the quotes and digits exactly as received.
 - **Omitting `If-Match` is unconditional.** Preconditions are
   available, not mandatory. A mandatory one would break every existing caller.
 
-`If-Match: *` means "if any configuration exists", per RFC 7232 §3.1.
+`If-Match: *` checks only whether a configuration exists. It cannot detect a change.
 
 The console sends, with every write it makes, creates included, the version each
 page was rendered from. It reads that version before the rows it shows. A
@@ -101,12 +111,13 @@ Every audit record a request writes names the admin token that made it, in
 has no row to name, is marked `break_glass: true` in its detail.
 
 A caller acting for a person can say which person with `Signari-Operator`. Every
-record of the request then carries it as `detail.operator`:
+record of the request then carries it as `detail.operator`. To record who
+made the change, replace the final `admin_request` call in the script above:
 
 ```sh
-curl -X PATCH https://admin.internal/admin/clients/wiki \
-     -H 'Authorization: Bearer $TOKEN' -H 'Signari-Operator: console-user:42' \
-     -H 'If-Match: "417"' -d '{"enabled": false}'
+admin_request -X PATCH -H "If-Match: $tag" \
+  -H 'Signari-Operator: console-user:42' \
+  -H 'Content-Type: application/json' -d '{"enabled":false}'
 ```
 
 The console sends the reference of the person signed in to it this way. So two

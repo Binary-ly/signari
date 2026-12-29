@@ -82,6 +82,12 @@ jobs:
       # test skips without it, and until this step it always did here.
       - name: The independent JOSE implementation
         run: npm ci --prefix ../interop
+      - name: Run the Go, TypeScript and curl Admin API examples
+        working-directory: .
+        run: |
+          go -C sdk/go test -race -count=1 -skip '^TestE2E' ./...
+          node --test --test-skip-pattern='against a real Admin API' sdk/typescript/test/client.test.ts
+          python3 -B interop/sdk-examples.py
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: Build and vet

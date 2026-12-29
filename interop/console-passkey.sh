@@ -172,6 +172,23 @@ env -u SIGNARI_TEST_UPSTREAM_PASSWORD -u SIGNARI_TEST_PASSWORD \
 engine_pid=$!
 wait_for "$SIGNARI_ISSUER/readyz"
 
+# Exercise both generated clients against the disposable Admin API. Check
+# a successful update and a stale one on the same group in each language.
+(
+  export SIGNARI_E2E_ENDPOINT=https://127.0.0.1:8090 SIGNARI_E2E_ORG_ID="$org"
+  export SSL_CERT_FILE="$PWD/deploy/tls/ca.crt" NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt"
+  SIGNARI_E2E_TOKEN=$("$work/signari" admin-token create -org "$org" -name sdk-examples \
+    -scopes groups:read,groups:write -expires-in 10m | awk '$1 ~ /^sgnadm_/ {print $1}')
+  [[ "$SIGNARI_E2E_TOKEN" =~ ^sgnadm_[a-zA-Z0-9_-]+$ ]]
+  echo "::add-mask::$SIGNARI_E2E_TOKEN"
+  export SIGNARI_E2E_TOKEN
+  unset SIGNARI_DSN SIGNARI_ROOT_KEY DATABASE_URL CONSOLE_MAINTENANCE_URL SIGNARI_TEST_PASSWORD SIGNARI_TEST_UPSTREAM_PASSWORD
+  go -C sdk/go test -count=1 -v -run '^TestE2EAGroupThroughTheGeneratedClient$' ./... | tee "$work/sdk-go.log"
+  grep -q '^--- PASS: TestE2EAGroupThroughTheGeneratedClient ' "$work/sdk-go.log"
+  node --test --test-reporter=tap --test-name-pattern='against a real Admin API' sdk/typescript/test/client.test.ts | tee "$work/sdk-ts.log"
+  grep -q '^# pass 1$' "$work/sdk-ts.log"
+)
+
 # The policy decision endpoint runs on the same synthetic issuer.
 bash interop/authzen-examples.sh "$work" "$org"
 bash interop/wallet-examples.sh "$work" "$org"

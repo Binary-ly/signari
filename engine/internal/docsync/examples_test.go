@@ -137,10 +137,13 @@ func checkExample(page, kind, block string) error {
 		if page == "emerging-standards.md" && strings.HasSuffix(block, "{\n") {
 			block += "}\n"
 		} // quoted loop header
-		if !strings.HasPrefix(block, "func ") {
-			block = "func example(){\n" + block + "\n}"
+		if !strings.HasPrefix(block, "package ") {
+			if !strings.HasPrefix(block, "func ") {
+				block = "func example(){\n" + block + "\n}"
+			}
+			block = "package example\n" + block
 		}
-		_, err := parser.ParseFile(token.NewFileSet(), page, "package example\n"+block, parser.AllErrors)
+		_, err := parser.ParseFile(token.NewFileSet(), page, block, parser.AllErrors)
 		return err
 	case "json":
 		return checkJSONExample(page, block)

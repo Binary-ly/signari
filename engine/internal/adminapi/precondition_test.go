@@ -345,23 +345,37 @@ func TestAMalformedIfMatchIsRefusedNotIgnored(t *testing.T) {
 	s, _ := newTestServer(t)
 	clientID := newPreconditionClient(t, s)
 
-	for _, tc := range []struct{ name, header string }{
-		{"unquoted", `42`},
-		{"weak validator", `W/"42"`},
-		{"not a number", `"not-a-version"`},
-		{"a list", `"1", "2"`},
-		{"empty quotes", `""`},
+	for _, tc := range []struct {
+		name    string
+		headers []string
+	}{
+		{"unquoted", []string{`42`}},
+		{"weak validator", []string{`W/"42"`}},
+		{"not a number", []string{`"not-a-version"`}},
+		{"a list", []string{`"1", "2"`}},
+		{"empty quotes", []string{`""`}},
+		{"empty field", []string{""}},
+		{"only whitespace", []string{" \t"}},
+		{"two lines", []string{"*", `"42"`}},
+		{"two identical lines", []string{"*", "*"}},
+		{"empty first line", []string{"", "*"}},
+		{"leading zero", []string{`"042"`}},
+		{"positive sign", []string{`"+42"`}},
+		{"negative", []string{`"-1"`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if from, to, held := versionStays(t, s, func() {
 				rec := httptest.NewRecorder()
-				s.Routes().ServeHTTP(rec, adminReq(t, http.MethodPatch,
-					"/admin/clients/"+clientID, `{"enabled":false}`, tc.header))
+				req := adminReq(t, http.MethodPatch, "/admin/clients/"+clientID, `{"enabled":false}`, "")
+				for _, field := range tc.headers {
+					req.Header.Add("If-Match", field)
+				}
+				s.Routes().ServeHTTP(rec, req)
 
 				if rec.Code != http.StatusBadRequest {
-					t.Fatalf("If-Match %s gave %d, want 400. Ignoring a malformed "+
+					t.Fatalf("If-Match %q gave %d, want 400. Ignoring a malformed "+
 						"precondition performs an unconditional write for a caller that "+
-						"asked for a conditional one: %s", tc.header, rec.Code, rec.Body.String())
+						"asked for a conditional one: %s", tc.headers, rec.Code, rec.Body.String())
 				}
 			}); !held {
 				t.Errorf("a malformed If-Match still wrote: version %d -> %d", from, to)

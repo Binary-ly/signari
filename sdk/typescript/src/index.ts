@@ -9,7 +9,7 @@
 
 /** Options for one call. */
 export interface CallOptions {
-  /** Makes a write conditional on the configuration version a read answered. */
+  /** A positive, safe integer from a strong ETag. Omit for an unconditional write. */
   ifMatch?: number
   /** Query parameters: a list's filters, limit and cursor. */
   query?: Record<string, string>
@@ -20,7 +20,7 @@ export interface CallOptions {
 /** What a call answers. */
 export interface Answer<T> {
   body: T
-  /** The configuration version the server reported, 0 for none. */
+  /** The configuration version, or 0 if there is no usable strong ETag. */
   version: number
 }
 
@@ -56,9 +56,9 @@ export class SignariAdminError extends Error {
 const retries = 8
 
 function etag(tag: string | null): number {
-  if (!tag) return 0
-  const v = Number.parseInt(tag.replace(/^W\//, "").replaceAll('"', ""), 10)
-  return Number.isFinite(v) ? v : 0
+  if (!tag || !/^"[1-9][0-9]*"$/.test(tag)) return 0
+  const v = Number(tag.slice(1, -1))
+  return Number.isSafeInteger(v) ? v : 0
 }
 
 /** A client of one Admin API. */
@@ -80,7 +80,13 @@ export class SignariAdmin {
     }
     const headers: Record<string, string> = { Authorization: "Bearer " + this.token, Accept: "application/json" }
     if (body !== undefined) headers["Content-Type"] = "application/json"
-    if (opts.ifMatch && opts.ifMatch > 0) headers["If-Match"] = '"' + opts.ifMatch + '"'
+    if ("ifMatch" in opts) {
+      const version = opts.ifMatch
+      if (typeof version !== "number" || !Number.isSafeInteger(version) || version <= 0) {
+        throw new RangeError("signari admin API: ifMatch needs a positive, safe integer from a strong ETag")
+      }
+      headers["If-Match"] = '"' + version + '"'
+    }
     for (let attempt = 0; ; attempt++) {
       const resp = await this.fetch(target, {
         method, headers, signal: opts.signal,

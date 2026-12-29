@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **Conditional Admin API writes.** The [Go and TypeScript clients](docs/sdk.md)
+  stop before sending a write if you pass an unusable version. To make an
+  unconditional write, omit the version option. The [Admin API](docs/admin-api.md#conditional-writes)
+  rejects blank or repeated `If-Match` headers and versions with a sign
+  or extra leading zeros.
+
 - **Wallet consent.** Wallets can [request credentials by scope](docs/oid4vci.md#request-a-credential-by-scope).
   Signari now shows the approval page when a wallet sends `prompt=consent`
   with authorization details alone. Removing a wallet's `openid_credential`

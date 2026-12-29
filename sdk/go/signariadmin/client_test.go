@@ -2,6 +2,8 @@ package signariadmin
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,6 +112,18 @@ func TestE2EAGroupThroughTheGeneratedClient(t *testing.T) {
 	}
 	ctx := context.Background()
 	c := &Client{Endpoint: endpoint, Token: token}
+	// macOS uses the system keychain. Trust a disposable test issuer for
+	// this client only, without changing the machine's trusted roots.
+	if path := os.Getenv("SSL_CERT_FILE"); path != "" {
+		pem, err := os.ReadFile(path)
+		roots := x509.NewCertPool()
+		if err != nil || !roots.AppendCertsFromPEM(pem) {
+			t.Fatal("could not load the test certificate bundle")
+		}
+		tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
+		t.Cleanup(tr.CloseIdleConnections)
+		c.HTTP = &http.Client{Transport: tr, Timeout: 30 * time.Second}
+	}
 	name := fmt.Sprintf("sdk-go-%d", time.Now().UnixNano())
 	made, _, err := c.PostGroups(ctx, PostGroupsRequest{OrgID: Ptr(org), Name: Ptr(name)})
 	if err != nil {
@@ -136,5 +150,69 @@ func TestE2EAGroupThroughTheGeneratedClient(t *testing.T) {
 	}
 	if _, _, err := c.GetGroupsGroupID(ctx, made.ID); !IsNotFound(err) {
 		t.Errorf("after the delete it reads %v", err)
+	}
+}
+
+// A missing or unusable tag must not turn a protected write into an
+// unconditional one. Exercise the read followed by a PATCH from the guide.
+func TestGroupWriteRequiresTheExactVersionRead(t *testing.T) {
+	for _, tc := range []struct {
+		tags []string
+		want int64
+	}{
+		{nil, 0}, {[]string{`"0"`}, 0}, {[]string{`W/"17"`}, 0}, {[]string{"17"}, 0},
+		{[]string{`"17x"`}, 0}, {[]string{`"017"`}, 0}, {[]string{`"-17"`}, 0},
+		{[]string{`"17", "18"`}, 0}, {[]string{`"17"`, `"18"`}, 0},
+		{[]string{`"9223372036854775808"`}, 0},
+		{[]string{`"17"`}, 17}, {[]string{`"9223372036854775807"`}, 1<<63 - 1},
+	} {
+		t.Run(fmt.Sprint(tc.tags), func(t *testing.T) {
+			var writes atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					for _, h := range tc.tags {
+						w.Header().Add("ETag", h)
+					}
+				} else {
+					writes.Add(1)
+					if tc.want > 0 && r.Header.Get("If-Match") != tc.tags[0] {
+						t.Errorf("wrong If-Match %q", r.Header.Get("If-Match"))
+					}
+				}
+				fmt.Fprint(w, `{"id":"g"}`)
+			}))
+			t.Cleanup(srv.Close)
+			c := &Client{Endpoint: srv.URL}
+			ctx := context.Background()
+			_, v, err := c.GetGroupsGroupID(ctx, "g")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _, err = c.PatchGroupsGroupID(ctx, "g", PatchGroupsGroupIDRequest{DisplayName: Ptr("Platform")}, IfMatch(v))
+			if v != tc.want || (tc.want == 0 && (err == nil || writes.Load() != 0)) || (tc.want > 0 && (err != nil || writes.Load() != 1)) {
+				t.Fatalf("version %d, writes %d, error %v", v, writes.Load(), err)
+			}
+		})
+	}
+}
+
+func TestOmissionIsDifferentFromAnInvalidVersion(t *testing.T) {
+	var sent atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent.Add(1)
+		if r.Header.Get("If-Match") != "" {
+			t.Error("unexpected conditional header")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(srv.Close)
+	c := &Client{Endpoint: srv.URL}
+	for _, v := range []int64{0, -1} {
+		if _, _, err := c.DeleteGroupsGroupID(context.Background(), "g", IfMatch(v)); err == nil || sent.Load() != 0 {
+			t.Errorf("version %d caused %d requests, error %v", v, sent.Load(), err)
+		}
+	}
+	if _, _, err := c.DeleteGroupsGroupID(context.Background(), "g"); err != nil || sent.Load() != 1 {
+		t.Fatal("omitted option should send one request")
 	}
 }

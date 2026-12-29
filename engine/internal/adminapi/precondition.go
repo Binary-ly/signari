@@ -101,10 +101,16 @@ type precondition struct {
 // list would have no coherent meaning. A caller sending one gets a refusal rather
 // than having the first element silently used.
 func parseIfMatch(h http.Header) (precondition, error) {
-	raw := strings.TrimSpace(h.Get("If-Match"))
-	if raw == "" {
+	fields := h.Values("If-Match")
+	if len(fields) == 0 {
 		return precondition{}, nil
 	}
+	// A repeated field represents a list too. Never take its first value
+	// alone, even when that value is a wildcard or an empty string.
+	if len(fields) != 1 {
+		return precondition{}, fmt.Errorf("%w: send a single If-Match header", errMalformedIfMatch)
+	}
+	raw := strings.Trim(fields[0], " \t")
 	if raw == "*" {
 		return precondition{any: true, present: true}, nil
 	}
@@ -126,8 +132,10 @@ func parseIfMatch(h http.Header) (precondition, error) {
 		return precondition{}, fmt.Errorf(
 			"%w: an entity tag must be quoted, as `If-Match: \"42\"`", errMalformedIfMatch)
 	}
+	// Strong comparison is byte-for-byte (RFC 9110, section 8.8.3.2).
+	// A sign or leading zero must not turn a different tag into a match.
 	v, err := strconv.ParseInt(raw[1:len(raw)-1], 10, 64)
-	if err != nil {
+	if err != nil || v < 0 || raw != etag(v) {
 		return precondition{}, fmt.Errorf(
 			"%w: %q is not a version this API issued; use the ETag from the last "+
 				"response, or GET /admin/config-version", errMalformedIfMatch, raw)

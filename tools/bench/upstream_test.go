@@ -6,17 +6,22 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
-	"math/big"
+	"encoding/pem"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/go-ldap/ldap/v3"
 )
 
@@ -65,27 +70,14 @@ func TestTheUpstreamAnswersAsAProviderWould(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&tok); err != nil {
 		t.Fatal(err)
 	}
-	var set struct {
-		Keys []struct {
-			X, Y string
-		} `json:"keys"`
-	}
+	var set jose.JSONWebKeySet
 	getJSON("/jwks", &set)
-	x, _ := base64.RawURLEncoding.DecodeString(set.Keys[0].X)
-	y, _ := base64.RawURLEncoding.DecodeString(set.Keys[0].Y)
-	public := &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}
-	parts := strings.Split(tok.IDToken, ".")
-	if len(parts) != 3 {
-		t.Fatalf("an ID token of %d parts", len(parts))
+	signed, err := jwt.ParseSigned(tok.IDToken, []jose.SignatureAlgorithm{jose.ES256})
+	if err != nil {
+		t.Fatal(err)
 	}
-	sig, _ := base64.RawURLEncoding.DecodeString(parts[2])
-	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if len(sig) != 64 || !ecdsa.Verify(public, sum[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
-		t.Fatal("the ID token does not verify against the published key")
-	}
-	raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
 	var claims map[string]any
-	if err := json.Unmarshal(raw, &claims); err != nil {
+	if err := signed.Claims(set, &claims); err != nil {
 		t.Fatal(err)
 	}
 	if claims["nonce"] != "n1" || claims["aud"] != "engine" || claims["iss"] != "https://upstream.test" {
@@ -382,17 +374,52 @@ func TestAnAssertionVerifiesAndIsNeverReused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwt, err := signES256(key, map[string]any{"sub": "w"})
+	der, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts := strings.Split(jwt, ".")
-	sig, _ := base64.RawURLEncoding.DecodeString(parts[2])
-	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if !ecdsa.Verify(&key.PublicKey, sum[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
-		t.Error("a signature that does not verify")
+	path := filepath.Join(t.TempDir(), "test-key.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0600); err != nil {
+		t.Fatal(err)
 	}
-	if randomString(16) == randomString(16) {
-		t.Error("two jti the same")
+
+	assertions := make(chan string, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.PostFormValue("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" {
+			http.Error(w, "wrong grant", http.StatusBadRequest)
+			return
+		}
+		assertions <- r.PostFormValue("assertion")
+		_ = json.NewEncoder(w).Encode(tokenResponse{AccessToken: "test-only"})
+	}))
+	t.Cleanup(server.Close)
+	c := &config{AssertionKey: path, Issuer: "https://issuer.test", AssertionIssuer: "https://upstream.test", AssertionSubject: "w", ClientID: "application"}
+	op, err := scenarios["jwt-bearer"].worker(t.Context(), &env{cfg: c, md: discovery{TokenEndpoint: server.URL}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prev string
+	for range 2 {
+		if err := op(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if len(assertions) != 1 {
+			t.Fatal("expected exactly one assertion per operation")
+		}
+		signed, err := jwt.ParseSigned(<-assertions, []jose.SignatureAlgorithm{jose.ES256})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var claims jwt.Claims
+		if err := signed.Claims(&key.PublicKey, &claims); err != nil {
+			t.Fatal(err)
+		}
+		if claims.Issuer != c.AssertionIssuer || claims.Subject != c.AssertionSubject || len(claims.Audience) != 1 || claims.Audience[0] != c.Issuer || claims.IssuedAt == nil || claims.Expiry == nil || *claims.Expiry-*claims.IssuedAt != 60 {
+			t.Fatal("unexpected assertion claims")
+		}
+		if claims.ID == "" || claims.ID == prev {
+			t.Fatal("missing or repeated assertion ID")
+		}
+		prev = claims.ID
 	}
 }

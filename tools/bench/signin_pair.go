@@ -89,6 +89,7 @@ func loopbackTransport() *http.Transport {
 }
 
 type loginProvider struct {
+	meter    *resourceMeter
 	fixture  loginFixture
 	host     string
 	md       discovery

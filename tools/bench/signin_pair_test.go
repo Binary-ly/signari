@@ -136,7 +136,7 @@ func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.
 				return
 			}
 			if bad == "limited" {
-				http.Error(w, "test-only-secret", 429)
+				http.Error(w, "test-only-secret", http.StatusTooManyRequests)
 				return
 			}
 			http.SetCookie(w, &http.Cookie{Name: "browser", Value: "only", Secure: true, Path: "/"})
@@ -195,7 +195,7 @@ func mockLoginPair(t *testing.T) (loginFixture, func() *http.Transport, *atomic.
 			_ = json.NewEncoder(w).Encode(tokenResponse{IDToken: token, AccessToken: "profile-token"})
 		case "/me":
 			if r.Header.Get("Authorization") != "Bearer profile-token" || len(r.Cookies()) != 0 {
-				http.Error(w, "missing bearer", 401)
+				http.Error(w, "missing bearer", http.StatusUnauthorized)
 				return
 			}
 			sub := "one"
@@ -257,16 +257,16 @@ func TestSignInTimingCountsCompletionsAndStopsOnRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, mode := range []string{"reused", "fresh", "split"} {
-		got := p.timeLogins(t.Context(), mode, 150*time.Millisecond, factory)
-		if !got.valid() || got.Seconds < .15 || got.Completions[0] != got.Ops || got.Total.P99 <= 0 ||
+		got, err := p.timeLogins(t.Context(), mode, 150*time.Millisecond, factory)
+		if err != nil || got.Resources != nil || !got.valid() || got.Seconds < .15 || got.Completions[0] != got.Ops || got.Total.P99 <= 0 ||
 			(mode == "split" && got.Handshakes != 2*got.Ops) || (mode == "fresh" && got.Handshakes != got.Ops) ||
 			(mode == "reused" && got.Handshakes > pairWorkers) {
 			t.Errorf("wrong %s result: %+v", mode, got)
 		}
 	}
 	fault.Store("limited")
-	got := p.timeLogins(t.Context(), "fresh", time.Second, factory)
-	if got.valid() || got.Shed == 0 || got.Ops > 0 || got.Shed+got.Errors > pairWorkers {
+	got, err := p.timeLogins(t.Context(), "fresh", time.Second, factory)
+	if err != nil || got.valid() || got.Shed == 0 || got.Ops > 0 || got.Shed+got.Errors > pairWorkers {
 		t.Errorf("refusals counted as success: %+v", got)
 	}
 }

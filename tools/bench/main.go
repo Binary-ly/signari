@@ -108,6 +108,7 @@ const signariAdminList = "/admin/users?limit=100"
 // config is everything a scenario may need. Most use a handful of fields.
 type config struct {
 	LocalComparison bool
+	meter           *resourceMeter
 	httpRoots       *x509.CertPool
 	// Driver names the product whose sign-in pages a scenario fills in (signin.go).
 	Driver                                             string
@@ -301,6 +302,7 @@ type deviceAnswers struct {
 
 // result is one scenario's line of output.
 type result struct {
+	Resources   *resourceUse       `json:"resources,omitempty"`
 	Comparison  *discoveryMetadata `json:"discovery_check,omitempty"`
 	Round       int                `json:"round,omitempty"`
 	Device      *deviceAnswers     `json:"device_answers,omitempty"`
@@ -375,8 +377,17 @@ func measure(ctx context.Context, c *config, name string, sc scenario) (result, 
 	}
 	// All warm-up workers have joined. Only measured answers belong in the result.
 	env.slowDown.Store(0)
+	window, err := c.meter.start()
+	if err != nil {
+		return result{}, err
+	}
 	t := run(ctx, ops, c.Duration)
+	use, err := window.finish()
 	res := summarise(name, c, t)
+	res.Resources = use
+	if err != nil {
+		return res, err
+	}
 	if name == "device-poll" {
 		slow := int(env.slowDown.Load())
 		res.Device = &deviceAnswers{Pending: res.Ops - slow, SlowDown: slow}

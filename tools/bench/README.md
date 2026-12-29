@@ -404,3 +404,67 @@ minute and requests finishing after the window. The overall rate uses
 the full elapsed time. Never add step percentiles. If a refusal, an
 error or an unexpected connection count stops the run, retain the
 partial output for diagnosis. The checker requires all 48 visits.
+
+## Measure CPU and memory on Linux
+
+Use this option to answer two questions about a sign-in or service request.
+How much CPU time did one successful operation cost? Did the application
+or its database reach a CPU limit? You need a Linux host with
+[cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html).
+A cgroup is a set of processes that Linux measures together.
+
+1. Give each provider a dedicated application group and a separate
+   database group. Include the provider's background workers. Keep the
+   proxy and the benchmark client outside those groups. Give all applications
+   the same CPU quota, period, effective processors and memory limit. Match
+   the databases to each other in the same way. Set finite CPU and memory
+   limits. Check parent limits, swap settings, storage and competing work
+   on the host separately.
+2. On the host, read `/proc/PID/cgroup` for a process in each group.
+   If the line reads `0::/lab/a-app`, copy `lab/a-app`. In a private file
+   outside the checkout, write one line per provider in column order.
+   Put the application before the database. Use paths relative to
+   `/sys/fs/cgroup`. No two groups may overlap.
+
+   ```text
+   A lab/a-app lab/a-db
+   B lab/b-app lab/b-db
+   ```
+
+3. Set `PAIR_GROUPS` to that file's path. For the five service fixtures,
+   put all five lines, A through E, in a second file and set `SERVICE_GROUPS`
+   to its path. Keep the fixture credentials in their original files.
+
+Check the groups before running the study. Use the same test accounts
+and certificates as above.
+
+```sh
+./bench signins -check -ca lab.pem -cgroups "$PAIR_GROUPS" < "$PAIR"
+./bench compare -services -check -cgroups "$SERVICE_GROUPS" < "$FIXTURES"
+```
+
+Run each study separately. The commands below run the full schedules.
+
+```sh
+./bench signins -run -ca lab.pem -cgroups "$PAIR_GROUPS" < "$PAIR" > signins.jsonl
+python3 check_signins.py --resources signins.jsonl "$A" "$B"
+./bench compare -services -cgroups "$SERVICE_GROUPS" < "$FIXTURES" > services.jsonl
+python3 check_comparison.py --services --resources services.jsonl "$A" "$B" "$C" "$D" "$E"
+```
+
+The service results keep all five rounds. The sign-in results separate
+warm-up from measurement for each order. Read the application and database
+figures separately.
+
+| Field | How to read it |
+| --- | --- |
+| `cpu_us_per_success` | Microseconds of CPU time divided by successful operations. Work spent on refusals still counts. Read the HTTP 429 count alongside it. |
+| `throttled_periods`, `throttled_us` | How often Linux enforced the group's CPU budget and how much throttled time it recorded. These counters do not measure a user's wait. |
+| `sampled_max_bytes` | Highest `memory.current` reading at either endpoint or a one-second sample. This includes charged file cache and can miss short spikes. |
+
+The runner reads counters without resetting them. It stops if a group
+disappears, a checked limit changes, a counter goes backwards or the kernel
+reports an out-of-memory event during a window. The checker rejects mixed
+or incomplete records. Keep the original files for diagnosis and repeat
+the study after correcting the setup. A successful check alone cannot tell
+you whether the operator assigned the right processes to each group.

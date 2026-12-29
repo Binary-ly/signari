@@ -195,8 +195,9 @@ func compare(args []string) error {
 	onlyCheck := opts.Bool("check", false, "check fixtures without timing")
 	services := opts.Bool("services", false, "measure the six service rows at their documented loads")
 	planOnly := opts.Bool("plan", false, "print the schedule without contacting any fixture")
-	if err := opts.Parse(args); err != nil || opts.NArg() != 0 || (*planOnly && *onlyCheck) {
-		return errors.New("usage: bench compare [-check|-plan] [-services] < fixtures.json")
+	groups := opts.String("cgroups", "", "private Linux cgroup v2 mapping")
+	if err := opts.Parse(args); err != nil || opts.NArg() != 0 || (*planOnly && (*onlyCheck || *groups != "")) {
+		return errors.New("usage: bench compare [-check|-plan] [-services] [-cgroups FILE] < fixtures.json")
 	}
 	plan := comparisonPlan(*services)
 	enc := json.NewEncoder(os.Stdout)
@@ -212,13 +213,17 @@ func compare(args []string) error {
 	if err != nil {
 		return err
 	}
+	meters, err := loadMeters(*groups, len(fs))
+	if err != nil {
+		return err
+	}
 	ctx := context.Background()
 	configs := make([]*config, len(fs))
 	for i, f := range fs {
 		c := &config{Issuer: f.Issuer, ClientID: f.Client, ClientSecret: f.Secret, CCScope: f.Scope,
-			Concurrency: 4, DiscoveryVersion: f.Version, LocalComparison: true}
+			Concurrency: 4, DiscoveryVersion: f.Version, LocalComparison: true, meter: meters[i]}
 		configs[i] = c
-		if err := checkFixture(ctx, c); err != nil {
+		if err := c.meter.preflight(func() error { return checkFixture(ctx, c) }); err != nil {
 			return fmt.Errorf("fixture %c: %w", 'A'+i, err)
 		}
 		fmt.Fprintf(os.Stderr, "fixture %c %s checked\n", 'A'+i, f.Version)
@@ -238,8 +243,11 @@ func compare(args []string) error {
 				return fmt.Errorf("fixture %s: %w", w.Target, err)
 			}
 		}
-		res, err := measure(ctx, &c, w.Scenario, scenarios[w.Scenario])
-		if err != nil {
+		res, measureErr := measure(ctx, &c, w.Scenario, scenarios[w.Scenario])
+		if measureErr != nil && res.Seconds == 0 {
+			if errors.Is(measureErr, errCounters) {
+				return fmt.Errorf("round %d fixture %s: %w", w.Round, w.Target, errCounters)
+			}
 			return fmt.Errorf("round %d fixture %s: %s setup failed", w.Round, w.Target, w.Scenario)
 		}
 		res.Round, res.Target = w.Round, w.Target
@@ -249,6 +257,11 @@ func compare(args []string) error {
 		}
 		if err := enc.Encode(comparisonRecord{res, fs[i].Version, w.Position, w.Warmup, w.Seconds, "RS256/2048"}); err != nil {
 			return err
+		}
+		if measureErr != nil {
+			// After the workers have run, measure only returns a sanitized
+			// counter error. Never echo a fixture's setup response.
+			return fmt.Errorf("round %d fixture %s: %w", w.Round, w.Target, measureErr)
 		}
 	}
 	if failed {

@@ -57,12 +57,13 @@ type loginTimes struct {
 	P99 float64 `json:"p99_ms"`
 }
 type loginPhase struct {
-	Seconds    float64 `json:"seconds"`
-	Ops        int     `json:"ops"`
-	PerSecond  float64 `json:"per_second"`
-	Errors     int     `json:"errors"`
-	Shed       int     `json:"shed"`
-	Handshakes int     `json:"full_tls"`
+	Resources  *resourceUse `json:"resources,omitempty"`
+	Seconds    float64      `json:"seconds"`
+	Ops        int          `json:"ops"`
+	PerSecond  float64      `json:"per_second"`
+	Errors     int          `json:"errors"`
+	Shed       int          `json:"shed"`
+	Handshakes int          `json:"full_tls"`
 	// Complete minutes, then any remainder. The last bin includes drain.
 	Completions []int      `json:"completions"`
 	Total       loginTimes `json:"total"`
@@ -89,7 +90,7 @@ func loginLatency(samples []loginSample, span func(loginSample) time.Duration) l
 
 // Each worker has 200 synthetic people. Use independent sequences on both
 // visits and on every provider so a slow request cannot duplicate a login.
-func (p *loginProvider) timeLogins(ctx context.Context, mode string, duration time.Duration, factory func() *http.Transport) loginPhase {
+func (p *loginProvider) timeLogins(ctx context.Context, mode string, duration time.Duration, factory func() *http.Transport) (loginPhase, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var mu sync.Mutex
@@ -131,17 +132,25 @@ func (p *loginProvider) timeLogins(ctx context.Context, mode string, duration ti
 		}()
 	}
 	ready.Wait()
+	window, err := p.meter.start()
+	if err != nil {
+		cancel()
+		close(begin)
+		done.Wait()
+		return out, err
+	}
 	start = time.Now()
 	close(begin)
 	done.Wait()
 	out.Seconds = time.Since(start).Seconds()
+	out.Resources, err = window.finish()
 	out.Ops = len(samples)
 	out.PerSecond = float64(out.Ops) / out.Seconds
 	out.Total = loginLatency(samples, func(s loginSample) time.Duration { return s.total })
 	out.Form = loginLatency(samples, func(s loginSample) time.Duration { return s.form })
 	out.Exchange = loginLatency(samples, func(s loginSample) time.Duration { return s.exchange })
 	out.Profile = loginLatency(samples, func(s loginSample) time.Duration { return s.profile })
-	return out
+	return out, err
 }
 
 func (s loginPhase) valid() bool { return s.Ops > 0 && s.Errors == 0 && s.Shed == 0 }
@@ -187,8 +196,9 @@ func pairedSignins(args []string, in io.Reader, out io.Writer) error {
 	check := opts.Bool("check", false, "check the local fixtures")
 	run := opts.Bool("run", false, "execute all timed visits")
 	ca := opts.String("ca", "", "PEM trust bundle for the two test hosts")
-	if err := opts.Parse(args); err != nil || opts.NArg() != 0 || (*plan && (*check || *run || *ca != "")) || (!*plan && *check == *run) {
-		return errors.New("usage: bench signins -plan | (-check | -run) [-ca lab.pem]")
+	groups := opts.String("cgroups", "", "private Linux cgroup v2 mapping")
+	if err := opts.Parse(args); err != nil || opts.NArg() != 0 || (*plan && (*check || *run || *ca != "" || *groups != "")) || (!*plan && *check == *run) {
+		return errors.New("usage: bench signins -plan | (-check | -run) [-ca lab.pem] [-cgroups FILE]")
 	}
 	if *plan {
 		for _, w := range loginPlan() {
@@ -199,6 +209,10 @@ func pairedSignins(args []string, in io.Reader, out io.Writer) error {
 		return nil
 	}
 	fs, err := readLoginPair(in)
+	if err != nil {
+		return err
+	}
+	meters, err := loadMeters(*groups, len(fs))
 	if err != nil {
 		return err
 	}
@@ -218,11 +232,12 @@ func pairedSignins(args []string, in io.Reader, out io.Writer) error {
 		label := string(rune('A' + i))
 		p, err := prepareLogin(ctx, f, factory())
 		if err == nil {
-			err = p.preflight(ctx, factory)
+			err = meters[i].preflight(func() error { return p.preflight(ctx, factory) })
 		}
 		if err != nil {
 			return fmt.Errorf("preflight %s: %w", label, err)
 		}
+		p.meter = meters[i]
 		providers[label] = p
 	}
 	if *check {
@@ -231,12 +246,15 @@ func pairedSignins(args []string, in io.Reader, out io.Writer) error {
 	for _, w := range loginPlan() {
 		p := providers[w.Target]
 		visit := loginVisit{loginWindow: w, Version: p.fixture.Version}
-		visit.Warm = p.timeLogins(ctx, w.Mode, time.Duration(w.Warmup)*time.Second, factory)
-		if visit.Warm.complete(w.Mode, w.Warmup) {
-			visit.Measured = p.timeLogins(ctx, w.Mode, time.Duration(w.Seconds)*time.Second, factory)
+		visit.Warm, err = p.timeLogins(ctx, w.Mode, time.Duration(w.Warmup)*time.Second, factory)
+		if err == nil && visit.Warm.complete(w.Mode, w.Warmup) {
+			visit.Measured, err = p.timeLogins(ctx, w.Mode, time.Duration(w.Seconds)*time.Second, factory)
 		}
 		if err := encode.Encode(visit); err != nil {
 			return err
+		}
+		if err != nil {
+			return fmt.Errorf("fixture %s, %s: %w", w.Target, w.Mode, err)
 		}
 		if !visit.Warm.complete(w.Mode, w.Warmup) || !visit.Measured.complete(w.Mode, w.Seconds) || ctx.Err() != nil {
 			return fmt.Errorf("incomplete sign-in study at fixture %s, %s", w.Target, w.Mode)

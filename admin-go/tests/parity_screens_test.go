@@ -178,7 +178,7 @@ func startPHP(t *testing.T, dir string, engine *spiketest.Engine) *phpConsole {
 		"APP_ENV": "local", "APP_DEBUG": "true", "APP_URL": base, "APP_KEY": "base64:" + base64.StdEncoding.EncodeToString(key),
 		"DB_CONNECTION": "pgsql", "DB_URL": os.Getenv("DATABASE_URL"),
 		"SESSION_DRIVER": "database", "SESSION_SECURE_COOKIE": "false", "CACHE_STORE": "array", "QUEUE_CONNECTION": "sync",
-		"LOG_CHANNEL": "stderr", "PHP_CLI_SERVER_WORKERS": "4",
+		"LOG_CHANNEL":                  "stderr",
 		"SIGNARI_CONSOLE_REDIRECT_URI": base + "/signari/callback",
 	}
 	for k, v := range engine.Env() {
@@ -186,7 +186,9 @@ func startPHP(t *testing.T, dir string, engine *spiketest.Engine) *phpConsole {
 			env[k] = v
 		}
 	}
-	vars := os.Environ()
+	// Pass only this fixture's settings. In particular the PHP process has
+	// no need for the superuser URL used by the test to create tenants.
+	vars := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir()}
 	for k, v := range env {
 		vars = append(vars, k+"="+v)
 	}
@@ -695,8 +697,8 @@ func (r *report) menus(mine, theirs []menuItem) {
 func (r *report) done() {
 	r.t.Helper()
 	r.t.Logf("compared %d screens, %d views of them, %d rows; normalised: %v; %d differences", r.screens, r.compared, r.rows, r.normalised, r.failures)
-	if r.screens < 15 {
-		r.t.Errorf("only %d screens were compared: the menus were not paired", r.screens)
+	if r.screens < 20 || r.compared < 140 || r.rows == 0 {
+		r.t.Errorf("incomplete comparison: %d screens, %d views and %d rows", r.screens, r.compared, r.rows)
 	}
 }
 

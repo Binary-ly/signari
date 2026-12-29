@@ -14,6 +14,7 @@
 <form method="POST" action="/device">
 <input type="hidden" name="{{.CSRFField}}" value="{{.CSRF}}">
 <input type="hidden" name="user_code" value="{{.UserCode}}">
+{{with .DeviceReceipt}}<input type="hidden" name="device_receipt" value="{{.}}">{{end}}
 <div class="row">
 <button type="submit" name="decision" value="deny" class="secondary">{{T "device.refuse"}}</button>
 <button type="submit" name="decision" value="approve">{{T "device.allow"}}</button>

@@ -128,6 +128,9 @@ func TestEveryRootSealContextIsRotated(t *testing.T) {
 // the value lives and why one sealed before a rotation costs nobody more than
 // starting again.
 var rootSealedOutsideTheDatabase = map[string]string{
+	"signari device verification form v1": "the browser's hidden confirmation field (httpapi/devicereceipt.go), " +
+		"bounded by the ten-minute request. While the old key is accepted the form still works. " +
+		"After retirement the person can enter the code again if the request is still pending",
 	"signari headless sign-in": "a sign-in walked over JSON, in the application's memory between one step " +
 		"and the next (httpapi/headless.go), ten minutes long: an online rotation's accepted key opens one " +
 		"sealed before it, and after an offline one the person signs in again",

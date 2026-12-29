@@ -612,7 +612,7 @@ func (s *Server) mux() *http.ServeMux {
 	mux.HandleFunc("GET /account/mfa/sms", s.handleSMSOTPEnrol)
 	mux.HandleFunc("POST /account/mfa/sms", s.handleSMSOTPEnrol)
 	mux.HandleFunc("GET /device", s.handleDeviceVerification)
-	mux.HandleFunc("POST /device", s.handleDeviceVerification)
+	mux.HandleFunc("POST /device", formCapped(s.handleDeviceVerification))
 	mux.HandleFunc("GET "+oidc.PathUserinfo, s.handleUserinfo)
 	mux.HandleFunc("POST "+oidc.PathUserinfo, s.handleUserinfo)
 	// Both methods. GET is what a relying party redirects to; POST is what the

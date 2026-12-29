@@ -50,7 +50,7 @@ type cibaFixture struct {
 	otherUserID string
 }
 
-func newCIBAFixture(t *testing.T) *cibaFixture {
+func newCIBAFixture(t testing.TB) *cibaFixture {
 	t.Helper()
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {
@@ -137,7 +137,7 @@ func newCIBAFixture(t *testing.T) *cibaFixture {
 }
 
 // registerClient makes a confidential client, optionally with the CIBA grant.
-func (f *cibaFixture) registerClient(t *testing.T, id string, withCIBA bool) (string, string) {
+func (f *cibaFixture) registerClient(t testing.TB, id string, withCIBA bool) (string, string) {
 	t.Helper()
 	secret := "s-" + id + "-" + strings.Repeat("x", 24)
 	hash, ok := clients.HashSecret(secret)
@@ -238,7 +238,7 @@ func (f *cibaFixture) approve(t *testing.T, authReqID, asUser string) error {
 }
 
 // sessionFor gives a user a live session and returns its sid.
-func (f *cibaFixture) sessionFor(t *testing.T, userID string) string {
+func (f *cibaFixture) sessionFor(t testing.TB, userID string) string {
 	t.Helper()
 	sid := "ciba-sid-" + strings.ReplaceAll(time.Now().Format("150405.000000000"), ".", "")
 	if _, err := f.pool.Exec(context.Background(), `

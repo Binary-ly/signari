@@ -29,28 +29,12 @@ const (
 	// devicePollInterval is the starting value. It grows on slow_down.
 	devicePollInterval = 5
 
-	// deviceAttemptsPerWindow bounds guesses from one address.
-	//
-	// A user code is 8 characters from a 21-letter alphabet: about 35 bits, or
-	// 3.8e10 possibilities. At 20 attempts per 10 minutes one address needs
-	// roughly 36,000 years of continuous guessing to cover a single percent of
-	// the space, and codes live for ten minutes. Generous enough that a person
-	// mistyping a code off a television never meets it.
+	// The address limit covers both code entries and decisions.
 	deviceAttemptsPerWindow = 20
 
-	// deviceAttemptsPerUser is RFC 8628 §5.1's budget, applied where it bites.
-	//
-	// 21^8 / 2^32 = 8.8, so EIGHT attempts per code lifetime is the largest
-	// budget that keeps a single account at or below the 2^-32 probability §5.1
-	// works towards. See the comment at the limiter for why the per-address
-	// bucket cannot carry this property on its own.
-	//
-	// Ten was written here first, on the reasoning that 2^-31.8 is "2^-32 to
-	// within a rounding". The test that pins this does the sum and disagreed, and
-	// the test is right: a budget chosen for tidiness is exactly the kind of
-	// number that drifts, and the specification names a threshold rather than a
-	// neighbourhood. Eight is still far more than a person approving a television
-	// ever needs -- nobody mistypes an eight-character code eight times.
+	// An account may submit eight code attempts in a fixed window.
+	// A separate counter with the same limit covers verified confirmations.
+	// A code can live across a window boundary.
 	deviceAttemptsPerUser = 8
 
 	deviceAttemptWindow = 10 * time.Minute
@@ -250,6 +234,15 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 			data["Confirm"] = true
 			data["ClientName"] = s.clientDisplayName(ctx, r, d.ClientID)
 			data["Scopes"] = strings.Fields(d.Scope)
+			if s.cfg.Root != nil {
+				receipt, err := s.deviceReceipt(d, userCode, sid, userID)
+				if err != nil {
+					s.log.ErrorContext(ctx, "preparing the device confirmation", "err", err)
+					http.Error(w, "Could not prepare confirmation. Try again.", http.StatusInternalServerError)
+					return
+				}
+				data["DeviceReceipt"] = receipt
+			}
 		}
 		s.renderPage(w, r, "device", data)
 	}
@@ -259,20 +252,8 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// RFC 8628 §5.1: rate limit the user interaction endpoint. A user code is
-	// short enough to type and therefore short enough to guess; this is what
-	// makes guessing expensive, since a wrong guess names no record to charge.
-	//
-	// Limited per ADDRESS, not globally. This was one shared bucket of 3/s with
-	// a burst of 10 for the entire deployment, which made the defence into an
-	// attack: anybody sending four requests a second held it empty, and every
-	// legitimate person in every organisation was refused with "too many
-	// attempts" while trying to sign in a television. An unauthenticated denial
-	// of service on the whole device flow, costing the attacker nothing.
-	//
-	// Per-address is also strictly better at the job the limit exists for.
-	// Guessing comes from somewhere, so charging the source both slows the
-	// guesser and leaves everybody else unaffected.
+	// Charge every submission to the address before reading the form.
+	// A wrong code names no request that we could charge instead.
 	if res, err := store.AllowRate(ctx, s.db, "device:ip:"+budgetIP(clientIP(r)),
 		deviceAttemptsPerWindow, deviceAttemptWindow); err != nil {
 		// Fail CLOSED. This endpoint's whole protection against guessing an
@@ -287,30 +268,26 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// And per ACCOUNT, which is the bucket the specification's arithmetic
-	// actually describes.
-	//
-	// §5.1 works the sum out: an 8-character base-20 code has ~34.5 bits, and
-	// "the rate-limiting interval and validity period would need to only allow 5
-	// attempts in order to get the same 2^-32 probability of success by random
-	// guessing". Ours is 8 characters from a 21-letter alphabet -- 21^8, or
-	// 2^35.14 -- so the equivalent budget is 21^8 / 2^32, which is 8.8.
-	//
-	// The per-address limit does not bound that sum, because an address is not a
-	// scarce resource. One attacker behind a thousand proxies had 20 guesses
-	// each, capped only by the global backstop at 200/s -- around 120,000 guesses
-	// per ten-minute code lifetime, which is 2^-18 against this code space rather
-	// than 2^-32.
-	//
-	// An ACCOUNT is scarce, because this page requires a signed-in session: §5.1's
-	// attack is "approve the authorization grant with their own credentials", so
-	// the guesser necessarily has one. Charging the account is what turns the
-	// specification's arithmetic into something the code enforces.
-	//
-	// Eight, which is floor(21^8 / 2^32) and therefore the largest budget that
-	// satisfies the section. A person approving a television mistypes once or
-	// twice, never eight times.
-	if res, err := store.AllowRate(ctx, s.db, "device:user:"+userID,
+	// The account limit on short code attempts (RFC 8628 §5.1) applies
+	// across source addresses and across all instances.
+	// Both posts count against the address limit. For the account,
+	// distinguish an already checked code from a new attempt. A decision
+	// by itself proves nothing. Old themes that omit the receipt still
+	// take the full code check and spend a code attempt as before.
+	parseErr := r.ParseForm()
+	// A theme may omit the receipt. It must still send one unambiguous
+	// code and at most one decision, even if both buttons were submitted.
+	validForm := parseErr == nil && checkCSRF(r) && len(r.PostForm[csrfFormField]) == 1 &&
+		len(r.PostForm["user_code"]) == 1 && len(r.PostForm["decision"]) <= 1
+	bucket := "device:user:" + userID
+	var checked *deviceReceipt
+	if validForm && r.PostForm.Has("device_receipt") {
+		checked = s.readDeviceReceipt(r.PostForm, sid, userID, orgID)
+		if checked != nil {
+			bucket = "device:confirm:" + userID
+		}
+	}
+	if res, err := store.AllowRate(ctx, s.db, bucket,
 		deviceAttemptsPerUser, deviceAttemptWindow); err != nil {
 		s.log.ErrorContext(ctx, "device per-user rate limit unavailable", "err", err)
 		render("", "Try again in a moment.", nil)
@@ -326,19 +303,18 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 		render("", "Too many attempts just now. Wait a moment and try again.", nil)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if parseErr != nil {
 		render("", "That form could not be read.", nil)
 		return
 	}
-	if !checkCSRF(r) {
+	if !validForm || (r.PostForm.Has("device_receipt") && checked == nil) {
 		render("", "That form expired. Try again.", nil)
 		return
 	}
 
 	typed := oauth.NormalizeUserCode(r.PostForm.Get("user_code"))
 	if !oauth.ValidUserCodeShape(typed) {
-		// Not a failed attempt against any record: this string cannot match one,
-		// so counting it would let an attacker exhaust somebody else's budget.
+		// The form counts against the caller's limit. Skip the lookup.
 		render(r.PostForm.Get("user_code"),
 			"That code does not look right. Check it and try again.", nil)
 		return
@@ -350,7 +326,7 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 			"That code is not valid, or it has expired. Codes last ten minutes.", nil)
 		return
 	}
-	if d.OrgID != orgID {
+	if d.OrgID != orgID || (checked != nil && (d.ID != checked.Request || d.ClientID != checked.Client || d.ExpiresAt.UnixMicro() != checked.Expires)) {
 		// Cross-tenant approval. Answered exactly like an unknown code so the
 		// screen cannot be used to discover which codes exist elsewhere.
 		render(r.PostForm.Get("user_code"),

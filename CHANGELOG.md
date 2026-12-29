@@ -6,6 +6,10 @@ and its entry says how.
 
 ## Unreleased
 
+- On the [device sign-in page](docs/device-flow.md#rate-limiting), confirming
+  a code you already entered no longer uses a second code attempt. Older
+  themes still work. Device and backchannel sign-ins collect an approval in
+  fewer database calls and check that the session belongs to the approver.
 - When token issuance takes a second or longer, `expires_in` now reports the
   whole seconds left on the access token. The engine withholds the token if
   less than a second remains or the database fails to commit the exchange.

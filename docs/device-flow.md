@@ -73,38 +73,46 @@ Signari cannot prevent that outright, so it narrows it:
 
 ## The user code
 
-The code is eight characters from a 21-letter alphabet: A–Z without
-**B, I, O, S, Z**, and no digits at all. Each exclusion is a common misreading
-when people copy a code off a screen across a room: I/1/l, O/0, S/5, Z/2, B/8.
-
-That is ~35 bits, comfortably past the 20 RFC 8628 §5.1 asks for against a
-rate-limited endpoint.
-
-Normalisation forgives case, hyphens, spaces and underscores, and **nothing
-else**. Mapping "confusable" characters to what the reader supposedly meant
-would rewrite letters that *are* in the alphabet, such as `L`. That turns a
-correct code into one that can never match, and the failure is hard to
-reproduce. `TestNormalizeDoesNotRewriteAlphabetCharacters` pins the rule.
+Enter the eight letters shown on your device. You can type `VEUY-LEJF` as
+`veuy lejf`. Signari ignores case, hyphens, spaces and underscores. Codes never
+contain digits or the letters **B, I, O, S or Z**, which can look like digits
+on a distant screen.
 
 ## Rate limiting
 
-The verification endpoint is rate limited (3/s, burst 10), which is what RFC 8628
-§5.1 asks for.
+A code expires ten minutes after the device requests it. If Signari says
+you have tried too many times, wait for the limit to reset. Ask the device
+for a new code if the old one has expired.
 
-Starting a sign-in is paced too, before anything is stored. A public client gets
-60 a minute from one address. A confidential client gets 6,000 a minute, and is
-paced as itself once it has authenticated.
+Signari counts submissions in fixed ten-minute windows. A window can end
+while a code is still valid. Each window allows the following.
 
-Each start is a database row for ten minutes. A public client authenticates
-nothing, while its ID is on every device running it. So without this pacing,
-anybody could have Signari write as many rows as they liked. Past the limit, the
-answer is `429` with `Retry-After`.
+- Each account can enter a code eight times. Typos count.
+- Each account can confirm or refuse eight requests. The built-in page
+  sends proof that you already entered that code in this session. Clicking
+  **Allow** or **Refuse** then uses a confirmation, leaving your remaining
+  code attempts available.
+- Each address can submit 20 forms in total. Both steps count, even when
+  several people share an address.
 
-There is no attempt counter on each record. When somebody types a wrong code,
-there is no record to charge it to, since Signari cannot know which one they were
-aiming at. Such a counter would be a column nothing increments and a function
-nothing calls, the kind of unreachable code described in [security
-scanning](security-scanning.md).
+If you maintain a custom theme, keep the hidden `device_receipt` field from
+the built-in confirmation form. Older forms that omit it still work. Each
+decision on those forms uses another code attempt.
+
+If you sign out before clicking **Allow**, sign in again and enter the code.
+If the form expires during a key change, open the device sign-in page again.
+You can still use the same code while the request is pending and the code
+has time left.
+
+Each server also limits verification to 200 submissions per second with
+a burst of 400. [RFC 8628 §5.1](https://www.rfc-editor.org/rfc/rfc8628.html#section-5.1)
+recommends limiting guesses. Its example uses a 20-symbol alphabet.
+Signari uses 21 letters.
+
+Starting a sign-in has a separate limit. Public applications can start 60
+sign-ins per minute from one address. An authenticated confidential application
+can start 6,000 per minute. If the device receives HTTP `429`, it should wait
+for the time in `Retry-After` before starting again.
 
 ## What is checked, in what order
 
@@ -123,8 +131,10 @@ The polling interval is checked *before* the status. So a device that hammers th
 endpoint is slowed whether or not the person has approved yet. Checking it after
 would apply the rule only while approval is still pending.
 
-`slow_down` adds five seconds to the stored interval and persists it, per RFC 8628
-§3.5. So the longer interval is enforced, not only advised.
+After `slow_down`, wait five seconds longer between polls for the rest of
+that request, as described in [RFC 8628 §3.5](https://www.rfc-editor.org/rfc/rfc8628.html#section-3.5).
+An approval lasts only while the approving session is active. If two servers
+try to collect it at once, only one can succeed.
 
 ## The client must be registered for the grant
 

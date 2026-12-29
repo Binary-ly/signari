@@ -15,8 +15,9 @@ testing](../deploy/conformance/README.md).
 |---|---|---|
 | [Forward authentication](forward-auth.md#nginx) | nginx 1.31.11 and 1.24.0 | The application received the signed-in account and its released group. nginx refused a certificate with the wrong name and a certificate it did not trust. |
 | [Forward authentication](forward-auth.md#traefik) | Caddy 2.11.9, Traefik 3.8.3 and Envoy 1.40.2 | Browsers received a sign-in redirect and API clients received 401. The next request reflected changes to group disclosure and account status. |
-| [Security Assertion Markup Language (SAML)](saml.md) | Shibboleth SP 3.4.1 | The application accepted an artifact response signed with RSA and SHA-256. A browser reached the protected page. |
-| [SAML sign-out](saml.md) | Shibboleth SP 3.4.1 | Signari read the sign-out address from the application's metadata. Ending the session sent a sign-out request over SOAP. The same browser had to sign in again. |
+| [Security Assertion Markup Language (SAML)](saml.md) | Shibboleth SP 3.4.1 | Sign-in by artifact reached the protected page. Both sides refused a repeated artifact. |
+| [SAML sign-out](saml.md#sign-out-by-artifact) | Shibboleth SP 3.4.1 | The application signed out by artifact. In a separate case, Signari ended the session over SOAP. The same client had to sign in again in both cases. |
+| [Sign-in without a browser](saml.md#ecp-signing-in-without-a-browser) | Shibboleth SP 3.4.1 | The client received HTTP 401 without credentials. With credentials, it checked the response address and reached the protected page. |
 | [Lightweight Directory Access Protocol (LDAP)](ldap.md#read-more-than-500-entries) | OpenLDAP 2.6.12 | The client read all 2,000 test accounts once each. It found people by username and number and checked group membership. Signari refused a write. |
 | [Linux account lookups](ldap.md#look-up-accounts-and-groups-on-linux) | System Security Services Daemon (SSSD) 2.9.4 | Linux found accounts and groups by name and number. Group removal and account suspension took effect after the cache refreshed. |
 | [LDAP directory sync](ldap-source.md#import-a-team-from-freeipa) | FreeIPA 4.13.7 with 389 Directory Server 3.2.3 | Signari kept the same account through a rename and restored a suspended account with a changed address. It refused a sync that would disable two of five people. |
@@ -67,14 +68,12 @@ on 29 December 2026. The [test service](../interop/scimmy.mjs) used SCIMMY
 to process account and group changes over HTTPS. It stored test accounts
 in memory. This run did not use a live directory.
 
-The artifact run took place on 3 November 2026 and the sign-out run on
-13 November 2026. For artifact resolution, configure the provider to sign
-with RSA and SHA-256 and use SHA-256 for the digest. The initial request
-used SHA-1 and Signari refused it. Shibboleth validated the response and the
-assertion signatures after the change. For sign-out, the test registered
-the application's metadata, ended the active session and checked the same
-browser against the protected page. These runs predate the first release.
-The exact engine revisions were not recorded.
+The [Shibboleth check](../release/evidence/g2.2-shibboleth-2026-12-29.md) ran twice on
+29 December 2026 with Signari revision `1aa2c720`. A test client followed
+the redirects and submitted the sign-in form. Shibboleth used Signari's
+metadata to choose how to sign the request. For sign-in without a browser,
+we had to [set the signature and digest methods](saml.md#signing-requests-from-shibboleth)
+in Shibboleth.
 
 ## Recorded client checks
 

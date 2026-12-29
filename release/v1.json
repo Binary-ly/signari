@@ -62,6 +62,7 @@
       "proof": "An interoperability table in which every cell is a recorded run against a named product and version",
       "evidence": [
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"},
+        {"kind": "document", "path": "release/evidence/g2.2-shibboleth-2026-12-29.md", "sha256": "bc033ac3568f8e022b35e718f31c7b11442706222b87b35a6824144a3b1f825b"},
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Read the Signari directory over LDAPS with OpenLDAP"},
         {"kind": "document", "path": "release/evidence/g2.2-ldaps-2026-12-29.md", "sha256": "f099f426fe780975e8dfd8cb6ecb86957d30be1ef03c44a107dff3d5560af75b"},
         {"kind": "document", "path": "release/evidence/g2.2-sssd-2026-12-29.md", "sha256": "bbcd146465384f7905eb31d192ddd13062da82f67f75eded48d14ee74614cf59"},

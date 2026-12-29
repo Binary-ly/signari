@@ -430,39 +430,73 @@ up to one hour. After that, the holder needs a new offer.
 
 ## A wallet that asks first
 
-Everything above starts with an offer. The authorization code flow (§3.3) can start
-with the wallet. It sends the holder to the authorization endpoint with details of
-type `openid_credential`. They sign in and approve what they are shown, and the
-token response names what they were granted. The wallet's request looks like this:
+A wallet can ask for a credential without an offer. The holder signs in
+with the issuer, reviews what the wallet will receive and chooses whether
+to allow it. If the holder declines, the wallet gets no authorization code.
 
-```
-GET /oauth2/authorize?response_type=code&client_id=wallet&code_challenge=...
-    &code_challenge_method=S256&redirect_uri=https://wallet.example/cb
-    &authorization_details=[{"type":"openid_credential",
-                             "credential_configuration_id":"Employee"}]
-```
+### Set up a wallet for sign-in
 
-`scope` can be left out, as the specification's own example does, and then no ID
-token comes back. The client has to be allowed the type, as for any other detail:
+Use a separate public client for this example. The first wallet only accepts
+pre-authorized codes. Replace the callback address with the one your wallet
+registers. If you already registered `openid_credential` in this organisation,
+skip the `rar register` command.
+
+Register the client and let it request credentials through the authorization code flow:
 
 ```sh
+signari client create -org '<uuid>' -client-id badge-wallet -public \
+  -name 'Badge wallet' -redirect https://wallet.example.com/issued
+signari client set-grants -client-id badge-wallet -grant-types authorization_code
 signari rar register -org '<uuid>' -type openid_credential -fields locations
-signari rar allow -client-id wallet -type openid_credential
+signari rar allow -client-id badge-wallet -type openid_credential
 ```
 
-**Who may ask.** A wallet can ask for anything the metadata lists. The claims
-coming from the person's own record does not make holding the credential theirs to
-decide. So a configuration is closed until it says otherwise. To open one:
+**Who may ask.** The `-wallet-initiated` flag lets anyone who can sign in
+to this organisation request the credential. Use a test organisation for
+this example. Leave the flag off for a real staff badge that requires an
+individual offer.
+
+Define the test credential with a fixed account ID and three optional fields:
 
 ```sh
-signari credential define -org '<uuid>' \
-  -credential-configuration Employee -vct https://example.com/employee \
-  -always sub -selective email -valid-for 720h -wallet-initiated
+signari credential define -org '<uuid>' -credential-configuration StaffID \
+  -vct https://example.com/staff-id -always sub -selective email,preferred_username,email_verified \
+  -valid-for 720h -wallet-initiated -revocable
 ```
 
-That opens it to anybody who can sign in here. Asking for one that is closed
-answers `access_denied`, and says nothing about whether somebody else was offered
-it.
+### Choose the fields
+
+The wallet starts an [authorization code flow](oidc-parameters.md)
+with a fresh code challenge and state. It sends `authorization_details`
+as a URL-encoded JSON array. Use the credential issuer's exact address in
+`locations`. The wallet can leave out `scope`. Without `openid`, it receives
+no ID token.
+
+To request an email address, send this array in `authorization_details`:
+
+```json
+[{"type":"openid_credential","credential_configuration_id":"StaffID",
+  "locations":["https://id.example.com"],
+  "claims":[{"path":["email"],"mandatory":true}]}]
+```
+
+On the consent page, check three rows.
+
+| Row | What it means here |
+|---|---|
+| Always visible | Every presentation includes the account ID (`sub`). |
+| Holder chooses | The wallet receives `email`. The holder can leave it out when showing the badge. |
+| Required by wallet | The wallet cannot accept this badge without an email address. |
+
+The wallet receives neither the username nor the email verification flag.
+If the wallet leaves out `claims`, it requests the configured set. Fixed
+fields still accompany a shorter list. A change to the terms on the consent
+page prompts the holder again. After approval, a change to those terms
+requires a new authorization.
+
+The wallet can later [present the badge](wallet-sign-in.md#use-a-staff-badge)
+to a separate application. Receiving the badge does not sign the holder
+in to that application.
 
 **An offer to sign in with.** `credential offer -authorization-code` (or
 `authorization_code` at the Admin API) makes an offer of a closed credential, which
@@ -502,7 +536,7 @@ identifier from a token that was given none is refused. A wallet's request then
 looks like this:
 
 ```json
-{"credential_identifier": "Employee", "proofs": {"jwt": ["..."]}}
+{"credential_identifier": "StaffID", "proofs": {"jwt": ["..."]}}
 ```
 
 ## A W3C credential as a JWT
@@ -673,9 +707,6 @@ is kept.
   metadata names no `zip_values_supported`, so a compressed request is refused.
 - A credential requested by **`scope`** (§5.1.2). A wallet asks with
   authorization details, and the metadata names no scope for it to use instead.
-- **Issuing fewer claims than a configuration carries** because a wallet's `claims`
-  asked for fewer. A credential holds what its configuration says, and the holder
-  chooses what to disclose of it.
 
 ## What a wallet asks to have in its credential
 
@@ -686,11 +717,12 @@ wallet takes no credential without the claim.
 They are held to Appendix B.3. Each of these refuses the request at the
 authorization endpoint with `invalid_authorization_details`:
 
+- The same credential configuration in more than one detail.
 - A claim described twice.
 - One array addressed whole and by an index.
 - One claim taken for an array and an object.
 - A path that is not one (Appendix C).
-- An empty list.
+- An empty list or a selection that leaves no configured fields.
 
 A claim marked `mandatory` must be one the configuration carries. It is named as
 its format names claims: the first key for `dc+sd-jwt`, and the key under

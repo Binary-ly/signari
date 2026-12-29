@@ -13,20 +13,7 @@ holder=holder@example.com
 # Compare the fixed argument vectors below with the guide. Never run text
 # from Markdown. Keep both the operator's environment and stdin private.
 cli() {
-  env -i PATH="$PATH" python3 - "$@" <<'PY' || return 1
-from pathlib import Path
-import re, shlex, sys
-source = Path("docs/oid4vci.md").read_text().replace("\\\n", " ")
-expected = ["signari", *sys.argv[1:]]
-for flag, placeholder in [("-org", "<uuid>"), ("-request", "<id>"),
-                          ("-credential", "<id>"), ("-credential-issuer", "https://id.example.com")]:
-    if flag in expected:
-        expected[expected.index(flag) + 1] = placeholder
-blocks = re.findall(r"^```sh\n(.*?)^```", source, re.M | re.S)
-if not any(shlex.split(line, comments=True) == expected
-           for block in blocks for line in block.splitlines() if line.startswith("signari ")):
-    raise SystemExit("Wallet guide has no matching example for " + " ".join(expected[:3]))
-PY
+  env -i PATH="$PATH" python3 interop/wallet-guide.py "$@" || return 1
   "$work/signari" "$@"
 }
 cli client create -org "$org" -client-id wallet -public -name 'Example wallet' \

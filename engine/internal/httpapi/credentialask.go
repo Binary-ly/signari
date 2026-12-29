@@ -2,6 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"slices"
 
 	"signari.dev/engine/internal/clients"
@@ -42,23 +46,40 @@ func (s *Server) credentialDetailsRefused(ctx context.Context, c *clients.Client
 		return &oauth.AuthzError{Code: "server_error", Description: "unavailable",
 			Disposition: oauth.DispositionRedirect}
 	}
-	for _, d := range details {
+	seen := map[string]bool{}
+	for i, d := range details {
+		if seen[d.CredentialConfigurationID] {
+			return refuse("request each credential configuration once, with its claims in a single list")
+		}
+		seen[d.CredentialConfigurationID] = true
 		cfg, known := configured[d.CredentialConfigurationID]
 		if !known {
 			return refuse("this issuer offers no credential configuration " + d.CredentialConfigurationID)
 		}
 		// What the wallet asks to have in it, refused here if no credential of this
 		// configuration could be one it takes, before anybody signs in for it.
-		if _, err := cfg.MandatoryClaims(d.Claims); err != nil {
+		selected, required, err := cfg.SelectClaims(d.Claims)
+		if err != nil {
 			return refuse(err.Error())
 		}
-		// §5.1.1 asks for locations where metadata names authorization servers,
-		// which this issuer's does not. One sent anyway has to mean this issuer.
-		if len(d.Locations) > 0 && !slices.Contains(d.Locations, s.credentialIssuerID()) {
+		details[i].CredentialVersion = credentialVersion(selected)
+		details[i].Disclosure = &rar.Disclosure{Fixed: selected.AlwaysClaims, Selective: selected.SelectiveClaims, Required: required}
+		// New wallets send this issuer per specs/oid4vci.txt:1277. Continue
+		// accepting older local requests that omit the field.
+		if len(d.Locations) > 0 && !slices.Equal(d.Locations, []string{s.credentialIssuerID()}) {
 			return refuse("locations does not name this Credential Issuer")
 		}
 	}
 	return nil
+}
+
+// This is a consistency marker. The signed access token authenticates the
+// grant. A display label change does not change the approved credentials.
+func credentialVersion(c oid4vci.Configuration) string {
+	c.DisplayName = ""
+	data, _ := json.Marshal(c)
+	sum := sha256.Sum256(data)
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 // missingMandatoryClaim names a claim the wallet said it takes no credential
@@ -67,7 +88,7 @@ func (s *Server) credentialDetailsRefused(ctx context.Context, c *clients.Client
 // token asks nothing of the record.
 func (s *Server) missingMandatoryClaim(ctx context.Context, userID string, cfg oid4vci.Configuration,
 	granted []rar.Detail) (string, error) {
-	required, err := requiredCredentialClaims(cfg, granted)
+	_, required, err := approvedCredential(cfg, granted)
 	if err != nil {
 		return err.Error(), nil
 	}
@@ -81,19 +102,22 @@ func (s *Server) missingMandatoryClaim(ctx context.Context, userID string, cfg o
 	return absentCredentialClaim(subject, required), nil
 }
 
-func requiredCredentialClaims(cfg oid4vci.Configuration, granted []rar.Detail) ([]string, error) {
-	var required []string
+func approvedCredential(cfg oid4vci.Configuration, granted []rar.Detail) (oid4vci.Configuration, []string, error) {
+	// A pre-authorized offer names the configuration without a claims list.
+	if len(granted) == 0 {
+		return cfg, nil, nil
+	}
 	for _, d := range granted {
 		if d.Type != rar.CredentialType || d.CredentialConfigurationID != cfg.ID {
 			continue
 		}
-		names, err := cfg.MandatoryClaims(d.Claims)
-		if err != nil {
-			return nil, err
+		selected, required, err := cfg.SelectClaims(d.Claims)
+		if err == nil && d.CredentialVersion == credentialVersion(selected) {
+			return selected, required, nil
 		}
-		required = append(required, names...)
+		break
 	}
-	return required, nil
+	return cfg, nil, errors.New("the requested credential no longer matches the approval; request consent again")
 }
 
 func absentCredentialClaim(subject map[string]any, required []string) string {

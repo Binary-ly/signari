@@ -39,6 +39,10 @@ export SIGNARI_TEST_PASSWORD="$(openssl rand -hex 24)"
 echo "::add-mask::$SIGNARI_TEST_PASSWORD"
 person=owner@example.test
 cli() { "$work/signari" "$@" >/dev/null; }
+guide_cli() {
+  env -i PATH="$PATH" python3 interop/wallet-guide.py "$@" || return 1
+  cli "$@"
+}
 cli migrate up
 cli instance create -issuer "$SIGNARI_ISSUER" -name "Browser test"
 cli instance webauthn -issuer "$SIGNARI_ISSUER" -rp-id localhost -name "Browser test"
@@ -97,6 +101,18 @@ echo "::add-mask::$SIGNARI_TEST_UPSTREAM_PASSWORD"
   for email in member@example.test linked@example.test; do
     cli user create -org "$partner" -email "$email" -password "$SIGNARI_TEST_UPSTREAM_PASSWORD"
   done
+  # A wallet starts with sign-in, using a different client from the
+  # pre-authorized offer. The issuer and verifier have separate databases.
+  guide_cli client create -org "$partner" -client-id badge-wallet -public -name "Badge wallet" \
+    -redirect https://127.0.0.1:8766/issued
+  guide_cli client set-grants -client-id badge-wallet -grant-types authorization_code
+  cli client set-subject-type -client-id badge-wallet -subject-type public
+  guide_cli rar register -org "$partner" -type openid_credential -fields locations
+  guide_cli rar allow -client-id badge-wallet -type openid_credential
+  guide_cli credential define -org "$partner" -credential-configuration StaffID \
+    -vct https://example.com/staff-id -always sub -selective email,preferred_username,email_verified \
+    -valid-for 720h -wallet-initiated -revocable
+  printf '%s' "$partner" > "$work/badge-org"
   cli saml add-sp -org "$partner" -name "Broker" -nameid-format emailAddress \
     -entity-id https://localhost:8443 -acs https://localhost:8443/saml/source/partner/acs
   cli saml signing -entity-id https://localhost:8443 -sign-responses
@@ -114,6 +130,31 @@ cli idp add -org "$org" -slug partner -kind saml -name Partner -nameid-format em
   -metadata "$work/partner.xml" -metadata-unsigned -allow-signup=false -allow-linking=false
 cli user create -org "$org" -email member@example.test -password "$(openssl rand -hex 24)"
 cli idp link -slug partner -subject linked@example.test -email member@example.test
+partner=$(cat "$work/badge-org")
+holder=$(PGOPTIONS='-c role=signari_maintenance' psql -X -qAt -v ON_ERROR_STOP=1 "$upstream_db" -c \
+  "SELECT id FROM core.users WHERE email='linked@example.test'")
+[[ "$holder" =~ ^[a-f0-9-]{36}$ && "$partner" =~ ^[a-f0-9-]{36}$ ]]
+# The test wallet pins this disposable verifier certificate. The request
+# signing key stays with the verifier and is distinct from its TLS key.
+cat > "$work/verifier.cnf" <<'CONF'
+[req]
+distinguished_name = dn
+prompt = no
+x509_extensions = ext
+[dn]
+CN = localhost
+[ext]
+subjectAltName = DNS:localhost
+keyUsage = digitalSignature
+CONF
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$work/verifier.key"
+openssl req -new -x509 -days 1 -key "$work/verifier.key" -out "$work/verifier.crt" -config "$work/verifier.cnf"
+guide_cli idp add -org "$org" -slug badge -kind oid4vp -name "Staff badge" -client-id-prefix x509_san_dns \
+  -wallet-url https://127.0.0.1:8766/present -vct https://example.com/staff-id -subject-claim sub \
+  -response-mode direct_post.jwt -client-key-file "$work/verifier.key" -client-cert-file "$work/verifier.crt" \
+  -allow-signup=false -allow-linking=false
+guide_cli idp vp-issuer -slug badge -issuer "$upstream" -keys-from-metadata
+guide_cli idp link -slug badge -subject "$upstream|$holder" -email member@example.test
 cli client create -org "$org" -client-id federation-guide -public -name 'Federation test' \
   -redirect http://127.0.0.1:8765/callback
 cli client set-first-party -client-id federation-guide
@@ -145,9 +186,20 @@ wait_for http://localhost:8000/up
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 failed=0
 SIGNARI_TEST_REGISTRATION_TOKEN="$registration_token" \
+SIGNARI_TEST_VERIFIER_CERT="$work/verifier.crt" \
 SIGNARI_TEST_PUSH_SECRET="$push_secret" SIGNARI_TEST_PING_SECRET="$ping_secret" \
 NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt" SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
-  env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 210 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1
+  env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 270 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" |
+  while IFS= read -r line; do
+    if [[ "$line" == "REVOKE_TEST_BADGE" ]]; then
+      # A fixed operation on the synthetic issuer. No database connection
+      # or operator key is passed to the wallet.
+      SIGNARI_DSN=postgres://signari_engine@127.0.0.1:5432/console_federation \
+        SIGNARI_ISSUER="$upstream" cli credential revoke -org "$partner" -email linked@example.test || exit 1
+    else
+      printf '%s\n' "$line"
+    fi
+  done || failed=1
 
 if [[ $failed == 1 ]]; then
   # No identifiers or tokens. Confirm whether the engine recorded a second

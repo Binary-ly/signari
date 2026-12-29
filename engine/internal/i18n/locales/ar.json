@@ -244,6 +244,10 @@
   "consent.heading": "يطلب <strong>{Client}</strong> الوصول إلى حسابك",
   "consent.asking": "وهو يطلب:",
   "consent.operation": "وتنفيذ هذه العملية تحديدًا:",
+  "consent.credential": "بيانات الاعتماد",
+  "consent.fixed": "ظاهرة دائمًا",
+  "consent.selective": "تختار ما تشاركه",
+  "consent.required": "تطلبها المحفظة",
   "consent.deny": "رفض",
   "consent.allow": "سماح",
 

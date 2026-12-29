@@ -75,6 +75,48 @@ Diffie-Hellman Ephemeral Static).
 
 Every claim named is asked for, and a credential without one of them is refused.
 
+## Use a staff badge
+
+Suppose a holder has the [staff credential from the issuance guide](oid4vci.md#a-wallet-that-asks-first).
+Here you run a second Signari instance. It asks for the signed account ID
+(`sub`). The wallet can keep the email address private.
+
+Choose a signing certificate for the verifier's host. Replace the sample
+wallet address with the wallet's HTTPS link and `https://id.example.com`
+with the issuer that signed the badge. Use separate keys for the issuer
+and verifier.
+
+Add the sign-in method and tell the verifier where to find the issuer's public keys:
+
+```sh
+signari idp add -org '<org>' -slug badge -kind oid4vp -name "Staff badge" \
+  -client-id-prefix x509_san_dns -wallet-url https://wallet.example.com/present \
+  -vct https://example.com/staff-id -subject-claim sub -response-mode direct_post.jwt \
+  -client-key-file verifier.key -client-cert-file verifier-chain.pem \
+  -allow-signup=false -allow-linking=false
+signari idp vp-issuer -slug badge -issuer https://id.example.com -keys-from-metadata
+```
+
+Confirm which local account belongs to the holder before linking it.
+Use the exact subject from the signed credential. A pairwise subject can
+differ from the internal account ID.
+
+Link the issuer and subject to the holder's existing local account:
+
+```sh
+signari idp link -slug badge -subject 'https://id.example.com|<subject>' -email member@example.com
+```
+
+1. Open the application in a fresh browser session and choose **Staff badge**.
+2. Check that the wallet names the right verifier and asks only for the
+   account ID. Approve the request.
+3. Check that the application signs you in to the linked local account.
+   The local email can differ from the address in the wallet.
+
+To check [revocation](#revocation), revoke the test badge at its issuer
+and repeat in a new browser session. The verifier should refuse the badge.
+Revoking a badge does not by itself sign someone out of an existing session.
+
 ## Whom it believes
 
 Nobody, until `idp vp-issuer` names an issuer, exactly as the `iss` its

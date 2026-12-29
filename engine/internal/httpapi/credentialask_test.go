@@ -363,8 +363,7 @@ func TestAPushedRichRequestEndsInACode(t *testing.T) {
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "OpenCredential") {
 		t.Fatalf("the pushed details were not shown: %d %q", page.Code, page.Header().Get("Location"))
 	}
-	body := c.redeem(t, c.b.post("/consent", page, url.Values{"decision": {"allow"}, "scope": {"openid"},
-		"authz": {withDetailsShown(handle.Encode())}}))
+	body := c.redeem(t, c.approve(handle, page))
 	if status, out := c.credential(t, body["access_token"].(string), `"credential_identifier":"OpenCredential"`); status != http.StatusOK {
 		t.Errorf("the credential was refused: %d %v", status, out)
 	}

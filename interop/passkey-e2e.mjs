@@ -337,6 +337,9 @@ async function main() {
       const { testFederation } = await import("./federation-e2e.mjs");
       await testFederation({ goto, evalJS, check, password: partnerPassword,
         clearCookies: () => S("Network.clearBrowserCookies") });
+      const { testWalletSignIn } = await import("./wallet-signin.mjs");
+      await testWalletSignIn({ goto, evalJS, check, password: partnerPassword,
+        clearCookies: () => S("Network.clearBrowserCookies") });
     }
     ws.close();
   } finally {

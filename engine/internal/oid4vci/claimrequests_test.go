@@ -71,3 +71,30 @@ func TestAClaimsDescriptionThatContradictsItselfIsRefused(t *testing.T) {
 		t.Errorf("distinct claims were refused: %v", err)
 	}
 }
+
+func TestSelectiveClaimsFollowTheWalletList(t *testing.T) {
+	cfg := Configuration{ID: "badge", Format: FormatSDJWTVC, AlwaysClaims: []string{"sub"}, SelectiveClaims: []string{"preferred_username", "email", "email_verified"}}
+	for _, tc := range []struct{ raw, want string }{
+		{"", "preferred_username,email,email_verified"},
+		{`[{"path":["email"]}]`, "email"},
+		{`[{"path":["email","domain"]}]`, ""},
+		{`[{"path":["sub"]}]`, ""},
+		{`[{"path":["nickname"]},{"path":["email_verified"]}]`, "email_verified"},
+	} {
+		var request []rar.ClaimDescription
+		if tc.raw != "" {
+			request = asked(t, tc.raw)
+		}
+		got, _, err := cfg.SelectClaims(request)
+		if err != nil || strings.Join(got.SelectiveClaims, ",") != tc.want || strings.Join(got.AlwaysClaims, ",") != "sub" {
+			t.Errorf("%s: got %+v (%v)", tc.raw, got, err)
+		}
+	}
+	if strings.Join(cfg.SelectiveClaims, ",") != "preferred_username,email,email_verified" {
+		t.Error("a selection modified the shared configuration")
+	}
+	cfg.AlwaysClaims = nil
+	if _, _, err := cfg.SelectClaims(asked(t, `[{"path":["nickname"]}]`)); err == nil {
+		t.Error("a selection of no configured fields passed")
+	}
+}

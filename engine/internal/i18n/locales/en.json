@@ -228,6 +228,10 @@
   "consent.heading": "<strong>{Client}</strong> wants access to your account",
   "consent.asking": "It is asking to:",
   "consent.operation": "And to perform this specific operation:",
+  "consent.credential": "Credential",
+  "consent.fixed": "Always visible",
+  "consent.selective": "Holder chooses",
+  "consent.required": "Required by wallet",
   "consent.deny": "Deny",
   "consent.allow": "Allow",
 

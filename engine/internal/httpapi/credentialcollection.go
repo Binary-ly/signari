@@ -129,7 +129,7 @@ func (s *Server) prepareCredential(ctx context.Context, tx pgx.Tx, seal *credent
 	if err != nil {
 		return nil, err
 	}
-	required, err := requiredCredentialClaims(cfg, granted)
+	cfg, required, err := approvedCredential(cfg, granted)
 	if err != nil || absentCredentialClaim(subject, required) != "" {
 		return nil, errCollectionDenied
 	}

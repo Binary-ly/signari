@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **Wallet consent.** Holders can see which credential fields are always
+  visible, which they can choose to reveal and which the wallet requires.
+  A wallet that asks for specific fields receives the fixed claims and
+  only the requested optional disclosures. After an upgrade, start a new
+  sign-in for older wallet grants that lack the approved settings.
+  [Set up a wallet and issue a staff badge](docs/oid4vci.md#a-wallet-that-asks-first).
+
 - **Wallet credentials.** Finish waiting requests before upgrading the
   issuers together to schema 0310. Wallets must submit unfinished requests
   again. Signari now checks the original credential settings and required

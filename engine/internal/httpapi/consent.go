@@ -110,7 +110,7 @@ func describeDetails(printer *i18n.Printer, details []rar.Detail) []detailItem {
 func (s *Server) needsConsent(r *http.Request, c *clients.Client, userID string,
 	req oauth.AuthzRequest) (store.ConsentDecision, bool, error) {
 
-	requested := splitScopes(req.Scope)
+	requested, _ := oauth.SplitCredentialScopes(splitScopes(req.Scope), req.CredentialScopePrefix)
 
 	// prompt=consent is checked FIRST, before the first-party exemption: a client
 	// explicitly asking to re-confirm must get the screen even if it normally
@@ -128,7 +128,7 @@ func (s *Server) needsConsent(r *http.Request, c *clients.Client, userID string,
 				d.Missing = append(d.Missing, sc)
 			}
 		}
-		return d, len(d.Missing) > 0, nil
+		return d, len(d.Missing) > 0 || len(req.AuthorizationDetails) > 0, nil
 	}
 
 	// Rich authorization details ALWAYS prompt, and they are checked before the
@@ -282,7 +282,7 @@ func (s *Server) handleConsentPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Details are something to approve with no scope beside them.
-	scopes := r.PostForm["scope"]
+	scopes, _ := oauth.SplitCredentialScopes(r.PostForm["scope"], s.credentialScopePrefix())
 	if len(scopes) == 0 && detailsShown == "" {
 		s.denyToClient(w, r, authzQuery)
 		return

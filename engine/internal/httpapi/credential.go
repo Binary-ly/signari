@@ -626,6 +626,12 @@ func (s *Server) handleCredentialIssuerMetadata(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	scopeIDs, err := store.CredentialScopeIDs(ctx, s.db, s.instanceID)
+	if err != nil {
+		s.log.ErrorContext(ctx, "loading credential scopes", "err", err)
+		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
+		return
+	}
 	supported := map[string]any{}
 	for id, c := range configs {
 		jwtProof := map[string]any{
@@ -675,6 +681,9 @@ func (s *Server) handleCredentialIssuerMetadata(w http.ResponseWriter, r *http.R
 		}
 		if c.DisplayName != "" {
 			entry["display"] = []map[string]any{{"name": c.DisplayName, "locale": "en-US"}}
+		}
+		if scopeIDs[id] {
+			entry["scope"] = s.credentialScope(id)
 		}
 		supported[id] = entry
 	}

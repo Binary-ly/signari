@@ -8,6 +8,8 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
 	"signari.dev/engine/internal/clients"
 	"signari.dev/engine/internal/oauth"
 	"signari.dev/engine/internal/oid4vci"
@@ -19,6 +21,26 @@ import (
 // the authorization endpoint with details of type openid_credential, the holder
 // signs in and approves it, and the token it gets names what it was granted.
 
+var errEmptyCredentialGrant = errors.New("a refresh must retain an approved credential")
+var errWalletGrantEnded = errors.New("this wallet may no longer request credentials")
+
+func (s *Server) checkWalletGrant(ctx context.Context, tx pgx.Tx, c *clients.Client, granted []rar.Detail, targets []string) error {
+	if len(granted) == 0 || granted[0].Type != rar.CredentialType {
+		return nil
+	}
+	if len(targets) != 0 && !slices.Equal(targets, []string{s.credentialIssuerID()}) {
+		return errUnregisteredResource
+	}
+	allowed, err := store.LockWalletPermission(ctx, tx, c.OrgID, c.ClientID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return errWalletGrantEnded
+	}
+	return nil
+}
+
 // credentialDetailsRefused is what a request for credentials has to be whoever
 // signs in, refused as RFC 9396 §5 refuses any other detail.
 //
@@ -26,7 +48,7 @@ import (
 // credential endpoint and nowhere else (see issuanceOnly): another detail beside
 // it would be approved on the consent screen and carried by a token no resource
 // server takes, which is a permission weaker than it was shown to be.
-func (s *Server) credentialDetailsRefused(ctx context.Context, c *clients.Client,
+func (s *Server) credentialDetailsRefused(configured map[string]oid4vci.Configuration,
 	details []rar.Detail) *oauth.AuthzError {
 
 	wanted := rar.CredentialConfigurations(details)
@@ -39,12 +61,6 @@ func (s *Server) credentialDetailsRefused(ctx context.Context, c *clients.Client
 	if len(wanted) != len(details) {
 		return refuse("details of type " + rar.CredentialType + " get a token good only at the credential " +
 			"endpoint, so they are asked for alone")
-	}
-	configured, err := store.CredentialConfigurations(ctx, s.db, c.OrgID)
-	if err != nil {
-		s.log.ErrorContext(ctx, "reading credential configurations", "err", err, "correlation_id", correlationID(ctx))
-		return &oauth.AuthzError{Code: "server_error", Description: "unavailable",
-			Disposition: oauth.DispositionRedirect}
 	}
 	seen := map[string]bool{}
 	for i, d := range details {

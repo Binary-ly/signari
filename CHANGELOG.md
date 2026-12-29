@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **Wallet consent.** Wallets can [request credentials by scope](docs/oid4vci.md#request-a-credential-by-scope).
+  Signari now shows the approval page when a wallet sends `prompt=consent`
+  with authorization details alone. Removing a wallet's `openid_credential`
+  permission stops code redemption, refresh and collection for those grants.
+  Upgrade all serving nodes before using the new scopes.
+
 - **Wallet encryption policy.** Schema 0311 keeps encryption optional
   for existing issuers. Upgrade all serving nodes before requiring
   encryption. Older nodes ignore the setting. Publish a key, then

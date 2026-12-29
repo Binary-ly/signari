@@ -31,6 +31,9 @@ type AuthzRequest struct {
 	Resources           []string // RFC 8707 `resource`, repeatable
 	// RawAuthorizationDetails is RFC 9396 `authorization_details` as sent.
 	RawAuthorizationDetails string
+	// CredentialScopePrefix is supplied by the issuer, never by ParseAuthz.
+	// The HTTP layer resolves these scopes as credential details before consent.
+	CredentialScopePrefix string
 	// AuthorizationDetails is the same thing parsed and validated against the
 	// registered types. Carried on the request rather than re-parsed downstream,
 	// so exactly one place decides what was asked for.
@@ -180,6 +183,22 @@ func direct(code, desc string) *AuthzError {
 
 func redirectErr(code, desc string) *AuthzError {
 	return &AuthzError{Code: code, Description: desc, Disposition: DispositionRedirect}
+}
+
+// SplitCredentialScopes separates OID4VCI §5.1.2 requests from application
+// scopes. Only the local issuer's reserved names are handled this way.
+func SplitCredentialScopes(scopes []string, prefix string) (ordinary, wallet []string) {
+	if prefix == "" {
+		return scopes, nil
+	}
+	for _, name := range scopes {
+		if strings.HasPrefix(name, prefix) {
+			wallet = append(wallet, name)
+		} else {
+			ordinary = append(ordinary, name)
+		}
+	}
+	return ordinary, wallet
 }
 
 // ValidateAuthz checks an authorization request against the registered client.
@@ -357,13 +376,15 @@ func ValidateAuthz(req AuthzRequest, c *clients.Client, lookupErr error) *AuthzE
 	// Authorization details alone are a request: RFC 9396 asks for permissions
 	// without a scope, and OID4VCI §5.1.1's example sends nothing else.
 	scopes := strings.Fields(req.Scope)
+	ordinary, wallet := SplitCredentialScopes(scopes, req.CredentialScopePrefix)
 	if len(scopes) == 0 && req.RawAuthorizationDetails == "" {
 		return redirectErr("invalid_scope", "at least the openid scope is required")
 	}
-	if len(scopes) > 0 && !containsStr(scopes, "openid") {
+	if len(scopes) > 0 && !containsStr(scopes, "openid") &&
+		(len(wallet) == 0 || NormaliseResponseType(req.ResponseType) != "code") {
 		return redirectErr("invalid_scope", "the openid scope is required")
 	}
-	if bad := c.UnknownScopes(scopes); len(bad) > 0 {
+	if bad := c.UnknownScopes(ordinary); len(bad) > 0 {
 		return redirectErr("invalid_scope",
 			"client is not registered for scope(s): "+strings.Join(bad, ", "))
 	}

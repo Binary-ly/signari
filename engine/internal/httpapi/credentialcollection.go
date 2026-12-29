@@ -145,6 +145,15 @@ func (s *Server) prepareCredential(ctx context.Context, tx pgx.Tx, seal *credent
 	if err != nil {
 		return nil, err
 	}
+	if len(granted) > 0 {
+		allowed, err := store.LockWalletPermission(ctx, tx, c.orgID, claims.ClientID)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, errCollectionEnded
+		}
+	}
 	cfg, required, err := approvedCredential(cfg, granted)
 	if err != nil || absentCredentialClaim(subject, required) != "" {
 		return nil, errCollectionDenied

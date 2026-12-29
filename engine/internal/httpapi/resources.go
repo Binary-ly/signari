@@ -117,6 +117,14 @@ func (s *Server) recordChallengeReuseResult(ctx context.Context, tx pgx.Tx, orgI
 // writeMintError answers a failed mint: a resource refused is the client's
 // `invalid_target`, anything else the server's fault.
 func writeMintError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errWalletGrantEnded) {
+		writeTokenError(w, &oauth.TokenError{Code: "invalid_grant", Description: err.Error(), Status: http.StatusBadRequest})
+		return
+	}
+	if errors.Is(err, errEmptyCredentialGrant) {
+		writeTokenError(w, &oauth.TokenError{Code: "invalid_scope", Description: err.Error(), Status: http.StatusBadRequest})
+		return
+	}
 	if refusedTarget(err) {
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_target",
 			Description: err.Error(), Status: http.StatusBadRequest})

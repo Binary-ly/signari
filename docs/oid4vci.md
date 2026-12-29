@@ -469,13 +469,41 @@ signari credential define -org '<uuid>' -credential-configuration StaffID \
   -valid-for 720h -wallet-initiated -revocable
 ```
 
+### Request a credential by scope
+
+A scope is a name the wallet sends to ask for permission. Use this
+option when the wallet needs every field in the credential. To ask for
+fewer fields, [choose the fields](#choose-the-fields) instead.
+
+1. Read `/.well-known/openid-credential-issuer` on the issuer's site.
+   Find `StaffID` under `credential_configurations_supported` and copy
+   its `scope`. For this example it is
+   `https://id.example.com/oid4vci/scope/StaffID`. Treat it as a name.
+   You do not need to visit that address.
+2. Start the [authorization code flow](oidc-parameters.md) with a fresh
+   code challenge and state. Set `scope` to the value you copied and
+   `resource` to the exact `credential_issuer` from the same document.
+   You can leave out `authorization_details`.
+3. Sign in and check the consent page. The test badge includes the account
+   ID and all three optional fields. Approve, then
+   [collect the credential](#collect-the-credential-after-sign-in).
+
+Separate multiple scopes with spaces. If you also send
+`authorization_details` for the same credential, its field selection
+takes precedence. Signari ignores unknown names under its credential
+scope address. If none of the requested credentials are available, a
+scope request returns `invalid_scope`. Other application scopes still
+need to be registered.
+
+The wallet needs the same `openid_credential` permission and any required
+invitation with either method. Without `openid`, it receives no ID token.
+
 ### Choose the fields
 
 The wallet starts an [authorization code flow](oidc-parameters.md)
 with a fresh code challenge and state. It sends `authorization_details`
 as a URL-encoded JSON array. Use the credential issuer's exact address in
-`locations`. The wallet can leave out `scope`. Without `openid`, it receives
-no ID token.
+`locations`. The wallet can leave out `scope`.
 
 To request an email address, send this array in `authorization_details`:
 
@@ -524,8 +552,8 @@ signari credential offer -org '<uuid>' -email holder@example.com -client-id badg
    is no transaction code.
 2. The wallet fetches the offer from `credential_offer_uri`. It reads
    `issuer_state` from `grants.authorization_code`.
-3. The wallet makes the [same request](#choose-the-fields) with `VisitPass`
-   in place of `StaffID`. It sends `issuer_state` unchanged alongside its
+3. The wallet [requests the scope](#request-a-credential-by-scope) for
+   `VisitPass`. It sends `issuer_state` unchanged alongside its
    own fresh `state` and code challenge. The wallet checks its own `state`
    when the visitor returns.
 4. Sign in with the invited account. Decline once to check that the wallet
@@ -776,8 +804,6 @@ is kept.
   signed, so adding one is a migration, not a rewrite.
 - **Compression.** The metadata omits `zip_values_supported`. Send
   encrypted messages without compression.
-- A credential requested by **`scope`** (§5.1.2). A wallet asks with
-  authorization details, and the metadata names no scope for it to use instead.
 
 ## What a wallet asks to have in its credential
 

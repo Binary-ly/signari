@@ -193,10 +193,17 @@ export async function testWalletSignIn({ goto, evalJS, check, clearCookies, pass
   }
   async function consent(decision, { account, state } = {}) {
     const config = state ? visitor : staff;
-    const flow = begin("badge-wallet", wallet + "/issued", { authorization_details: quote([{
+    const metadata = await json(issuer + "/.well-known/openid-credential-issuer");
+    const scope = metadata.credential_configurations_supported[config.id].scope;
+    requireTest(scope && metadata.credential_issuer === issuer, "Missing wallet scope or wrong issuer");
+    const details = quote([{
       type: "openid_credential", credential_configuration_id: config.id, locations: [issuer],
       claims: [{ path: ["email"], mandatory: true }],
-    }]), ...(state ? { issuer_state: state } : {}) });
+    }]);
+    const flow = begin("badge-wallet", wallet + "/issued", {
+      scope, resource: issuer, prompt: "consent",
+      ...(state ? { issuer_state: state } : { authorization_details: details }),
+    });
     await goto(issuer + "/oauth2/authorize?" + flow.params);
     if (account) {
       await wait("location.origin===" + quote(issuer) + " && !!document.querySelector('input[name=password]')", "issuer sign-in");
@@ -220,10 +227,16 @@ export async function testWalletSignIn({ goto, evalJS, check, clearCookies, pass
       el.querySelector(".dlabel").textContent, el.querySelector(".dval").textContent])`);
     const fields = new Map(rows);
     requireTest(fields.get("Credential") === config.id && fields.get("Always visible") === "sub" &&
-      fields.get("Holder chooses") === "email" && fields.get("Required by wallet") === "email", "Unexpected consent fields");
+      fields.get("Holder chooses") === "email" &&
+      (state ? !fields.has("Required by wallet") : fields.get("Required by wallet") === "email"), "Unexpected consent fields");
     await evalJS(`document.querySelector("button[value=${decision}]").click()`);
     const reply = await take("/issued");
-    if (decision === "allow") return exchange(issuer, flow, reply);
+    if (decision === "allow") {
+      const tokens = await exchange(issuer, flow, reply);
+      check(state ? "visitor pass granted by its published scope" : "explicit badge selection takes precedence over scope",
+        tokens.scope === scope && !tokens.authorization_details?.[0]?.signari_credential_scope);
+      return tokens;
+    }
     requireTest(reply.get("error") === "access_denied" && !reply.has("code") &&
       reply.get("state") === flow.state, "Declining consent issued a code or lost state");
   }

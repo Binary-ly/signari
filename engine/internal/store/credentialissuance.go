@@ -156,6 +156,47 @@ func credentialValues(userID string, row pgx.Row) (map[string]any, error) {
 	return out, nil
 }
 
+// LockWalletPermission holds the authorization-code wallet's registration
+// through commit. An offer redeemed with a pre-authorized code is independent.
+func LockWalletPermission(ctx context.Context, tx pgx.Tx, orgID, clientID string) (bool, error) {
+	var allowed bool
+	err := tx.QueryRow(ctx, `
+		SELECT true FROM core.client_authorization_detail_types d
+		JOIN core.clients c ON c.client_id = d.client_id AND c.org_id = d.org_id
+		WHERE d.org_id = $1::uuid AND d.client_id = $2 AND d.type = 'openid_credential'
+		  AND c.enabled AND 'authorization_code' = ANY(c.grant_types)
+		FOR SHARE OF c, d`, orgID, clientID).Scan(&allowed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return allowed, err
+}
+
+// CredentialScopeIDs lists configurations for which at least one enabled
+// wallet in the same organisation can ask using the authorization code flow.
+func CredentialScopeIDs(ctx context.Context, db Querier, instanceID string) (map[string]bool, error) {
+	rows, err := db.Query(ctx, `
+		SELECT DISTINCT cfg.config_id
+		FROM core.credential_configurations cfg
+		JOIN core.client_authorization_detail_types d ON d.org_id = cfg.org_id
+		JOIN core.clients c ON c.client_id = d.client_id AND c.org_id = cfg.org_id
+		WHERE d.type = 'openid_credential' AND c.enabled AND 'authorization_code' = ANY(c.grant_types)
+		  AND `+InInstance("cfg.org_id", "$1"), instanceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
+}
+
 // AllCredentialConfigurations lists every configuration in the deployment.
 //
 // Not scoped to an organisation, for the same reason the discovery document's

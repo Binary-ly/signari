@@ -89,6 +89,9 @@ type Detail struct {
 	// decodeDetail from client input. The code, refresh grant and signed
 	// access token carry it. The token response returns standard fields.
 	CredentialVersion string `json:"signari_credential_version,omitempty"`
+	// CredentialScope records a scope-only grant for refresh narrowing.
+	// Like CredentialVersion, this is never read from a wallet's request.
+	CredentialScope string `json:"signari_credential_scope,omitempty"`
 	// Only used when displaying the live consent screen.
 	Disclosure *Disclosure `json:"-"`
 }
@@ -131,6 +134,7 @@ func WithCredentialIdentifiers(details []Detail) []Detail {
 		if out[i].Type == CredentialType {
 			out[i].CredentialIdentifiers = []string{out[i].CredentialConfigurationID}
 			out[i].CredentialVersion = ""
+			out[i].CredentialScope = ""
 			out[i].Disclosure = nil
 		}
 	}

@@ -132,7 +132,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		query = pushed
 	}
 
-	req := oauth.ParseAuthz(query)
+	req := s.parseAuthorizationRequest(query)
 	req.RequestObjectProblem = objectProblem
 
 	s.admitMetadataClient(r, req.ClientID)
@@ -191,7 +191,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if query.Get("claims") != "" {
-		req = oauth.ParseAuthz(query)
+		req = s.parseAuthorizationRequest(query)
 		if !wasPushed {
 			r = r.Clone(ctx)
 			r.URL.RawQuery = query.Encode()
@@ -210,6 +210,10 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 
 	// Redirected like the shape check: the redirect_uri is validated by now.
 	if c != nil {
+		if aerr := s.resolveAuthorizationDetails(ctx, c, &req); aerr != nil {
+			s.writeAuthzError(w, r, req, c, aerr)
+			return
+		}
 		if err := s.checkResources(ctx, s.db, c, c.OrgID, req.Resources); err != nil {
 			aerr := &oauth.AuthzError{Code: "invalid_target", Description: err.Error(),
 				Disposition: oauth.DispositionRedirect}
@@ -228,23 +232,6 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		s.writeAuthzError(w, r, req, c, &oauth.AuthzError{Code: "invalid_request",
 			Description: "this client must send state", Disposition: oauth.DispositionRedirect})
 		return
-	}
-
-	// RFC 9396: validated here, after the client is known, because §5's
-	// unknown-field rule is enforced against the types this CLIENT may request.
-	//
-	// Refused as a redirected error, not a rendered page: by this point the
-	// redirect_uri is validated, and §5 names an error code
-	// (`invalid_authorization_details`) that only reaches the client through the
-	// redirect. A client that asked for a permission it may not have needs to be
-	// told which one, in the place it is listening.
-	if c != nil && req.RawAuthorizationDetails != "" {
-		details, aerr := s.parseAuthorizationDetails(ctx, c, req.RawAuthorizationDetails)
-		if aerr != nil {
-			s.writeAuthzError(w, r, req, c, aerr)
-			return
-		}
-		req.AuthorizationDetails = details
 	}
 
 	// A client marked as requiring PAR must not be able to start an ordinary
@@ -1305,7 +1292,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx = withCodeTokenRecordHash(ctx, hash)
 
-	resp, err := s.mintTokens(ctx, tx, c, consumed)
+	resp, err := s.mintTokens(ctx, tx, c, consumed, req.Resources)
 	if err != nil {
 		s.log.ErrorContext(ctx, "minting tokens", "err", err)
 		writeMintError(w, err)
@@ -2021,13 +2008,16 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	return resp, rtHash, nil
 }
 
-func (s *Server) mintTokens(ctx context.Context, tx pgx.Tx, c *clients.Client, g *store.ConsumedCode) (*tokenResponse, error) {
+func (s *Server) mintTokens(ctx context.Context, tx pgx.Tx, c *clients.Client, g *store.ConsumedCode, targets []string) (*tokenResponse, error) {
 	// §7: returned "as granted by the resource owner" -- read back from the code,
 	// never from a parameter the client resends at the token endpoint. A client
 	// that could resend them is a client that could change them.
 	granted, derr := store.UnmarshalDetails(g.Details)
 	if derr != nil {
 		return nil, derr
+	}
+	if err := s.checkWalletGrant(ctx, tx, c, granted, targets); err != nil {
+		return nil, err
 	}
 	ctx = withIDTokenClaims(withGrantedACR(ctx, g.ACR), g.IDTokenClaims)
 	resp, _, err := s.mintSet(ctx, tx, c, g.OrgID, g.UserID, g.SessionID, g.Nonce,
@@ -2046,7 +2036,7 @@ func (s *Server) mintTokens(ctx context.Context, tx pgx.Tx, c *clients.Client, g
 // function must never be the place that decides, because it is also called
 // where there is nothing to compare against.
 func (s *Server) mintFromGrant(ctx context.Context, tx pgx.Tx, c *clients.Client,
-	g *store.RefreshGrant, scopes []string) (*tokenResponse, []byte, error) {
+	g *store.RefreshGrant, scopes, targets []string) (*tokenResponse, []byte, error) {
 	// No nonce on refresh: the claim belongs to the original authorization
 	// request, and re-emitting a stale one would assert a binding that no longer
 	// corresponds to any live client request.
@@ -2064,6 +2054,19 @@ func (s *Server) mintFromGrant(ctx context.Context, tx pgx.Tx, c *clients.Client
 	}
 	if len(scopes) == 0 {
 		scopes = g.Scopes
+	}
+	// The family retains the initial grant. Every successor has its own
+	// scope list, so a later rotation must also apply earlier reductions.
+	if len(granted) > 0 {
+		granted = slices.DeleteFunc(granted, func(d rar.Detail) bool {
+			return d.CredentialScope != "" && !containsScope(scopes, d.CredentialScope)
+		})
+		if len(granted) == 0 {
+			return nil, nil, errEmptyCredentialGrant
+		}
+		if err := s.checkWalletGrant(ctx, tx, c, granted, targets); err != nil {
+			return nil, nil, err
+		}
 	}
 	// The ID token claims the authorization asked for, kept on the family, so a
 	// refreshed ID token carries what the first one did (OIDC Core §12.2).
@@ -2622,7 +2625,7 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 		ctx = withReplacing(ctx, replacing{oldHash: oldHash, oldToken: req.RefreshToken,
 			sealRetry: c.RefreshReuseGrace > 0})
 	}
-	resp, newHash, err := s.mintFromGrant(ctx, tx, c, grant, scopes)
+	resp, newHash, err := s.mintFromGrant(ctx, tx, c, grant, scopes, req.Resources)
 	if err != nil {
 		s.log.ErrorContext(ctx, "minting from refresh", "err", err)
 		writeMintError(w, err)

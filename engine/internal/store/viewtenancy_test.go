@@ -3,10 +3,9 @@ package store
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
 )
 
 // No core_v1 view may return another tenant's row.
@@ -58,16 +57,13 @@ import (
 // opposite direction the console relies on: with no organisation selected,
 // every tenant-scoped view returns nothing.
 func TestNoCoreV1ViewReturnsAnotherTenantsRow(t *testing.T) {
-	dsn := os.Getenv("SIGNARI_TEST_DSN")
-	if dsn == "" {
-		t.Skip("SIGNARI_TEST_DSN not set")
-	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
+	// A newly migrated database may have no users. Populate both sides
+	// of the isolation check on a separate connection for reliable cleanup.
+	owner := connect(t)
+	org, user, _, _ := fixture(t, owner)
+	fixture(t, owner)
+	conn := connect(t)
 
 	// Views whose rows are deployment state rather than one tenant's data.
 	// Each needs a reason, and the reason must be that the rows are not tenant
@@ -77,20 +73,13 @@ func TestNoCoreV1ViewReturnsAnotherTenantsRow(t *testing.T) {
 		"migration_progress": "applied-migration state, identical for every tenant",
 	}
 
-	// A tenant that actually owns rows, so the assertion has something to bite on.
-	var org string
-	if err := pool.QueryRow(ctx, `
-		SELECT org_id::text FROM core.users
-		 GROUP BY org_id ORDER BY count(*) DESC LIMIT 1`).Scan(&org); err != nil {
-		t.Skipf("no organisation with users to scope to: %v", err)
-	}
-
-	views, err := pool.Query(ctx, `
+	views, err := conn.Query(ctx, `
 		SELECT c.relname, a.attname
 		  FROM pg_class c
 		  JOIN pg_namespace n ON n.oid = c.relnamespace
 		  JOIN pg_attribute a ON a.attrelid = c.oid
 		 WHERE n.nspname = 'core_v1' AND c.relkind = 'v'
+		   AND has_table_privilege('signari_admin', c.oid, 'SELECT')
 		   AND a.attname IN ('org_id', 'organisation_id')
 		   AND a.attnum > 0 AND NOT a.attisdropped
 		 ORDER BY 1`)
@@ -109,6 +98,7 @@ func TestNoCoreV1ViewReturnsAnotherTenantsRow(t *testing.T) {
 		}
 	}
 	views.Close()
+	must(t, views.Err())
 
 	// organizations carries the tenant in `id`, which is why the org_id sweep in
 	// 0092 never matched it. Checked explicitly for exactly that reason.
@@ -119,31 +109,29 @@ func TestNoCoreV1ViewReturnsAnotherTenantsRow(t *testing.T) {
 			"not matching and this test would pass over a leak", len(targets))
 	}
 
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
-
 	// session_user stays whoever connected, so is_engine() is false here and the
 	// policies bind exactly as they do for the console.
 	if _, err := conn.Exec(ctx, "SET ROLE signari_admin"); err != nil {
-		t.Skipf("cannot become signari_admin: %v", err)
+		t.Fatalf("cannot become signari_admin: %v", err)
 	}
 	if _, err := conn.Exec(ctx, "SELECT set_config('app.org_id', $1, false)", org); err != nil {
 		t.Fatal(err)
 	}
+	var own int
+	must(t, conn.QueryRow(ctx, "SELECT count(*) FROM core_v1.users WHERE id=$1::uuid", user).Scan(&own))
+	if own != 1 {
+		t.Fatalf("the selected organisation should see its own user, got %d", own)
+	}
+	t.Logf("checking %d console views with and without an organisation", len(targets))
 
 	for _, tg := range targets {
 		var foreign int
 		// IS NULL counts: a row whose tenant column the view could not fill is a
 		// row the view could not scope, not a row that belongs to nobody.
-		q := fmt.Sprintf(
-			`SELECT count(*) FROM core_v1.%s WHERE %s IS NULL OR %s::text <> $1`,
-			tg.view, tg.col, tg.col)
+		q := fmt.Sprintf(`SELECT count(*) FROM core_v1.%s WHERE %s::text IS DISTINCT FROM $1`,
+			pgx.Identifier{tg.view}.Sanitize(), pgx.Identifier{tg.col}.Sanitize())
 		if err := conn.QueryRow(ctx, q, org).Scan(&foreign); err != nil {
-			// A view the admin role cannot read at all is not a leak.
-			t.Logf("skipping core_v1.%s: %v", tg.view, err)
+			t.Errorf("checking core_v1.%s: %v", tg.view, err)
 			continue
 		}
 		if foreign > 0 {
@@ -162,8 +150,8 @@ func TestNoCoreV1ViewReturnsAnotherTenantsRow(t *testing.T) {
 	}
 	for _, tg := range targets {
 		var n int
-		if err := conn.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM core_v1.%s`, tg.view)).Scan(&n); err != nil {
-			t.Logf("skipping core_v1.%s: %v", tg.view, err)
+		if err := conn.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM core_v1.%s`, pgx.Identifier{tg.view}.Sanitize())).Scan(&n); err != nil {
+			t.Errorf("checking unscoped core_v1.%s: %v", tg.view, err)
 			continue
 		}
 		if n > 0 {

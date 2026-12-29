@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **Device benchmarks.** [Ordinary polling](tools/bench/README.md#repeating-a-device-measurement)
+  now reports the wait and request time separately. Rapid polling uses
+  fresh codes after warm-up and separates pending replies from slowdowns.
+  Device tests require verified HTTPS and both endpoints on the issuer's
+  origin. They omit response bodies from errors. Treat older device
+  benchmark logs as sensitive if a request failed.
+
 - **Active Directory.** Signari stops a sync when account flags or
   identifiers are unreadable, an identifier repeats or a nested group
   search returns a person outside the initial result. Check

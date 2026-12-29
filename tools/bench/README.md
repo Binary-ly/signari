@@ -75,10 +75,31 @@ for.
 
 ## Repeating a device measurement
 
-Use a dedicated test deployment with a public client registered for device
-authorization. Build the tool as above. Record both revisions, hardware,
-network latency and rate limits with the output. This example runs five
-rounds with a fresh code per worker in each round.
+Use a test deployment with a public client called `bench` registered for
+device authorization. Set `TEST_ISSUER` to its HTTPS issuer. Both endpoints
+must share the issuer's origin. For a private test authority, add
+`-ca path/to/ca.crt`. Device tests reject `-insecure`. Keep the software
+revisions, hardware, network latency and rate limits with the results.
+Leave every code unapproved.
+
+**How long does a normal poll take?** This command starts five independent
+rounds. Each round waits for two `authorization_pending` replies.
+
+```sh
+./bench device -issuer "$TEST_ISSUER" -client-id bench -repeat 5 -polls 2 > paced.jsonl
+```
+
+Read `wait_ms` and `request_ms` separately. The first is time spent waiting
+to send a request. The second is the round trip. The device waits the
+advertised interval, or five seconds when omitted. A `slow_down` adds
+five seconds to every later wait. A request timeout doubles the wait.
+Both appear in the record. Neither counts toward the two pending replies.
+Expiry, a terminal error, HTTP 429 or the round deadline (default
+`-timeout 2m`) stops the run with `complete: false` and a nonzero exit.
+
+**How does the endpoint handle rapid requests?** The next command
+intentionally polls at full speed. Each worker gets a fresh code after
+warm-up. Allow for both starts when sizing the test.
 
 ```sh
 ./bench run -issuer "$TEST_ISSUER" -client-id bench -repeat 5 -c 8 -warmup 5s -d 20s device-poll > polls.jsonl
@@ -86,10 +107,11 @@ rounds with a fresh code per worker in each round.
 
 Each line contains one measured window. For repeated runs, `round` starts
 at one. Compare the median and range across all rounds. Inspect `errors`
-and `shed` before comparing rates. The two counts in `device_answers`
-add up to `ops` and exclude warm-up traffic. A high rate dominated by
-`slow_down` measures how quickly requests are refused. This workload
-does not measure how quickly an approved device signs in.
+and `shed` before comparing rates. In `device_answers`, the counts for
+`authorization_pending` and `slow_down` add up to `ops`. Compare
+`pending_per_second` and `slow_down_per_second` separately. The overall
+rate includes requests the provider asked the device to delay. Neither
+test measures [time from approval to tokens](../../docs/performance.md#what-a-device-poll-measures).
 
 ## A directory of realistic size
 

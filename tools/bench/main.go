@@ -57,9 +57,11 @@ func main() {
 
 func dispatch(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("give a command: run, compare, signins, seed, upstream or scenarios")
+		return fmt.Errorf("give a command: run, compare, signins, device, seed, upstream or scenarios")
 	}
 	switch args[0] {
+	case "device":
+		return pacedDevice(args[1:], os.Stdout)
 	case "signins":
 		return pairedSignins(args[1:], os.Stdin, os.Stdout)
 	case "compare":
@@ -95,7 +97,7 @@ func dispatch(args []string) error {
 	if command, ok := commands[args[0]]; ok {
 		return command(args[1:])
 	}
-	return fmt.Errorf("unknown command %q: run, compare, signins, seed, upstream or scenarios", args[0])
+	return fmt.Errorf("unknown command %q: run, compare, signins, device, seed, upstream or scenarios", args[0])
 }
 
 // commands are further commands a file of its own adds at init, as a driver of another
@@ -297,8 +299,10 @@ func resumeTurns(path string) (save func()) {
 }
 
 type deviceAnswers struct {
-	Pending  int `json:"authorization_pending"`
-	SlowDown int `json:"slow_down"`
+	Pending      int     `json:"authorization_pending"`
+	SlowDown     int     `json:"slow_down"`
+	PendingRate  float64 `json:"pending_per_second"`
+	SlowDownRate float64 `json:"slow_down_per_second"`
 }
 
 // result is one scenario's line of output.
@@ -366,17 +370,35 @@ func measure(ctx context.Context, c *config, name string, sc scenario) (result, 
 	if err != nil {
 		return result{}, err
 	}
-	ops := make([]func(context.Context) error, c.Concurrency)
-	for i := range ops {
-		op, err := sc.worker(ctx, env)
-		if err != nil {
-			return result{}, fmt.Errorf("setting up worker %d: %w", i, err)
+	if name == "device-start" || name == "device-poll" {
+		if err := discoverDevice(ctx, env); err != nil {
+			return result{}, err
 		}
-		ops[i] = op
+	}
+	ops := make([]func(context.Context) error, c.Concurrency)
+	setup := func() error {
+		for i := range ops {
+			op, err := sc.worker(ctx, env)
+			if err != nil {
+				return fmt.Errorf("setting up worker %d: %w", i, err)
+			}
+			ops[i] = op
+		}
+		return nil
+	}
+	if err := setup(); err != nil {
+		return result{}, err
 	}
 	var checks *serviceChecks
 	if c.Warmup > 0 {
 		warm := run(ctx, ops, c.Warmup)
+		// Early polls raise the interval for that code. Carrying it into
+		// the timed window would measure a penalty earned in warm-up.
+		if name == "device-poll" {
+			if err := setup(); err != nil {
+				return result{}, err
+			}
+		}
 		if c.service != nil {
 			checks = &serviceChecks{Method: serviceMethod, Ops: len(warm.lat), Errors: warm.errs, Shed: warm.shed}
 		}
@@ -398,6 +420,10 @@ func measure(ctx context.Context, c *config, name string, sc scenario) (result, 
 	if name == "device-poll" {
 		slow := int(env.slowDown.Load())
 		res.Device = &deviceAnswers{Pending: res.Ops - slow, SlowDown: slow}
+		if res.Seconds > 0 {
+			res.Device.PendingRate = float64(res.Device.Pending) / res.Seconds
+			res.Device.SlowDownRate = float64(slow) / res.Seconds
+		}
 	}
 	return res, nil
 }

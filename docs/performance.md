@@ -517,11 +517,17 @@ device polls, the control                     3,899     3,863    level
 
 ## What a device poll measures
 
-The [benchmark](../tools/bench/README.md) gives each worker one device code.
-The worker polls that code repeatedly while it waits for approval.
-Both `authorization_pending` and `slow_down` count as answers.
-The rate measures how many requests Signari can handle, including requests
-it tells the device to slow down.
+The [device benchmark](../tools/bench/README.md#repeating-a-device-measurement)
+has two modes. Neither approves a code.
+
+- **Ordinary polling** (`bench device`) waits as long as Signari asks.
+  Read `wait_ms` for the time the device waited and `request_ms` for
+  the time it took to get an answer.
+- **Rapid polling** (`bench run` with `device-poll`) sends requests as
+  fast as possible. The total includes replies that mean “still waiting”
+  (`authorization_pending`) and “ask less often” (`slow_down`). Check
+  the two rates separately. A high total can mean Signari is telling
+  most devices to slow down.
 
 A device following [the device flow](device-flow.md) waits between polls.
 A short cache of pending answers would favour the benchmark because the
@@ -532,7 +538,7 @@ every server sees the decision and enforces the interval.
 
 When comparing runs, record the client settings, worker count, database
 latency and the number of rejected requests. Measure the time from approval
-to a successful exchange separately. This workload never approves a code.
+to a successful exchange separately.
 
 The [browser check](../interop/device-return.mjs) measures the time of
 the click, the confirmation on screen, the message from the paired phone

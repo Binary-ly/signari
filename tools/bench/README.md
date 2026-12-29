@@ -252,6 +252,8 @@ The `compare` command reads an array of five deployments from standard input.
 Use a private file with mode 0600 outside your checkout. Give each entry
 a release number in `version`, its exact `issuer`, a confidential `client`
 and `secret`, and an optional `scope` for the client credentials grant.
+For a development build of Signari, use the first 12 lowercase hexadecimal
+digits of the tested commit as the version of fixture A.
 This is the shape of one entry:
 
 ```json
@@ -290,3 +292,35 @@ A rate with throttling describes the configured limit. Do not rank
 unrestricted capacity from that rate. The evidence excludes client
 details and response bodies. Keep failed records for diagnosis and
 repeat the whole run after changing any setting.
+
+## Repeat all six service rows
+
+Use `-services` to measure discovery, public keys and token issuance at
+4, 8, 12 and 32 workers. Preview either schedule without setting up a
+server. The preview reads no credentials and sends no requests.
+
+```sh
+./bench compare -plan
+./bench compare -services -plan
+```
+
+Each of the five providers runs once in each position for every workload.
+Every window starts with eight seconds of warm-up. The measurement lasts
+25 seconds for discovery and public keys, or 30 seconds for tokens.
+The 150 windows take at least 90 minutes and 50 seconds in total.
+Allow extra time for fixture checks and for requests to finish.
+
+Use the five local fixtures above. After the fixture check passes, record
+the measurements and check them with the same version labels.
+
+```sh
+./bench compare -services -check < "$FIXTURES"
+./bench compare -services < "$FIXTURES" > services.jsonl
+python3 check_comparison.py --services services.jsonl "$A" "$B" "$C" "$D" "$E"
+```
+
+The checker keeps each worker count separate and reports the observed
+range and median rate, the median p95 and p99 times, and refusals.
+The range describes only these five rounds. This schedule covers service
+requests. The published password tests used separate machines and two
+orders. Keep those results separate.

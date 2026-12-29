@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -291,15 +292,19 @@ func TestSetupIsKeptOutOfTheLatency(t *testing.T) {
 		time.Sleep(time.Millisecond)
 		return nil
 	}
-	got := run(context.Background(), []func(context.Context) error{op}, 200*time.Millisecond)
-	if len(got.lat) == 0 {
-		t.Fatal("nothing was measured")
-	}
-	for _, d := range got.lat {
-		if d >= 30*time.Millisecond {
-			t.Errorf("an operation of a millisecond measured %s with its setup in it", d)
+	// A loaded test host can delay a real timer by more than the setup
+	// itself. Virtual time lets us check both accounting rules exactly.
+	synctest.Test(t, func(t *testing.T) {
+		got := run(t.Context(), []func(context.Context) error{op}, 200*time.Millisecond)
+		if len(got.lat) != 5 || got.took != 205*time.Millisecond {
+			t.Fatalf("throughput must include setup and the final request: %d operations in %s", len(got.lat), got.took)
 		}
-	}
+		for _, d := range got.lat {
+			if d != time.Millisecond {
+				t.Errorf("latency including only the operation = %s, want 1ms", d)
+			}
+		}
+	})
 }
 
 // A provider that serves introspection apart from discovery, to a client other than

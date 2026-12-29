@@ -1,29 +1,35 @@
-"""Check all 75 windows, then summarise the successful operations in each."""
+"""Check a complete five-round run before summarising any window."""
+import argparse
 import json
 import math
 import re
 import statistics
-import sys
 
 PROVIDERS = 'ABCDE'
 WORKLOADS = ('discovery', 'jwks', 'client-credentials')
+SHORT = tuple((name, 4, 2, 5) for name in WORKLOADS)
+SERVICES = (('discovery', 4, 8, 25), ('jwks', 4, 8, 25),
+            *(('client-credentials', workers, 8, 30) for workers in (4, 8, 12, 32)))
 COUNTS = ('round', 'position', 'concurrency', 'warmup_s', 'window_s', 'ops', 'errors', 'shed')
 TIMES = ('seconds', 'per_second', 'p50_ms', 'p95_ms', 'p99_ms', 'max_ms')
 FIELDS = set(COUNTS + TIMES + ('version', 'target', 'scenario', 'signing'))
 
 
-def validate(records, versions):
-    if len(versions) != 5 or not all(re.fullmatch(r'v?[0-9]+\.[0-9]+\.[0-9]+', v) for v in versions):
-        raise ValueError('five release numbers required, in table order')
-    if len(records) != 75:
-        raise ValueError('expected 5 rounds × 3 workloads × 5 fixtures')
-    grouped = {(p, w): [] for w in WORKLOADS for p in PROVIDERS}
+def validate(records, versions, *, services=False):
+    if len(versions) != 5 or not all(re.fullmatch(r'v?[0-9]+\.[0-9]+\.[0-9]+', v) or
+                                     (i == 0 and re.fullmatch('[a-f0-9]{12}', v))
+                                     for i, v in enumerate(versions)):
+        raise ValueError('five pinned versions required, in table order')
+    cases = SERVICES if services else SHORT
+    if len(records) != 25 * len(cases):
+        raise ValueError(f'expected 5 rounds × {len(cases)} workloads × 5 fixtures')
+    grouped = {(p, name, workers): [] for name, workers, _, _ in cases for p in PROVIDERS}
     for index, row in enumerate(records):
-        round_index, offset = divmod(index, 15)
+        round_index, offset = divmod(index, 5 * len(cases))
         scenario, slot = divmod(offset, 5)
         target = (round_index + slot) % 5
         expected = (round_index + 1, slot + 1, PROVIDERS[target], versions[target],
-                    WORKLOADS[scenario], 4, 2, 5, 'RS256/2048')
+                    *cases[scenario], 'RS256/2048')
         if not isinstance(row, dict) or set(row) != FIELDS:
             raise ValueError(f'line {index+1} unexpected fields')
         actual = tuple(row[k] for k in ('round', 'position', 'target', 'version', 'scenario',
@@ -36,18 +42,19 @@ def validate(records, versions):
             raise ValueError(f'line {index+1} invalid measurement')
         latency = [row[k] for k in TIMES[2:]]
         if (latency != sorted(latency) or not row['ops'] or row['errors'] or
-                not 4.99 <= row['seconds'] <= 5.5 or
+                not row['window_s'] - .01 <= row['seconds'] <= row['window_s'] + .5 or
                 not math.isclose(row['ops'] / row['seconds'], row['per_second'])):
             raise ValueError(f'line {index+1} failed or inconsistent window')
-        grouped[row['target'], row['scenario']].append(row)
+        grouped[row['target'], row['scenario'], row['concurrency']].append(row)
     return grouped
 
 
-def summary(records, versions):
-    for (p, w), rows in validate(records, versions).items():
+def summary(records, versions, *, services=False):
+    for (p, w, workers), rows in validate(records, versions, services=services).items():
         rates = [x['per_second'] for x in rows]
-        yield dict(target=p, scenario=w, minimum=min(rates), maximum=max(rates),
+        yield dict(target=p, scenario=w, concurrency=workers, minimum=min(rates), maximum=max(rates),
                    median=statistics.median(rates),
+                   p95_ms=statistics.median(x['p95_ms'] for x in rows),
                    p99_ms=statistics.median(x['p99_ms'] for x in rows),
                    errors=sum(x['errors'] for x in rows), shed=sum(x['shed'] for x in rows))
 
@@ -73,9 +80,12 @@ def table(records, releases):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 7:
-        sys.exit('usage: check_comparison.py results.jsonl versionA versionB versionC versionD versionE')
-    with open(sys.argv[1], encoding='utf-8') as f:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--services', action='store_true', help='expect all six service workloads')
+    parser.add_argument('path')
+    parser.add_argument('versions', nargs=5)
+    args = parser.parse_args()
+    with open(args.path, encoding='utf-8') as f:
         data = [json.loads(line) for line in f]
-    for entry in summary(data, sys.argv[2:]):
+    for entry in summary(data, args.versions, services=args.services):
         print(json.dumps(entry, sort_keys=True))

@@ -33,6 +33,32 @@ class ComparisonTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(bad, self.versions)
 
+    def test_service_rounds_preserve_separate_worker_counts_and_tails(self):
+        from check_comparison import SERVICES
+        import check_visits
+        self.assertEqual([x[1:] for x in SERVICES],
+                         [s[:3] for s in check_visits.MACHINE.values() if not s[3]])
+        versions = ['abcdef123456', *self.versions[1:]]
+        records = []
+        for i, order in enumerate(('ABCDE', 'BCDEA', 'CDEAB', 'DEABC', 'EABCD')):
+            for name, workers, warm, window in SERVICES:
+                for j, p in enumerate(order):
+                    records.append(dict(self.records[0], round=i+1, position=j+1, scenario=name,
+                                        target=p, version=versions[PROVIDERS.index(p)], concurrency=workers,
+                                        warmup_s=warm, window_s=window, seconds=window, ops=workers*window,
+                                        per_second=workers, p95_ms=.2+.05*i, p99_ms=.5+.1*i))
+        rows = list(summary(records, versions, services=True))
+        self.assertEqual(len(rows), 30)
+        tokens = [r for r in rows if r['scenario'] == 'client-credentials' and r['target'] == 'A']
+        self.assertEqual([(r['concurrency'], r['median']) for r in tokens], [(x, x) for x in (4, 8, 12, 32)])
+        self.assertAlmostEqual(tokens[-1]['p95_ms'], .3)
+        self.assertAlmostEqual(tokens[-1]['p99_ms'], .7)
+        with self.assertRaises(ValueError):
+            validate(records, versions)
+        for change in (dict(concurrency=8), dict(seconds=3), dict(version='latest'), dict(errors=1)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate([*records[:-1], dict(records[-1], **change)], versions, services=True)
+
 
 class ArchivedComparison(unittest.TestCase):
     def test_archive_keeps_its_five_complete_rounds(self):

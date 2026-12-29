@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"math/big"
@@ -32,11 +33,23 @@ type fixture struct {
 }
 
 var releasePattern = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`)
-var workloads = []string{"discovery", "jwks", "client-credentials"}
+var buildPattern = regexp.MustCompile(`^[a-f0-9]{12}$`)
 
-const compareWorkers = 4
-const compareWarmup = 2 * time.Second
-const compareWindow = 5 * time.Second
+type comparisonCase struct {
+	name                     string
+	workers, warmup, seconds int
+}
+
+func comparisonCases(services bool) []comparisonCase {
+	if services {
+		return []comparisonCase{
+			{"discovery", 4, 8, 25}, {"jwks", 4, 8, 25},
+			{"client-credentials", 4, 8, 30}, {"client-credentials", 8, 8, 30},
+			{"client-credentials", 12, 8, 30}, {"client-credentials", 32, 8, 30},
+		}
+	}
+	return []comparisonCase{{"discovery", 4, 2, 5}, {"jwks", 4, 2, 5}, {"client-credentials", 4, 2, 5}}
+}
 
 func readFixtures(r io.Reader) ([]fixture, error) {
 	var fs []fixture
@@ -47,7 +60,8 @@ func readFixtures(r io.Reader) ([]fixture, error) {
 	}
 	for i, f := range fs {
 		u, err := url.Parse(f.Issuer)
-		if err != nil || discoveryAddress(f.Issuer, true) != nil || u.Host != fmt.Sprintf("%c.test", 'a'+i) || !releasePattern.MatchString(f.Version) || f.Client == "" || f.Secret == "" {
+		versionOK := releasePattern.MatchString(f.Version) || (i == 0 && buildPattern.MatchString(f.Version))
+		if err != nil || discoveryAddress(f.Issuer, true) != nil || u.Host != fmt.Sprintf("%c.test", 'a'+i) || !versionOK || f.Client == "" || f.Secret == "" {
 			return nil, fmt.Errorf("invalid issuer, release or credentials for fixture %d", i+1)
 		}
 	}
@@ -142,54 +156,93 @@ type comparisonRecord struct {
 	Signing  string `json:"signing"`
 }
 
+// The plan contains no addresses or credentials. A dry run emits exactly
+// the schedule used by the timing loop, without reading private input.
+type plannedWindow struct {
+	Round    int    `json:"round"`
+	Position int    `json:"position"`
+	Target   string `json:"target"`
+	Scenario string `json:"scenario"`
+	Workers  int    `json:"concurrency"`
+	Warmup   int    `json:"warmup_s"`
+	Seconds  int    `json:"window_s"`
+}
+
+func comparisonPlan(services bool) []plannedWindow {
+	var plan []plannedWindow
+	for round := range 5 {
+		for _, w := range comparisonCases(services) {
+			for slot := range 5 {
+				plan = append(plan, plannedWindow{
+					Round: round + 1, Position: slot + 1, Target: string(rune('A' + position(round, slot))),
+					Scenario: w.name, Workers: w.workers, Warmup: w.warmup, Seconds: w.seconds,
+				})
+			}
+		}
+	}
+	return plan
+}
+
 func compare(args []string) error {
-	onlyCheck := len(args) == 1 && args[0] == "-check"
-	if len(args) > 0 && !onlyCheck {
-		return errors.New("usage: bench compare [-check] < fixtures.json")
+	opts := flag.NewFlagSet("compare", flag.ContinueOnError)
+	opts.SetOutput(io.Discard)
+	onlyCheck := opts.Bool("check", false, "check fixtures without timing")
+	services := opts.Bool("services", false, "measure the six service rows at their documented loads")
+	planOnly := opts.Bool("plan", false, "print the schedule without contacting any fixture")
+	if err := opts.Parse(args); err != nil || opts.NArg() != 0 || (*planOnly && *onlyCheck) {
+		return errors.New("usage: bench compare [-check|-plan] [-services] < fixtures.json")
+	}
+	plan := comparisonPlan(*services)
+	enc := json.NewEncoder(os.Stdout)
+	if *planOnly {
+		for _, w := range plan {
+			if err := enc.Encode(w); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	fs, err := readFixtures(os.Stdin)
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(os.Stdout)
 	ctx := context.Background()
 	configs := make([]*config, len(fs))
 	for i, f := range fs {
-		c := &config{Issuer: f.Issuer, ClientID: f.Client, ClientSecret: f.Secret, CCScope: f.Scope, Concurrency: compareWorkers, Warmup: compareWarmup, Duration: compareWindow, DiscoveryVersion: f.Version, LocalComparison: true}
+		c := &config{Issuer: f.Issuer, ClientID: f.Client, ClientSecret: f.Secret, CCScope: f.Scope,
+			Concurrency: 4, DiscoveryVersion: f.Version, LocalComparison: true}
 		configs[i] = c
 		if err := checkFixture(ctx, c); err != nil {
 			return fmt.Errorf("fixture %c: %w", 'A'+i, err)
 		}
 		fmt.Fprintf(os.Stderr, "fixture %c %s checked\n", 'A'+i, f.Version)
 	}
-	if onlyCheck {
+	if *onlyCheck {
 		return nil
 	}
 	failed := false
-	for round := range 5 {
-		for _, name := range workloads {
-			for slot := range 5 {
-				i := position(round, slot)
-				c := configs[i]
-				if name == "client-credentials" {
-					if err := checkFixture(ctx, c); err != nil {
-						return fmt.Errorf("fixture %c: %w", 'A'+i, err)
-					}
-				}
-				res, err := measure(ctx, c, name, scenarios[name])
-				if err != nil {
-					return fmt.Errorf("round %d fixture %c: %s setup failed", round+1, 'A'+i, name)
-				}
-				res.Round = round + 1
-				res.Target = string(rune('A' + i))
-				res.FirstError, res.FirstShed = "", ""
-				if res.Ops == 0 || res.Errors > 0 {
-					failed = true
-				}
-				if err := enc.Encode(comparisonRecord{res, fs[i].Version, slot + 1, int(compareWarmup / time.Second), int(compareWindow / time.Second), "RS256/2048"}); err != nil {
-					return err
-				}
+	for _, w := range plan {
+		i := int(w.Target[0] - 'A')
+		c := *configs[i]
+		c.Concurrency = w.Workers
+		c.Warmup = time.Duration(w.Warmup) * time.Second
+		c.Duration = time.Duration(w.Seconds) * time.Second
+		if w.Scenario == "client-credentials" {
+			if err := checkFixture(ctx, &c); err != nil {
+				return fmt.Errorf("fixture %s: %w", w.Target, err)
 			}
+		}
+		res, err := measure(ctx, &c, w.Scenario, scenarios[w.Scenario])
+		if err != nil {
+			return fmt.Errorf("round %d fixture %s: %s setup failed", w.Round, w.Target, w.Scenario)
+		}
+		res.Round, res.Target = w.Round, w.Target
+		res.FirstError, res.FirstShed = "", ""
+		if res.Ops == 0 || res.Errors > 0 {
+			failed = true
+		}
+		if err := enc.Encode(comparisonRecord{res, fs[i].Version, w.Position, w.Warmup, w.Seconds, "RS256/2048"}); err != nil {
+			return err
 		}
 	}
 	if failed {

@@ -23,6 +23,47 @@ func TestCompareRotation(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceWindowsCoverEveryPosition(t *testing.T) {
+	plan := comparisonPlan(true)
+	if len(plan) != 150 || len(comparisonPlan(false)) != 75 {
+		t.Fatal("incomplete five-round comparison")
+	}
+	work := []string{"discovery", "jwks", "client-credentials", "client-credentials", "client-credentials", "client-credentials"}
+	for i, w := range plan {
+		round, which, slot := i/30, i%30/5, i%5
+		wantDuration := []int{25, 25, 30, 30, 30, 30}[which]
+		wantWorkers := []int{4, 4, 4, 8, 12, 32}[which]
+		order := []string{"ABCDE", "BCDEA", "CDEAB", "DEABC", "EABCD"}[round]
+		if w.Round != round+1 || w.Position != slot+1 || w.Target != order[slot:slot+1] ||
+			w.Scenario != work[which] || w.Workers != wantWorkers || w.Warmup != 8 || w.Seconds != wantDuration {
+			t.Fatalf("window %d: %+v", i+1, w)
+		}
+	}
+}
+
+func TestOnlyTheFirstFixtureCanIdentifyADevelopmentBuild(t *testing.T) {
+	fs := make([]fixture, 5)
+	for i := range fs {
+		fs[i] = fixture{"v1.0.0", fmt.Sprintf("https://%c.test", 'a'+i), "client", "test", ""}
+	}
+	for _, tc := range []struct {
+		first, second string
+		wantOK        bool
+	}{
+		{"abcdef123456", "1.0.0", true},
+		{"main", "1.0.0", false},
+		{"abcdef123456", "abcdef123456", false},
+		{"abcdef1234567", "v1.0.0", false},
+	} {
+		fs[0].Version, fs[1].Version = tc.first, tc.second
+		raw, _ := json.Marshal(fs)
+		if _, err := readFixtures(strings.NewReader(string(raw))); (err == nil) != tc.wantOK {
+			t.Errorf("unexpected fixture result for %v: %v", tc, err)
+		}
+	}
+}
+
 func TestComparisonStaysLocal(t *testing.T) {
 	fs := []fixture{}
 	for i := range 5 {

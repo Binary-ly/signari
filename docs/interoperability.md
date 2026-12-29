@@ -18,7 +18,14 @@ testing](../deploy/conformance/README.md).
 | [Lightweight Directory Access Protocol (LDAP)](ldap.md) | OpenLDAP command line client, version unrecorded | With 2,000 people, `ldapsearch` found people by name and number, read group membership and paged through results. Signari refused a write. |
 | [LDAP directory sync](ldap-source.md#import-a-team-from-freeipa) | FreeIPA 4.13.7 with 389 Directory Server 3.2.3 | Signari kept the same account through a rename and restored a suspended account with a changed address. It refused a sync that would disable two of five people. |
 | [Active Directory sync](ldap-source.md#check-an-active-directory-source) | Samba AD DC 4.22.11 | Signari excluded computers, followed a move and rename, and removed and restored access through a nested group. |
+| [Certificate wifi](eap-tls.md#check-the-result) | hostapd 2.10 and wpa_supplicant 2.10 | The client reached only its assigned network. With no group assignment, access depended on the access point's default network policy. |
 | [System for Cross-domain Identity Management (SCIM)](scim.md) | SCIMMY 1.3.5 | Signari read three linked accounts over two pages. It suspended one account, removed that member and kept the other two. It restored membership after the service enabled the original account. |
+
+The [network test](../release/evidence/g2.2-hostapd-2026-12-29.md)
+on 29 December 2026 used Signari revision `b48c63a1`. A software access
+point and a Linux client used simulated radios. Removing the staff group
+moved the client to the visitor network on its next sign-in. Deactivating
+the account stopped the same certificate from connecting.
 
 The [Samba run](../release/evidence/g2.2-samba-ad-2026-12-29.md) on
 29 December 2026 used Signari revision `fe8fc42b`. Both LDAPS and StartTLS
@@ -59,7 +66,7 @@ records the package versions and the results. Both tests finished before a later
 Both clients spoke to actual Signari listeners on the test machine.
 The [directory](../engine/internal/ldapd/openldap_interop_test.go) used test entries.
 The [outpost](../engine/internal/outpost/radius_test.go) used a test service to check passwords.
-A network appliance, a Windows client and a production directory still need separate runs.
+A physical network appliance, a Windows client and a production directory still need separate runs.
 
 ## Account provisioning and console access
 

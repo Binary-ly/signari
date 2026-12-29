@@ -55,9 +55,22 @@ and try again with the same certificate. Expect `Access-Reject`. Reactivate
 the account and confirm that it can connect again.
 
 If you [assign a network through a group](radius.md#give-a-groups-members-network-settings),
-check the assigned network too. Removing the account from that group removes
-its settings on the next sign-in. The account can still connect if it is
-active. Check which network your access point uses by default.
+check which network the device can reach. For example, give the test
+account both a staff group and a visitor group. Give staff higher priority.
+After each change, reconnect and make sure the access point sends Signari
+a new request.
+
+| Groups on the account | What to check |
+|---|---|
+| Staff and visitors | The device can reach the staff network only. |
+| Visitors only | The device can reach the visitor network only. |
+| Neither | Signari can still accept the certificate. Check how the access point handles a reply without a network assignment. |
+
+An access point that requires a virtual LAN (VLAN) assignment can refuse
+the connection. One that makes the assignment optional may put the device
+on its default network. Check that network's access rules before relying
+on group removal to restrict access. Removing a group does not disconnect
+an existing session. See the [results with both access point settings](../release/evidence/g2.2-hostapd-2026-12-29.md#results).
 
 ## Phishing resistance
 

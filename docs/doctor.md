@@ -170,6 +170,7 @@ exists that this table does not name, or this table names one that does not exis
 | `grants to groups` | Relations granted to groups that do not exist, which a group made later under that name would hold | warning |
 | `outposts` | Enabled Lightweight Directory Access Protocol ([LDAP](glossary.md#ldap)) and Remote Authentication Dial-In User Service ([RADIUS](glossary.md#radius)) outposts not heard from for three minutes, three missed heartbeats | warning |
 | `password-only binds` | Organisations where LDAP, RADIUS PAP or an outpost accepts a password alone, whatever the sign-in flow asks | warning |
+| `POSIX numbers` | An active person's number matches a group's number in the same organisation. See [imported numbers](ldap.md#check-imported-numbers). | critical on a local POSIX listener, warning for an LDAP outpost whose settings Signari cannot see |
 | `authenticator models` | A `SIGNARI_FIDO_MDS_PATH` that cannot be read | warning |
 | `approved authenticator models` | A passkey allow-list with no FIDO catalogue to check against, which refuses every registration | warning |
 | `passwords` | Password hash settings `serve` would refuse, hashes made with a pepper no longer configured, and hashes still to move to the current cost or pepper | critical |

@@ -526,10 +526,68 @@ A restore from a backup restores the sequence too, so numbers given out after th
 backup can be given out again. A host that kept their files should be treated with
 the same care as the people it restored.
 
-A person's `gidNumber` is their own number, the group private to them. This
-directory publishes no such group, so `id` shows the number where a name would
-be. Groups they belong to come through `memberUid`, and show normally. A group
-with nobody in it is not published, here as anywhere in this directory.
+### Check imported numbers
+
+Signari uses each person's account number as their primary group number.
+If a group in the same organisation has that number, Linux can treat
+the person as a member even when the group lists someone else.
+
+The Admin API keeps both imported numbers. Until you resolve a conflict,
+the person keeps their ordinary LDAP entry but has no `posixAccount`
+or numeric account attributes. Other accounts remain available.
+Run [`signari doctor`](doctor.md) with the listener settings to check
+for overlaps. Check who owns existing files before changing a number.
+After correcting it, refresh the directory cache on each host.
+
+### Look up accounts and groups on Linux
+
+Use the [SSSD LDAP provider](https://manpages.ubuntu.com/manpages/noble/man5/sssd-ldap.5.html)
+to look up operating system accounts. Use a dedicated reader in the
+search group. Keep the configuration file readable and writable only
+by root. Replace the address, certificate path, directory names and
+password in this example:
+
+```ini
+[sssd]
+services = nss
+domains = signari
+
+[domain/signari]
+id_provider = ldap
+auth_provider = none
+access_provider = deny
+cache_credentials = false
+ldap_uri = ldaps://ldap.example.com:636
+ldap_tls_cacert = /path/to/ca.crt
+ldap_tls_reqcert = demand
+ldap_search_base = dc=example,dc=com
+ldap_schema = rfc2307
+auto_private_groups = hybrid
+ldap_default_bind_dn = uid=reader,dc=example,dc=com
+ldap_default_authtok = REPLACE_WITH_READER_PASSWORD
+```
+
+This example enables account lookups only. It gives nobody permission
+to sign in to Linux. Signari lists other groups through `memberUid`.
+The [hybrid setting](https://manpages.ubuntu.com/manpages/noble/man5/sssd.conf.5.html)
+lets SSSD supply the name for a person's private primary group.
+
+Check that the host uses `sss` for both `passwd` and `group` in
+`/etc/nsswitch.conf`. After starting SSSD, replace the sample username
+and group with your own:
+
+```sh
+getent passwd sgada
+getent group sgstaff
+id -gn sgada
+id -G sgada
+```
+
+The first command shows the account number, primary group number,
+home directory and shell. The second lists the group's members.
+The third should print `sgada`. The last lists all group numbers for
+that person. SSSD caches directory answers. Allow for the cache
+lifetime when checking a change to group membership or account status.
 
 ## Not implemented
 

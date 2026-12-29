@@ -203,6 +203,9 @@ func Inspect(ctx context.Context, conn *pgx.Conn, issuer string) (*Report, error
 	if err := checkPasswordOnlyBinds(ctx, conn, r); err != nil {
 		return nil, err
 	}
+	if err := checkPOSIXNumbers(ctx, conn, r); err != nil {
+		return nil, err
+	}
 	if err := checkNotificationChannels(ctx, conn, r); err != nil {
 		return nil, err
 	}
@@ -444,6 +447,52 @@ func checkPasswordOnlyBinds(ctx context.Context, conn interface {
 				"its sign-in page would ask for a second factor", slug, strings.Join(doors, " and ")),
 			fmt.Sprintf("`signari instance password-binds -org %s -binds refuse_when_mfa`, once "+
 				"the service accounts that bind there have no second factor", id))
+	}
+	return rows.Err()
+}
+
+// A person's UID doubles as their private primary GID in the LDAP view.
+// Imported UIDs and GIDs are independently unique, so a shared number can
+// make a host treat somebody as a member of an unrelated group.
+func checkPOSIXNumbers(ctx context.Context, conn interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, r *Report) error {
+	r.ran("POSIX numbers")
+	local := os.Getenv("SIGNARI_LDAP_ADDR") != "" && os.Getenv("SIGNARI_LDAP_POSIX") == "1"
+	org := os.Getenv("SIGNARI_LDAP_ORG_ID")
+	rows, err := conn.Query(ctx, `
+		SELECT o.id::text, o.slug, count(*), min(u.posix_uid),
+		       (SELECT count(*) = 1 FROM core.organizations),
+		       EXISTS (SELECT 1 FROM core.outposts p
+		               WHERE p.org_id = o.id AND p.enabled AND p.kind = 'ldap')
+		  FROM core.users u
+		  JOIN core.groups g ON g.org_id = u.org_id AND g.posix_gid = u.posix_uid
+		  JOIN core.organizations o ON o.id = u.org_id
+		 WHERE u.status = 'active'
+		 GROUP BY o.id, o.slug
+		 ORDER BY o.slug`)
+	if err != nil {
+		return fmt.Errorf("checking POSIX numbers: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, slug string
+		var count, first int
+		var only, outpost bool
+		if err := rows.Scan(&id, &slug, &count, &first, &only, &outpost); err != nil {
+			return err
+		}
+		// An outpost enables POSIX locally. The core knows its organisation
+		// and protocol but cannot tell whether it publishes POSIX accounts.
+		sev := Warning
+		if local && (strings.EqualFold(id, org) || (org == "" && only)) {
+			sev = Critical
+		} else if !outpost {
+			continue
+		}
+		r.add(sev, "POSIX numbers",
+			fmt.Sprintf("organisation %q has %d overlapping user and group number(s), starting at %d", slug, count, first),
+			"Check POSIX hosts and file ownership. Give each user and group a distinct number before using LDAP for system accounts, then refresh the hosts' directory caches.")
 	}
 	return rows.Err()
 }

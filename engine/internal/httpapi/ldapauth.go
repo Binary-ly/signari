@@ -421,6 +421,16 @@ func (a *LDAPAuthenticator) secondFactor(ctx context.Context, orgID, userID, cod
 	return nil
 }
 
+// The LDAP POSIX view also uses the person's number for their primary
+// group. Imported group numbers are independent. Where they overlap,
+// withhold posixAccount (UIDNumber zero) but keep the ordinary person.
+// Every path, including the outpost, must make this decision in the query
+// that reads the person. The composite group index includes the tenant.
+const ldapAccountNumber = `CASE WHEN EXISTS (
+	SELECT 1 FROM core.groups pg
+	WHERE pg.org_id = u.org_id AND pg.posix_gid = u.posix_uid
+) THEN 0 ELSE u.posix_uid END`
+
 // Lookup reads the person and their effective groups in one snapshot. A failed
 // lookup must not look like a missing person or an empty set of memberships.
 func (a *LDAPAuthenticator) Lookup(ctx context.Context, username string) (*ldapd.Identity, error) {
@@ -429,7 +439,7 @@ func (a *LDAPAuthenticator) Lookup(ctx context.Context, username string) (*ldapd
 		SELECT u.id::text, COALESCE(NULLIF(u.username,''), u.email, u.id::text),
 		       COALESCE(u.email,''), u.status = 'active',
 		       COALESCE(u.display_name,''), COALESCE(u.surname,''),
-		       COALESCE(u.given_name,''), u.posix_uid,
+		       COALESCE(u.given_name,''), `+ldapAccountNumber+`,
 		       COALESCE((SELECT array_agg(g.name ORDER BY g.name)
 		                   FROM core.groups_of(u.id) m
 		                   JOIN core.groups g ON g.id = m.group_id), '{}')
@@ -484,7 +494,8 @@ func (a *LDAPAuthenticator) List(ctx context.Context, q ldapd.Query) ([]*ldapd.I
 	// call repeatedly, which is a denial of service with a valid bind.
 	rows, err := a.db.Query(ctx, `
 		WITH page AS (
-			SELECT u.id, u.username, u.email, u.display_name, u.surname, u.given_name, u.posix_uid
+			SELECT u.id, u.username, u.email, u.display_name, u.surname, u.given_name,
+			       `+ldapAccountNumber+` AS posix_uid
 			  FROM core.users u
 			 WHERE u.org_id = $1::uuid AND u.status = 'active' AND `+store.OrgInService("u.org_id")+where.String()+`
 			 ORDER BY u.id

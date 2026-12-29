@@ -265,6 +265,35 @@ func TestLDAPGuideMatchesTheClientCheck(t *testing.T) {
 	}
 }
 
+// Compare text only. The SSSD drill is fixed code run in a disposable VM.
+// Only its loopback settings and the short cache times differ from the guide.
+func TestSSSDExampleMatchesTheLinuxCheck(t *testing.T) {
+	root := repoRoot(t)
+	guide := readRaw(t, filepath.Join(root, "docs/ldap.md"))
+	drill := readRaw(t, filepath.Join(root, "interop/sssd.sh"))
+	section := func(body, start, end string) string {
+		t.Helper()
+		_, rest, ok := strings.Cut(body, start+"\n")
+		block, _, closed := strings.Cut(rest, "\n"+end)
+		if !ok || !closed {
+			t.Fatalf("missing SSSD configuration after %q", start)
+		}
+		return strings.ReplaceAll(block, "\n\n", "\n")
+	}
+	got := section(guide, "```ini", "```")
+	want := section(drill, "cat >sssd.conf <<CONF", "CONF")
+	want = strings.NewReplacer(
+		"[nss]\nmemcache_timeout = 0\nentry_negative_timeout = 1\n", "",
+		"entry_cache_timeout = 3\n", "",
+		"ldaps://127.0.0.1:1636", "ldaps://ldap.example.com:636",
+		"$work/ca.pem", "/path/to/ca.crt",
+		"$reader_pw", "REPLACE_WITH_READER_PASSWORD",
+	).Replace(want)
+	if got != want {
+		t.Error("the SSSD example differs from the configuration tested by interop/sssd.sh")
+	}
+}
+
 func TestShellExamplePlaceholders(t *testing.T) {
 	if err := checkExample("sample.md", "sh", "signari client create -org <org-id>\n"); err == nil {
 		t.Error("accepted a placeholder parsed as an incomplete redirection")

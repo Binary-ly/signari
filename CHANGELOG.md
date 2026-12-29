@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Linux directory accounts](docs/ldap.md#check-imported-numbers).**
+  If an imported user number matches a group number in the same
+  organisation, Signari withholds the person's POSIX account details.
+  Ordinary LDAP entries remain available. Run `signari doctor` to check
+  for overlaps. Review file ownership before renumbering, then refresh
+  the directory cache on each host.
+
 - **[LDAP](docs/ldap.md#read-more-than-500-entries).** A search now
   respects the client's total entry limit across pages. Keep the same
   connection and use each page cookie once. If access changes during a

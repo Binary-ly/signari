@@ -136,3 +136,63 @@ func TestANumberIsNeverGivenTwice(t *testing.T) {
 		t.Errorf("before %v, after %v", before, after)
 	}
 }
+
+// POSIX gives the user a private primary group with the same number as
+// their UID. Keep normal LDAP entries and independent imports working.
+func TestAnImportedGroupCannotBecomeSomebodyElsesPrimaryGroup(t *testing.T) {
+	f := newDirectoryFixture(t, 2)
+	other := newDirectoryFixture(t, 1)
+	ctx := t.Context()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE core.users SET posix_uid=42041 WHERE org_id=$1 AND username='p1'`, f.orgID)
+	const insert = `INSERT INTO core.groups(org_id,name,display_name,posix_gid) VALUES ($1,'staff','Staff',42041)`
+	exec(insert, other.orgID)
+	c := f.serveAccounts(t)
+	check := func(want int) {
+		t.Helper()
+		id, err := f.auth.Lookup(ctx, "p1")
+		if err != nil || id == nil || id.UIDNumber != want || asOutpostIdentity(id).UIDNumber != want {
+			t.Fatalf("lookup should expose number %d, got %+v (%v)", want, id, err)
+		}
+		expected := 1
+		if want == 0 {
+			expected = 0
+		}
+		for _, filter := range []string{"(&(objectClass=posixAccount)(uid=p1))", "(uidNumber=42041)", "(&(uid=p1)(gidNumber=42041))"} {
+			before := f.queries.n.Load()
+			res, err := c.Search(directorySearch(filter))
+			if err != nil || len(res.Entries) != expected {
+				t.Errorf("filter %s expected %d matches: %v %v", filter, expected, res, err)
+			}
+			if n := f.queries.n.Load() - before; n != 1 {
+				t.Errorf("filter %s used %d statements, want one", filter, n)
+			}
+		}
+		for _, base := range []string{"dc=example,dc=test", "uid=p1,dc=example,dc=test"} {
+			res, err := c.Search(ldapclient.NewSearchRequest(base, ldapclient.ScopeWholeSubtree, ldapclient.NeverDerefAliases, 0, 0, false, "(uid=p1)", nil, nil))
+			if err != nil || len(res.Entries) != 1 || res.Entries[0].GetAttributeValue("mail") != "mail1@example.test" {
+				t.Fatalf("missing ordinary LDAP entry (%v)", err)
+			}
+			e := res.Entries[0]
+			for _, attr := range []string{"uidNumber", "gidNumber", "homeDirectory", "loginShell", "gecos"} {
+				if got := e.GetAttributeValue(attr); (got == "") != (want == 0) {
+					t.Errorf("entry from %s has %s=%q for expected UID %d", base, attr, got, want)
+				}
+			}
+		}
+	}
+	check(42041) // A group in another organisation is irrelevant.
+	exec(insert, f.orgID)
+	check(0)
+	res, err := c.Search(directorySearch("(&(objectClass=posixAccount)(uid=p2))"))
+	if err != nil || len(res.Entries) != 1 {
+		t.Fatal("unaffected account disappeared", err)
+	}
+	exec(`UPDATE core.groups SET posix_gid=42042 WHERE org_id=$1 AND name='staff'`, f.orgID)
+	check(42041)
+}

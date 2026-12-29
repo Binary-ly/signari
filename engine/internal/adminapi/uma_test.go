@@ -123,3 +123,21 @@ func TestAUMARequestIsDecidedThroughTheAPI(t *testing.T) {
 		t.Errorf("deciding a request under another organisation answered %d", rec.Code)
 	}
 }
+
+func TestUMAExpiredRequestCannotGrantAccessThroughTheAPI(t *testing.T) {
+	s, _ := newTestServer(t)
+	org, id, person := newDriftUMARequest(t, s)
+	ctx := t.Context()
+	if _, err := s.db.Exec(ctx, `UPDATE core.uma_pending_requests SET expires_at=now()-interval '1 minute' WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	base := "/admin/organizations/" + org + "/uma/requests/" + id
+	for action, body := range map[string]any{"/approve": map[string]any{"relation": "viewer"}, "/deny": nil} {
+		if rec := call(t, s, http.MethodPost, base+action, testToken, body); rec.Code != http.StatusNotFound {
+			t.Errorf("expired request %s returned %d", action, rec.Code)
+		}
+	}
+	if held, err := store.HoldsAny(ctx, s.db, org, "user", person, []string{"viewer"}, "document", "42", nil); err != nil || held != "" {
+		t.Errorf("expired request left relation %q (%v)", held, err)
+	}
+}

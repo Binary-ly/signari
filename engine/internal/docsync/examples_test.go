@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -220,6 +221,31 @@ func TestNginxExamplesMatchTheRunningCheck(t *testing.T) {
 		if normalize(blocks[i][1]) != normalize(input) {
 			t.Errorf("forward-auth.md example %d differs from %s used by TestNginxForwardAuth", i+1, name)
 		}
+	}
+}
+
+// TestUMAOwnerDecisionsOverHTTPS runs fixed commands, substituting fresh
+// identifiers. Keep the guide in step without executing Markdown.
+func TestUMAGuideMatchesTheOwnerFlow(t *testing.T) {
+	page := readRaw(t, filepath.Join(repoRoot(t), "docs/uma.md"))
+	page = strings.ReplaceAll(page, "\\\n", " ")
+	fence := regexp.MustCompile("(?ms)^```sh\\n(.*?)^```[ \\t]*$")
+	var commands []string
+	for _, block := range fence.FindAllStringSubmatch(page, -1) {
+		for _, line := range strings.Split(strings.TrimSpace(block[1]), "\n") {
+			commands = append(commands, strings.Join(strings.Fields(line), " "))
+		}
+	}
+	expected := []string{
+		"signari client set-grants -client-id '<id>' -grant-types urn:ietf:params:oauth:grant-type:uma-ticket",
+		"signari client set-claims-redirects -client-id web -claims-redirect-uris https://app.example/uma/return",
+		"signari uma settings -org '<id>' -owner-intervention -poll-interval 30s",
+		"signari uma requests -org '<id>'",
+		"signari uma approve -uma-request '<id>' -relation viewer",
+		"signari uma deny -uma-request '<id>'",
+	}
+	if !slices.Equal(commands, expected) {
+		t.Errorf("compare the UMA guide with TestUMAOwnerDecisionsOverHTTPS, got %q", commands)
 	}
 }
 

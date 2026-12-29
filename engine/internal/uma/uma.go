@@ -62,7 +62,8 @@ import (
 // GrantType is §3.3.1's value.
 const GrantType = "urn:ietf:params:oauth:grant-type:uma-ticket"
 
-// TicketLifetime bounds how long a permission ticket is good for.
+// TicketLifetime is the normal lifetime of a permission ticket. Only a
+// client-bound polling ticket may need longer for the advertised interval.
 //
 // Short, because the ticket exists only to cross from the resource server to the
 // client and back. Anything longer is a window in which a ticket captured from a

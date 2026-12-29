@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **[UMA access requests](docs/uma.md#resource-owner-intervention).**
+  A denial now ends the request on the next poll. Expired requests
+  cannot be approved. Polling tickets last long enough for the configured
+  interval. Use the newest ticket on each poll and stop on
+  `request_denied`. A different set of permissions for the same person,
+  client and resource server must wait until the open request closes.
+
 - **[Forward authentication](docs/forward-auth.md#nginx).** If you copied
   the nginx example, configure a trusted CA bundle and enable certificate
   verification for requests to Signari. The Traefik, Caddy and Envoy

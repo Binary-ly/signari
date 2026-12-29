@@ -132,6 +132,12 @@ func (s *Server) handleUMAGrant(w http.ResponseWriter, r *http.Request, c *clien
 		writeUMAError(w, uerr)
 		return
 	}
+	// A denial ends this authorization process even if a separate grant
+	// has since appeared. Approval still needs all current policy checks.
+	if t.PendingState == "denied" {
+		writeUMAError(w, uma.Denied("the resource owner denied this request"))
+		return
+	}
 	// An RPT names the requesting party once there is one, so the access
 	// policy is asked whether that person may reach this client, as for any
 	// other token issued for them. The PDP below answers a different question:

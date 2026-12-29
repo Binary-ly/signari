@@ -141,6 +141,11 @@ jobs:
               grep -Fq -- "--- PASS: TestForwardAuthRelays/$server/$check " "$log"
             done
           done
+      - name: Verify UMA owner approval and denial over HTTPS
+        run: |
+          set -o pipefail
+          go test -count=1 -v -run '^TestUMAOwnerDecisionsOverHTTPS$' ./cmd/signari | tee "$RUNNER_TEMP/uma-owner.log"
+          grep -q '^--- PASS: TestUMAOwnerDecisionsOverHTTPS ' "$RUNNER_TEMP/uma-owner.log"
       - name: Verify directory sync against OpenLDAP
         run: |
           set -o pipefail

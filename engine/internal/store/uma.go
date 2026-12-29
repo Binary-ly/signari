@@ -53,6 +53,9 @@ type Ticket struct {
 	BoundClient string
 	// PendingRequest is the resource-owner decision this ticket polls, §3.3.6.
 	PendingRequest string
+	// PendingState is read when redeeming the ticket, never copied to a
+	// successor. An expired or mismatched decision invalidates the poll.
+	PendingState string
 	// PersistClaims is the person having said a PCT may be kept for them.
 	PersistClaims bool
 }
@@ -90,13 +93,18 @@ func RedeemPermissionTicket(ctx context.Context, db *pgxpool.Pool, ticketHash []
 	var blob []byte
 	var party, bound, pending *string
 	err := db.QueryRow(ctx, `
-		UPDATE core.uma_permission_tickets
+		UPDATE core.uma_permission_tickets AS t
 		SET redeemed_at = now()
 		WHERE ticket_hash = $1 AND redeemed_at IS NULL AND expires_at > now()
 		RETURNING id::text, org_id::text, resource_server, permissions,
-		          requesting_party::text, bound_client, pending_request_id::text, persist_claims`,
+		          requesting_party::text, bound_client, pending_request_id::text, persist_claims,
+		          COALESCE((SELECT p.state FROM core.uma_pending_requests p
+		              WHERE p.id = t.pending_request_id AND p.org_id = t.org_id
+		                AND p.client_id = t.bound_client AND p.requesting_party = t.requesting_party
+		                AND p.resource_server = t.resource_server AND p.permissions = t.permissions
+		                AND p.expires_at > clock_timestamp()), '')`,
 		ticketHash).Scan(&t.ID, &t.OrgID, &t.ResourceServer, &blob,
-		&party, &bound, &pending, &t.PersistClaims)
+		&party, &bound, &pending, &t.PersistClaims, &t.PendingState)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrTicketUnknown
 	}
@@ -113,6 +121,9 @@ func RedeemPermissionTicket(ctx context.Context, db *pgxpool.Pool, ticketHash []
 		t.BoundClient = *bound
 	}
 	if pending != nil {
+		if t.PendingState == "" {
+			return nil, ErrTicketUnknown
+		}
 		t.PendingRequest = *pending
 	}
 	return &t, nil

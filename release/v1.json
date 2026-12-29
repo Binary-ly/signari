@@ -93,6 +93,7 @@
         { "kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Run the Go, TypeScript and curl Admin API examples" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Check both forward authentication examples with nginx" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify UMA owner approval and denial over HTTPS" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify forward authentication through Caddy, Traefik and Envoy" },
         { "kind": "document", "path": "release/evidence/g2.4-forward-auth-2026-12-29.md", "sha256": "425660e41a2c175bc0aa98dc5eaef91fd5098e67842040724dbf55c5ca64f4f3" },
         { "kind": "document", "path": "release/evidence/g2.4-nginx-2026-12-29.md", "sha256": "2f0660fe4dace1d8a18bf1e30aee0436a6a9b374122f0fad6067e5df56e60606" },

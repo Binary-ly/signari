@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"fmt"
 	"io"
 	"log/slog"
@@ -16,6 +18,70 @@ import (
 
 	"signari.dev/engine/internal/passwords"
 )
+
+func TestEAPCertificateIdentityUsesOnlyTheConfiguredField(t *testing.T) {
+	cert := &x509.Certificate{EmailAddresses: []string{"worker@example.test"}}
+	cert.Subject.CommonName = "display"
+	for field, want := range map[string]string{"": "display", "cn": "display", "email": "worker@example.test", "upn": ""} {
+		a, err := NewEAPCertAuthenticator(nil, "", field)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := a.identity(cert); got != want || (err == nil) != (want != "") {
+			t.Errorf("%q returned %q, %v, want %q", field, got, err, want)
+		}
+	}
+	if a, err := NewEAPCertAuthenticator(nil, "", "emali"); err == nil || a != nil {
+		t.Error("unknown identity field was accepted")
+	}
+}
+
+// A principal name and other types of names can share one SAN. Lengths
+// count encoded bytes, so a name can need a long-form length even when
+// the account name is short.
+func TestEAPCertificatePrincipalName(t *testing.T) {
+	a, err := NewEAPCertAuthenticator(nil, "", "upn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal := func(name string) asn1.RawValue {
+		t.Helper()
+		der, err := asn1.MarshalWithParams(struct {
+			ID   asn1.ObjectIdentifier
+			Name string `asn1:"explicit,tag:0,utf8"`
+		}{asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 311, 20, 2, 3}, name}, "tag:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return asn1.RawValue{FullBytes: der}
+	}
+	long := "mira@" + strings.Repeat("regional.", 14) + "example.test"
+	dns := asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 2, Bytes: []byte("laptop.example.test")}
+	const user = "employee@example.test"
+	for _, tc := range []struct {
+		label string
+		names []asn1.RawValue
+		want  string
+	}{
+		{"one principal", []asn1.RawValue{dns, principal(user)}, user},
+		{"long principal", []asn1.RawValue{principal(long), dns}, long},
+		{"non-ASCII", []asn1.RawValue{principal("سارة@example.test")}, "سارة@example.test"},
+		{"two principals", []asn1.RawValue{principal(user), principal(long)}, ""},
+		{"no principal", []asn1.RawValue{dns}, ""},
+		{"empty principal", []asn1.RawValue{principal(" ")}, ""},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			der, err := asn1.Marshal(tc.names)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cert := &x509.Certificate{Extensions: []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 5, 29, 17}, Value: der}}}
+			if got, err := a.identity(cert); got != tc.want || (err == nil) != (tc.want != "") {
+				t.Fatalf("identity=%q, error=%v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
 
 // A write refused to an account outside the write group is audited by the
 // account's subject, with the operation and without the username.
@@ -95,7 +161,10 @@ func TestACertificateSignInIsAuditedBySubject(t *testing.T) {
 	active := user(fmt.Sprintf("eap-on-%d@example.test", stamp), "active")
 	gone := user(fmt.Sprintf("eap-off-%d@example.test", stamp), "deactivated")
 
-	a := NewEAPCertAuthenticator(db, org, "email")
+	a, err := NewEAPCertAuthenticator(db, org, "email")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i, c := range []struct {
 		email, event, subject, reason string
 	}{

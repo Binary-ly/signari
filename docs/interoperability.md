@@ -65,6 +65,7 @@ Live directory checks remain open.
 | LDAP | [Search through an outpost](../engine/internal/httpapi/outpostsearch_test.go) | Verify group lookup and paging with your directory clients. |
 | LDAP directory sync | [Import from OpenLDAP](../engine/cmd/signari/cli_openldap_test.go) over LDAPS and StartTLS. The check covers paging, a rename and move, an untrusted CA, a server limit and a refused mass deactivation. | Verify the [attribute names and group mappings](ldap-source.md) in your own directory. |
 | [Remote Authentication Dial-In User Service (RADIUS)](radius.md) | [An outpost answering a test client over UDP](../engine/internal/outpost/radius_test.go) | Confirm access and refusal on a network device and test a Windows sign-in. |
+| [Network sign-in](eap-tls.md#check-the-result) | [The independent EAP client](../engine/cmd/signari/cli_eapol_test.go) checks certificate and password sign-in, session keys, a deactivated account and the network settings before and after group removal. | Check the assigned network and traffic on your access point. |
 | [System for Cross-domain Identity Management (SCIM)](scim-source.md) | [Changes to accounts](../engine/internal/scim/patch_test.go) and [protection of privileged accounts](../engine/internal/httpapi/scimprivileged_test.go) | Verify provisioning from a live Microsoft Entra directory. Check [directory sync](directory-sync.md) separately for Microsoft Entra and Google Workspace. |
 
 ## Record a deployment

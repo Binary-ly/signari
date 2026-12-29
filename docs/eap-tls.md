@@ -17,10 +17,16 @@ check a password inside an encrypted tunnel.
 You turn it on with environment variables, and register each access point as a
 RADIUS client.
 
-> [!NOTE]
-> First [set up RADIUS](radius.md) so your access points can reach Signari.
-
 ## Turn on EAP-TLS
+
+First [register the access point](radius.md#register-a-device-and-start-the-listener).
+Keep the same shared secret on both sides. If you have already registered
+that access point, keep its existing entry.
+
+If the database holds more than one organisation, also set
+`SIGNARI_RADIUS_ORG_ID` to the ID of the organisation that owns the access point.
+Set the following variables in the service environment. Replace the file paths
+with your own.
 
 The software on a device that joins the network is called the "supplicant". Give
 Signari five settings. They are the listener's address, the certificate and key
@@ -35,14 +41,23 @@ SIGNARI_EAP_CLIENT_CA=/etc/signari/device-ca.pem # issues supplicant certificate
 SIGNARI_EAP_IDENTITY_FROM=cn                     # cn | email | upn
 ```
 
-Then register each wifi access point as a RADIUS client, with a random shared
-secret:
+Choose [the field that identifies the account](#which-field-is-the-identity)
+before restarting Signari. On the device, install its own client certificate
+and private key. Configure it to verify the name of the RADIUS server and
+trust the authority that issued Signari's certificate. The device certificate
+can come from a different authority.
 
-```sh
-signari radius add-client -org '<uuid>' -name "office-ap" \
-  -network 10.0.0.0/24 -secret "$(head -c 24 /dev/urandom | base64)"
-```
+## Check the result
 
+Use a test account and reconnect after each change. With an active account,
+the access point should receive `Access-Accept`. Deactivate the account
+and try again with the same certificate. Expect `Access-Reject`. Reactivate
+the account and confirm that it can connect again.
+
+If you [assign a network through a group](radius.md#give-a-groups-members-network-settings),
+check the assigned network too. Removing the account from that group removes
+its settings on the next sign-in. The account can still connect if it is
+active. Check which network your access point uses by default.
 
 ## Phishing resistance
 
@@ -139,10 +154,12 @@ decrypt anything.
 | `email` | an `rfc822Name` in the subject alternative name |
 | `upn` | the Microsoft `userPrincipalName` SAN |
 
-`upn` matters for Active Directory. Certificates issued by Active Directory (AD)
-put the identity there, and leave the common name as a display string. So a
-deployment matching on CN against AD certificates matches the wrong field, or
-nothing at all.
+If you leave the setting empty, Signari uses `cn`. If you misspell a field
+name, Signari stops at startup. Check a certificate from your organisation
+before choosing. For example, an Active Directory certificate might show
+the person's display name in the common name and their sign-in name in
+`userPrincipalName` (UPN). Choose `upn` in that case. Signari requires
+exactly one nonempty UPN. A missing or ambiguous UPN stops the sign-in.
 
 The EAP identity the supplicant announces is never used to decide anything.
 RFC 5216 says that it is unauthenticated. It is logged, and the

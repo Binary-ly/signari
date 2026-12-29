@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- **Network sign-in.** Signari now stops at startup if it cannot recognise
+  the [certificate field](docs/eap-tls.md#which-field-is-the-identity) you choose
+  for EAP-TLS. Leaving it unset still selects the common name. The `upn`
+  setting now reads long user principal names and refuses certificates
+  with blank or multiple principal names.
 - **Directory sync.** StartTLS now verifies each LDAP replica against the
   hostname in its URL. Attribute names can use different capitalisation.
   The [sync guide](docs/directory-sync.md#add-a-source-and-sync-it) and

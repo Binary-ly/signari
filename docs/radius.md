@@ -276,5 +276,7 @@ lives in the node that issued it. So behind a balancer that does not keep a devi
 on one node, use the second form. Through a RADIUS outpost, only the second form
 works, and a password alone is an Access-Reject.
 
-The identity is discarded. An Access-Accept carries no attributes of the person here,
-because a network device did not ask for a directory and should not be handed one.
+After a password check, Signari returns [the network settings](#give-a-groups-members-network-settings)
+that the person's groups grant. It leaves out their directory profile.
+With [EAP-TLS](eap-tls.md), the reply also includes the name from the certificate
+and the session keys the access point needs.

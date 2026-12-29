@@ -7655,11 +7655,14 @@ func eapTLSFromEnv(pool *pgxpool.Pool, orgID string) (*radius.EAPTLSConfig, erro
 		return nil, fmt.Errorf("%s contains no certificates", caFile)
 	}
 
+	auth, err := httpapi.NewEAPCertAuthenticator(pool, orgID, os.Getenv("SIGNARI_EAP_IDENTITY_FROM"))
+	if err != nil {
+		return nil, fmt.Errorf("SIGNARI_EAP_IDENTITY_FROM: %w", err)
+	}
 	return &radius.EAPTLSConfig{
 		Certificate: cert,
 		ClientCAs:   pool2,
-		Auth: httpapi.NewEAPCertAuthenticator(pool, orgID,
-			os.Getenv("SIGNARI_EAP_IDENTITY_FROM")),
+		Auth:        auth,
 	}, nil
 }
 

@@ -64,7 +64,7 @@ jobs:
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod +x /usr/sbin/policy-rc.d
           echo 'slapd slapd/no_configuration boolean true' | sudo debconf-set-selections
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils slapd freeradius-utils krb5-kdc krb5-admin-server
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils slapd freeradius-utils eapoltest krb5-kdc krb5-admin-server
           sudo rm /usr/sbin/policy-rc.d
       - name: Record external LDAP and RADIUS clients against the protocol listeners
         env:
@@ -114,6 +114,13 @@ jobs:
           dpkg-query -W slapd
           go test -count=1 -v -run '^TestOpenLDAPDirectorySync$' ./cmd/signari | tee "$RUNNER_TEMP/ldap-source.log"
           grep -q '^--- PASS: TestOpenLDAPDirectorySync ' "$RUNNER_TEMP/ldap-source.log"
+      - name: Verify network sign-in with the independent EAP client
+        run: |
+          set -o pipefail
+          command -v eapol_test
+          dpkg-query -W eapoltest
+          go test -count=1 -v -run '^TestRADIUSWithEAPOLTest$' ./cmd/signari | tee "$RUNNER_TEMP/eapol.log"
+          grep -q '^--- PASS: TestRADIUSWithEAPOLTest ' "$RUNNER_TEMP/eapol.log"
       # A fresh organisation does not isolate deployment-wide state such as
       # config_version. Seed once, then give each package its own copy.
       - name: Isolate PostgreSQL fixtures by Go package

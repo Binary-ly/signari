@@ -58,7 +58,7 @@ var serveVars = []string{
 	"SIGNARI_LDAP_ADDR", "SIGNARI_LDAP_ORG_ID", "SIGNARI_LDAP_BASE_DN", "SIGNARI_LDAP_INSECURE",
 	"SIGNARI_LDAP_WRITE_GROUP", "SIGNARI_LDAP_ANONYMOUS_SEARCH",
 	"SIGNARI_RADIUS_ADDR", "SIGNARI_RADIUS_ORG_ID", "SIGNARI_EAP_TLS_CERT", "SIGNARI_EAP_TLS_KEY",
-	"SIGNARI_EAP_CLIENT_CA", "SIGNARI_EAP_TUNNELS",
+	"SIGNARI_EAP_CLIENT_CA", "SIGNARI_EAP_TUNNELS", "SIGNARI_EAP_IDENTITY_FROM",
 	"SIGNARI_SMS_GATEWAY", "SIGNARI_SMS_ALLOWED_PREFIXES", "SIGNARI_SMS_NUMBER_DAILY_LIMIT",
 	"SIGNARI_SMS_ORG_DAILY_LIMIT", "SIGNARI_SMS_VERIFY_URL",
 	"SIGNARI_MFA_FAILURE_LIMIT", "SIGNARI_PROXY_PROTOCOL", "SIGNARI_TRUSTED_PROXIES", "SIGNARI_CLIENT_IP_SOURCE",
@@ -129,6 +129,8 @@ func serveScratch(t *testing.T) (string, *pgx.Conn) {
 	return u.String(), conn
 }
 
+const serveSwitchSecret = "a shared secret of some length"
+
 // serveFixture is a deployment as `signari instance create` and the operator
 // commands leave it: two instances with their signing keys, two organisations
 // in the first, and a RADIUS client in one of them.
@@ -175,7 +177,7 @@ func serveDeployment(t *testing.T) serveFixture {
 		}
 	}
 	if _, err := captureStdout(t, func() error {
-		return radiusAddClient(ctx, conn, d.orgA, "switch", "127.0.0.0/8", "a shared secret of some length")
+		return radiusAddClient(ctx, conn, d.orgA, "switch", "127.0.0.0/8", serveSwitchSecret)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1044,6 +1046,9 @@ func TestServeReadsEAPMethodsAsTheOperatorNamedThem(t *testing.T) {
 		set  map[string]string
 		says string
 	}{
+		{"a misspelled identity field", map[string]string{"SIGNARI_EAP_TLS_CERT": certFile,
+			"SIGNARI_EAP_TLS_KEY": keyFile, "SIGNARI_EAP_CLIENT_CA": caFile,
+			"SIGNARI_EAP_IDENTITY_FROM": "emali"}, "SIGNARI_EAP_IDENTITY_FROM"},
 		{"a certificate with no key", map[string]string{"SIGNARI_EAP_TLS_CERT": certFile},
 			"EAP-TLS needs SIGNARI_EAP_TLS_CERT and SIGNARI_EAP_TLS_KEY"},
 		{"an authority with no certificate", map[string]string{"SIGNARI_EAP_CLIENT_CA": caFile},
@@ -1061,7 +1066,7 @@ func TestServeReadsEAPMethodsAsTheOperatorNamedThem(t *testing.T) {
 	} {
 		set(c.set)
 		if cfg, err := eapTLSFromEnv(nil, "org"); err == nil || cfg != nil || !strings.Contains(err.Error(), c.says) {
-			t.Errorf("%s: %+v %v", c.why, cfg, err)
+			t.Errorf("%s: configured=%t, err=%v", c.why, cfg != nil, err)
 		}
 	}
 }

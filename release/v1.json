@@ -64,6 +64,7 @@
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"},
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Read the Signari directory over LDAPS with OpenLDAP"},
         {"kind": "document", "path": "release/evidence/g2.2-ldaps-2026-12-29.md", "sha256": "f099f426fe780975e8dfd8cb6ecb86957d30be1ef03c44a107dff3d5560af75b"},
+        {"kind": "document", "path": "release/evidence/g2.2-sssd-2026-12-29.md", "sha256": "bbcd146465384f7905eb31d192ddd13062da82f67f75eded48d14ee74614cf59"},
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP"},
         {"kind": "document", "path": "release/evidence/g2.2-freeipa-2026-12-29.md", "sha256": "27763bbe4686b09b8fb8bf57e9b31bcd15a80bec2f6014194b1e1657133946ca"},
         {"kind": "document", "path": "release/evidence/g2.2-samba-ad-2026-12-29.md", "sha256": "81a2f25dacd73a49ee2c752dc80346b32dc46082af583c4037bc00c57583a770"},

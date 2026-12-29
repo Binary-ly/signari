@@ -10,9 +10,48 @@ and applies any differences.
 It checks again every `resyncSeconds`. If you change a managed setting in
 the console, the next check can undo your edit. Change the file instead.
 
+## Install in a test cluster
+
+Start in the `operator` directory. You need a running Signari instance,
+an organisation and a cluster that can reach the Admin API over HTTPS.
+The following commands use a local kind cluster. Check the current context
+before you install. The manifest watches all namespaces.
+
+```sh
+kubectl config current-context
+docker build -t signari-operator:dev .
+kind load docker-image signari-operator:dev
+kubectl apply -f config/crd.yaml
+kubectl wait --for=condition=Established crd/signariconfigs.signari.dev --timeout=60s
+kubectl apply -f config/operator.yaml
+kubectl -n signari-operator rollout status deployment/signari-operator
+```
+
+Restrict who can create or edit a `SignariConfig`. An editor can choose the
+administrator token Secret, the endpoint that receives it and the organisation
+to change. Give the token only the permissions that file needs.
+
 ## Describe an organisation
 
-The following example declares a configuration in the `idp` namespace:
+Create a [dedicated token](../docs/admin-tokens.md) for your test
+organisation with `config:read`, `organizations:write` and `groups:write`.
+Save it to a private file outside the repository. Set `TOKEN_FILE` to the
+path. For a private certificate authority, set `CA_FILE` to the path of
+its PEM file.
+
+Use the `idp` namespace for the resource and both Secrets. If the namespace
+already exists, skip the first command. For a public certificate authority,
+skip the last command and remove `caSecretRef` from the file.
+
+```sh
+kubectl create namespace idp
+kubectl -n idp create secret generic signari-admin-token --from-file=token="$TOKEN_FILE"
+kubectl -n idp create secret generic signari-admin-ca --from-file=ca.crt="$CA_FILE"
+```
+
+Edit [config/example.yaml](config/example.yaml). Set `endpoint` to the
+final HTTPS address of the **Admin API** and `organization` to the ID
+of your test organisation. The example creates an engineering group:
 
 ```yaml
 apiVersion: signari.dev/v1alpha1
@@ -23,26 +62,28 @@ metadata:
 spec:
   endpoint: https://signari-admin.idp.svc:8081
   organization: 0b6c6d3e-5f0e-4c39-9d7e-2f1f2f0c8a11
-  tokenSecretRef: {name: signari-admin-token}      # key "token"
-  caSecretRef: {name: signari-admin-ca}            # key "ca.crt"; omit for a public CA
+  tokenSecretRef: {name: signari-admin-token}
+  caSecretRef: {name: signari-admin-ca}
   resyncSeconds: 300
   document: |
     version: 1
     groups:
       - name: engineering
+        display_name: Engineering
 ```
+
+Apply the file and wait for the `Ready` condition:
 
 ```sh
-kubectl apply -f config/crd.yaml -f config/operator.yaml
-kubectl -n idp create secret generic signari-admin-token --from-literal=token=sgnadm_...
-kubectl get signariconfigs -A        # Ready, Reason, Version
+kubectl apply -f config/example.yaml
+kubectl -n idp wait --for=condition=Ready signariconfig/acme --timeout=120s
+kubectl -n idp get signariconfig acme
 ```
 
-It is its own Go module, like the Terraform provider, so the engine takes no
-Kubernetes dependency, and it never touches the database. Everything it knows about
-configuration is the engine's: the file is planned and applied by
-`POST /admin/organizations/{orgID}/config` ([Admin API](../docs/admin-api.md)), and
-every refusal comes back from there, named, in the resource's `Ready` condition.
+You should see `Ready` set to `True`. The reason is `Applied` after a
+change and `InSync` when the file already matches. After another edit, check
+that `status.observedGeneration` matches `metadata.generation` before you
+rely on an earlier `Ready` value.
 
 ## What it does each time
 
@@ -54,18 +95,38 @@ every refusal comes back from there, named, in the resource's `Ready` condition.
    whether a proxy drops or rewrites the header. The operator sets `Ready`
    to `False` with reason `PlanFailed`. With a valid preview and nothing to
    change, `Ready` is `True`, reason `InSync`.
-3. Applies it, sending the planned configuration version as `If-Match`. If the
-   deployment changed between the plan and the apply, the engine refuses with 412
-   and the operator plans again at once. It never applies a plan nobody saw.
-4. Writes what the apply minted (a provider's signing secret, an outpost's token)
-   to a Secret the resource owns, `<name>-minted`, one key per thing, `kind.name`.
-   The engine answers each once and never again, and a status is no place for a
-   secret.
-5. Records the version, the counts and `Ready` `True`, reason `Applied`.
+3. Checks whether Kubernetes would accept the output Secret before asking
+   Signari to issue a credential. A dry run uses placeholders for the new keys.
+4. Applies the file through the [Admin API](../docs/admin-api.md) with
+   `If-Match` set to the planned version. If the configuration changed,
+   Signari returns `412` and the operator plans again after one second.
+5. Saves one-time credentials in an Opaque Secret owned by the resource.
+   For `acme`, the name is `acme-minted`. A SCIM source with slug `hr`
+   gets key `scim_source.hr`. Key names follow `kind.name` with each run of
+   unsupported characters replaced by a dash.
+6. Records the version and counts in status. Only key names can appear in
+   `pendingSecretKeys`. Treat the values in the Secret as credentials.
 
-A failure leaves `Ready` `False` with the reason (`TokenUnavailable`,
-`CAUnavailable`, `EndpointInvalid`, `PlanFailed`, `ApplyFailed`, `MintedNotKept`)
-and the engine's own message. It is tried again a minute later.
+## If the operator cannot finish
+
+Inspect the reason and message without printing Secret data:
+
+```sh
+kubectl -n idp get signariconfig acme -o jsonpath='{.status.conditions}'
+```
+
+| Reason | What to check |
+|---|---|
+| `TokenUnavailable` or `CAUnavailable` | Check the Secret name, namespace and key. The defaults are `token` and `ca.crt`. |
+| `EndpointInvalid`, `PlanFailed` or `ApplyFailed` | Check the HTTPS address, certificate, token permissions and file. The operator refuses redirects. |
+| `OutputUnavailable` | Signari has not applied the file. Check that the output name is free or belongs to this resource, that the Secret is writable and that each new key is unique. Preserve unrelated Secrets. |
+| `MintedNotKept` | Signari may already have issued credentials. Check `status.pendingSecretKeys` and the owned Secret. Restore the matching values from a secure backup or replace the affected credentials at the source. Repeating the file cannot retrieve a lost value. |
+
+The operator retries failures after one minute. A pending key that Signari
+has already issued must be present in the owned Secret before the operator
+reports success. The operator checks for a nonempty value. Verify a restored
+credential with the service that uses it. If a credential cannot be recovered,
+disable it and set up a replacement before removing the affected resource.
 
 ## What it does not do
 
@@ -82,9 +143,14 @@ and the engine's own message. It is tried again a minute later.
 
 ## Developing
 
-CI checks the controller against a simulated cluster. It also runs the
-[Admin API client](internal/admin/client_test.go) against a temporary Signari
-server over HTTPS to check previews, successful writes and stale plans.
+The [integration test](envtest_test.go) uses a disposable Kubernetes API
+server and etcd. It loads the manifest, runs the controller with its service
+account, and checks the group and issued credentials against Signari over
+HTTPS. It runs in the [configuration job](../interop/config-clients.sh).
+This setup has no scheduler or garbage collector. Use a test cluster to
+check the container rollout and removal of dependent Secrets.
+
+Run the unit tests and build the operator locally:
 
 ```sh
 go test ./...                               # the reconciler against a fake cluster and a fake Admin API

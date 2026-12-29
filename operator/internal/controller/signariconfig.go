@@ -13,7 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,7 +24,6 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	"signari.dev/operator/api/v1alpha1"
@@ -56,6 +55,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		// `signari apply`; prune is the file's to ask for, not a deletion's.
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	if sc.DeletionTimestamp != nil {
+		return ctrl.Result{}, nil
+	}
 	resync := defaultResync
 	if sc.Spec.ResyncSeconds > 0 {
 		resync = time.Duration(sc.Spec.ResyncSeconds) * time.Second
@@ -68,6 +70,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	// A Secret made from a file holds the file's last newline, and a token with one
 	// is no header value at all (found on kind: every plan failed before it was sent).
 	token = strings.TrimSpace(token)
+	if token == "" {
+		return r.fail(ctx, &sc, "TokenUnavailable", errors.New("the token is empty"))
+	}
 	var caPEM []byte
 	if sc.Spec.CASecretRef != nil {
 		ca, err := r.secretValue(ctx, sc.Namespace, *sc.Spec.CASecretRef, "ca.crt")
@@ -86,6 +91,10 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return r.fail(ctx, &sc, "PlanFailed", err)
 	}
 	sc.Status.ObservedGeneration = sc.Generation
+	pending := plannedOutput(plan)
+	if err := r.confirmOutput(ctx, &sc, pending); err != nil {
+		return r.fail(ctx, &sc, "MintedNotKept", err)
+	}
 	if len(plan.Changes) == 0 {
 		sc.Status.ConfigVersion = plan.ConfigVersion
 		meta.SetStatusCondition(&sc.Status.Conditions, metav1.Condition{Type: readyType,
@@ -94,29 +103,62 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return ctrl.Result{RequeueAfter: resync}, r.Status().Update(ctx, &sc)
 	}
 
+	if len(pending) > 0 {
+		if err := r.writeOutput(ctx, &sc, pending, true); err != nil {
+			// A rejected update may quote existing Secret data.
+			return r.fail(ctx, &sc, "OutputUnavailable", fmt.Errorf("check ownership, keys and write permission for Secret %s before applying", outputName(&sc)))
+		}
+		// Persist the names before the engine commits. Even if the
+		// process stops between stores, the next pass can detect loss.
+		sc.Status.PendingSecretKeys = pendingKeys(pending)
+		meta.SetStatusCondition(&sc.Status.Conditions, metav1.Condition{Type: readyType,
+			Status: metav1.ConditionUnknown, Reason: "Issuing", ObservedGeneration: sc.Generation,
+			Message: "Waiting for the one-time credentials to be stored"})
+		if err := r.Status().Update(ctx, &sc); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 	applied, err := api.Apply(ctx, sc.Spec.Organization, sc.Spec.Document, sc.Spec.Prune, plan.ConfigVersion)
 	if errors.Is(err, admin.ErrMoved) {
 		// Planned against a version the deployment has since left: plan again now,
 		// against what is there.
-		return ctrl.Result{Requeue: true}, nil
+		if len(pending) > 0 {
+			sc.Status.PendingSecretKeys = nil
+			meta.SetStatusCondition(&sc.Status.Conditions, metav1.Condition{Type: readyType,
+				Status: metav1.ConditionUnknown, Reason: "PlanChanged", ObservedGeneration: sc.Generation,
+				Message: "The configuration changed before apply. Planning again."})
+			if err := r.Status().Update(ctx, &sc); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
+		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}
 	if err != nil {
-		return r.fail(ctx, &sc, "ApplyFailed", err)
-	}
-	if len(applied.Minted) > 0 {
-		name, err := r.keepMinted(ctx, &sc, applied.Minted)
-		if err != nil {
-			// The apply happened and its secrets were answered once: say so loudly,
-			// since they cannot be asked for again.
-			return r.fail(ctx, &sc, "MintedNotKept", fmt.Errorf("the apply minted %d secret(s) and they could "+
-				"not be written to a Secret, so they are lost: %w", len(applied.Minted), err))
+		// A definite refusal issued nothing. A lost response can still
+		// mean a commit, so keep the pending keys in that case.
+		var refusal *admin.Error
+		if errors.As(err, &refusal) && refusal.Status >= 400 && refusal.Status < 500 && refusal.Status != 408 {
+			sc.Status.PendingSecretKeys = nil
 		}
-		sc.Status.MintedSecret = name
+		return r.fail(ctx, &sc, "ApplyFailed", err)
 	}
 	now := metav1.NewTime(r.now())
 	sc.Status.ConfigVersion = applied.ConfigVersion
 	sc.Status.LastApplied = &now
 	sc.Status.Created, sc.Status.Updated, sc.Status.Deleted = applied.Create, applied.Update, applied.Delete
+	if len(applied.Minted) > 0 {
+		if err := r.writeOutput(ctx, &sc, applied.Minted, false); err != nil {
+			// An admission error can include the rejected data. Keep
+			// only key names in status, never the error or the values.
+			sc.Status.PendingSecretKeys = pendingKeys(applied.Minted)
+			return r.fail(ctx, &sc, "MintedNotKept", fmt.Errorf("the file was applied but storage in Secret %s is unconfirmed. Check the pending keys and rotate lost credentials", outputName(&sc)))
+		}
+		sc.Status.MintedSecret = outputName(&sc)
+	}
+	if len(pending) > 0 && !slices.Equal(sc.Status.PendingSecretKeys, pendingKeys(applied.Minted)) {
+		return r.fail(ctx, &sc, "MintedNotKept", errors.New("the credentials returned did not match the plan. Check the output Secret and rotate missing credentials"))
+	}
+	sc.Status.PendingSecretKeys = nil
 	meta.SetStatusCondition(&sc.Status.Conditions, metav1.Condition{Type: readyType, Status: metav1.ConditionTrue,
 		Reason: "Applied", ObservedGeneration: sc.Generation,
 		Message: fmt.Sprintf("applied %d change(s): %d created, %d updated, %d deleted, configuration version %d",
@@ -149,26 +191,6 @@ func (r *Reconciler) secretValue(ctx context.Context, namespace string, ref v1al
 		return "", fmt.Errorf("secret %s has no %q", ref.Name, key)
 	}
 	return string(v), nil
-}
-
-var secretKeyChars = regexp.MustCompile(`[^-._a-zA-Z0-9]+`)
-
-// keepMinted writes what an apply minted into a Secret the resource owns, one key
-// per thing, kind.name: the engine answers each once and never again, and status
-// is no place for a secret.
-func (r *Reconciler) keepMinted(ctx context.Context, sc *v1alpha1.SignariConfig, minted []admin.Minted) (string,
-	error) {
-	s := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: sc.Name + "-minted", Namespace: sc.Namespace}}
-	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, s, func() error {
-		if s.Data == nil {
-			s.Data = map[string][]byte{}
-		}
-		for _, m := range minted {
-			s.Data[secretKeyChars.ReplaceAllString(m.Kind+"."+m.Name, "-")] = []byte(m.Secret)
-		}
-		return controllerutil.SetControllerReference(sc, s, r.Scheme())
-	})
-	return s.Name, err
 }
 
 func (r *Reconciler) now() time.Time {

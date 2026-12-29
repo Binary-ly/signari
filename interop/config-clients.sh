@@ -79,6 +79,10 @@ guide_token=$("$work/signari" admin-token create -org "$org" -name guide -expire
   -scopes clients:write,groups:write,users:write | awk '$1 ~ /^sgnadm_/ {print $1}')
 [[ "$guide_token" =~ ^sgnadm_[a-zA-Z0-9_-]+$ ]]
 echo "::add-mask::$guide_token"
+operator_token=$("$work/signari" admin-token create -org "$org" -name operator -expires-in 10m \
+  -scopes groups:write,config:read,organizations:write | awk '$1 ~ /^sgnadm_/ {print $1}')
+[[ "$operator_token" =~ ^sgnadm_[a-zA-Z0-9_-]+$ ]]
+echo "::add-mask::$operator_token"
 "$work/signari" serve -addr 127.0.0.1:18547 -admin-addr 127.0.0.1:18548 \
   -tls-cert deploy/tls/engine.crt -tls-key deploy/tls/engine.key >"$work/engine.log" 2>&1 &
 pid=$!
@@ -101,3 +105,11 @@ grep -q '^--- PASS: TestE2EPlanAndApplyAtTheSameVersion ' "$work/operator.log"
 grep -q 'verified a new group, stale plan refusal and fresh preview' "$work/operator.log"
 test "$(grep -c '^--- PASS: TestE2E' "$work/terraform.log")" -ge 10
 if grep -q '^--- SKIP:' "$work/operator.log" "$work/terraform.log"; then exit 1; fi
+
+# The control plane is local, independent of the runner's kubeconfig.
+# The previous tests have released their temporary group names.
+export KUBEBUILDER_ASSETS="$RUNNER_TEMP/controller-tools/envtest"
+unset KUBECONFIG KUBERNETES_SERVICE_HOST KUBERNETES_SERVICE_PORT TEST_ASSET_ETCD TEST_ASSET_KUBE_APISERVER TEST_ASSET_KUBECTL
+SIGNARI_E2E_TOKEN="$operator_token" SIGNARI_OPERATOR_E2E=1 go -C operator test -mod=readonly -p 1 \
+  -count=1 -timeout=3m -v -run '^TestE2EOperatorGuide$' . | tee "$work/control-plane.log"
+grep -q '^--- PASS: TestE2EOperatorGuide ' "$work/control-plane.log"

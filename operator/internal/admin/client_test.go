@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -138,4 +139,28 @@ func TestE2EPlanAndApplyAtTheSameVersion(t *testing.T) {
 		t.Fatalf("expected the new group to match the file, error %v", err)
 	}
 	t.Log("verified a new group, stale plan refusal and fresh preview")
+}
+
+func TestOperatorConnectsOnlyToItsConfiguredEndpoint(t *testing.T) {
+	for _, endpoint := range []string{"http://admin.example.test", "https://user@example.test", "https://example.test/?token=test", "https://example.test/#other"} {
+		if _, err := New(endpoint, "test", nil); err == nil {
+			t.Errorf("accepted %q", endpoint)
+		}
+	}
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Location", "/other")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+		fmt.Fprint(w, `{"error":"redirect","detail":"test-bearer"}`)
+	}))
+	defer server.Close()
+	c, err := New(server.URL, "test-bearer", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Plan(t.Context(), "org", "version: 1", false)
+	if err == nil || requests.Load() != 1 || strings.Contains(err.Error(), "test-bearer") {
+		t.Error("expected one refused request with no token in the diagnostic")
+	}
 }

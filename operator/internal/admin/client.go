@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -73,8 +74,14 @@ type Client interface {
 // certificate when it is not one the system trusts.
 func New(endpoint, token string, caPEM []byte) (Client, error) {
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, fmt.Errorf("the Admin API endpoint %q is not an http or https URL", endpoint)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, errors.New("expected an Admin API base URL without credentials, query or fragment")
+	}
+	if u.Scheme != "https" {
+		local := u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
+		if u.Scheme != "http" || !local || len(caPEM) != 0 {
+			return nil, errors.New("use HTTPS for the Admin API. HTTP is only for a loopback test without a CA")
+		}
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if len(caPEM) > 0 {
@@ -85,7 +92,9 @@ func New(endpoint, token string, caPEM []byte) (Client, error) {
 		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
 	return &client{base: strings.TrimRight(endpoint, "/"), token: token,
-		http: &http.Client{Transport: transport, Timeout: 30 * time.Second}}, nil
+		http: &http.Client{Transport: transport, Timeout: 30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}}, nil
 }
 
 type client struct {
@@ -141,6 +150,11 @@ func (c *client) post(ctx context.Context, org, document string, prune, dryRun b
 			Detail string `json:"detail"`
 		}
 		_ = json.Unmarshal(raw, &e)
+		// The error can become a public Kubernetes condition.
+		if c.token != "" {
+			e.Error = strings.ReplaceAll(e.Error, c.token, "[redacted]")
+			e.Detail = strings.ReplaceAll(e.Detail, c.token, "[redacted]")
+		}
 		return nil, &Error{Status: resp.StatusCode, Code: e.Error, Description: e.Detail}
 	}
 	// An absent dry_run must not look like an apply. In particular, an

@@ -1,0 +1,16 @@
+apiVersion: signari.dev/v1alpha1
+kind: SignariConfig
+metadata:
+  name: acme
+  namespace: idp
+spec:
+  endpoint: https://signari-admin.idp.svc:8081
+  organization: 0b6c6d3e-5f0e-4c39-9d7e-2f1f2f0c8a11
+  tokenSecretRef: {name: signari-admin-token}
+  caSecretRef: {name: signari-admin-ca}
+  resyncSeconds: 300
+  document: |
+    version: 1
+    groups:
+      - name: engineering
+        display_name: Engineering

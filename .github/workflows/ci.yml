@@ -270,9 +270,21 @@ jobs:
           # Pin taken from the release's signed SHA256SUMS.
           echo "0d0db2d476be176904cb4f3052560ee9ca2c85cf6c8d707186988ffd4ef18bea  $archive" | sha256sum --check -
           unzip -q "$archive" tofu
-      - name: Verify the Terraform provider with OpenTofu and the operator against the Admin API
+      - name: Verify the Kubernetes test control plane archive
         working-directory: .
-        timeout-minutes: 10
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive=envtest-v1.37.0-linux-amd64.tar.gz
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 90 \
+            "https://github.com/kubernetes-sigs/controller-tools/releases/download/envtest-v1.37.0/$archive" -o "$archive"
+          # SHA-512 from kubernetes-sigs/controller-tools/envtest-releases.yaml.
+          echo "1d1c453633b72c161a5d5a886cde7ac850be1a2ac796a9e1d4ffacacc64868295bdd2d57aa66cd0c158f5ce510f5dfe3fbc61ac21bd3dcfb875bd70658aa663a  $archive" | sha512sum --check -
+          tar -xzf "$archive" controller-tools/envtest
+      - name: Verify OpenTofu and Kubernetes reconciliation against the Admin API
+        working-directory: .
+        timeout-minutes: 12
         run: bash interop/config-clients.sh
 
   console:

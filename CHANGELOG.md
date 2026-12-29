@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **Kubernetes operator.** The operator can save one-time credentials with
+  the permissions in the shipped manifest. It checks the output Secret
+  before applying the file and records any unconfirmed keys. Use the final
+  HTTPS address before you upgrade. The operator refuses redirects and
+  allows HTTP only for loopback tests without a CA. If a previous apply
+  lost a credential, [check the Secret and replace the credential](operator/README.md#if-the-operator-cannot-finish).
+
 - **Terraform provider.** You can trust a private Admin API certificate
   with `SIGNARI_ADMIN_CA_FILE`. Set the final HTTPS address before you
   upgrade. The provider refuses redirects and accepts HTTP only on loopback

@@ -62,6 +62,7 @@
       "proof": "An interoperability table in which every cell is a recorded run against a named product and version",
       "evidence": [
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"},
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Read the Signari directory over LDAPS with OpenLDAP"},
         {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP"},
         {"kind": "document", "path": "release/evidence/g2.2-freeipa-2026-12-29.md", "sha256": "27763bbe4686b09b8fb8bf57e9b31bcd15a80bec2f6014194b1e1657133946ca"},
         {"kind": "document", "path": "release/evidence/g2.2-samba-ad-2026-12-29.md", "sha256": "81a2f25dacd73a49ee2c752dc80346b32dc46082af583c4037bc00c57583a770"},
@@ -94,6 +95,7 @@
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Run the Go, TypeScript and curl Admin API examples" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Check both forward authentication examples with nginx" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify UMA owner approval and denial over HTTPS" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Read the Signari directory over LDAPS with OpenLDAP" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify forward authentication through Caddy, Traefik and Envoy" },
         { "kind": "document", "path": "release/evidence/g2.4-forward-auth-2026-12-29.md", "sha256": "425660e41a2c175bc0aa98dc5eaef91fd5098e67842040724dbf55c5ca64f4f3" },
         { "kind": "document", "path": "release/evidence/g2.4-nginx-2026-12-29.md", "sha256": "2f0660fe4dace1d8a18bf1e30aee0436a6a9b374122f0fad6067e5df56e60606" },

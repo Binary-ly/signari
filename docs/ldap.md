@@ -55,10 +55,9 @@ default, and takes two decisions to turn on. See [Writes](#writes) below.
 The listener works with `ldapsearch` and `ldapwhoami` from OpenLDAP, and with the
 `go-ldap` library.
 
-It is not a full directory. There is no replication, no directory information
-tree (DIT) structure rules, no aliases and no subordinate entries. The tree is
-flat, and holds `person` entries. Everything outside that is refused, not
-stubbed, so that no application comes to depend on a half-implemented feature.
+People appear directly under the base DN. Groups appear under
+`ou=groups`. The listener does not support replication, aliases or
+custom directory trees.
 
 ## Empty passwords are refused
 
@@ -84,7 +83,7 @@ With `ldapwhoami`, a bind with an empty password gets this answer:
 
 ```
 $ ldapwhoami -x -H ldaps://... -D "uid=alice,dc=signari,dc=test" -w ""
-ldap_bind: Invalid credentials (49)
+ldap_bind: Server is unwilling to perform (53)
     additional info: a bind with an empty password authenticates nobody
                      (RFC 4513 section 5.1.2)
 ```
@@ -150,9 +149,10 @@ Supplying `-tls-cert` makes the LDAP listener LDAPS. Without one, the engine
 refuses to start unless `SIGNARI_LDAP_INSECURE=1` asks for plaintext by name.
 That is the same rule as for the Admin API and the LDAP outpost.
 
-**A failed re-bind drops the identity.** A connection that stayed bound as its
-previous identity would let a client authenticate once. The client could then
-keep the session while claiming to be someone else.
+**Every new bind clears the previous identity.** If the new bind fails,
+the connection is anonymous. Reassigning a username or email address
+requires a fresh bind. Applications that reuse connections should start
+a new search after they bind again.
 
 **An unknown person and a wrong password are indistinguishable**, in both the
 message and the timing. The dummy verification runs even when no person was
@@ -205,13 +205,37 @@ one person among a hundred thousand is one query. Anything else is read a page a
 a time and checked here. That is slower, and gives the same result, because the
 database only narrows the candidates and this check decides.
 
-A search returns 500 entries at most. Past that, it answers
-`adminLimitExceeded`, or `sizeLimitExceeded` for a limit the client set, with the
-entries so far. It never answers success. To read more, use the RFC 2696 paged
-results control (`ldapsearch -E pr=500/noprompt`), which the root DSE advertises.
+### Read more than 500 entries
 
-A page carries on from its last entry, however far in that is. A cookie this
-directory did not issue is a `protocolError`.
+Without paging, Signari returns at most 500 entries. If more match, you
+receive those entries and `adminLimitExceeded` (11). A sync tool must
+treat that list as incomplete.
+
+To read all people with OpenLDAP, use a member of your search group.
+Replace the certificate path, server address, username and base DN with
+your own. The `-W` option prompts for the password:
+
+```sh
+LDAPTLS_CACERT=/path/to/ca.crt LDAPTLS_REQCERT=demand \
+ldapsearch -x -LLL -H ldaps://ldap.example.com:636 \
+  -D 'uid=reader,dc=example,dc=com' -W -b 'dc=example,dc=com' \
+  -E pr=500/noprompt '(objectClass=person)' uid
+```
+
+OpenLDAP asks for the next page automatically. To stop after seven people,
+add `-z 7` before the filter. The limit applies across all pages. If more
+people match, Signari returns seven entries and `sizeLimitExceeded` (4).
+
+If you write your own client, keep the same connection and search
+parameters. You can change the page size. Send only the latest cookie
+from Signari, once. An empty cookie ends the search. A stale cookie
+returns `protocolError` (2). A new bind clears unfinished searches.
+Each connection can hold 16 unfinished searches. To abandon one, send
+its latest cookie with a page size of zero.
+
+If the account loses permission to read the directory between pages,
+Signari stops the search with `insufficientAccessRights` (50). Discard
+the partial list and check the account's access before starting again.
 
 **The search base and scope are honoured.** Every person is a direct child of the
 base DN, so the scope works like this:

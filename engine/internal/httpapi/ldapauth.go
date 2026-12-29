@@ -381,7 +381,14 @@ func (a *LDAPAuthenticator) Authenticate(ctx context.Context, username, password
 	}
 
 	id, err := a.Lookup(ctx, username)
-	if err != nil || id == nil {
+	if err != nil {
+		a.audit(ctx, audit.Event{
+			Type: audit.EventLoginFailed, OrgID: orgID, SubjectID: userID,
+			Detail: map[string]any{"via": a.via, "reason": "directory_unavailable"},
+		})
+		return nil, err
+	}
+	if id == nil || id.UserID != userID {
 		a.audit(ctx, audit.Event{
 			Type: audit.EventLoginFailed, OrgID: orgID, SubjectID: userID,
 			Detail: map[string]any{"via": a.via, "reason": "no_identity"},
@@ -393,7 +400,7 @@ func (a *LDAPAuthenticator) Authenticate(ctx context.Context, username, password
 		Type: audit.EventLoginSucceeded, OrgID: orgID, SubjectID: userID,
 		Detail: map[string]any{"via": a.via, "amr": amr},
 	})
-	id.UserID, id.AMR = userID, amr
+	id.AMR = amr
 	return id, nil
 }
 
@@ -414,21 +421,29 @@ func (a *LDAPAuthenticator) secondFactor(ctx context.Context, orgID, userID, cod
 	return nil
 }
 
+// Lookup reads the person and their effective groups in one snapshot. A failed
+// lookup must not look like a missing person or an empty set of memberships.
 func (a *LDAPAuthenticator) Lookup(ctx context.Context, username string) (*ldapd.Identity, error) {
 	var id ldapd.Identity
 	err := a.db.QueryRow(ctx, `
-		SELECT COALESCE(NULLIF(u.username,''), u.email, u.id::text),
+		SELECT u.id::text, COALESCE(NULLIF(u.username,''), u.email, u.id::text),
 		       COALESCE(u.email,''), u.status = 'active',
 		       COALESCE(u.display_name,''), COALESCE(u.surname,''),
-		       COALESCE(u.given_name,''), u.posix_uid
+		       COALESCE(u.given_name,''), u.posix_uid,
+		       COALESCE((SELECT array_agg(g.name ORDER BY g.name)
+		                   FROM core.groups_of(u.id) m
+		                   JOIN core.groups g ON g.id = m.group_id), '{}')
 		FROM core.users u
 		WHERE u.org_id = $1::uuid
 		  AND (u.username_fold = lower($2) OR u.email_fold = lower($2))
 		  AND u.status = 'active' AND `+store.OrgInService("u.org_id"), a.orgID, username).
-		Scan(&id.Username, &id.Email, &id.Active,
-			&id.DisplayName, &id.Surname, &id.GivenName, &id.UIDNumber)
-	if err != nil {
+		Scan(&id.UserID, &id.Username, &id.Email, &id.Active,
+			&id.DisplayName, &id.Surname, &id.GivenName, &id.UIDNumber, &id.Groups)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: reading directory entry: %w", ldapd.ErrUnavailable, err)
 	}
 	// The username is the fallback, not the value. It used to be assigned
 	// unconditionally, which was fine while nothing could set a display name and
@@ -436,19 +451,6 @@ func (a *LDAPAuthenticator) Lookup(ctx context.Context, username string) (*ldapd
 	// reading back its own uid.
 	if id.DisplayName == "" {
 		id.DisplayName = id.Username
-	}
-
-	// Groups, unfiltered by any release policy: an LDAP listener is configured
-	// per organisation by an operator, unlike an OIDC client which asks for
-	// itself. There is no third party here to withhold them from.
-	var userID string
-	if err := a.db.QueryRow(ctx,
-		`SELECT id::text FROM core.users WHERE org_id = $1::uuid
-		   AND (username_fold = lower($2) OR email_fold = lower($2))`,
-		a.orgID, username).Scan(&userID); err == nil {
-		if groups, gerr := store.AllGroupsForUser(ctx, a.db, userID); gerr == nil {
-			id.Groups = groups
-		}
 	}
 	return &id, nil
 }

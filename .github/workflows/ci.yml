@@ -146,6 +146,12 @@ jobs:
           set -o pipefail
           go test -count=1 -v -run '^TestUMAOwnerDecisionsOverHTTPS$' ./cmd/signari | tee "$RUNNER_TEMP/uma-owner.log"
           grep -q '^--- PASS: TestUMAOwnerDecisionsOverHTTPS ' "$RUNNER_TEMP/uma-owner.log"
+      - name: Read the Signari directory over LDAPS with OpenLDAP
+        run: |
+          set -euo pipefail
+          ldapsearch -VV
+          go test -count=1 -v -run '^TestOpenLDAPReadsSignariOverTLS$' ./internal/httpapi | tee "$RUNNER_TEMP/ldap-reader.log"
+          grep -q '^--- PASS: TestOpenLDAPReadsSignariOverTLS ' "$RUNNER_TEMP/ldap-reader.log"
       - name: Verify directory sync against OpenLDAP
         run: |
           set -o pipefail

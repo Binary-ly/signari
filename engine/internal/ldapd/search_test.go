@@ -157,9 +157,9 @@ func TestACookieIsNotTakenOnTrust(t *testing.T) {
 		t.Errorf("a made-up cookie answered %v, want protocolError", err)
 	}
 
-	abandon := ldapclient.NewControlPaging(0)
-	abandon.SetCookie([]byte("12"))
 	req = anonymousSearch("(objectClass=person)", 0)
+	abandon := ldapclient.NewControlPaging(0)
+	abandon.SetCookie(pageCookie(t, c, req, 10, nil, 10))
 	req.Controls = []ldapclient.Control{abandon}
 	res, err := c.Search(req)
 	if err != nil || len(res.Entries) != 0 {

@@ -249,6 +249,22 @@ func TestUMAGuideMatchesTheOwnerFlow(t *testing.T) {
 	}
 }
 
+// The listener test uses a temporary password file in place of the
+// interactive prompt. Never pass a command from the guide to a shell.
+func TestLDAPGuideMatchesTheClientCheck(t *testing.T) {
+	page := readRaw(t, filepath.Join(repoRoot(t), "docs/ldap.md"))
+	page = strings.Join(strings.Fields(strings.ReplaceAll(page, "\\\n", " ")), " ")
+	for _, want := range []string{
+		"LDAPTLS_CACERT=/path/to/ca.crt LDAPTLS_REQCERT=demand ldapsearch -x -LLL -H ldaps://ldap.example.com:636 " +
+			"-D 'uid=reader,dc=example,dc=com' -W -b 'dc=example,dc=com' -E pr=500/noprompt '(objectClass=person)' uid",
+		"ldap_bind: Server is unwilling to perform (53)",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("compare docs/ldap.md with TestOpenLDAPReadsSignariOverTLS, missing %q", want)
+		}
+	}
+}
+
 func TestShellExamplePlaceholders(t *testing.T) {
 	if err := checkExample("sample.md", "sh", "signari client create -org <org-id>\n"); err == nil {
 		t.Error("accepted a placeholder parsed as an incomplete redirection")

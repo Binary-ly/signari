@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **[LDAP](docs/ldap.md#read-more-than-500-entries).** A search now
+  respects the client's total entry limit across pages. Keep the same
+  connection and use each page cookie once. If access changes during a
+  search, discard any incomplete results. A failed bind clears the
+  previous identity. Reconnect applications that use [LDAP outposts](docs/outposts.md)
+  after upgrading the core so they receive proofs tied to the account ID.
+
 - **[UMA access requests](docs/uma.md#resource-owner-intervention).**
   A denial now ends the request on the next poll. Expired requests
   cannot be approved. Polling tickets last long enough for the configured

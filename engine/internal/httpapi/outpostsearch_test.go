@@ -20,6 +20,7 @@ import (
 
 	"signari.dev/engine/internal/ldapd"
 	"signari.dev/engine/internal/outpost"
+	"signari.dev/engine/internal/passwords"
 	"signari.dev/engine/internal/tokens"
 )
 
@@ -190,12 +191,14 @@ func TestAnOutpostTokenReadsOnlyWhatThePersonWhoBoundMay(t *testing.T) {
 		return s
 	}
 	for name, p := range map[string]string{
+		"a legacy name-only": forge(outpostBindClaims{Issuer: o.srv.cfg.Issuer, Outpost: o.outpostID,
+			OrgID: o.orgID, Subject: o.email, Expiry: time.Now().Add(time.Hour).Unix()}),
 		"another outpost's": forge(outpostBindClaims{Issuer: o.srv.cfg.Issuer, Outpost: "00000000-0000-0000-0000-000000000000",
-			OrgID: o.orgID, Subject: o.email, Expiry: time.Now().Add(time.Hour).Unix()}),
+			OrgID: o.orgID, AccountID: o.userID, Subject: o.email, Expiry: time.Now().Add(time.Hour).Unix()}),
 		"an expired": forge(outpostBindClaims{Issuer: o.srv.cfg.Issuer, Outpost: o.outpostID,
-			OrgID: o.orgID, Subject: o.email, Expiry: time.Now().Add(-time.Minute).Unix()}),
+			OrgID: o.orgID, AccountID: o.userID, Subject: o.email, Expiry: time.Now().Add(-time.Minute).Unix()}),
 		"another issuer's": forge(outpostBindClaims{Issuer: "https://elsewhere.test", Outpost: o.outpostID,
-			OrgID: o.orgID, Subject: o.email, Expiry: time.Now().Add(time.Hour).Unix()}),
+			OrgID: o.orgID, AccountID: o.userID, Subject: o.email, Expiry: time.Now().Add(time.Hour).Unix()}),
 		"a garbled": proof[:len(proof)-4] + "AAAA",
 	} {
 		if code, _ := o.call(t, "/outpost/list", map[string]any{"limit": 500, "bind_proof": p}); code != http.StatusUnauthorized {
@@ -310,5 +313,61 @@ func TestAnLDAPClientBehindAnOutpostSearchesAsTheCoreAllows(t *testing.T) {
 	}
 	if !sawBob {
 		t.Errorf("a member of the registered search group did not see %s: %q", o.bob, uids)
+	}
+}
+
+// A mailbox is reassigned to a second person. Neither a pooled connection
+// nor its outpost counterpart may carry access over to the new account.
+func TestLDAPBindDoesNotFollowAReassignedLogin(t *testing.T) {
+	o := newOutpostSearch(t)
+	proof := o.bind(t)
+	f := directoryFixture{pool: o.pool, orgID: o.orgID, auth: NewLDAPAuthenticator(o.pool, passwords.Shared(), o.orgID, nil)}
+	c := f.serveWith(t, ldapd.Config{BaseDN: "dc=example,dc=test", UserAttr: "uid", SearchGroup: o.group})
+	if err := c.Bind("uid="+o.email+",dc=example,dc=test", signInTestPassword); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int, status int) {
+		t.Helper()
+		res, err := c.Search(directorySearch("(objectClass=person)"))
+		if err != nil || len(res.Entries) != want {
+			t.Errorf("open connection expected %d entries, got %v, %v", want, res, err)
+		}
+		for _, path := range []string{"/outpost/lookup", "/outpost/list", "/outpost/groups"} {
+			body := map[string]any{"bind_proof": proof, "username": o.email, "limit": 25}
+			if got, _ := o.call(t, path, body); got != status {
+				t.Errorf("%s returned %d, want %d", path, got, status)
+			}
+		}
+	}
+	o.setGroup(t, o.group, true)
+	check(2, http.StatusOK)
+	ctx := t.Context()
+	if _, err := o.pool.Exec(ctx, `UPDATE core.users SET email='former-'||email WHERE id=$1`, o.userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.pool.Exec(ctx, `UPDATE core.users SET email=$3 WHERE org_id=$1 AND email=$2`, o.orgID, o.bob, o.email); err != nil {
+		t.Fatal(err)
+	}
+	check(0, http.StatusUnauthorized)
+}
+
+func TestOutpostReportsUnavailableDirectorySeparatelyFromExpiredBind(t *testing.T) {
+	o := newOutpostSearch(t)
+	proof := o.bind(t)
+	client := &outpostCaller{ID: o.outpostID, OrgID: o.orgID}
+	auth := NewLDAPAuthenticator(o.pool, passwords.Shared(), o.orgID, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/outpost/list", nil)
+	for token, want := range map[string]int{proof: http.StatusServiceUnavailable, "": http.StatusUnauthorized} {
+		id, err := o.srv.outpostAsker(req, client, auth, token)
+		if id != nil {
+			t.Fatal("unavailable proof resolved to an identity")
+		}
+		rec := httptest.NewRecorder()
+		refuseOutpostAsker(rec, err)
+		if rec.Code != want {
+			t.Errorf("got %d, want %d", rec.Code, want)
+		}
 	}
 }

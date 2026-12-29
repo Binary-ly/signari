@@ -115,9 +115,8 @@ func (u *upstream) response(t *testing.T, o respOpts) []byte {
 		CreateAttr("Value", "urn:oasis:names:tc:SAML:2.0:status:Success")
 
 	a := resp.CreateElement("saml:Assertion")
-	// Declared on the assertion itself, as real identity providers do: an
-	// assertion is signed and canonicalised as a standalone element, and a prefix
-	// inherited from the response is not in scope when that happens.
+	// Our signer builds a standalone assertion. A provider may instead
+	// declare the prefix once on the response (tested below).
 	a.CreateAttr("xmlns:saml", "urn:oasis:names:tc:SAML:2.0:assertion")
 	a.CreateAttr("ID", "_assert-"+fmt.Sprint(now.UnixNano()))
 	a.CreateAttr("Version", "2.0")
@@ -250,6 +249,61 @@ func TestConsumeAcceptsAGoodResponse(t *testing.T) {
 	}
 	if got.AssertionID == "" {
 		t.Fatal("no assertion ID, so nothing to replay-check against")
+	}
+}
+
+func TestConsumeAssertionWithInheritedNamespace(t *testing.T) {
+	u := newUpstream(t)
+	p := inboundProvider(u)
+	opts := ConsumeOptions{ExpectedInResponseTo: "_req-1", Destination: p.ACSURL, Now: time.Now()}
+	for _, both := range []bool{false, true} {
+		t.Run(fmt.Sprintf("responseSigned=%t", both), func(t *testing.T) {
+			raw := u.response(t, respOpts{
+				inResponseTo: "_req-1", destination: p.ACSURL, signAssertion: true, signResponse: both,
+			})
+			doc := etree.NewDocument()
+			if err := doc.ReadFromBytes(raw); err != nil {
+				t.Fatal(err)
+			}
+			// Move the declaration to the response, leaving the
+			// exclusive canonical form of both elements unchanged.
+			a := doc.Root().SelectElement("Assertion")
+			doc.Root().CreateAttr("xmlns:saml", nsAssertion)
+			a.RemoveAttr("xmlns:saml")
+			if a.SelectAttr("xmlns:saml") != nil || a.NamespaceURI() != nsAssertion {
+				t.Fatal("fixture must inherit the assertion namespace")
+			}
+			inherited, err := doc.WriteToBytes()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := ConsumeResponse(inherited, p, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Subject != "alice@corp.test" || got.AssertionID != a.SelectAttrValue("ID", "") {
+				t.Fatal("wrong signed identity or assertion ID")
+			}
+			t.Run("xmlsec1", func(t *testing.T) {
+				if out, ok := xmlsec1Verify(t, string(inherited), u.certDER, assertionSignature); !ok {
+					t.Fatalf("independent assertion check: %s", out)
+				}
+				if both {
+					if out, ok := xmlsec1Verify(t, string(inherited), u.certDER, responseSignature); !ok {
+						t.Fatalf("independent response check: %s", out)
+					}
+				}
+			})
+			// A missing declaration is different from an inherited one.
+			doc.Root().RemoveAttr("xmlns:saml")
+			missing, err := doc.WriteToBytes()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ConsumeResponse(missing, p, opts); err == nil {
+				t.Fatal("accepted an undeclared prefix")
+			}
+		})
 	}
 }
 

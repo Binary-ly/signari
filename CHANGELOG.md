@@ -6,6 +6,10 @@ and its entry says how.
 
 ## Unreleased
 
+- **SAML sign-in.** Signari now accepts a signed assertion when the provider
+  declares its XML namespace on the surrounding response. Previously, a
+  valid sign-in could fail with an undeclared namespace error. Signari
+  still checks both signatures when the provider signs both elements.
 - **Go console preview.** Updated [Laravel Go](https://github.com/laravel/go-framework/blob/v0.7.0/CHANGELOG.md)
   from v0.4.0 to v0.7.0. The preview still uses Go 1.27.5 or newer.
   Existing `TRUSTED_PROXIES` settings continue to work. PHP remains the default console.

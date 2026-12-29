@@ -8,6 +8,7 @@ import (
 
 	"github.com/beevik/etree"
 	dsig "github.com/russellhaering/goxmldsig"
+	"github.com/russellhaering/goxmldsig/etreeutils"
 )
 
 // VerifyEmbeddedSignature checks the XML signature on a document that arrived by
@@ -84,6 +85,21 @@ func verifySignedElement(doc *etree.Document, target *etree.Element, certPEM,
 
 	if err := checkSignaturePlacement(doc, target, wantID, others...); err != nil {
 		return nil, err
+	}
+
+	// Validate copies its input without its ancestors. A signed assertion
+	// can inherit declarations from the response, as can a message in a
+	// SOAP envelope. Preserve that scope on a copy only after checking
+	// placement and ID uniqueness in the complete original document.
+	if target != doc.Root() {
+		parent, err := etreeutils.NSBuildParentContext(target)
+		if err != nil {
+			return nil, fmt.Errorf("reading the %s namespace context: %w", wantTag, err)
+		}
+		target, err = etreeutils.NSDetatch(parent, target)
+		if err != nil {
+			return nil, fmt.Errorf("preserving the %s namespace context: %w", wantTag, err)
+		}
 	}
 
 	certs, err := ParseCertificates(certPEM)

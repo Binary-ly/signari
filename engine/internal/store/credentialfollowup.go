@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -135,33 +136,40 @@ type CredentialRequest struct {
 	ID, OrgID, UserID, Email, Configuration, State string
 	// HolderKeys are the public keys the wallet proved it holds, as a JSON array of JWKs.
 	HolderKeys []byte
-	CreatedAt  time.Time
+	// Terms is nil for requests made before migration 0310.
+	Terms     *oid4vci.Configuration
+	CreatedAt time.Time
 }
 
 // NewCredentialRequest parks a request and returns the transaction_id that fetches the
 // answer, which with the token that asked is the only way to it.
-func NewCredentialRequest(ctx context.Context, e Execer, orgID, userID, jti, configuration string, holderKeys []byte) (string, error) {
+func NewCredentialRequest(ctx context.Context, e Execer, orgID, userID, jti string, cfg oid4vci.Configuration, holderKeys []byte) (string, error) {
+	terms, err := json.Marshal(cfg)
+	if err != nil {
+		return "", err
+	}
 	transaction, err := newCredentialHandle()
 	if err != nil {
 		return "", err
 	}
 	if _, err := e.Exec(ctx, `
-		INSERT INTO core.credential_requests (org_id, user_id, configuration, token_jti, transaction_hash, holder_keys)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb)`,
-		orgID, userID, configuration, jti, HashToken(transaction), holderKeys); err != nil {
+		INSERT INTO core.credential_requests (org_id, user_id, configuration, token_jti, transaction_hash, holder_keys, issuance_terms)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7::jsonb)`,
+		orgID, userID, cfg.ID, jti, HashToken(transaction), holderKeys, terms); err != nil {
 		return "", fmt.Errorf("parking a credential request: %w", err)
 	}
 	return transaction, nil
 }
 
-// CredentialRequestFor is the request a transaction id names for the token that asked, or
-// nil: §9.3 has one answer for an id that was never issued and one already used.
-func CredentialRequestFor(ctx context.Context, q rowQuerier, transaction, jti string) (*CredentialRequest, error) {
+// LockCredentialRequest serializes collection before the first status entry or
+// signature. A second collector sees no row once the first transaction commits.
+func LockCredentialRequest(ctx context.Context, tx pgx.Tx, transaction, jti, userID string) (*CredentialRequest, error) {
 	var r CredentialRequest
-	err := q.QueryRow(ctx, `
-		SELECT id::text, org_id::text, user_id::text, configuration, state, holder_keys, created_at
-		  FROM core.credential_requests WHERE transaction_hash = $1 AND token_jti = $2`,
-		HashToken(transaction), jti).Scan(&r.ID, &r.OrgID, &r.UserID, &r.Configuration, &r.State, &r.HolderKeys, &r.CreatedAt)
+	err := tx.QueryRow(ctx, `
+		SELECT id::text, org_id::text, user_id::text, configuration, state, holder_keys, created_at, issuance_terms
+		  FROM core.credential_requests WHERE transaction_hash = $1 AND token_jti = $2 AND user_id = $3::uuid
+		  FOR UPDATE`,
+		HashToken(transaction), jti, userID).Scan(&r.ID, &r.OrgID, &r.UserID, &r.Configuration, &r.State, &r.HolderKeys, &r.CreatedAt, &r.Terms)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -187,7 +195,7 @@ func PendingCredentialRequests(ctx context.Context, q Querier, orgID string) ([]
 	rows, err := q.Query(ctx, `
 		SELECT r.id::text, r.user_id::text, COALESCE(u.email, ''), r.configuration, r.created_at
 		  FROM core.credential_requests r JOIN core.users u ON u.id = r.user_id
-		 WHERE r.org_id = $1::uuid AND r.state = 'pending' ORDER BY r.created_at`, orgID)
+		 WHERE r.org_id = $1::uuid AND r.state = 'pending' AND r.issuance_terms IS NOT NULL ORDER BY r.created_at`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +222,7 @@ func DecideCredentialRequest(ctx context.Context, e Execer, orgID, id string, ap
 		state = "approved"
 	}
 	tag, err := e.Exec(ctx, `UPDATE core.credential_requests SET state = $3
-		WHERE id::text = $1 AND org_id = $2::uuid AND state = 'pending'`, id, orgID, state)
+		WHERE id::text = $1 AND org_id = $2::uuid AND state = 'pending' AND issuance_terms IS NOT NULL`, id, orgID, state)
 	if err != nil {
 		return err
 	}

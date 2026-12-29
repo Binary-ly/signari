@@ -55,9 +55,13 @@ func TestACredentialRequestIsDecidedThroughTheAPI(t *testing.T) {
 		t.Error("redefining without saying closed it")
 	}
 
+	configs, err := store.CredentialConfigurations(ctx, s.db, org)
+	if err != nil {
+		t.Fatal(err)
+	}
 	request := func(id string) string {
 		t.Helper()
-		transaction, err := store.NewCredentialRequest(ctx, s.db, org, userID, id, config, []byte(`[]`))
+		transaction, err := store.NewCredentialRequest(ctx, s.db, org, userID, id, configs[config], []byte(`[]`))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -67,16 +67,9 @@ func (s *Server) credentialDetailsRefused(ctx context.Context, c *clients.Client
 // token asks nothing of the record.
 func (s *Server) missingMandatoryClaim(ctx context.Context, userID string, cfg oid4vci.Configuration,
 	granted []rar.Detail) (string, error) {
-	var required []string
-	for _, d := range granted {
-		if d.Type != rar.CredentialType || d.CredentialConfigurationID != cfg.ID {
-			continue
-		}
-		var err error
-		if required, err = cfg.MandatoryClaims(d.Claims); err != nil {
-			// The configuration changed since the wallet asked.
-			return err.Error(), nil
-		}
+	required, err := requiredCredentialClaims(cfg, granted)
+	if err != nil {
+		return err.Error(), nil
 	}
 	if len(required) == 0 {
 		return "", nil
@@ -85,12 +78,31 @@ func (s *Server) missingMandatoryClaim(ctx context.Context, userID string, cfg o
 	if err != nil {
 		return "", err
 	}
+	return absentCredentialClaim(subject, required), nil
+}
+
+func requiredCredentialClaims(cfg oid4vci.Configuration, granted []rar.Detail) ([]string, error) {
+	var required []string
+	for _, d := range granted {
+		if d.Type != rar.CredentialType || d.CredentialConfigurationID != cfg.ID {
+			continue
+		}
+		names, err := cfg.MandatoryClaims(d.Claims)
+		if err != nil {
+			return nil, err
+		}
+		required = append(required, names...)
+	}
+	return required, nil
+}
+
+func absentCredentialClaim(subject map[string]any, required []string) string {
 	for _, name := range required {
 		if v, ok := subject[name]; !ok || v == nil || v == "" {
-			return "this account has no " + name + ", which the wallet takes no credential without", nil
+			return "this account has no " + name + ", which the wallet takes no credential without"
 		}
 	}
-	return "", nil
+	return ""
 }
 
 // credentialAskOf reads what an authorization request asks to have issued.

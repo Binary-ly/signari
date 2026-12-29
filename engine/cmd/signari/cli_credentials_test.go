@@ -377,10 +377,14 @@ func TestAWaitingCredentialRequestIsDecidedOnceInItsOwnOrganisation(t *testing.T
 	alice, bob := fmt.Sprintf("alice-%d@example.test", stamp), fmt.Sprintf("bob-%d@example.test", stamp)
 	cli.must("credential define", "-org", d.org, "-credential-configuration", badge,
 		"-vct", "https://issuer.example/staff_badge", "-always", "email", "-deferred")
+	configs, err := store.CredentialConfigurations(ctx, db, d.org)
+	if err != nil {
+		t.Fatal(err)
+	}
 	park := func(email string) string {
 		t.Helper()
 		user := credUser(t, db, d.org, email)
-		if _, err := store.NewCredentialRequest(ctx, db, d.org, user, fmt.Sprintf("jti-%s", email), badge,
+		if _, err := store.NewCredentialRequest(ctx, db, d.org, user, fmt.Sprintf("jti-%s", email), configs[badge],
 			[]byte("[]")); err != nil {
 			t.Fatal(err)
 		}

@@ -31,9 +31,8 @@ const (
 // number of keys that the Wallet has provided via the proofs parameter, unless
 // the Issuer decides to issue fewer Credentials."
 //
-// The bound is not cosmetic. Every proof costs a database round trip to spend
-// its c_nonce, a signature verification, a subject read and a signature — so an
-// unbounded array turns one HTTP request into thousands of database round trips.
+// A batch shares a subject read. Each proof still needs verification and
+// each credential needs a signature and possibly a separate status entry.
 // The request body is capped at a megabyte, which at roughly four hundred bytes
 // per proof still leaves room for a couple of thousand.
 //

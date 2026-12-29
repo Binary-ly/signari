@@ -9,6 +9,12 @@ It is generated from the migrations the binary embeds, by `engine/internal/migra
 `TestTheSchemaVersionNotesAreCurrent`; do not edit it by hand. How to upgrade, and what
 "compatible" lets you do during one, is in [Upgrading](upgrading.md).
 
+## 0310 deferred_credential_terms
+
+Compatible with the release before: its binary may still serve this schema.
+
+A wallet request that waits for approval keeps the credential settings its key proof was checked against. Finish outstanding requests before upgrading all issuers together. Requests made by older issuers lack these settings and must be submitted again on the new version.
+
 ## 0309 standard_claims
 
 Compatible with the release before: its binary may still serve this schema.

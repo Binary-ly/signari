@@ -126,6 +126,7 @@ wait_for "$SIGNARI_ISSUER/readyz"
 
 # The policy decision endpoint runs on the same synthetic issuer.
 bash interop/authzen-examples.sh "$work" "$org"
+bash interop/wallet-examples.sh "$work" "$org"
 
 (
   unset SIGNARI_DSN SIGNARI_ROOT_KEY CONSOLE_MAINTENANCE_URL SIGNARI_TEST_PASSWORD SIGNARI_TEST_UPSTREAM_PASSWORD

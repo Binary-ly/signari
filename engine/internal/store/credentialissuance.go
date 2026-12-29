@@ -20,13 +20,32 @@ import (
 // ErrNonceUnknown means the c_nonce was never issued, has expired, or was used.
 var ErrNonceUnknown = errors.New("this c_nonce is not valid")
 
-// CredentialConfigurations loads what an organisation issues.
-func CredentialConfigurations(ctx context.Context, db Querier, orgID string) (map[string]oid4vci.Configuration, error) {
-	rows, err := db.Query(ctx, `
-		SELECT config_id, format, vct, always_claims, selective_claims,
+const credentialConfigSelect = `SELECT config_id, format, vct, always_claims, selective_claims,
 		       COALESCE(EXTRACT(EPOCH FROM lifetime), 0)::bigint,
 		       COALESCE(display_name, ''), require_key_attestation, deferred, wallet_initiated, revocable
-		FROM core.credential_configurations
+		FROM core.credential_configurations`
+
+func scanConfiguration(row pgx.Row) (oid4vci.Configuration, error) {
+	var c oid4vci.Configuration
+	var seconds int64
+	if err := row.Scan(&c.ID, &c.Format, &c.VCT, &c.AlwaysClaims,
+		&c.SelectiveClaims, &seconds, &c.DisplayName, &c.RequireKeyAttestation, &c.Deferred,
+		&c.WalletInitiated, &c.Revocable); err != nil {
+		return c, err
+	}
+	c.Lifetime = time.Duration(seconds) * time.Second
+	return c, nil
+}
+
+// CredentialForIssuance keeps the checked terms stable until issuance commits.
+func CredentialForIssuance(ctx context.Context, tx pgx.Tx, orgID, id string) (oid4vci.Configuration, error) {
+	return scanConfiguration(tx.QueryRow(ctx, credentialConfigSelect+
+		` WHERE org_id = $1::uuid AND config_id = $2 FOR SHARE`, orgID, id))
+}
+
+// CredentialConfigurations loads what an organisation issues.
+func CredentialConfigurations(ctx context.Context, db Querier, orgID string) (map[string]oid4vci.Configuration, error) {
+	rows, err := db.Query(ctx, credentialConfigSelect+`
 		WHERE org_id = $1::uuid
 		ORDER BY config_id`, orgID)
 	if err != nil {
@@ -36,14 +55,10 @@ func CredentialConfigurations(ctx context.Context, db Querier, orgID string) (ma
 
 	out := map[string]oid4vci.Configuration{}
 	for rows.Next() {
-		var c oid4vci.Configuration
-		var seconds int64
-		if err := rows.Scan(&c.ID, &c.Format, &c.VCT, &c.AlwaysClaims,
-			&c.SelectiveClaims, &seconds, &c.DisplayName, &c.RequireKeyAttestation, &c.Deferred,
-			&c.WalletInitiated, &c.Revocable); err != nil {
+		c, err := scanConfiguration(rows)
+		if err != nil {
 			return nil, err
 		}
-		c.Lifetime = time.Duration(seconds) * time.Second
 		out[c.ID] = c
 	}
 	return out, rows.Err()
@@ -98,17 +113,23 @@ func ClaimCredentialNonce(ctx context.Context, db Execer, nonce string) error {
 // value here ends up inside a credential the holder can present anywhere, so
 // what may appear is a decision, not a projection of the schema.
 func CredentialSubject(ctx context.Context, db *pgxpool.Pool, userID string) (map[string]any, error) {
+	return credentialValues(userID, db.QueryRow(ctx, credentialValuesSQL+" WHERE id = $1::uuid", userID))
+}
+
+const credentialValuesSQL = `SELECT COALESCE(email,''), COALESCE(username, email, ''),
+		       email_verified_at IS NOT NULL FROM core.users`
+
+// CredentialHolder locks the active holder for the entire batch.
+func CredentialHolder(ctx context.Context, tx pgx.Tx, orgID, userID string) (map[string]any, error) {
+	return credentialValues(userID, tx.QueryRow(ctx, credentialValuesSQL+
+		" WHERE id=$1::uuid AND org_id=$2::uuid AND status='active' FOR SHARE", userID, orgID))
+}
+
+func credentialValues(userID string, row pgx.Row) (map[string]any, error) {
 	var email, username string
 	var emailVerified bool
-	err := db.QueryRow(ctx, `
-		SELECT COALESCE(email,''), COALESCE(username, email, ''),
-		       email_verified_at IS NOT NULL
-		FROM core.users WHERE id = $1::uuid`, userID).
-		Scan(&email, &username, &emailVerified)
+	err := row.Scan(&email, &username, &emailVerified)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("no such user")
-		}
 		return nil, err
 	}
 	out := map[string]any{"sub": userID}

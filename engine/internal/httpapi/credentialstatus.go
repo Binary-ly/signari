@@ -25,7 +25,7 @@ func (s *Server) credentialStatusURI(listID string) string {
 }
 
 // credentialStatusPlace takes a place for a credential about to be signed.
-func (s *Server) credentialStatusPlace(ctx context.Context, orgID, userID string, cfg oid4vci.Configuration,
+func (s *Server) credentialStatusPlace(ctx context.Context, tx pgx.Tx, orgID, userID string, cfg oid4vci.Configuration,
 	now time.Time) (*oid4vci.StatusPlace, error) {
 
 	var expiresAt *time.Time
@@ -33,16 +33,11 @@ func (s *Server) credentialStatusPlace(ctx context.Context, orgID, userID string
 		at := now.Add(cfg.Lifetime)
 		expiresAt = &at
 	}
-	var place *oid4vci.StatusPlace
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		listID, index, err := store.AllocateCredentialStatus(ctx, tx, orgID, userID, cfg.ID, expiresAt)
-		if err != nil {
-			return err
-		}
-		place = &oid4vci.StatusPlace{Index: index, URI: s.credentialStatusURI(listID)}
-		return nil
-	})
-	return place, err
+	listID, index, err := store.AllocateCredentialStatus(ctx, tx, orgID, userID, cfg.ID, expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	return &oid4vci.StatusPlace{Index: index, URI: s.credentialStatusURI(listID)}, nil
 }
 
 // handleCredentialStatus answers §8.1's GET with a token made from what the database says

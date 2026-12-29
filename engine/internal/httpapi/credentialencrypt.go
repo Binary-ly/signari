@@ -96,29 +96,38 @@ func sealFor(raw json.RawMessage, requestEncrypted bool) (*credentialSeal, error
 	return &credentialSeal{keys: string(set), how: tokens.Encryption{Alg: key.Algorithm, Enc: asked.Enc}}, nil
 }
 
-// write answers with payload, sealed if the wallet asked. What cannot be sealed is not
-// sent in the clear, to a wallet that said it would not take it that way.
-func (s *Server) writeCredentialAnswer(w http.ResponseWriter, r *http.Request, seal *credentialSeal, status int, payload any) {
-	if seal == nil {
-		writeJSON(w, status, payload)
-		return
-	}
-	ctx := r.Context()
+// Prepare even an encrypted answer before committing a one-use issuance.
+func (seal *credentialSeal) encode(payload any) ([]byte, error) {
 	body, err := json.Marshal(payload)
-	if err != nil {
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "unavailable")
-		return
+	if err != nil || seal == nil {
+		return body, err
 	}
 	sealed, err := tokens.EncryptTo(body, false, seal.keys, seal.how)
 	if err != nil {
-		s.log.ErrorContext(ctx, "sealing a credential response", "err", err, "correlation_id", correlationID(ctx))
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "the response could not be encrypted")
+		return nil, err
+	}
+	return []byte(sealed), nil
+}
+
+func (s *Server) writeCredentialAnswer(w http.ResponseWriter, r *http.Request, seal *credentialSeal, status int, payload any) {
+	body, err := seal.encode(payload)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "encoding a credential response", "err", err, "correlation_id", correlationID(r.Context()))
+		writeCredentialError(w, http.StatusInternalServerError, "server_error", "the response could not be encoded")
 		return
 	}
-	w.Header().Set("Content-Type", "application/jwt")
+	s.sendCredentialAnswer(w, r, seal, status, body)
+}
+
+func (s *Server) sendCredentialAnswer(w http.ResponseWriter, r *http.Request, seal *credentialSeal, status int, body []byte) {
+	media := "application/json"
+	if seal != nil {
+		media = "application/jwt"
+	}
+	w.Header().Set("Content-Type", media)
 	w.WriteHeader(status)
-	if _, err := w.Write([]byte(sealed)); err != nil {
-		s.log.InfoContext(ctx, "writing a credential response", "err", err, "correlation_id", correlationID(ctx))
+	if _, err := w.Write(body); err != nil {
+		s.log.InfoContext(r.Context(), "writing a credential response", "err", err, "correlation_id", correlationID(r.Context()))
 	}
 }
 

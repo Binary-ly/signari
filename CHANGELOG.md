@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **Wallet credentials.** Finish waiting requests before upgrading the
+  issuers together to schema 0310. Wallets must submit unfinished requests
+  again. Signari now checks the original credential settings and required
+  claims at collection. Concurrent requests leave one issuance record per
+  revocable credential. A signing or encryption failure leaves the approval
+  available for retry. See [deferred issuance](docs/oid4vci.md#a-credential-somebody-has-to-look-at-first).
+
 - **Authorization.** A service with the same ID as a person could inherit
   that person's group and session facts. Signari now keeps the two
   identities separate. Give services their own grants. [Searches](docs/authorization.md#paging-through-search-results)

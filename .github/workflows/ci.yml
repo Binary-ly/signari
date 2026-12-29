@@ -109,9 +109,11 @@ jobs:
             "INSERT INTO core.organizations (instance_id, slug, display_name) SELECT id, 'ci', 'CI' FROM core.instances LIMIT 1"
       - name: Verify directory sync against OpenLDAP
         run: |
+          set -o pipefail
           command -v slapd
           dpkg-query -W slapd
-          go test -count=1 -v -run '^TestOpenLDAPDirectorySync$' ./cmd/signari
+          go test -count=1 -v -run '^TestOpenLDAPDirectorySync$' ./cmd/signari | tee "$RUNNER_TEMP/ldap-source.log"
+          grep -q '^--- PASS: TestOpenLDAPDirectorySync ' "$RUNNER_TEMP/ldap-source.log"
       # A fresh organisation does not isolate deployment-wide state such as
       # config_version. Seed once, then give each package its own copy.
       - name: Isolate PostgreSQL fixtures by Go package

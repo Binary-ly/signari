@@ -41,12 +41,20 @@ func fixture(t *testing.T, pool *pgxpool.Pool) (orgID, sourceID string) {
 	ctx := context.Background()
 	suffix := rnd(t)
 
+	// Own the instance too. Reusing the first instance fails on an empty
+	// database and can remove an existing instance when the test ends.
 	if err := pool.QueryRow(ctx, `
+		WITH own AS (
+			INSERT INTO core.instances (issuer, display_name)
+			VALUES ('https://' || $1::text || '.test', $1)
+			RETURNING id
+		)
 		INSERT INTO core.organizations (instance_id, slug, display_name)
-		SELECT id, $1, $1 FROM core.instances ORDER BY created_at LIMIT 1
+		SELECT id, $1, $1 FROM own
 		RETURNING id::text`, "dirtest-"+suffix).Scan(&orgID); err != nil {
 		t.Fatalf("creating an organisation: %v", err)
 	}
+	storetest.Forget(t, pool, orgID)
 
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO core.directory_sources (org_id, kind, slug, display_name,
@@ -56,7 +64,6 @@ func fixture(t *testing.T, pool *pgxpool.Pool) (orgID, sourceID string) {
 		t.Fatalf("creating a source: %v", err)
 	}
 
-	storetest.Forget(t, pool, orgID)
 	return orgID, sourceID
 }
 

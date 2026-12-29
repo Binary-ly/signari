@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **Dynamic registration.** An initial access token now spends a use
+  only when Signari saves the application. Concurrent requests respect
+  the organisation's [registration limit](docs/dynamic-registration.md#the-limits).
+  Registration and updates now refuse a scope request if none of the
+  requested scopes are allowed. Reading the application also shows its
+  saved authentication, signing and sign-out settings.
+
 - **Device and backchannel sign-in.** When a poll waits for a database
   lock, Signari now checks expiry and records the poll time after the
   wait. A code that expired during the wait could previously appear

@@ -53,6 +53,12 @@ echo "::add-mask::$secret"
 cli client set-grants -client-id console -grant-types authorization_code,refresh_token
 cli client set-admin-api -client-id console
 cli client set-first-party -client-id console
+# Fixed arguments from the registration guide. Never source a Markdown block.
+cli registration enable -org "$org" -max-clients 100
+registration_token=$("$work/signari" registration token -org "$org" -name "ci pipeline" -uses 3 |
+  awk '$1 ~ /^sgnreg_/ {print $1}')
+test -n "$registration_token"
+echo "::add-mask::$registration_token"
 # The device has no client secret and cannot use the console's privileges.
 cli client create -org "$org" -client-id device-guide -public -name 'Example TV' -redirect https://localhost:8443/unused
 cli client set-grants -client-id device-guide -grant-types urn:ietf:params:oauth:grant-type:device_code
@@ -134,6 +140,7 @@ wait_for http://localhost:8000/up
 # fixture CA for this process only, with HTTPS verification enabled.
 pin=$(openssl x509 -in deploy/tls/engine.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 failed=0
+SIGNARI_TEST_REGISTRATION_TOKEN="$registration_token" \
 SIGNARI_TEST_PUSH_SECRET="$push_secret" SIGNARI_TEST_PING_SECRET="$ping_secret" \
 NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt" SIGNARI_TEST_SPKI="$pin" SIGNARI_TEST_CONSOLE=http://localhost:8000 CHROME="$(command -v google-chrome)" \
   env -u SIGNARI_ROOT_KEY -u SIGNARI_DSN -u CONSOLE_MAINTENANCE_URL -u DATABASE_URL timeout 210 node interop/passkey-e2e.mjs "$SIGNARI_ISSUER" "$person" || failed=1

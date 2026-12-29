@@ -21,6 +21,8 @@ import { join } from "node:path";
 const [BASE, EMAIL, argumentPassword] = process.argv.slice(2);
 const PASSWORD = process.env.SIGNARI_TEST_PASSWORD || argumentPassword;
 const partnerPassword = process.env.SIGNARI_TEST_UPSTREAM_PASSWORD;
+const registrationToken = process.env.SIGNARI_TEST_REGISTRATION_TOKEN;
+delete process.env.SIGNARI_TEST_REGISTRATION_TOKEN;
 // The test driver fills in the forms. Its Chrome child needs no secrets.
 const clients = { push: process.env.SIGNARI_TEST_PUSH_SECRET, ping: process.env.SIGNARI_TEST_PING_SECRET };
 delete process.env.SIGNARI_TEST_PUSH_SECRET;
@@ -216,6 +218,11 @@ async function main() {
         expected ? allowed : refused, users.path);
     };
 
+    if (CONSOLE) {
+      const { testRegistration } = await import("./registration-e2e.mjs");
+      await testRegistration({ goto, evalJS, check, email: EMAIL, password: PASSWORD, registrationToken });
+      await S("Network.clearBrowserCookies");
+    }
     // --- 1. sign in with a password so we can register a passkey -------------
     await goto(`${BASE}/login`);
     const signedIn = await evalJS(`(async () => {

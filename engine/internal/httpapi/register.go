@@ -29,6 +29,7 @@ const (
 //
 //	POST   /oauth2/register                 register
 //	GET    /oauth2/register/{client_id}     read it back
+//	PUT    /oauth2/register/{client_id}     replace it
 //	DELETE /oauth2/register/{client_id}     remove it
 //
 // Off unless an organisation turns it on. See migration 0041 for why: an open
@@ -239,7 +240,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Which organisation, and may this caller register at all?
-	orgID, tokenID, err := s.authorizeRegistration(ctx, r)
+	orgID, initialHash, err := s.authorizeRegistration(ctx, r)
 	if err != nil {
 		s.log.InfoContext(ctx, "registration refused", "err", err,
 			"correlation_id", correlationID(ctx))
@@ -299,8 +300,8 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Ceiling before validation: refusing early costs the caller nothing and
-	// stops a flood doing work.
+	// Reject a full organisation before any network lookup. The transaction
+	// that creates the client checks the ceiling again under the policy lock.
 	count, err := store.CountDynamicClients(ctx, s.db, orgID)
 	if err != nil {
 		s.log.ErrorContext(ctx, "counting dynamic clients", "err", err)
@@ -326,15 +327,6 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_redirect_uri", err.Error())
 			return
 		}
-	}
-
-	// Scopes are intersected with what the policy allows rather than refused, so
-	// a client asking for more gets what it may have and can see the difference
-	// in the response -- which RFC 7591 §3.2.1 explicitly permits and which is
-	// kinder than a rejection naming a scope catalogue the caller cannot read.
-	granted := intersectScopes(strings.Fields(req.Scope), pol.AllowedScopes)
-	if len(granted) == 0 {
-		granted = []string{"openid"}
 	}
 
 	confidential := req.TokenEndpointAuthMethod != "none"
@@ -392,17 +384,18 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		settings.Sector = &sector
 	}
 	reg, err := store.RegisterClient(ctx, s.db, store.NewClientRegistration{
-		Settings:       settings,
-		JWKS:           req.JWKS,
-		OrgID:          orgID,
-		DisplayName:    displayNameFor(req.ClientName),
-		RedirectURIs:   req.RedirectURIs,
-		Scopes:         granted,
-		Confidential:   confidential,
-		LogoutURI:      strings.TrimSpace(req.LogoutURI),
-		TokenID:        tokenID,
-		DPoPBound:      req.DPoPBoundAccessTokens,
-		LocalizedNames: names,
+		Settings:         settings,
+		JWKS:             req.JWKS,
+		OrgID:            orgID,
+		DisplayName:      displayNameFor(req.ClientName),
+		RedirectURIs:     req.RedirectURIs,
+		Scopes:           strings.Fields(req.Scope),
+		Confidential:     confidential,
+		LogoutURI:        strings.TrimSpace(req.LogoutURI),
+		InstanceID:       s.instanceID,
+		InitialTokenHash: initialHash,
+		DPoPBound:        req.DPoPBoundAccessTokens,
+		LocalizedNames:   names,
 		Logout: store.ClientLogout{
 			PostLogoutRedirectURIs:      &req.PostLogoutRedirectURIs,
 			FrontchannelURI:             &req.FrontchannelLogoutURI,
@@ -414,6 +407,14 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 			BackchannelURI: &req.LogoutURI,
 		},
 	})
+	if errors.Is(err, store.ErrRegistrationClosed) {
+		writeError(w, http.StatusUnauthorized, "invalid_token", "registration is not available with these credentials")
+		return
+	}
+	if errors.Is(err, store.ErrRegistrationFull) {
+		writeError(w, http.StatusForbidden, "invalid_client_metadata", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrInvalidLogoutRegistration) || errors.Is(err, store.ErrInvalidClientSetting) ||
 		errors.Is(err, store.ErrInvalidClientName) {
 		writeError(w, http.StatusBadRequest, "invalid_client_metadata", err.Error())
@@ -426,83 +427,86 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.log.InfoContext(ctx, "client registered dynamically", "client_id", reg.ClientID,
-		"org_id", orgID, "confidential", confidential,
+		"org_id", orgID, "confidential", reg.ClientSecret != "",
 		"correlation_id", correlationID(ctx))
 
-	body := map[string]any{
-		"client_id":                  reg.ClientID,
-		"client_id_issued_at":        time.Now().Unix(),
-		"redirect_uris":              req.RedirectURIs,
-		"client_name":                reg.DisplayName,
-		"grant_types":                []string{"authorization_code", "refresh_token"},
-		"response_types":             []string{"code"},
-		"scope":                      strings.Join(granted, " "),
-		"token_endpoint_auth_method": "none",
-		// RFC 7592: how the registrant manages this client afterwards. Shown
-		// once, like every other credential here.
-		"registration_access_token": reg.RegistrationToken,
-		"registration_client_uri":   s.cfg.Issuer + "/oauth2/register/" + reg.ClientID,
-		// RFC 7591 §3.2.1: "The authorization server MUST return all registered
-		// metadata about this client." Echoed even when false, because the whole
-		// value of the field is the client being able to confirm that the server
-		// agreed to enforce it -- a client that asked to be pinned and was
-		// silently not would believe it was constrained when it was not.
-		"dpop_bound_access_tokens": req.DPoPBoundAccessTokens,
-	}
-	withLocalizedNames(body, names)
-	if len(req.PostLogoutRedirectURIs) > 0 {
-		body["post_logout_redirect_uris"] = req.PostLogoutRedirectURIs
-	}
-	// Echoed whether or not it was asked for: the client needs to know what it
-	// will be verifying.
-	if req.SectorIdentifierURI != "" {
-		body["sector_identifier_uri"] = req.SectorIdentifierURI
-	}
-	if st, serr := store.ClientSettingsOf(ctx, s.db, reg.ClientID); serr == nil {
-		body["subject_type"] = st.SubjectType
-		body["id_token_signed_response_alg"] = st.IDTokenAlg
-		body["require_pushed_authorization_requests"] = st.RequirePAR
-		body["require_signed_request_object"] = st.RequireSignedRequest
-		for name, value := range map[string]string{
-			"authorization_signed_response_alg":    st.AuthorizationResponseAlg,
-			"userinfo_signed_response_alg":         st.UserinfoSignedAlg,
-			"id_token_encrypted_response_alg":      st.IDTokenEncryption.Alg,
-			"id_token_encrypted_response_enc":      st.IDTokenEncryption.Enc,
-			"userinfo_encrypted_response_alg":      st.UserinfoEncryption.Alg,
-			"userinfo_encrypted_response_enc":      st.UserinfoEncryption.Enc,
-			"authorization_encrypted_response_alg": st.AuthorizationEncryption.Alg,
-			"authorization_encrypted_response_enc": st.AuthorizationEncryption.Enc,
-			"introspection_signed_response_alg":    st.IntrospectionSignedAlg,
-			"introspection_encrypted_response_alg": st.IntrospectionEncryption.Alg,
-			"introspection_encrypted_response_enc": st.IntrospectionEncryption.Enc,
-		} {
-			if value != "" {
-				body[name] = value
-			}
-		}
-	}
-	if req.FrontchannelLogoutURI != "" {
-		body["frontchannel_logout_uri"] = req.FrontchannelLogoutURI
-		_, _, sid, _ := store.ClientLogoutOf(ctx, s.db, reg.ClientID)
-		body["frontchannel_logout_session_required"] = sid
-	}
-	if confidential {
-		body["client_secret"] = reg.ClientSecret
-		body["token_endpoint_auth_method"] = "client_secret_basic"
-		// No client_secret_expires_at: ours do not expire on a timer, and
-		// claiming 0 (never) is at least honest rather than aspirational.
-		body["client_secret_expires_at"] = 0
-	}
-	writeJSON(w, http.StatusCreated, body)
+	writeJSON(w, http.StatusCreated, s.registrationMetadata(reg, req.SectorIdentifierURI))
 }
 
-// handleRegisteredClient serves RFC 7592 read and delete.
+// Creation, read and replacement report the same stored settings (RFC 7591
+// §3.2.1 and RFC 7592 §3). Only creation has either plaintext credential.
+func (s *Server) registrationMetadata(c *store.RegisteredClient, sectorURI string) map[string]any {
+	st := c.Settings
+	body := map[string]any{
+		"client_id":                             c.ClientID,
+		"client_name":                           c.DisplayName,
+		"redirect_uris":                         c.RedirectURIs,
+		"scope":                                 strings.Join(c.Scopes, " "),
+		"grant_types":                           c.GrantTypes,
+		"response_types":                        c.ResponseTypes,
+		"token_endpoint_auth_method":            c.AuthMethod,
+		"registration_client_uri":               s.cfg.Issuer + "/oauth2/register/" + c.ClientID,
+		"dpop_bound_access_tokens":              c.DPoPBound,
+		"subject_type":                          st.SubjectType,
+		"id_token_signed_response_alg":          st.IDTokenAlg,
+		"require_pushed_authorization_requests": st.RequirePAR,
+		"require_signed_request_object":         st.RequireSignedRequest,
+	}
+	if c.RegisteredAt != nil {
+		body["client_id_issued_at"] = c.RegisteredAt.Unix()
+	}
+	withLocalizedNames(body, c.LocalizedNames)
+	if sectorURI != "" {
+		body["sector_identifier_uri"] = sectorURI
+	}
+	if len(c.PublicKeys) > 0 {
+		body["jwks"] = json.RawMessage(c.PublicKeys)
+	}
+	if len(c.PostLogout) > 0 {
+		body["post_logout_redirect_uris"] = c.PostLogout
+	}
+	if c.Frontchannel != "" {
+		body["frontchannel_logout_uri"] = c.Frontchannel
+		body["frontchannel_logout_session_required"] = c.FrontchannelSession
+	}
+	if c.Backchannel != "" {
+		body["backchannel_logout_uri"] = c.Backchannel
+		body["backchannel_logout_session_required"] = c.BackchannelSession
+	}
+	for name, value := range map[string]string{
+		"authorization_signed_response_alg":    st.AuthorizationResponseAlg,
+		"userinfo_signed_response_alg":         st.UserinfoSignedAlg,
+		"id_token_encrypted_response_alg":      st.IDTokenEncryption.Alg,
+		"id_token_encrypted_response_enc":      st.IDTokenEncryption.Enc,
+		"userinfo_encrypted_response_alg":      st.UserinfoEncryption.Alg,
+		"userinfo_encrypted_response_enc":      st.UserinfoEncryption.Enc,
+		"authorization_encrypted_response_alg": st.AuthorizationEncryption.Alg,
+		"authorization_encrypted_response_enc": st.AuthorizationEncryption.Enc,
+		"introspection_signed_response_alg":    st.IntrospectionSignedAlg,
+		"introspection_encrypted_response_alg": st.IntrospectionEncryption.Alg,
+		"introspection_encrypted_response_enc": st.IntrospectionEncryption.Enc,
+	} {
+		if value != "" {
+			body[name] = value
+		}
+	}
+	if c.RegistrationToken != "" {
+		body["registration_access_token"] = c.RegistrationToken
+	}
+	if c.ClientSecret != "" {
+		body["client_secret"] = c.ClientSecret
+		body["client_secret_expires_at"] = 0
+	}
+	return body
+}
+
+// handleRegisteredClient serves RFC 7592 read, replace and delete.
 func (s *Server) handleRegisteredClient(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	w.Header().Set("Cache-Control", "no-store")
 
 	clientID := r.PathValue("clientID")
-	token := bearerToken(r)
+	token := registrationBearer(r)
 	if token == "" {
 		writeError(w, http.StatusUnauthorized, "invalid_token",
 			"a registration access token is required")
@@ -510,6 +514,11 @@ func (s *Server) handleRegisteredClient(w http.ResponseWriter, r *http.Request) 
 	}
 
 	c, err := store.LoadRegisteredClient(ctx, s.db, clientID, sha256Sum(token), s.instanceID)
+	if err != nil && !errors.Is(err, store.ErrRegistrationClosed) {
+		s.log.ErrorContext(ctx, "reading a registered client", "err", err)
+		writeError(w, http.StatusInternalServerError, "server_error", "")
+		return
+	}
 	if err != nil {
 		// Wrong token, wrong client, or a client that was never dynamically
 		// registered: one answer, so this cannot be used to discover which
@@ -521,28 +530,14 @@ func (s *Server) handleRegisteredClient(w http.ResponseWriter, r *http.Request) 
 
 	switch r.Method {
 	case http.MethodGet:
-		body := map[string]any{
-			"client_id":     c.ClientID,
-			"client_name":   c.DisplayName,
-			"redirect_uris": c.RedirectURIs,
-			"scope":         strings.Join(c.Scopes, " "),
-			"grant_types":   []string{"authorization_code", "refresh_token"},
-		}
-		if st, err := store.ClientSettingsOf(ctx, s.db, c.ClientID); err == nil {
-			body["subject_type"] = st.SubjectType
-		}
-		names, err := store.ClientNames(ctx, s.db, c.ClientID)
-		if err != nil {
-			s.log.ErrorContext(ctx, "reading a registered client's names", "err", err)
-			writeError(w, http.StatusInternalServerError, "server_error", "")
-			return
-		}
-		withLocalizedNames(body, names)
-		writeJSON(w, http.StatusOK, body)
+		writeJSON(w, http.StatusOK, s.registrationMetadata(c, ""))
 	case http.MethodPut:
 		s.replaceRegisteredClient(w, r, c)
 	case http.MethodDelete:
-		if err := store.DeleteRegisteredClient(ctx, s.db, clientID); err != nil {
+		if err := store.DeleteRegisteredClient(ctx, s.db, c); errors.Is(err, store.ErrRegistrationClosed) {
+			writeError(w, http.StatusUnauthorized, "invalid_token", "that token does not manage this client")
+			return
+		} else if err != nil {
 			s.log.ErrorContext(ctx, "deleting a registered client", "err", err)
 			writeError(w, http.StatusInternalServerError, "server_error", "")
 			return
@@ -600,16 +595,6 @@ func (s *Server) replaceRegisteredClient(w http.ResponseWriter, r *http.Request,
 			return
 		}
 	}
-	pol, err := store.LoadRegistrationPolicy(ctx, s.db, c.OrgID)
-	if err != nil {
-		s.log.ErrorContext(ctx, "loading the registration policy", "err", err)
-		writeError(w, http.StatusInternalServerError, "server_error", "")
-		return
-	}
-	granted := intersectScopes(strings.Fields(req.Scope), pol.AllowedScopes)
-	if len(granted) == 0 {
-		granted = []string{"openid"}
-	}
 	// The sector held to the one the client has, in the store, since new redirect URIs
 	// are where that sector's subjects would go.
 	kind, sector, err := s.registeredSubject(ctx, req.SubjectType, req.SectorIdentifierURI, req.RedirectURIs)
@@ -618,8 +603,12 @@ func (s *Server) replaceRegisteredClient(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	name := displayNameFor(req.ClientName)
-	err = store.UpdateRegisteredClient(ctx, s.db, c.ClientID, name, names, req.RedirectURIs, granted,
+	updated, err := store.UpdateRegisteredClient(ctx, s.db, c, name, names, req.RedirectURIs, strings.Fields(req.Scope),
 		store.RegisteredSubject{Type: kind, Sector: sector})
+	if errors.Is(err, store.ErrRegistrationClosed) {
+		writeError(w, http.StatusUnauthorized, "invalid_token", "that token does not manage this client")
+		return
+	}
 	if errors.Is(err, store.ErrInvalidClientSetting) || errors.Is(err, store.ErrInvalidClientName) {
 		writeError(w, http.StatusBadRequest, "invalid_client_metadata", err.Error())
 		return
@@ -630,39 +619,35 @@ func (s *Server) replaceRegisteredClient(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	s.log.InfoContext(ctx, "registered client updated", "client_id", c.ClientID, "correlation_id", correlationID(ctx))
-	body := map[string]any{
-		"client_id":               c.ClientID,
-		"client_name":             name,
-		"redirect_uris":           req.RedirectURIs,
-		"scope":                   strings.Join(granted, " "),
-		"grant_types":             []string{"authorization_code", "refresh_token"},
-		"registration_client_uri": s.cfg.Issuer + "/oauth2/register/" + c.ClientID,
-	}
-	withLocalizedNames(body, names)
-	if req.SectorIdentifierURI != "" {
-		body["sector_identifier_uri"] = req.SectorIdentifierURI
-	}
-	if st, err := store.ClientSettingsOf(ctx, s.db, c.ClientID); err == nil {
-		body["subject_type"] = st.SubjectType
-	}
-	writeJSON(w, http.StatusOK, body)
+	writeJSON(w, http.StatusOK, s.registrationMetadata(updated, req.SectorIdentifierURI))
 }
 
-// authorizeRegistration decides whether this caller may register, and where.
-func (s *Server) authorizeRegistration(ctx context.Context, r *http.Request) (orgID, tokenID string, err error) {
-	if token := bearerToken(r); token != "" {
-		return store.RedeemRegistrationToken(ctx, s.db, sha256Sum(token), s.instanceID)
+// These are Bearer credentials on JSON requests. A malformed or ambiguous
+// Authorization header must not turn into anonymous open registration.
+func registrationBearer(r *http.Request) string {
+	if len(r.Header.Values("Authorization")) != 1 {
+		return ""
 	}
+	token, scheme := bearerTokenAndScheme(r)
+	if scheme != "Bearer" {
+		return ""
+	}
+	return token
+}
 
-	// No token. Only an organisation that has explicitly opened registration
-	// accepts this, and only when exactly one has -- "open" plus several
-	// organisations has no answer to which one a stranger meant, and guessing
-	// would put a client in the wrong tenant.
-	org, err := store.SingleOpenRegistrationOrg(ctx, s.db, s.instanceID)
-	if err != nil {
-		return "", "", err
+// Check eligibility without spending a use on a malformed request, a failed
+// external lookup or a full organisation. RegisterClient repeats the check.
+func (s *Server) authorizeRegistration(ctx context.Context, r *http.Request) (string, []byte, error) {
+	if token := registrationBearer(r); token != "" {
+		hash := sha256Sum(token)
+		org, err := store.RegistrationTokenOrg(ctx, s.db, hash, s.instanceID)
+		return org, hash, err
 	}
-	return org, "", nil
+	if len(r.Header.Values("Authorization")) != 0 {
+		return "", nil, store.ErrRegistrationClosed
+	}
+	org, err := store.SingleOpenRegistrationOrg(ctx, s.db, s.instanceID)
+	return org, nil, err
 }
 
 // validateRegisteredRedirect applies the same rules an operator-registered
@@ -716,23 +701,6 @@ func displayNameFor(name string) string {
 		return "Unnamed application"
 	}
 	return name
-}
-
-func intersectScopes(want, allowed []string) []string {
-	if len(want) == 0 {
-		return allowed
-	}
-	ok := map[string]bool{}
-	for _, a := range allowed {
-		ok[a] = true
-	}
-	var out []string
-	for _, w := range want {
-		if ok[w] {
-			out = append(out, w)
-		}
-	}
-	return out
 }
 
 func sha256Sum(v string) []byte {

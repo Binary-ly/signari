@@ -26,16 +26,21 @@ cli credential define -org "$org" -credential-configuration StaffBadge \
 
 # The two channels are simulated together for the fixture. Only the wallet
 # receives the offer and transaction code. The CLI owns approval and revocation.
-for kind in IdentityCredential StaffBadge; do
+run_wallet() {
+  local kind=$1 mode=$2
   args=(-tx-code)
   if [[ $kind == StaffBadge ]]; then args+=(-by-reference); fi
   cli credential offer -org "$org" -email "$holder" -client-id wallet \
     -credential-configuration "$kind" -credential-issuer "$SIGNARI_ISSUER" "${args[@]}" |
-    env -i PATH="$PATH" NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt" node interop/wallet-examples.mjs "$kind" |
+    env -i PATH="$PATH" NODE_EXTRA_CA_CERTS="$PWD/deploy/tls/ca.crt" node interop/wallet-examples.mjs "$kind" "$mode" |
     (
       steps=""
       while read -r phase; do
         case "$phase" in
+          rotate)
+            [[ "$mode" == encrypted && ( -z "$steps" || "$steps" == " rotate" ) ]]
+            cli credential encryption-key >/dev/null
+            ;;
           approve)
             id=$(cli credential requests -org "$org" | awk '$4=="StaffBadge" && $5=="holder@example.com"{print $1}')
             [[ "$id" =~ ^[a-f0-9-]{36}$ ]]
@@ -51,11 +56,16 @@ for kind in IdentityCredential StaffBadge; do
         esac
         steps="$steps $phase"
       done
-      if [[ $kind == StaffBadge ]]; then
-        [[ "$steps" == " approve revoke verified" ]]
-      else
-        [[ "$steps" == " verified" ]]
-      fi
+      expected=""
+      if [[ $mode == encrypted ]]; then expected=" rotate rotate"; fi
+      if [[ $kind == StaffBadge ]]; then expected+=" approve revoke"; fi
+      [[ "$steps" == "$expected verified" ]]
       echo "Wallet $kind$steps"
     )
-done
+}
+
+run_wallet IdentityCredential json
+run_wallet StaffBadge json
+cli credential encryption-key >/dev/null
+run_wallet IdentityCredential encrypted
+run_wallet StaffBadge encrypted

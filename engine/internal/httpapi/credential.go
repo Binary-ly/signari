@@ -423,14 +423,37 @@ func (s *Server) handleCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	holderKeys := make([]*jose.JSONWebKey, 0, len(proofs))
-	spent := map[string]bool{}
-	for _, p := range proofs {
-		key, attested, perr := s.validateCredentialProof(ctx, claims, p, attesters, roots, spent)
-		if errors.Is(perr, errCredentialNonce) {
-			writeCredentialError(w, http.StatusBadRequest, "invalid_nonce", perr.Error())
+	// Screen the whole batch in one read before checking signatures. A
+	// shared nonce counts once, but every proof must still bind its own key.
+	nonces := make([]string, len(proofs))
+	seen := make(map[string]bool, len(proofs))
+	var hashes [][]byte
+	for i, proof := range proofs {
+		nonce := oid4vci.NonceFromProof(proof)
+		if nonce == "" {
+			writeCredentialError(w, http.StatusBadRequest, "invalid_proof", "the key proof must carry a c_nonce")
 			return
 		}
+		nonces[i] = nonce
+		if !seen[nonce] {
+			seen[nonce] = true
+			hashes = append(hashes, store.HashToken(nonce))
+		}
+	}
+	live, err := store.CredentialNoncesLive(ctx, s.db, hashes)
+	if err != nil {
+		s.log.ErrorContext(ctx, "checking credential nonces", "err", err)
+		writeCredentialError(w, http.StatusInternalServerError, "server_error", "unavailable")
+		return
+	}
+	if !live {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_nonce", errCredentialNonce.Error())
+		return
+	}
+
+	holderKeys := make([]*jose.JSONWebKey, 0, len(proofs))
+	for i, p := range proofs {
+		key, attested, perr := s.validateCredentialProof(claims, p, nonces[i], attesters, roots)
 		if perr != nil {
 			writeCredentialError(w, http.StatusBadRequest, "invalid_proof", perr.Error())
 			return
@@ -461,11 +484,12 @@ func (s *Server) handleCredential(w http.ResponseWriter, r *http.Request) {
 		holderKeys = append(holderKeys, key)
 	}
 
+	c := credentialCollection{orgID: orgID, configuration: cfg, holderKeys: holderKeys, nonceHashes: hashes}
 	if cfg.Deferred {
-		s.deferCredential(w, r, seal, orgID, claims, cfg, holderKeys)
+		s.deferCredential(w, r, seal, claims, c)
 		return
 	}
-	s.completeCredential(w, r, seal, claims, credentialCollection{orgID: orgID, configuration: cfg, holderKeys: holderKeys})
+	s.completeCredential(w, r, seal, claims, c)
 }
 
 // deferredInterval is §8.3's wait, as a wallet is told it: long enough not to be
@@ -475,29 +499,36 @@ const deferredInterval = 30
 
 // deferCredential parks a request whose proofs have passed, keeping the keys and not the
 // proofs: a nonce is spent once, so a proof could not be checked again and need not be.
-func (s *Server) deferCredential(w http.ResponseWriter, r *http.Request, seal *credentialSeal, orgID string,
-	claims *tokens.AccessTokenClaims, cfg oid4vci.Configuration, holderKeys []*jose.JSONWebKey) {
+func (s *Server) deferCredential(w http.ResponseWriter, r *http.Request, seal *credentialSeal,
+	claims *tokens.AccessTokenClaims, c credentialCollection) {
 	ctx := r.Context()
 	var body []byte
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		keysJSON, err := json.Marshal(holderKeys)
+		if err := store.ClaimCredentialNonces(ctx, tx, c.nonceHashes); err != nil {
+			return err
+		}
+		keysJSON, err := json.Marshal(c.holderKeys)
 		if err != nil {
 			return err
 		}
-		transaction, err := store.NewCredentialRequest(ctx, tx, orgID, claims.Subject, claims.JTI, cfg, keysJSON)
+		transaction, err := store.NewCredentialRequest(ctx, tx, c.orgID, claims.Subject, claims.JTI, c.configuration, keysJSON)
 		if err != nil {
 			return err
 		}
 		body, err = seal.encode(map[string]any{"transaction_id": transaction, "interval": deferredInterval})
 		return err
 	})
+	if errors.Is(err, store.ErrNonceUnknown) {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_nonce", errCredentialNonce.Error())
+		return
+	}
 	if err != nil {
 		s.log.ErrorContext(ctx, "parking a credential request", "err", err, "correlation_id", correlationID(ctx))
 		writeCredentialError(w, http.StatusInternalServerError, "server_error", "the request could not be kept")
 		return
 	}
-	s.auditDetached(ctx, audit.Event{Type: "oid4vci.credential_deferred", OrgID: orgID, SubjectID: claims.Subject,
-		ClientID: claims.ClientID, CorrelationID: correlationID(ctx), Detail: map[string]any{"configuration": cfg.ID}})
+	s.auditDetached(ctx, audit.Event{Type: "oid4vci.credential_deferred", OrgID: c.orgID, SubjectID: claims.Subject,
+		ClientID: claims.ClientID, CorrelationID: correlationID(ctx), Detail: map[string]any{"configuration": c.configuration.ID}})
 	s.sendCredentialAnswer(w, r, seal, http.StatusAccepted, body)
 }
 
@@ -536,29 +567,10 @@ func (s *Server) handleDeferredCredential(w http.ResponseWriter, r *http.Request
 var errCredentialNonce = errors.New("the key proof does not carry a fresh c_nonce from " +
 	"this issuer's nonce endpoint")
 
-// validateCredentialProof checks one key proof and spends its nonce. attested
-// reports whether a trusted attester vouched for the key. spent holds the nonces
-// this request has spent already: a batch's proofs, each for a key of its own, carry
-// the one c_nonce a wallet fetched, and that is not a replay. Spending it per proof
-// refused every batch at its second proof (13.01, the OID4VCI plan's batch-issuance).
-func (s *Server) validateCredentialProof(ctx context.Context,
-	claims *tokens.AccessTokenClaims, proof string, attesters []*jose.JSONWebKey,
-	roots *x509.CertPool, spent map[string]bool) (_ *jose.JSONWebKey, attested bool, _ error) {
-
-	// The nonce is read from the proof before validation so the right expected
-	// value can be supplied; the proof's signature is what makes it trustworthy,
-	// and the claim is compared, not believed.
-	presented := oid4vci.NonceFromProof(proof)
-	if presented == "" {
-		return nil, false, errors.New("the key proof carries no c_nonce, and this issuer has a nonce endpoint")
-	}
-	if !spent[presented] {
-		if err := store.ClaimCredentialNonce(ctx, s.db, presented); err != nil {
-			return nil, false, errCredentialNonce
-		}
-		spent[presented] = true
-	}
-
+// validateCredentialProof checks one proof against the nonce read from it.
+// Only the issuing transaction can spend a nonce.
+func (s *Server) validateCredentialProof(claims *tokens.AccessTokenClaims, proof, presented string,
+	attesters []*jose.JSONWebKey, roots *x509.CertPool) (_ *jose.JSONWebKey, attested bool, _ error) {
 	key, err := oid4vci.ValidateJWTProof(proof, oid4vci.ProofContext{
 		CredentialIssuer: s.credentialIssuerID(),
 		ClientID:         claims.ClientID,

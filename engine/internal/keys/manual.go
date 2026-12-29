@@ -153,11 +153,20 @@ func Rotate(ctx context.Context, tx pgx.Tx, instanceID string, root *RootKey, on
 	return steps, nil
 }
 
+// Every rotation, whether requested by the CLI or the Admin API, must
+// see the preceding rotation's committed states before moving keys.
+func lockRotation(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, rotationLock); err != nil {
+		return fmt.Errorf("taking the rotation lock: %w", err)
+	}
+	return nil
+}
+
 // lockedSet takes the rotation lock, waiting for a pass holding it, and reads
 // the instance's keys.
 func lockedSet(ctx context.Context, tx pgx.Tx, instanceID string, root *RootKey) (*Set, error) {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, rotationLock); err != nil {
-		return nil, fmt.Errorf("taking the rotation lock: %w", err)
+	if err := lockRotation(ctx, tx); err != nil {
+		return nil, err
 	}
 	set, err := LoadSet(ctx, tx, instanceID, root)
 	if err != nil {

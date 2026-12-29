@@ -308,25 +308,26 @@ client"* are different states, and only the second forbids the claim.
 
 ### `c_nonce` is single use
 
-§7 requires a Nonce Endpoint when proofs must carry a nonce, and §8.2 has the
-nonce establish freshness. A nonce that can be presented twice establishes it
-once, so it is spent in the statement that reads it.
+A `c_nonce` is a fresh challenge from the issuer. The wallet includes
+it in the signed proof so the issuer can tell whether the request is new.
+Anyone can request a challenge. The access token identifies the account
+and organisation.
 
-It is spent once per request, not once per proof. A batch's proofs, each for a key
-of its own, carry the one nonce the wallet fetched, and that is no replay.
+One batch can share a challenge across proofs. Each credential still
+needs a different holder key. Signari spends the challenges together when
+it issues the batch or saves the request for approval. If signing or
+encrypting the response fails before Signari saves it, the wallet can
+retry while the proofs, challenges and access token are still valid.
 
-A nonce already spent, or never given out, is answered `invalid_nonce`. After
-that, "the wallet should retrieve a new c_nonce value" (§8.3.1.2). A proof with no
-nonce at all is `invalid_proof`. A request with no `proofs` is `invalid_proof` too,
-"if the field is missing".
+| Wallet receives | What to do |
+|---|---|
+| `invalid_nonce` | Fetch a fresh challenge and sign the proofs again. The old challenge may have expired or already been used. |
+| `invalid_proof` | Check that each proof includes the challenge, uses the correct issuer address and has a valid signature. |
+| HTTP 202 | Keep the transaction ID and wait for the stated interval before checking for approval. |
 
-The endpoint is **unauthenticated**, as §7.1 states. A wallet needs the nonce
-*before* it can build the proof that the token-bearing request depends on.
-
-The nonce is also **not organisation-scoped**. Scoping it would force an
-unauthenticated endpoint to guess an organisation. A `c_nonce` proves freshness
-and identifies nobody. Which organisation a credential is issued for comes from
-the access token's subject, at an endpoint where there is one.
+If the connection drops after sending the request, the issuer may already
+have saved it. A lost response does not undo a completed issuance. Check
+the request with the issuer before starting a new one.
 
 ### An example credential
 
@@ -582,59 +583,70 @@ notification endpoint.
 
 ## A credential only the wallet can read
 
-Transport Layer Security ([TLS](glossary.md#tls)) protects a credential only up to
-the component that terminates it. A wallet with a backend, or an issuer behind
-something that terminates TLS, can have a credential pass through a component that
-should not see it. So a wallet can ask for the
-credential sealed to a key of its own (§10). To make the issuer's key for this:
+If a proxy handles Transport Layer Security ([TLS](glossary.md#tls)), it
+can read an ordinary JSON response. A wallet can ask Signari to encrypt
+the credential directly to a wallet key. Keep using HTTPS for every step.
+
+### Publish a key for incoming requests
+
+Set `SIGNARI_ISSUER` to the issuer you want to configure. Run this command
+once to enable encryption:
 
 ```sh
 signari credential encryption-key
 ```
 
-That makes a key and publishes it, as `credential_request_encryption.jwks` in the
-issuer metadata, with `credential_response_encryption` beside it. Until there is a
-key, the metadata mentions neither, and a request with
-`Content-Type: application/jwt` is refused.
+Check `/.well-known/openid-credential-issuer`. You should see two new
+entries. Until a key exists, both are absent.
 
-The key is for this alone. It is a P-256 key used for `ECDH-ES`. It signs nothing,
-and is never in the JSON Web Key Set ([JWKS](glossary.md#jwks)). It is sealed under
-the root key like any other, so `signari keys rotate` leaves it alone and
-`signari keys rewrap-root` carries it.
+| Metadata entry | What the wallet uses it for |
+|---|---|
+| `credential_request_encryption` | Read the issuer's public key from `jwks.keys` and choose an advertised content encryption method. |
+| `credential_response_encryption` | Check which key algorithms and content encryption methods the issuer accepts for replies. |
 
-The wallet sends its request as a JSON Web Encryption (JWE) in `application/jwt`,
-with `credential_response_encryption` inside it: `{"jwk": {...}, "enc": "A256GCM"}`,
-the key carrying an `alg` of `ECDH-ES` or `RSA-OAEP-256`. The answer comes back as a
-JWE in `application/jwt`, with that key's `kid` in the header.
+The request key is separate from the signing keys in the public
+JSON Web Key Set ([JWKS](glossary.md#jwks)).
+The command `signari keys rotate` leaves it alone. The command
+`signari keys rewrap-root` protects it with the new root key.
 
-It works the same at the deferred endpoint. There, the object in each request
-decides that request's answer, whatever the first one said.
+### Send and collect an encrypted credential
 
-**A request for encryption has to arrive encrypted.** §8.2: "Credential Request
-encryption MUST be used if the credential_response_encryption parameter is
-included, to prevent it being substituted by an attacker". Whoever could read the
-credential could otherwise have swapped the key for theirs. So the request is
-refused with `invalid_encryption_parameters`. It works the other way round: a
-sealed request that does not ask gets a plain JSON answer.
+1. Generate a wallet key pair for the response. Keep the private key
+   in the wallet. Use a different key for the proof of possession.
+2. Add `credential_response_encryption` to the request. Set its `jwk`
+   to the wallet's public key with `use` set to `enc`, a key ID (`kid`)
+   and an advertised `alg`, such as `ECDH-ES` or `RSA-OAEP-256`. Set
+   `enc` to an advertised value such as `A256GCM`. Under
+   [strict FIPS mode](fips.md), choose one of the advertised CBC methods.
+3. Encrypt the whole request with the issuer's P-256 public key as a
+   compact JSON Web Encryption (JWE) message. Use the issuer key's
+   `kid` and `alg` (`ECDH-ES`). Send it with `Content-Type: application/jwt`.
+4. Expect `application/jwt` for both an immediate credential (HTTP 200)
+   and a pending transaction (HTTP 202). Check the reply key ID, decrypt
+   with the wallet's private key and verify the signature of any issued
+   credential.
+5. For a pending transaction, wait for `interval` seconds. Encrypt each
+   follow-up request with its transaction ID and the response settings
+   for that request. The wallet can use a fresh reply key each time.
 
-**What cannot be sealed is refused before anything is issued.** These all answer
-`invalid_encryption_parameters`, with no proof spent and no credential minted: a
-compressed answer, an `enc` or `alg` not on offer, a key with no `alg`, or a
-signing key. If sealing fails after that, the wallet gets a 500, and not the
-credential in the clear. Errors are `application/json` either way, as §8.3.1 has
-them.
+For a JSON reply, leave out `credential_response_encryption`. Sending
+`null` gives an error. This also applies to follow-up requests.
+Use `Content-Type: application/json` for
+unencrypted requests. A wallet can encrypt the request alone. Asking
+for an encrypted reply requires an encrypted request to protect the reply key.
 
-**Running the command again rotates.** The new key goes into the metadata. The old
-one keeps opening what a wallet sealed from a cached copy, and the one before that
-stops opening anything. So a key you believe lost takes two runs.
+### Rotate the issuer key
 
-Wallets have nothing to redo. They take the key from the metadata, and a refusal
-sends them back for it. There is no dwell as with a signing key, since nothing
-verifies against this key later. Each run is recorded as `keys.rotated`, with
-`purpose` saying which key.
+Running the command again publishes a new key. Signari can still read
+requests encrypted to the previous key. After a second rotation it stops
+accepting that older key. Each rotation records a `keys.rotated` event.
 
-Under `fips140=only`, the offered `enc` values are the CBC ones ([FIPS
-140-3](fips.md)).
+If the wallet receives `invalid_encryption_parameters`, fetch the metadata
+again. Check both key IDs and algorithms, omit compression and encrypt
+the request again with the current key. A rejected envelope leaves
+a valid challenge or pending approval available. Protocol errors come
+back as JSON. Signari never sends a credential in plain text after a
+failed attempt to encrypt it.
 
 ## Taking a credential back
 

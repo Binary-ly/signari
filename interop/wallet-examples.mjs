@@ -1,14 +1,15 @@
 // A wallet and verifier independent of the engine. Use the CLI's test offer
 // from stdin. Only fixed phase names cross back to the operator process.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { inflateSync } from "node:zlib";
-import { createLocalJWKSet, exportJWK, generateKeyPair, jwtVerify, SignJWT } from "jose";
+import { createLocalJWKSet, EncryptJWT, exportJWK, generateKeyPair, importJWK, jwtDecrypt, jwtVerify, SignJWT } from "jose";
 
 const issuer = "https://localhost:8443";
 const grant = "urn:ietf:params:oauth:grant-type:pre-authorized_code";
 const deferred = process.argv[2] === "StaffBadge";
+const encrypted = process.argv[3] === "encrypted";
 const configuration = deferred ? "StaffBadge" : "IdentityCredential";
 
 function check(condition, message) {
@@ -30,7 +31,90 @@ async function request(address, expected, options = {}) {
     check(response.headers.get("cache-control")?.includes("no-store"), "Missing no-store at " + endpoint);
   }
   if (expected === 404) return;
+  const media = response.headers.get("content-type")?.split(";")[0];
+  if (options.headers?.["Content-Type"] === "application/jwt" && response.ok) {
+    check(media === "application/jwt", "Expected an encrypted response");
+    return response.text();
+  }
+  if (options.method === "POST") check(media === "application/json", "Expected JSON at " + endpoint);
   return response.json();
+}
+
+// Read public metadata on every change. The wallet process has no database
+// access and cannot rotate keys itself.
+function issuerKey(metadata) {
+  const request = metadata.credential_request_encryption;
+  const response = metadata.credential_response_encryption;
+  const key = request?.jwks?.keys?.[0];
+  check(metadata.credential_issuer === issuer && key?.kid && !key.d && key.use === "enc" &&
+    key.alg === "ECDH-ES" && request.jwks.keys.length === 1 && request.encryption_required === false &&
+    response?.encryption_required === false && response.alg_values_supported.includes("ECDH-ES") &&
+    response.alg_values_supported.includes("RSA-OAEP-256") &&
+    [request, response].every(m => m.enc_values_supported.includes("A256GCM")), "Encryption metadata");
+  return key;
+}
+
+async function rotate(previous) {
+  console.log("rotate");
+  for (let i = 0; i < 80; i++) {
+    await sleep(250);
+    const next = issuerKey(await request(issuer + "/.well-known/openid-credential-issuer", 200));
+    if (next.kid !== previous.kid) return next;
+  }
+  throw new Error("No published key change");
+}
+
+// The proof key, issuer encryption key and each reply key are separate.
+async function encryptedExchange(endpoint, token, body, recipient, alg) {
+  const enc = "A256GCM";
+  const { privateKey, publicKey } = await generateKeyPair(alg);
+  const jwk = { ...await exportJWK(publicKey), use: "enc", alg, kid: randomUUID() };
+  const message = { ...body, credential_response_encryption: { jwk, enc } };
+  const sealed = await new EncryptJWT(message)
+    .setProtectedHeader({ alg: recipient.alg, enc, kid: recipient.kid }).encrypt(await importJWK(recipient));
+  return async expected => {
+    const reply = await request(endpoint, expected, { method: "POST", body: sealed,
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/jwt" } });
+    if (expected >= 400) return reply;
+    const { payload, protectedHeader } = await jwtDecrypt(reply, privateKey,
+      { keyManagementAlgorithms: [alg], contentEncryptionAlgorithms: [enc] });
+    check(protectedHeader.kid === jwk.kid, "Wrong wallet reply key");
+    return payload;
+  };
+}
+
+async function encryptedIssuance(metadata, token, selection) {
+  const original = issuerKey(metadata);
+  const start = recipient => encryptedExchange(metadata.credential_endpoint, token, selection, recipient, "ECDH-ES");
+  const cached = await start(original);
+  const next = await rotate(original);
+  if (!deferred) {
+    const latest = await rotate(next);
+    check((await cached(400)).error === "invalid_encryption_parameters", "Retired issuer key");
+    // Same valid proof, fresh issuer metadata and a new response key.
+    const retry = await start(latest);
+    const credentials = await retry(200);
+    check((await retry(400)).error === "invalid_nonce", "Reused encrypted proof");
+    return credentials;
+  }
+
+  const parked = await cached(202);
+  check(!parked.credentials && parked.transaction_id && parked.interval > 0 && parked.interval <= 60, "Encrypted deferral");
+  const collect = (recipient, alg) => encryptedExchange(metadata.deferred_credential_endpoint, token,
+    { transaction_id: parked.transaction_id }, recipient, alg);
+  await sleep(parked.interval * 1000);
+  const pending = await (await collect(next, "RSA-OAEP-256"))(202);
+  check(!pending.credentials && pending.transaction_id === parked.transaction_id &&
+    pending.interval > 0 && pending.interval <= 60, "Encrypted pending response");
+  const stale = await collect(original, "ECDH-ES");
+  const latest = await rotate(next);
+  console.log("approve");
+  await sleep(pending.interval * 1000);
+  check((await stale(400)).error === "invalid_encryption_parameters", "Stale collection should be refused");
+  const approved = await collect(latest, "ECDH-ES");
+  const credentials = await approved(200);
+  check((await approved(400)).error === "invalid_transaction_id", "Reused encrypted collection");
+  return credentials;
 }
 
 async function run() {
@@ -68,9 +152,15 @@ async function run() {
   const proof = await new SignJWT({ nonce }).setProtectedHeader({ typ: "openid4vci-proof+jwt", alg: "ES256", jwk })
     .setAudience(issuer).setIssuedAt().sign(privateKey);
   const selection = { credential_configuration_id: configuration, proofs: { jwt: [proof] } };
-  let result = await post(metadata.credential_endpoint, selection, deferred ? 202 : 200);
-  check((await post(metadata.credential_endpoint, selection, 400)).error === "invalid_nonce", "Reused proof");
-  if (deferred) {
+  let result;
+  if (encrypted) {
+    result = await encryptedIssuance(metadata, tokens.access_token, selection);
+  } else {
+    check(!metadata.credential_request_encryption && !metadata.credential_response_encryption, "Unexpected encryption metadata");
+    result = await post(metadata.credential_endpoint, selection, deferred ? 202 : 200);
+    check((await post(metadata.credential_endpoint, selection, 400)).error === "invalid_nonce", "Reused proof");
+  }
+  if (deferred && !encrypted) {
     check(!result.credentials && result.transaction_id && result.interval > 0 && result.interval <= 60, "Deferral response");
     const transaction = result.transaction_id;
     const collect = status => post(metadata.deferred_credential_endpoint, { transaction_id: transaction }, status);

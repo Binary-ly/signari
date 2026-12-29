@@ -24,13 +24,19 @@ import (
 // credentialRequestBody reads a Credential or Deferred Credential Request and opens it if
 // it came encrypted, §8.2's application/jwt. It answers for itself when it cannot.
 func (s *Server) credentialRequestBody(w http.ResponseWriter, r *http.Request, limit int64) (body []byte, encrypted, ok bool) {
+	// OpenID4VCI §§8.2, 9.1 and 10 specify the media type for both endpoints.
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || len(r.Header.Values("Content-Type")) != 1 || (media != "application/json" && media != "application/jwt") {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_credential_request", "use application/json or application/jwt")
+		return nil, false, false
+	}
 	ctx := r.Context()
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		writeCredentialError(w, http.StatusBadRequest, "invalid_credential_request", "the request is too large")
 		return nil, false, false
 	}
-	if media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media != "application/jwt" {
+	if media == "application/json" {
 		return raw, false, true
 	}
 	set, err := keys.LoadSetFor(ctx, s.db, s.instanceID, keys.PurposeEncryption, s.root)
@@ -59,7 +65,7 @@ type credentialSeal struct {
 // honoured before anything is issued: a credential minted and then undeliverable has
 // spent a proof and a nonce for nothing.
 func sealFor(raw json.RawMessage, requestEncrypted bool) (*credentialSeal, error) {
-	if len(raw) == 0 || string(raw) == "null" {
+	if len(raw) == 0 {
 		return nil, nil
 	}
 	if !requestEncrypted {

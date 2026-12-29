@@ -25,6 +25,7 @@ type credentialCollection struct {
 	orgID         string
 	configuration oid4vci.Configuration
 	holderKeys    []*jose.JSONWebKey
+	nonceHashes   [][]byte
 }
 
 var (
@@ -41,7 +42,11 @@ func (s *Server) completeCredential(w http.ResponseWriter, r *http.Request, seal
 	var body []byte
 	pending := false
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if c.transaction != "" {
+		if c.transaction == "" {
+			if err := store.ClaimCredentialNonces(ctx, tx, c.nonceHashes); err != nil {
+				return err
+			}
+		} else {
 			parked, err := store.LockCredentialRequest(ctx, tx, c.transaction, claims.JTI, claims.Subject)
 			if err != nil {
 				return err
@@ -80,6 +85,8 @@ func (s *Server) completeCredential(w http.ResponseWriter, r *http.Request, seal
 		return err
 	})
 	switch {
+	case errors.Is(err, store.ErrNonceUnknown):
+		writeCredentialError(w, http.StatusBadRequest, "invalid_nonce", errCredentialNonce.Error())
 	case errors.Is(err, errCollectionUnknown):
 		writeCredentialError(w, http.StatusBadRequest, "invalid_transaction_id", err.Error())
 	case errors.Is(err, errCollectionDenied):

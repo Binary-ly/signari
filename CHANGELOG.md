@@ -6,6 +6,13 @@ and its entry says how.
 
 ## Unreleased
 
+- **Wallet delivery.** A signing or encryption failure before commit
+  leaves the holder's challenge available for retry. Concurrent issuer
+  key rotations run in sequence. Wallets must send `application/json`
+  or `application/jwt` at both credential endpoints. Omit unused response
+  encryption settings instead of sending `null`. See
+  [encrypted credential delivery](docs/oid4vci.md#a-credential-only-the-wallet-can-read).
+
 - **Credential offers.** A failed token signature leaves the offer available
   for retry. Used, expired or exhausted offers stop appearing at their links.
   Before [inviting a holder to sign in](docs/oid4vci.md#invite-one-person-to-collect-a-credential),

@@ -86,22 +86,35 @@ func NewCredentialNonce(ctx context.Context, db Execer, ttl time.Duration) (stri
 	return nonce, nil
 }
 
-// ClaimCredentialNonce spends a c_nonce, atomically.
-//
-// Single use, in the statement that reads it. §8.2 has the nonce establish
-// freshness, and a nonce that can be presented twice establishes it once.
-func ClaimCredentialNonce(ctx context.Context, db Execer, nonce string) error {
-	if nonce == "" {
+// CredentialNoncesLive filters out stale requests before verifying the proofs.
+// The issuer must still claim the distinct nonces in its write transaction.
+func CredentialNoncesLive(ctx context.Context, db rowQuerier, hashes [][]byte) (bool, error) {
+	var live int
+	err := db.QueryRow(ctx, `
+		SELECT count(*) FROM core.credential_nonces
+		WHERE nonce_hash = ANY($1::bytea[]) AND used_at IS NULL AND expires_at > clock_timestamp()`, hashes).Scan(&live)
+	return live != 0 && live == len(hashes), err
+}
+
+// ClaimCredentialNonces locks overlapping batches in the same order. Check
+// the deadline after acquiring all locks. A partial match must roll back
+// along with any failed signature, response encoding or deferred request.
+func ClaimCredentialNonces(ctx context.Context, tx pgx.Tx, hashes [][]byte) error {
+	if len(hashes) == 0 {
 		return ErrNonceUnknown
 	}
-	tag, err := db.Exec(ctx, `
-		UPDATE core.credential_nonces SET used_at = now()
-		WHERE nonce_hash = $1 AND used_at IS NULL AND expires_at > now()`,
-		HashToken(nonce))
+	if _, err := tx.Exec(ctx, `
+		SELECT nonce_hash FROM core.credential_nonces
+		WHERE nonce_hash = ANY($1::bytea[]) ORDER BY nonce_hash FOR UPDATE`, hashes); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE core.credential_nonces SET used_at = clock_timestamp()
+		WHERE nonce_hash = ANY($1::bytea[]) AND used_at IS NULL AND expires_at > clock_timestamp()`, hashes)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	if tag.RowsAffected() != int64(len(hashes)) {
 		return ErrNonceUnknown
 	}
 	return nil

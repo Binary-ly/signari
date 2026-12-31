@@ -84,6 +84,14 @@ helm install signari ./deploy/helm/signari \
 
 ## Check the Secret before upgrading
 
+Check `extraEnv` in your saved values before upgrading. Helm now stops
+if those settings can give the engine a different database, root key or
+issuer from its setup Jobs. Move `SIGNARI_DSN` and `SIGNARI_ROOT_KEY` to
+the Secret and set the public address with `issuer`. For listeners the
+chart manages, use `tls.certSecretName`, `adminApi` and `metrics` for
+certificates, addresses and ports. Remove the corresponding overrides
+from `extraEnv`, including any carried over by `--reuse-values`.
+
 Earlier charts passed every key in the engine Secret to the serving pod.
 If that Secret included a migration or backup password, rotate that
 password after the old pods have stopped. Give each privileged connection
@@ -116,6 +124,11 @@ individual `cronJobs` entry for a
 scheduled command. Each listed name must start with `SIGNARI_` and exist in
 `secret.existingSecret`. Keep the values in the Secret. If a listed key is
 missing, Kubernetes cannot start that container.
+
+After changing the contents of a Secret you manage yourself, restart
+the workloads that use it. Running containers read these settings when
+they start. A Helm upgrade that leaves their pod template unchanged
+does not restart them.
 
 ## The image
 
@@ -161,6 +174,12 @@ own ClusterIP Service. It is never routed through the public ingress, because
 it is the write surface for the whole identity provider. It serves TLS from
 `tls.certSecretName`, and the chart refuses to render it without one unless
 `adminApi.insecure=true` asks for plaintext by name, as the engine does.
+
+For the [Kubernetes operator](../../../operator/README.md), use HTTPS.
+The example assumes release `signari` in namespace `idp`, with
+`adminApi.enabled=true`, a TLS Secret and the default port `8090`.
+The certificate must cover `signari-signari-admin.idp.svc`. The first
+`signari` is the release name and the second is the chart name.
 
 ## The console
 

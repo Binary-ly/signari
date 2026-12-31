@@ -6,6 +6,12 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Helm upgrades](deploy/helm/signari/README.md#check-the-secret-before-upgrading).**
+  Helm now rejects `extraEnv` overrides that conflict with the engine's
+  database, root key, issuer or chart-managed listeners. Check your saved
+  values before upgrading. The operator example uses the chart's default
+  Admin API port and Service name for release `signari`.
+
 - **[Sign-in prompts](docs/prompts.md#check-a-custom-sign-in-flow).**
   `signari doctor` warns when a custom sign-in flow has a route that can
   skip an enabled prompt. The warning leaves the flow unchanged.

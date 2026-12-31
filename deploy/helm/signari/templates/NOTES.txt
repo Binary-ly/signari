@@ -23,6 +23,10 @@ Replicas: {{ if .Values.autoscaling.enabled }}{{ .Values.autoscaling.minReplicas
 
 3. The Admin API has a separate internal Service ({{ include "signari.fullname" . }}-admin).
    Access it from inside the cluster. The public ingress does not route to it.
+{{- if and .Values.tls.certSecretName (not .Values.adminApi.insecure) }}
+   For an in-cluster operator, use this endpoint if the certificate covers the Service name.
+     https://{{ include "signari.fullname" . }}-admin.{{ .Release.Namespace }}.svc:{{ .Values.adminApi.port }}
+{{- end }}
 {{- end }}
 
 {{- if not .Values.secret.existingSecret }}

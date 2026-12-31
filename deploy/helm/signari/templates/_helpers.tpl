@@ -127,7 +127,22 @@ Fail at template time, where the operator sees it, rather than at pod crash.
 {{- fail "signari: console.enabled writes through the Admin API; enable adminApi or give console.adminUrl" -}}
 {{- end -}}
 {{- end -}}
+{{/* The engine and its setup Jobs must agree on their database, key and
+issuer. Do not allow a second value for a listener configured by the chart. */}}
+{{- $managed := list "SIGNARI_DSN" "SIGNARI_ROOT_KEY" "SIGNARI_ISSUER" -}}
+{{- if .Values.tls.certSecretName -}}
+  {{- $managed = concat $managed (list "SIGNARI_TLS_CERT" "SIGNARI_TLS_KEY") -}}
+{{- end -}}
+{{- if .Values.adminApi.enabled -}}
+  {{- $managed = concat $managed (list "SIGNARI_ADMIN_ADDR" "SIGNARI_ADMIN_INSECURE") -}}
+{{- end -}}
+{{- if .Values.metrics.enabled -}}
+  {{- $managed = append $managed "SIGNARI_METRICS_ADDR" -}}
+{{- end -}}
 {{- range $k, $v := .Values.extraEnv -}}
+{{- if has $k $managed -}}
+{{- fail (printf "signari: remove %s from extraEnv and use the chart setting for it" $k) -}}
+{{- end -}}
 {{- if has $k (list "SIGNARI_SHUTDOWN_DRAIN" "SIGNARI_SHUTDOWN_TIMEOUT") -}}
 {{- fail (printf "signari: set %s through shutdown.drainSeconds and shutdown.timeoutSeconds, not extraEnv, so the pod's grace period follows it" $k) -}}
 {{- end -}}

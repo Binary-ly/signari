@@ -292,3 +292,13 @@ func TestTheHelmChartRejectsAmbiguousSecretKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestTheHelmChartRejectsConflictingEngineSettings(t *testing.T) {
+	for _, name := range []string{"SIGNARI_ISSUER", "SIGNARI_DSN", "SIGNARI_ROOT_KEY", "SIGNARI_TLS_CERT", "SIGNARI_TLS_KEY", "SIGNARI_ADMIN_ADDR", "SIGNARI_ADMIN_INSECURE", "SIGNARI_METRICS_ADDR"} {
+		out, err := helmTemplate(t, "secret.existingSecret=settings", "tls.certSecretName=tls",
+			"adminApi.enabled=true", "metrics.enabled=true", "extraEnv."+name+"=conflict")
+		if err == nil || !strings.Contains(out, "signari: ") || !strings.Contains(out, name) || !strings.Contains(out, "extraEnv") {
+			t.Errorf("expected an explicit extraEnv conflict for %s", name)
+		}
+	}
+}

@@ -314,6 +314,17 @@ jobs:
       - name: Check reconciliation with a fake Kubernetes cluster
         working-directory: operator
         run: go test -count=1 ./...
+      - name: Check the operator and Helm guides together
+        working-directory: .
+        run: |
+          set -euo pipefail
+          helm version --short
+          go -C operator test -count=1 -v -run '^TestOperatorGuideMatchesTheHelmService$' . | tee "$RUNNER_TEMP/operator-helm.log"
+          grep -q '^--- PASS: TestOperatorGuideMatchesTheHelmService ' "$RUNNER_TEMP/operator-helm.log"
+          go -C engine test -count=1 -v -run '^TestTheHelmChart' ./internal/docsync | tee "$RUNNER_TEMP/chart.log"
+          grep -q '^--- PASS: TestTheHelmChartScopesSecretKeys ' "$RUNNER_TEMP/chart.log"
+          grep -q '^--- PASS: TestTheHelmChartRejectsConflictingEngineSettings ' "$RUNNER_TEMP/chart.log"
+          if grep -q -- '--- SKIP:' "$RUNNER_TEMP/chart.log"; then exit 1; fi
       - name: Verify the OpenTofu CLI archive
         working-directory: .
         timeout-minutes: 3

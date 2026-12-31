@@ -20,7 +20,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/apimachinery/pkg/util/yaml"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -29,7 +28,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	"signari.dev/operator/api/v1alpha1"
 	"signari.dev/operator/internal/admin"
 )
 
@@ -143,18 +141,27 @@ func TestE2EOperatorGuide(t *testing.T) {
 			t.Error("manager did not stop")
 		}
 	})
-	data, err := os.ReadFile("config/example.yaml")
-	must(err)
-	guide, err := os.ReadFile("README.md")
-	must(err)
-	if !bytes.Contains(guide, data) {
-		t.Fatal("the guide and config/example.yaml disagree")
-	}
-	var sc v1alpha1.SignariConfig
-	must(yaml.NewYAMLOrJSONDecoder(bytes.NewReader(data), 4096).Decode(&sc))
+	sc := operatorGuide(t)
 	sc.Spec.Endpoint, sc.Spec.Organization = endpoint, org
 	key := client.ObjectKeyFromObject(&sc)
 	must(objects.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: sc.Namespace}}))
+	// Validate the original YAML, including any fields a typed decoder
+	// would discard. Only the loopback resource is ever persisted.
+	validate := func(name string, input []byte) {
+		t.Helper()
+		dry := exec.CommandContext(ctx, filepath.Join(assets, "kubectl"), "--kubeconfig", kubeconfig,
+			"create", "-n", sc.Namespace, "--dry-run=server", "--validate=strict", "-f", "-")
+		dry.Env = []string{"HOME=" + t.TempDir(), "NO_PROXY=127.0.0.1,localhost"}
+		dry.Stdin = bytes.NewReader(input)
+		if err := dry.Run(); err != nil {
+			t.Fatalf("server-side validation of %s failed: %v", name, err)
+		}
+		t.Logf("%s passed server-side validation", name)
+	}
+	original, err := os.ReadFile("config/example.yaml")
+	must(err)
+	validate("unmodified operator example", original)
+	validate("rendered Helm guide", renderGuide(t, false))
 	must(objects.Create(ctx, &sc))
 	waitReady := func(status metav1.ConditionStatus, reason string) {
 		t.Helper()

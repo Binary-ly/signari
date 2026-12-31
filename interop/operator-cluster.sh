@@ -23,37 +23,39 @@ sql() {
 }
 sql postgres "CREATE DATABASE signari_operator"
 k create namespace idp
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=signari-admin.idp.svc \
-  -addext 'subjectAltName=DNS:signari-admin.idp.svc,DNS:signari.idp.svc' \
+app=signari-signari
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$app-admin.idp.svc" \
+  -addext "subjectAltName=DNS:$app-admin.idp.svc,DNS:$app.idp.svc" \
   -keyout "$work/key" -out "$work/cert" 2>/dev/null
 idp create secret tls signari-tls --cert="$work/cert" --key="$work/key"
 openssl rand -base64 32 | tr -d '\n' > "$work/root"
 db='postgres.default.svc:5432/signari_operator?sslmode=disable'
-idp create secret generic engine-settings \
+idp create secret generic signari-secrets \
   --from-literal=SIGNARI_DSN="postgres://signari_engine@$db" \
   --from-literal=BOOTSTRAP_DSN="postgres://postgres@$db" \
   --from-file=SIGNARI_ROOT_KEY="$work/root" --from-literal=SIGNARI_ROOT_KEY_REF=k8s \
   --from-literal=SIGNARI_SMTP_PASSWORD=unused
-helm --kube-context "$context" -n idp install exercise deploy/helm/signari \
-  --set fullnameOverride=signari --set issuer=https://signari.idp.svc:8080 --set replicaCount=1 \
-  --set secret.existingSecret=engine-settings --set migrations.superuserDsnSecretKey=BOOTSTRAP_DSN \
-  --set 'secret.extraKeys[0]=SIGNARI_SMTP_PASSWORD' \
-  --set tls.certSecretName=signari-tls --set adminApi.enabled=true --set adminApi.port=8081 \
+helm --kube-context "$context" -n idp install signari deploy/helm/signari \
+  -f interop/helm-guide.yaml --set issuer="https://$app.idp.svc:8080" --set replicaCount=1 \
+  --set migrations.superuserDsnSecretKey=BOOTSTRAP_DSN \
+  --set tls.certSecretName=signari-tls --set adminApi.enabled=true \
   --wait --timeout 4m >/dev/null
-idp rollout status deployment/signari --timeout=90s
+idp rollout status "deployment/$app" --timeout=90s
+port=$(idp get "service/$app-admin" -o 'jsonpath={.spec.ports[0].port}')
+grep -Fxq "  endpoint: https://$app-admin.idp.svc:$port" operator/config/example.yaml
 # Check references only. Never print the environment or Secret values.
-imports=$(idp get deployment/signari -o 'jsonpath={.spec.template.spec.containers[0].envFrom}')
+imports=$(idp get "deployment/$app" -o 'jsonpath={.spec.template.spec.containers[0].envFrom}')
 [[ -z "$imports" ]]
-keys=$(idp get deployment/signari -o 'jsonpath={.spec.template.spec.containers[0].env[*].valueFrom.secretKeyRef.key}')
+keys=$(idp get "deployment/$app" -o 'jsonpath={.spec.template.spec.containers[0].env[*].valueFrom.secretKeyRef.key}')
 [[ " $keys " == *" SIGNARI_DSN "* && " $keys " != *" BOOTSTRAP_DSN "* ]]
 [[ " $keys " == *" SIGNARI_SMTP_PASSWORD "* ]]
-helm --kube-context "$context" -n idp test exercise --timeout 90s >/dev/null
+helm --kube-context "$context" -n idp test signari --timeout 90s >/dev/null
 echo "The engine uses its own database connection and the schema check passed"
 org=$(sql signari_operator "SET ROLE signari_maintenance;
   INSERT INTO core.organizations (instance_id,slug,display_name)
   SELECT id,'operator-demo','Operator test' FROM core.instances RETURNING id")
 [[ "$org" =~ ^[0-9a-f-]{36}$ ]]
-idp exec deployment/signari -- /signari admin-token create -org "$org" -name operator-test \
+idp exec "deployment/$app" -- /signari admin-token create -org "$org" -name operator-test \
   -scopes groups:write,config:read,organizations:write -expires-in 10m |
   awk '$1 ~ /^sgnadm_/ {print $1}' > "$work/token"
 grep -Eq '^sgnadm_[a-zA-Z0-9_-]+$' "$work/token"

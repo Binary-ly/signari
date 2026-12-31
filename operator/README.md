@@ -49,9 +49,22 @@ kubectl -n idp create secret generic signari-admin-token --from-file=token="$TOK
 kubectl -n idp create secret generic signari-admin-ca --from-file=ca.crt="$CA_FILE"
 ```
 
-Edit [config/example.yaml](config/example.yaml). Set `endpoint` to the
-final HTTPS address of the **Admin API** and `organization` to the ID
-of your test organisation. The example creates an engineering group:
+Edit [config/example.yaml](config/example.yaml). Set `organization` to
+the ID of your test organisation. Set `endpoint` to the final HTTPS
+address of the **Admin API**.
+
+The example uses [Helm](../deploy/helm/signari/README.md#the-admin-api)
+release `signari` in namespace `idp` with the Admin API enabled and TLS
+configured. Helm combines the release name and chart name, so `signari`
+appears twice. Check the Service name and port in your namespace:
+
+```sh
+kubectl -n idp get services
+```
+
+Use the Service ending in `-admin`. Its default port is `8090`. Check
+that the server certificate covers the DNS name you use. To create an
+engineering group, use this resource with your organisation ID:
 
 ```yaml
 apiVersion: signari.dev/v1alpha1
@@ -60,7 +73,7 @@ metadata:
   name: acme
   namespace: idp
 spec:
-  endpoint: https://signari-admin.idp.svc:8081
+  endpoint: https://signari-signari-admin.idp.svc:8090
   organization: 0b6c6d3e-5f0e-4c39-9d7e-2f1f2f0c8a11
   tokenSecretRef: {name: signari-admin-token}
   caSecretRef: {name: signari-admin-ca}

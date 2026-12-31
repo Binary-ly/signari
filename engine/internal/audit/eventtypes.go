@@ -23,7 +23,7 @@ var EventTypes = []string{
 	"admin.client_deleted", "admin.client_metadata_rule_removed", "admin.client_metadata_rule_set",
 	"admin.client_secret_rotated", "admin.client_updated",
 	"admin.config_applied", "admin.consent_revoked", "admin.credential_defined",
-	"admin.credential_encryption_key_rotated", "admin.credential_offered",
+	"admin.credential_encryption_key_rotated", "admin.credential_encryption_policy_set", "admin.credential_offered",
 	"admin.credential_request_decided", "admin.credential_revoked", "admin.credential_root_trusted",
 	"admin.credential_root_untrusted",
 	"admin.delegated_relation_granted", "admin.delegated_relation_revoked", "admin.directory_group_mapped",
@@ -141,7 +141,7 @@ var EventTypes = []string{
 // Write's fan-out, which is per organisation, sends them to no subscription.
 // They are read from the audit trail; subscribing to one is refused rather
 // than stored to receive nothing.
-var InstanceEventTypes = []string{"keys.rotated"}
+var InstanceEventTypes = []string{"admin.credential_encryption_policy_set", "keys.rotated"}
 
 // IsEventType reports whether t is a type the engine records.
 func IsEventType(t string) bool {

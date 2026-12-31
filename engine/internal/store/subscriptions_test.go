@@ -58,9 +58,10 @@ func TestASubscriptionNamesRealEventsAndCanBeManaged(t *testing.T) {
 		t.Errorf("subscribing to an unrelated name gave %v", err)
 	}
 	// Recorded, and for the instance: no organisation's subscription receives it.
-	if _, err := CreateSubscription(ctx, tx, root, orgID, "keys", url, []string{"keys.rotated"}); !errors.Is(err, ErrUnknownEventType) ||
-		!strings.Contains(err.Error(), "audit trail") {
-		t.Errorf("subscribing to keys.rotated gave %v, want the instance-event refusal", err)
+	for _, event := range []string{"keys.rotated", "admin.credential_encryption_policy_set"} {
+		if _, err := CreateSubscription(ctx, tx, root, orgID, "instance", url, []string{event}); !errors.Is(err, ErrUnknownEventType) || !strings.Contains(err.Error(), "audit trail") {
+			t.Errorf("subscribing to %s gave %v, want the instance-event refusal", event, err)
+		}
 	}
 
 	sub, err := CreateSubscription(ctx, tx, root, orgID, "siem", url, []string{"login.failed", "impersonation.started"})

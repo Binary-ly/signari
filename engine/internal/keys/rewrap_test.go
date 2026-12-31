@@ -173,6 +173,7 @@ var columnClass = map[string]string{
 	"clients.token_endpoint_auth_method":      "public",
 	"identity_providers.token_url":            "public",
 	"identity_providers.token_auth_method":    "public",
+	"instances.credential_encryption":         "public", // Migration 0311 stores only the mode (optional, request or both).
 	"migration_sources.token_endpoint":        "public",
 	"organizations.password_only_binds":       "public",
 	"organizations.token_budget_per_minute":   "public",

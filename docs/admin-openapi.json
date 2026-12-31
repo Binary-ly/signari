@@ -1122,6 +1122,12 @@
                         "null"
                       ]
                     },
+                    "registered_initiate_login_uri": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "require_pkce": {
                       "type": "boolean"
                     },

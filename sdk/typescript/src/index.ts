@@ -2156,6 +2156,7 @@ export interface GetClientsClientIDResponse {
   refresh_reuse_grace_s?: number
   refresh_token_ttl_s?: number
   registered_at?: string | null
+  registered_initiate_login_uri?: string | null
   require_pkce?: boolean
   require_pushed_authorization?: boolean
   require_signed_request_object?: boolean

@@ -690,9 +690,12 @@ func Apply(ctx context.Context, tx pgx.Tx, orgID string, f *File, plan *Plan) er
 	// The CLI trigger (0255) advances the version on the first write.
 	// A standalone caller may have no trigger. Check the locked value so
 	// both paths advance it once, without relying on a session setting.
-	var before int64
-	if err := tx.QueryRow(ctx, `SELECT version FROM core.config_version WHERE id = true FOR UPDATE`).Scan(&before); err != nil {
-		return fmt.Errorf("locking the configuration version: %w", err)
+	if err := store.LockConfigVersion(ctx, tx); err != nil {
+		return err
+	}
+	before, err := store.CurrentConfigVersion(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("reading the locked configuration version: %w", err)
 	}
 	if err := ApplyInMutation(ctx, tx, orgID, f, plan); err != nil {
 		return err

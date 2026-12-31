@@ -687,6 +687,7 @@ type GetClientsClientIDResponse struct {
 	RefreshReuseGraceS                    int64          `json:"refresh_reuse_grace_s,omitempty"`
 	RefreshTokenTTLS                      int64          `json:"refresh_token_ttl_s,omitempty"`
 	RegisteredAt                          *string        `json:"registered_at,omitempty"`
+	RegisteredInitiateLoginURI            *string        `json:"registered_initiate_login_uri,omitempty"`
 	RequirePkce                           bool           `json:"require_pkce,omitempty"`
 	RequirePushedAuthorization            bool           `json:"require_pushed_authorization,omitempty"`
 	RequireSignedRequestObject            bool           `json:"require_signed_request_object,omitempty"`

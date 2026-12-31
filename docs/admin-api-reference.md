@@ -712,6 +712,7 @@ Answers:
 | `refresh_reuse_grace_s` | integer |  |
 | `refresh_token_ttl_s` | integer |  |
 | `registered_at` | string or null |  |
+| `registered_initiate_login_uri` | string or null |  |
 | `require_pkce` | boolean |  |
 | `require_pushed_authorization` | boolean |  |
 | `require_signed_request_object` | boolean |  |

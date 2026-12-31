@@ -115,9 +115,9 @@ application must prove it holds that same key. A new DPoP key can
 protect the next access token. A different instance of the same
 application cannot use the refresh token.
 
-After upgrading to database migration 313, users of attested applications
-need to sign in again if their refresh tokens predate the upgrade.
-Those tokens have no recorded instance key.
+After database migration 313, people using attested applications need
+to sign in again if their refresh tokens predate the upgrade. Those
+tokens have no recorded instance key.
 
 ## Testing
 

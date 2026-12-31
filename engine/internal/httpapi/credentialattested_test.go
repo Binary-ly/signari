@@ -212,10 +212,16 @@ func attestedCredentialFlow(t *testing.T, online bool) {
 	sender = newProofKey(t)
 	next := post(oidc.PathToken, refresh, 200)
 	checkScopeDetails(t, next, "OpenCredential")
-	if next["scope"] != q.Get("scope") || next["refresh_token"] == rt || next["refresh_token"] == nil {
-		t.Fatal("rotation changed permission or retained the old token")
+	if next["scope"] != q.Get("scope") || next["refresh_token"] != nil {
+		t.Fatal("session renewal changed permission or replaced the instance-bound refresh token")
 	}
-	refresh.Set("refresh_token", next["refresh_token"].(string))
+	again := post(oidc.PathToken, refresh, 200)
+	if again["refresh_token"] != nil || again["access_token"] == next["access_token"] {
+		t.Fatal("a fresh proof must renew access without rotating the refresh token")
+	}
+	c.removePermission(t)
+	denied()
+	c.restorePermission(t)
 	if _, err = f.pool.Exec(t.Context(), `UPDATE core.sessions SET revoked_at=now(), revocation_reason='logout' WHERE sid=$1`, sid); err != nil {
 		t.Fatal(err)
 	}

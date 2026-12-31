@@ -145,6 +145,9 @@ code and refresh token grants. Require [Pushed Authorization Requests (PAR)](glo
 [Demonstrating Proof of Possession (DPoP)](glossary.md#dpop).
 The wallet must prove it holds the same attested instance key when
 it refreshes. It may choose a new DPoP key for the new access token.
+Keep the original refresh token. Signari issues a new access token
+after each fresh proof and keeps the refresh token valid for its
+original lifetime while the session is active.
 Signing out or revoking the wallet's permission stops renewal. This setting grants
 no `offline_access`.
 

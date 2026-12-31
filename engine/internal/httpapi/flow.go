@@ -2405,10 +2405,23 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 	var grant *store.RefreshGrant
 	var rerr error
 	kept := c.FAPI2()
+	// Apply the same rule to a consented, session-only HAIP wallet grant.
+	// Each use requires a fresh proof by the original attested instance.
+	// Inspect the saved grant, never the scope supplied in this request.
+	if kept || (s.walletSessionRefresh && c.TokenEndpointAuthMethod == abca.MethodPoP) {
+		grant, rerr = store.ReadRefreshGrant(ctx, tx, oldHash)
+		if !kept && rerr == nil {
+			details, err := store.UnmarshalDetails(grant.Details)
+			if err != nil {
+				writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+				return
+			}
+			kept = s.walletMayRefresh(c, details, grant.Scopes) && details[0].SessionRefresh
+		}
+	}
 	if kept {
 		ctx = withRefreshKept(ctx)
-		grant, rerr = store.ReadRefreshGrant(ctx, tx, oldHash)
-	} else {
+	} else if rerr == nil {
 		grant, rerr = store.RotateRefreshToken(ctx, tx, oldHash)
 	}
 

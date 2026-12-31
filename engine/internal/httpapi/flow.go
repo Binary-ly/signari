@@ -1022,7 +1022,11 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.TokenEndpointAuthMethod == abca.MethodPoP {
-		ctx = context.WithValue(ctx, instanceResultKey{}, &verifiedInstance{})
+		instance := &verifiedInstance{}
+		if req.GrantType == "refresh_token" && req.RefreshToken != "" {
+			instance.refreshHash = store.HashToken(req.RefreshToken)
+		}
+		ctx = context.WithValue(ctx, instanceResultKey{}, instance)
 	}
 	r = r.WithContext(ctx)
 	if aerr := oauth.RequireClientAuth(c, req); aerr != nil {
@@ -1044,6 +1048,11 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			// everything into `invalid_client` would tell a correctly-configured
 			// client only that something was wrong, when the draft defines an
 			// error whose whole purpose is to say what to do next.
+			if errors.Is(err, errInstanceGrantMismatch) {
+				s.offerAttestationChallenge(w, r, c)
+				writeTokenError(w, &oauth.TokenError{Code: "invalid_grant", Description: "refresh token does not match this client instance", Status: http.StatusBadRequest})
+				return
+			}
 			if isAttestationFailure(c, err) {
 				s.writeAttestationError(w, r, c, err)
 				return

@@ -204,11 +204,21 @@ func attestedCredentialFlow(t *testing.T, online bool) {
 	denied()
 	c.restorePermission(t)
 	firstInstance := wallet.instance
+	spent := challenge
+	checkScopeDetails(t, post(oidc.PathToken, refresh, 200), "OpenCredential")
 	wallet.instance = newABCAKey(t)
 	att = wallet.attestation(t)
+	// A fresh challenge cannot fix another instance's grant. This stays
+	// invalid even when the second instance also sent a stale challenge.
+	challenge = spent
+	denied()
 	denied()
 	wallet.instance = firstInstance
 	att = wallet.attestation(t)
+	challenge = spent
+	if post(oidc.PathToken, refresh, 401)["error"] != abca.ErrUseChallenge {
+		t.Fatal("spent challenge accepted for the original instance")
+	}
 	// A pre-upgrade family cannot be claimed by presenting the first proof.
 	var binding string
 	if err := f.pool.QueryRow(t.Context(), `SELECT client_instance_jkt FROM core.refresh_token_families WHERE client_id=$1`, f.clientID).Scan(&binding); err != nil || binding == "" {

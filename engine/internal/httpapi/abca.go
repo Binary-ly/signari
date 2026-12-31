@@ -139,8 +139,11 @@ func (s *Server) authenticateWithAttestation(ctx context.Context, r *http.Reques
 		return &abca.ChallengeError{Reason: "this server offers a challenge endpoint, " +
 			"so §6.1 requires the client attestation PoP to carry a challenge"}
 	}
-	ok, err := store.ClaimAttestationChallenge(ctx, s.db, claimed.Challenge)
+	ok, err := s.claimClientChallenge(ctx, c, attestation, claimed.Challenge)
 	if err != nil {
+		if errors.Is(err, errInstanceGrantMismatch) {
+			return err
+		}
 		// Fail closed. Without the store the challenge cannot be shown to be one
 		// we issued, and accepting it would drop the protection precisely when
 		// the database is unhappy.
@@ -312,8 +315,11 @@ func (s *Server) authenticateWithCombinedDPoP(ctx context.Context, r *http.Reque
 			"so the DPoP proof used for combined attestation must carry the " +
 			"challenge in its `nonce` claim"}
 	}
-	ok, err := store.ClaimAttestationChallenge(ctx, s.db, proof.Nonce)
+	ok, err := s.claimClientChallenge(ctx, c, attestation, proof.Nonce)
 	if err != nil {
+		if errors.Is(err, errInstanceGrantMismatch) {
+			return err
+		}
 		return fmt.Errorf("attestation challenge verification is unavailable")
 	}
 	if !ok {
@@ -337,7 +343,31 @@ func (s *Server) authenticateWithCombinedDPoP(ctx context.Context, r *http.Reque
 // Only the token handler requests this result. Populate it after the
 // attestation, proof, challenge and replay checks have all succeeded.
 type instanceResultKey struct{}
-type verifiedInstance struct{ jkt string }
+type verifiedInstance struct {
+	refreshHash []byte
+	jkt         string
+}
+
+var errInstanceGrantMismatch = errors.New("refresh token does not match this client instance")
+
+func (s *Server) claimClientChallenge(ctx context.Context, c *clients.Client, a *abca.Attestation, challenge string) (bool, error) {
+	out, _ := ctx.Value(instanceResultKey{}).(*verifiedInstance)
+	if out == nil || len(out.refreshHash) == 0 {
+		return store.ClaimAttestationChallenge(ctx, s.db, challenge)
+	}
+	sum, err := a.Key.Thumbprint(crypto.SHA256)
+	if err != nil {
+		return false, err
+	}
+	fresh, bound, err := store.ClaimRefreshChallenge(ctx, s.db, challenge, out.refreshHash, c.OrgID, c.ClientID, base64.RawURLEncoding.EncodeToString(sum))
+	if err != nil {
+		return false, err
+	}
+	if !bound {
+		return false, errInstanceGrantMismatch
+	}
+	return fresh, nil
+}
 
 func recordVerifiedInstance(ctx context.Context, a *abca.Attestation) error {
 	out, _ := ctx.Value(instanceResultKey{}).(*verifiedInstance)

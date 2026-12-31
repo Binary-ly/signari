@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- **Secret files.** The command line now requires a regular file for
+  configuration secrets and remote access credentials. It checks the open
+  file before reading it. If you use a pipe or device, switch to a private
+  file before upgrading.
+
 - **[Refresh tokens for attested applications](docs/attestation-based-client-auth.md#renewing-a-token).**
   Signari checks the original instance key on renewal. Apply migration 313
   and upgrade all issuers together. Older refresh tokens for attested

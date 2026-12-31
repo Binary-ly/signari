@@ -48,6 +48,31 @@ func TestALocalSecretIsReadButNeverFromTheEnginesOwnFiles(t *testing.T) {
 	}
 }
 
+func TestLocalSecretRequiresARegularFile(t *testing.T) {
+	dir := t.TempDir()
+	read := localSecret(filepath.Join(dir, "signari.yaml"))
+	for _, path := range []string{dir, os.DevNull} {
+		if value, err := read(config.SecretRef{File: path}); err == nil || value != "" || !strings.Contains(err.Error(), "regular file") {
+			t.Errorf("expected a non-regular file refusal for %s", path)
+		}
+	}
+	// Configuration files can name multi-line keys, unlike password flags.
+	key := filepath.Join(dir, "key")
+	if err := os.WriteFile(key, []byte("first\nsecond\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(key, filepath.Join(dir, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if value, err := read(config.SecretRef{File: "alias"}); err != nil || value != "first\nsecond" {
+		t.Fatal("expected a multi-line key without its final line ending")
+	}
+	t.Setenv("SIGNARI_ROOT_KEY_FILE", key)
+	if value, err := read(config.SecretRef{File: "alias"}); err == nil || value != "" || !strings.Contains(err.Error(), "SIGNARI_ROOT_KEY_FILE") {
+		t.Fatal("expected a hard link to an engine setting to be refused")
+	}
+}
+
 func TestLDAPPasswordFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bind")

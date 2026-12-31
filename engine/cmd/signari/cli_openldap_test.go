@@ -48,12 +48,27 @@ func openLDAPFixture(t *testing.T) (*ldap.Conn, string, string, string) {
 	if schema == "" {
 		t.Fatal("OpenLDAP schema files missing")
 	}
-	work := t.TempDir()
-	certs, err := filepath.Abs("../../../deploy/tls")
+	// Ubuntu's slapd profile requires both the database and the files slapd
+	// reads to be under allowed paths. Keep the whole fixture together.
+	work, err := os.MkdirTemp(os.Getenv("SIGNARI_TEST_SLAPD_DIR"), "signari-ldap-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ca := filepath.Join(certs, "ca.crt")
+	t.Cleanup(func() {
+		if err := os.RemoveAll(work); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, name := range []string{"ca.crt", "engine.crt", "engine.key"} {
+		data, err := os.ReadFile(filepath.Join("../../../deploy/tls", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(work, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ca := filepath.Join(work, "ca.crt")
 	pem, err := os.ReadFile(ca)
 	if err != nil {
 		t.Fatal(err)
@@ -71,21 +86,21 @@ include "%[1]s/cosine.schema"
 include "%[1]s/inetorgperson.schema"
 pidfile "%[2]s/pid"
 argsfile "%[2]s/args"
-TLSCACertificateFile "%[3]s/ca.crt"
-TLSCertificateFile "%[3]s/engine.crt"
-TLSCertificateKeyFile "%[3]s/engine.key"
-%[4]s
+TLSCACertificateFile "%[2]s/ca.crt"
+TLSCertificateFile "%[2]s/engine.crt"
+TLSCertificateKeyFile "%[2]s/engine.key"
+%[3]s
 database mdb
 maxsize 16777216
 directory "%[2]s"
-suffix "%[5]s"
-rootdn "cn=writer,%[5]s"
+suffix "%[4]s"
+rootdn "cn=writer,%[4]s"
 rootpw fixture-writer
-limits dn.exact="cn=limited,%[5]s" size.soft=2 size.hard=2 size.prtotal=2
-limits dn.exact="cn=reader,%[5]s" size.soft=500 size.hard=1000 size.prtotal=1000
+limits dn.exact="cn=limited,%[4]s" size.soft=2 size.hard=2 size.prtotal=2
+limits dn.exact="cn=reader,%[4]s" size.soft=500 size.hard=1000 size.prtotal=1000
 access to attrs=userPassword by anonymous auth by * none
-access to * by dn.exact="cn=reader,%[5]s" read by dn.exact="cn=limited,%[5]s" read by * none
-`, schema, work, certs, module, syncSuffix)
+access to * by dn.exact="cn=reader,%[4]s" read by dn.exact="cn=limited,%[4]s" read by * none
+`, schema, work, module, syncSuffix)
 	path := filepath.Join(work, "slapd.conf")
 	if err := os.WriteFile(path, []byte(cfg), 0600); err != nil {
 		t.Fatal(err)

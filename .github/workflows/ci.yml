@@ -63,9 +63,16 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update -q
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod +x /usr/sbin/policy-rc.d
+          # Ubuntu confines slapd to its database directory for MDB locks.
+          # Create only a new empty parent, never change an existing installation.
+          if [ ! -d /var/lib/ldap ]; then sudo mkdir -m 0711 /var/lib/ldap; fi
           echo 'slapd slapd/no_configuration boolean true' | sudo debconf-set-selections
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils slapd freeradius-utils eapoltest krb5-kdc krb5-admin-server krb5-user nginx
           sudo rm /usr/sbin/policy-rc.d
+          ldap_dir=$(sudo mktemp -d /var/lib/ldap/signari.XXXXXXXX)
+          sudo chown "$(id -u):$(id -g)" "$ldap_dir"
+          test -w "$ldap_dir"
+          echo "SIGNARI_TEST_SLAPD_DIR=$ldap_dir" >> "$GITHUB_ENV"
       - name: Record external LDAP and RADIUS clients against the protocol listeners
         env:
           REQUIRE_RADCLIENT: "1"
@@ -229,6 +236,12 @@ jobs:
       # own fixtures.
       - name: Test (race detector)
         run: go test -exec "$GITHUB_WORKSPACE/scripts/ci-package-db.sh" -race -timeout 30m -count=1 ./internal/store/... ./internal/safedial/ ./internal/federation/ ./internal/rac/ ./internal/ratelimit/ ./internal/directory/
+      - name: Remove the empty OpenLDAP fixture directory
+        if: always()
+        run: |
+          if [[ "${SIGNARI_TEST_SLAPD_DIR:-}" =~ ^/var/lib/ldap/signari\.[[:alnum:]]{8}$ ]]; then
+            sudo rmdir -- "$SIGNARI_TEST_SLAPD_DIR"
+          fi
 
   coverage:
     needs: [engine, console]

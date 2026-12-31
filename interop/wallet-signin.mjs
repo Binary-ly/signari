@@ -135,7 +135,9 @@ async function present(params, badge, revoked) {
     ask.response_type === "vp_token" && ask.response_mode === "direct_post.jwt", "Verifier identity or request mismatch");
   const queries = ask.dcql_query.credentials;
   const query = queries[0];
-  requireTest(queries.length === 1 && query.format === "dc+sd-jwt" && query.meta.vct_values.includes(type) &&
+  const types = query?.meta?.vct_values;
+  requireTest(Array.isArray(queries) && queries.length === 1 && query?.format === "dc+sd-jwt" &&
+    Array.isArray(types) && types.length === 1 && types[0] === type &&
     query.claims.length === 1 && quote(query.claims[0].path) === '["sub"]', "Unexpected disclosure request");
   // RFC 9901 section 4.3.1. The selected SD-JWT includes the trailing
   // separator but no email. The verifier asked only for the signed subject.

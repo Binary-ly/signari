@@ -31,20 +31,46 @@ func localSecret(configPath string) func(config.SecretRef) (string, error) {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(dir, path)
 		}
-		info, err := os.Stat(path)
+		f, _, err := openSecretFile(path)
 		if err != nil {
 			return "", err
 		}
-		if err := checkSecretFile(info, ref.File); err != nil {
-			return "", err
-		}
-		raw, err := os.ReadFile(path) // #nosec G304 -- the operator names the file
+		defer f.Close()
+		raw, err := io.ReadAll(f)
 		if err != nil {
 			return "", err
 		}
 		// One trailing newline is how a file of one line ends, not part of it.
 		return strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r"), nil
 	}
+}
+
+// Check the file type before opening a possible pipe, then check the identity
+// and engine settings on the descriptor that the caller will actually read.
+func openSecretFile(path string) (*os.File, os.FileInfo, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf("%s must name a regular file", path)
+	}
+	f, err := os.Open(path) // #nosec G304 -- local CLI input, never an API path
+	if err != nil {
+		return nil, nil, err
+	}
+	opened, err := f.Stat()
+	if err == nil && (!opened.Mode().IsRegular() || !os.SameFile(info, opened)) {
+		err = fmt.Errorf("%s changed while opening the secret file", path)
+	}
+	if err == nil {
+		err = checkSecretFile(opened, path)
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, opened, nil
 }
 
 func checkSecretFile(info os.FileInfo, path string) error {
@@ -68,28 +94,14 @@ func checkSecretFile(info os.FileInfo, path string) error {
 // Check the opened file before reading it. An empty value must never
 // become an anonymous bind or a generated replacement secret.
 func readPrivateLine(path, flagName string) (string, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", flagName, err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s must name a regular file", flagName)
-	}
-	f, err := os.Open(path) // #nosec G304 -- local CLI input, never an API path
+	f, opened, err := openSecretFile(path)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", flagName, err)
 	}
 	defer f.Close()
-	opened, err := f.Stat()
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", flagName, err)
-	}
 	perm := opened.Mode().Perm()
-	if !os.SameFile(info, opened) || !opened.Mode().IsRegular() || (perm != 0o400 && perm != 0o600) {
+	if perm != 0o400 && perm != 0o600 {
 		return "", fmt.Errorf("%s must be a private file with mode 0400 or 0600", flagName)
-	}
-	if err := checkSecretFile(opened, path); err != nil {
-		return "", err
 	}
 	const limit = 64 << 10
 	raw, err := io.ReadAll(io.LimitReader(f, limit+1))

@@ -3035,6 +3035,10 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 		return err
 	}
 	served := append([]servedInstance{{id: instanceID, issuer: issuer}}, extra...)
+	credentialChains, err := credentialSigningChains(os.Getenv("SIGNARI_CREDENTIAL_SIGNING_CHAINS"), served)
+	if err != nil {
+		return fmt.Errorf("SIGNARI_CREDENTIAL_SIGNING_CHAINS: %w", err)
+	}
 	for i := range served {
 		if served[i].keys, err = keys.LoadSet(ctx, conn, served[i].id, root); err != nil {
 			return fmt.Errorf("loading signing keys for %s: %w", served[i].issuer, err)
@@ -3196,6 +3200,11 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 		// Which instance's clients, sessions and accounts it serves: every
 		// lookup without a token asks.
 		srv.SetInstance(inst.id)
+		if chains := credentialChains[inst.issuer]; chains != nil {
+			if err := srv.SetCredentialSigningChains(chains); err != nil {
+				return fmt.Errorf("credential signing for %s: %w", inst.issuer, err)
+			}
+		}
 		// Needed to unseal personal user attributes for operator-defined claims.
 		srv.SetRootKey(root)
 		srv.SetDPoPNonces(os.Getenv("SIGNARI_DPOP_NONCE") == "1")

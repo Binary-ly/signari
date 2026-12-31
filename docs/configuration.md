@@ -117,6 +117,7 @@ rotation knows that context, so a new sealed value cannot be left out.
 
 | | |
 |---|---|
+| `SIGNARI_CREDENTIAL_SIGNING_CHAINS` | Optional JSON array of issuer addresses and paths to [public certificate chains](oid4vci.md#send-a-signing-certificate-to-wallets). Read at startup. Load a certificate for the next ES256 key before promoting it. |
 | `SIGNARI_KEY_ROTATION_PERIOD` | The age at which an active signing key is replaced, unattended, as a Go duration: `2160h` for ninety days. Unset, nothing rotates on its own and `signari keys rotate` and `keys retire` are the only way. At least 48h, twice the day a new key is published before it signs |
 
 With a period set, at startup and then once an hour, one node, whichever holds

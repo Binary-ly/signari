@@ -572,6 +572,7 @@ func TestAPairwiseClientIsGivenNoTxnTokenNamingAPerson(t *testing.T) {
 // it was issued through says.
 func TestACredentialNamesThePersonAsItsClientDoes(t *testing.T) {
 	f := newTokenFixture(t)
+	bindWalletIssuer(t, f.srv, f.orgID)
 	f.forgetPairwise(t)
 	f.allowPreAuthGrant(t)
 	if _, err := f.pool.Exec(context.Background(), `

@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"signari.dev/engine/internal/audit"
-	"signari.dev/engine/internal/keys"
 	"signari.dev/engine/internal/oid4vci"
 	"signari.dev/engine/internal/store"
 	"signari.dev/engine/internal/tokens"
@@ -160,12 +159,12 @@ func (s *Server) prepareCredential(ctx context.Context, tx pgx.Tx, seal *credent
 	}
 
 	// One holder read, signing key and issuance instant for the entire batch.
-	key, err := s.cfg.Keys.Active(keys.ES256)
+	at := time.Now()
+	sign, err := s.credentialSigner(cfg.Format == oid4vci.FormatSDJWTVC, at)
 	if err != nil {
 		return nil, err
 	}
-	issuer := oid4vci.Issuer{CredentialIssuer: s.credentialIssuerID(), Sign: tokens.NewSigner(key).SignRaw}
-	at := time.Now()
+	issuer := oid4vci.Issuer{CredentialIssuer: s.credentialIssuerID(), Sign: sign}
 	issued := make([]oid4vci.IssuedCredential, 0, len(c.holderKeys))
 	for _, holderKey := range c.holderKeys {
 		if cfg.Revocable {

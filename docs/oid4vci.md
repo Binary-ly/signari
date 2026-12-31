@@ -85,6 +85,40 @@ that, up to one hour. A front desk can use
 [`POST /admin/users/{userID}/credential-offers`](admin-api.md#people)
 instead. Send the code separately when using the API too.
 
+## Send a signing certificate to wallets
+
+Some wallets check who signed a credential using a certificate authority
+(CA) they already trust. If your wallets use this method, ask that CA for
+a certificate for your issuer's active ES256 signing key. Keep your
+private key in Signari or its hardware module.
+
+1. Give the CA the public key from your issuer's `/oauth2/jwks`. Check
+   the key ID against the active signing key. Ask for a P-256 signing
+   certificate with the exact HTTPS issuer address as a URI in the
+   subject alternative names. It needs the `digitalSignature` usage
+   and no restricted extended key usage.
+2. Put the certificate first in a PEM file, followed by any intermediate
+   certificates in order and the self-signed root last. Use only public
+   certificates. Check the root with the CA and protect the file from
+   changes. Signari trusts that root for this chain.
+3. Set `SIGNARI_CREDENTIAL_SIGNING_CHAINS` on each issuer server to
+   `[{"issuer":"https://id.example.com","file":"/etc/signari/issuer.pem"}]`.
+   Replace the example address and file path with your own. Restart Signari.
+
+Signari includes the signing certificate and any intermediates in the
+protected `x5c` header of SD-JWT credentials and status list tokens.
+Wallets need their own trusted copy of the root. Signari leaves it out
+of the header. Other issuers keep their settings. Ordinary sign-in tokens
+and W3C JWT credentials keep their existing headers.
+
+Before rotating keys, add a second entry with the same issuer and the
+next key's certificate file. Restart every server before promoting
+the key. With automatic rotation, do this during the publication
+period described in [Rotating the signing keys](configuration.md#rotating-the-signing-keys).
+If a certificate expires or a new key has no matching certificate,
+the issuer fails its readiness check and stops signing these credentials
+and lists. Install a valid chain and restart Signari.
+
 ## The two roles, and which Signari plays
 
 Signari can play both roles in [OpenID for Verifiable Credential Issuance 1.0](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html).

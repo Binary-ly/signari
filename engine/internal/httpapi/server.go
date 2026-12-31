@@ -37,6 +37,7 @@ import (
 	"signari.dev/engine/internal/mail"
 	"signari.dev/engine/internal/metrics"
 	"signari.dev/engine/internal/oauth"
+	"signari.dev/engine/internal/oid4vci"
 	"signari.dev/engine/internal/oidc"
 	"signari.dev/engine/internal/oidfed"
 	"signari.dev/engine/internal/pages"
@@ -56,9 +57,10 @@ type Server struct {
 	// fetchFederation stands in for how a Trust Chain is fetched, in a test.
 	fetchFederation func() *oidfed.Fetcher
 
-	cfg  oidc.Config
-	log  *slog.Logger
-	jwks *ratelimit.Bucket
+	cfg              oidc.Config
+	credentialChains *oid4vci.SigningChains
+	log              *slog.Logger
+	jwks             *ratelimit.Bucket
 	// ssfKeys caches transmitters' signing keys.
 	ssfKeys *ssf.KeyFetcher
 	// assertionKeys caches trusted issuers' signing keys for the RFC 7523

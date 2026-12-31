@@ -73,6 +73,11 @@ func (p *proofKey) proof(t *testing.T, jti string) string {
 // proofBy is proof by an algorithm the key's curve has.
 func (p *proofKey) proofBy(t *testing.T, alg jose.SignatureAlgorithm, jti string) string {
 	t.Helper()
+	return p.postProofFor(t, alg, jti, tokenTestIssuer+oidc.PathToken)
+}
+
+func (p *proofKey) postProofFor(t *testing.T, alg jose.SignatureAlgorithm, jti, uri string) string {
+	t.Helper()
 	opts := (&jose.SignerOptions{}).
 		WithHeader(jose.HeaderType, "dpop+jwt").
 		WithHeader("jwk", p.jwk)
@@ -83,7 +88,7 @@ func (p *proofKey) proofBy(t *testing.T, alg jose.SignatureAlgorithm, jti string
 	payload, _ := json.Marshal(map[string]any{
 		"jti": jti,
 		"htm": http.MethodPost,
-		"htu": tokenTestIssuer + oidc.PathToken,
+		"htu": uri,
 		"iat": time.Now().Unix(),
 	})
 	obj, err := signer.Sign(payload)

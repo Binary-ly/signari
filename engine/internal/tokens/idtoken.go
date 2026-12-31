@@ -381,6 +381,19 @@ func (s *Signer) SignJSON(payload any, typ string) (string, error) {
 }
 
 func (s *Signer) sign(payload []byte, typ string) (string, error) {
+	return s.signWithChain(payload, typ, nil)
+}
+
+// SignCredential signs an issuer payload with its verified public chain.
+// No other call to this signer inherits the credential's headers.
+func (s *Signer) SignCredential(payload []byte, typ string, chain []string) (string, error) {
+	if len(chain) == 0 {
+		return "", fmt.Errorf("a credential signing chain is required")
+	}
+	return s.signWithChain(payload, typ, chain)
+}
+
+func (s *Signer) signWithChain(payload []byte, typ string, chain []string) (string, error) {
 	alg, err := s.joseAlg()
 	if err != nil {
 		return "", err
@@ -388,6 +401,9 @@ func (s *Signer) sign(payload []byte, typ string) (string, error) {
 	opts := (&jose.SignerOptions{}).
 		WithType(jose.ContentType(typ)).
 		WithHeader(jose.HeaderKey("kid"), s.key.KID())
+	if len(chain) != 0 {
+		opts.WithHeader(jose.HeaderKey("x5c"), chain)
+	}
 
 	sig, err := jose.NewSigner(jose.SigningKey{Algorithm: alg, Key: joseKey(s.key.Signer())}, opts)
 	if err != nil {

@@ -6,6 +6,10 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Wallet credential signing](docs/oid4vci.md#send-a-signing-certificate-to-wallets).**
+  Issuers can include their certificate chain in SD-JWT credentials and
+  status lists. Configure the active and next signing keys before rotation.
+
 - **[Third Party-Initiated Login](docs/dynamic-registration.md#let-someone-start-sign-in-from-another-site).**
   Signari now saves and returns an application's HTTPS `initiate_login_uri`
   and rejects HTTP addresses. The portal sends the issuer only when an

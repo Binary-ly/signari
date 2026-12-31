@@ -8,10 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"signari.dev/engine/internal/keys"
 	"signari.dev/engine/internal/oid4vci"
 	"signari.dev/engine/internal/store"
-	"signari.dev/engine/internal/tokens"
 )
 
 // Token Status List's Status Provider (specs/token-status-list.txt §8). A verifier asks
@@ -61,14 +59,12 @@ func (s *Server) handleCredentialStatus(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, "not_found", "no such status list")
 		return
 	}
-	token, err := oid4vci.StatusListToken(s.credentialStatusURI(listID), s.credentialIssuerID(), invalid, time.Now(),
-		func(payload []byte, typ string) (string, error) {
-			key, kerr := s.cfg.Keys.Active(keys.ES256)
-			if kerr != nil {
-				return "", kerr
-			}
-			return tokens.NewSigner(key).SignRaw(payload, typ)
-		})
+	now := time.Now()
+	sign, err := s.credentialSigner(true, now)
+	var token string
+	if err == nil {
+		token, err = oid4vci.StatusListToken(s.credentialStatusURI(listID), s.credentialIssuerID(), invalid, now, sign)
+	}
 	if err != nil {
 		s.log.ErrorContext(ctx, "signing a status list", "err", err, "correlation_id", correlationID(ctx))
 		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")

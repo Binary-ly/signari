@@ -70,7 +70,11 @@ type abcaFixture struct {
 
 func newABCAFixture(t *testing.T) *abcaFixture {
 	t.Helper()
-	f := newTokenFixture(t)
+	return useAttestedClient(t, newTokenFixture(t))
+}
+
+func useAttestedClient(t *testing.T, f *tokenFixture) *abcaFixture {
+	t.Helper()
 	attester, instance := newABCAKey(t), newABCAKey(t)
 
 	set := jose.JSONWebKeySet{Keys: []jose.JSONWebKey{attester.jwk}}
@@ -110,7 +114,7 @@ func (f *abcaFixture) attestation(t *testing.T) string {
 func (f *abcaFixture) pop(t *testing.T, challenge, jti string) string {
 	t.Helper()
 	claims := map[string]any{
-		"aud": tokenTestIssuer,
+		"aud": f.srv.cfg.Issuer,
 		"jti": jti,
 		"iat": time.Now().Unix(),
 	}

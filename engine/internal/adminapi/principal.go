@@ -53,15 +53,9 @@ const (
 	// account -- and is its own scope for the reason audit:read is: a token
 	// that may look a person up should not thereby be able to take all of them.
 	ScopeSubjectsExport = "subjects:export"
-	// ScopeOrganizationsWrite provisions tenants, and is separate for the same
-	// reason as subjects:erase: the blast radius differs in kind.
-	//
-	// A provisioning system that creates tenants has no business editing the
-	// people inside them, and a support desk token that edits people has no
-	// business creating tenants. It is additionally useless to an
-	// organisation-scoped token -- creating an organisation requires an unscoped
-	// one, because a tenant that can provision tenants has escaped the isolation
-	// boundary the product is built on.
+	// ScopeOrganizationsWrite lets a tenant change its own settings,
+	// brand and messages. Creating another tenant also requires a token
+	// with no organisation restriction.
 	ScopeOrganizationsWrite = "organizations:write"
 	// ScopeAuditRead reads the audit trail.
 	//

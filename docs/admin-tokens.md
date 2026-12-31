@@ -19,6 +19,9 @@ that each acts with a role of their own instead of a shared token.
 
 ## Making a token
 
+Replace `<org-uuid>` with your organisation's ID. For a script, choose only
+the [scopes](#scopes) it needs.
+
 This creates a token for the console, with the scopes each of its actions needs
 (see [the break-glass account](#signing-in-to-the-console-through-signari)), for
 90 days:
@@ -28,10 +31,12 @@ signari admin-token create \
   -name "laravel console (prod)" \
   -org  '<org-uuid>' \
   -scopes users:write,clients:write,groups:write,organizations:write,subjects:erase,subjects:export,config:read \
-  -expires-in 2160h            # 90 days
+  -expires-in 2160h
 ```
 
-Keep the new token private. To find a token by name and check its ID, run:
+Signari shows the token only once. Save it somewhere private.
+The list shows the ID and expiry date and keeps the token itself hidden.
+To find a token by name and check its ID, run:
 
 ```sh
 signari admin-token list
@@ -42,6 +47,8 @@ To stop a program using its old token, replace `<uuid>` with that token's ID:
 ```sh
 signari admin-token revoke -token-id '<uuid>'
 ```
+
+The next request with the revoked token will fail with HTTP 401.
 
 ## Why each program has its own token
 
@@ -59,7 +66,7 @@ organisation, with no expiry, has three problems:
 A scope names a set of endpoints a token may call. There are deliberately few, so
 that each can be understood and granted on its own.
 
-Each scope opens these endpoints:
+Here are common uses for each scope.
 
 | scope | endpoints |
 | --- | --- |
@@ -72,7 +79,7 @@ Each scope opens these endpoints:
 | `config:read` | `GET /admin/config-version` |
 | `subjects:erase` | `POST /admin/subjects/{id}/erase` |
 | `subjects:export` | `GET /admin/subjects/{id}/export`: everything kept about one person. **Not implied by any other scope** (see below) |
-| `organizations:write` | `POST /admin/organizations`. Grants nothing to an organisation-scoped token (see below) |
+| `organizations:write` | Change an organisation's settings, brand and messages. Creating an organisation also requires a token issued without `-org` |
 | `audit:read` | `GET /admin/audit-events`. **Not implied by any write scope** (see below) |
 | `privileged-users:write` | Needed as well as the route's own scope to make changes to a person who may impersonate others, or on a group that confers it (including its membership). See [groups in the Admin API](admin-api.md#groups) |
 | `relations:read` | `GET /admin/organizations/{orgID}/relations` |
@@ -191,13 +198,13 @@ event when the event's client, or the group in its detail, is one the token may
 act on. An event about neither, such as a person's sign-in, is not shown to it.
 Unrestricted tokens see the whole organisation.
 
-**`organizations:write` needs an unscoped token as well as the scope.** Holding it
-on a token scoped to one organisation grants nothing. Creating an organisation is
-the one write with no organisation to be scoped to. An organisation's token that
-could create organisations would be outside the isolation everything else
-enforces. It could create a sibling, and then act on it with a token for the new organisation.
-Issue the scope only to a provisioning system, and separately from the scopes that
-administer the people inside an organisation.
+**The organisation matters.** With `organizations:write`, the console token
+above can change its own organisation's sign-in page. It cannot change another
+organisation's page or create a new organisation. Both requests return HTTP 403.
+
+If a provisioning service needs to create organisations, give it a separate
+token with `organizations:write` and omit `-org`. That token can also change
+settings across organisations. Keep it separate from the console.
 
 A missing scope is **403 with the scope named**, not a bare "forbidden". This is
 an administrator-facing API, and the name tells the administrator what to fix.
@@ -308,18 +315,10 @@ same as a real attack.
 
 ## Moving the Laravel console onto a scoped token
 
-No code change is needed. The console sends whatever is in its own
-`SIGNARI_ADMIN_TOKEN`. The engine resolves an `sgnadm_` value from the database,
-rather than matching its own environment variable. Create a token, and
-put its value in the console's setting:
-
-```sh
-signari admin-token create -name "laravel console (prod)" -org '<org-uuid>' \
-  -scopes users:write,clients:write,groups:write,organizations:write,subjects:erase,subjects:export,config:read \
-  -expires-in 2160h
-# put the printed value in the console's SIGNARI_ADMIN_TOKEN, and unset the
-# engine's own if nothing else needs break-glass
-```
+[Create a token](#making-a-token) for the console's organisation. Put the
+value that starts with `sgnadm_` in the console's `SIGNARI_ADMIN_TOKEN`.
+Leave the engine's own `SIGNARI_ADMIN_TOKEN` unset unless you still need
+[emergency access](#break-glass).
 
 The console reports a refusal in words rather than a status code, so the scope the
 engine names is shown to the administrator:

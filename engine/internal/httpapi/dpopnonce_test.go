@@ -33,13 +33,18 @@ func nonceRoot(t *testing.T) *keys.RootKey {
 // proofWith is a proof for the token endpoint carrying a nonce, none when empty.
 func (p *proofKey) proofWith(t *testing.T, nonce string) string {
 	t.Helper()
+	return p.proofWithNonceAt(t, nonce, tokenTestIssuer+oidc.PathToken)
+}
+
+func (p *proofKey) proofWithNonceAt(t *testing.T, nonce, uri string) string {
+	t.Helper()
 	opts := (&jose.SignerOptions{}).WithHeader(jose.HeaderType, "dpop+jwt").WithHeader("jwk", p.jwk)
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: p.priv}, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	claims := map[string]any{"jti": fmt.Sprintf("n-%d", time.Now().UnixNano()), "htm": http.MethodPost,
-		"htu": tokenTestIssuer + oidc.PathToken, "iat": time.Now().Unix()}
+		"htu": uri, "iat": time.Now().Unix()}
 	if nonce != "" {
 		claims["nonce"] = nonce
 	}

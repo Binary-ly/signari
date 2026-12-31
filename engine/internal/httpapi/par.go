@@ -164,6 +164,9 @@ func (s *Server) handlePAR(w http.ResponseWriter, r *http.Request) {
 				Description: "client authentication failed", Status: http.StatusUnauthorized})
 			return
 		}
+		// Authentication consumed the single-use challenge. A wallet asked
+		// for a DPoP nonce below needs a fresh attestation proof to retry.
+		s.offerAttestationChallenge(w, r, c)
 	}
 
 	// Out of its profile, a client gets nothing to authorize.
@@ -310,7 +313,6 @@ func (s *Server) handlePAR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.offerAttestationChallenge(w, r, c)
 	// writeJSON, which names the type before the status. This wrote the status and
 	// then set Content-Type, which a header written already ignores, so every pushed
 	// request was answered text/plain (13.01, the FAPI 2.0 plan's EnsureContentTypeJson).

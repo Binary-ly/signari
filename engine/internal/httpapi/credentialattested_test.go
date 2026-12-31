@@ -17,6 +17,41 @@ import (
 	"signari.dev/engine/internal/oidc"
 )
 
+func TestPARAttestationSurvivesADPoPNonceRetry(t *testing.T) {
+	c := newCredentialFlow(t)
+	f := c.f
+	f.srv.SetRootKey(nonceRoot(t))
+	f.srv.SetDPoPNonces(true)
+	wallet := useAttestedClient(t, &tokenFixture{srv: f.srv, pool: f.pool, orgID: f.orgID, clientID: f.clientID, userID: f.userID})
+	sender := newProofKey(t)
+	att := wallet.attestation(t)
+	q := c.byScope("OpenCredential")
+	push := func(challenge, nonce string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/oauth2/par", strings.NewReader(q.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set(abca.HeaderAttestation, att)
+		req.Header.Set(abca.HeaderPoP, wallet.pop(t, challenge, keys.NewKID()))
+		req.Header.Set("DPoP", sender.proofWithNonceAt(t, nonce, f.srv.cfg.Issuer+"/oauth2/par"))
+		rec := httptest.NewRecorder()
+		f.srv.Routes().ServeHTTP(rec, req)
+		return rec
+	}
+	first := wallet.fetchChallenge(t)
+	retry := push(first, "")
+	next, nonce := retry.Header().Get(abca.HeaderChallenge), retry.Header().Get("DPoP-Nonce")
+	if retry.Code != http.StatusBadRequest || !strings.Contains(retry.Body.String(), "use_dpop_nonce") ||
+		next == "" || next == first || nonce == "" || retry.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("PAR nonce response must replace the spent challenge, HTTP %d", retry.Code)
+	}
+	if replay := push(first, nonce); replay.Code != http.StatusUnauthorized || !strings.Contains(replay.Body.String(), abca.ErrUseChallenge) {
+		t.Fatal("a DPoP nonce must not make the first attestation challenge reusable")
+	}
+	if rec := push(next, nonce); rec.Code != http.StatusCreated || rec.Header().Get(abca.HeaderChallenge) == "" {
+		t.Fatalf("fresh proof with both values returned HTTP %d", rec.Code)
+	}
+}
+
 // An attested wallet requests the scope from the issuer's metadata. The client
 // instance, DPoP sender and credential holder have three different keys.
 func TestAttestedWalletCollectsACertificateBackedCredential(t *testing.T) {

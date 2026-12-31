@@ -9,6 +9,12 @@ It is generated from the migrations the binary embeds, by `engine/internal/migra
 `TestTheSchemaVersionNotesAreCurrent`; do not edit it by hand. How to upgrade, and what
 "compatible" lets you do during one, is in [Upgrading](upgrading.md).
 
+## 0313 refresh_client_instance
+
+Not compatible with the release before: stop it before migrating.
+
+Client attestation §9.3. A wallet instance key can differ from the DPoP key used for an individual access token. Require a fresh sign-in for old attested families with no verified instance key. Never infer it from DPoP.
+
 ## 0312 registered_login_uri
 
 Compatible with the release before: its binary may still serve this schema.

@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 
 	"signari.dev/engine/internal/store"
 )
@@ -30,6 +32,26 @@ import (
 // when registering one.
 //
 // The trade is stated rather than assumed, because it IS a trade.
+
+// A normal portal link stays byte-for-byte unchanged. When an operator
+// approves the registered login endpoint, append just the issuer (Core §4).
+func portalLaunchURL(a store.PortalApp, issuer string) string {
+	if !a.InitiateLogin {
+		return a.LaunchURL
+	}
+	u, err := url.Parse(issuer)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	sep := "?"
+	if _, query, ok := strings.Cut(a.LaunchURL, "?"); ok {
+		sep = "&"
+		if query == "" || strings.HasSuffix(query, "&") {
+			sep = ""
+		}
+	}
+	return a.LaunchURL + sep + "iss=" + url.QueryEscape(issuer)
+}
 
 // handlePortal lists the applications a user can reach, and why not the others.
 func (s *Server) handlePortal(w http.ResponseWriter, r *http.Request) {
@@ -81,11 +103,12 @@ func (s *Server) handlePortal(w http.ResponseWriter, r *http.Request) {
 			blocked = append(blocked, tile{Name: name, Blocked: true, Reason: d.Message})
 			continue
 		}
+		launch := portalLaunchURL(a, s.cfg.Issuer)
 		open = append(open, tile{
-			Name: name, LaunchURL: a.LaunchURL, LogoURI: a.LogoURI,
+			Name: name, LaunchURL: launch, LogoURI: a.LogoURI,
 			// Reported rather than hidden: an application with no launch URL is
 			// a configuration mistake, and omitting it is how it stays one.
-			Unlaunchable: a.LaunchURL == "",
+			Unlaunchable: launch == "",
 		})
 	}
 

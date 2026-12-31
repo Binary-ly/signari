@@ -37,19 +37,43 @@ const (
 // screen reading "Microsoft 365 wants access" is convincing whoever supplied
 // that name.
 
+// OIDC Registration §2 requires HTTPS even on loopback. Only omission clears
+// the field. Preserve query encoding and reserve the parameters the initiator
+// supplies in Core §4 so the RP never receives two conflicting issuers.
+func (r registrationRequest) loginURI() (string, error) {
+	if r.InitiateLoginURI == nil {
+		return "", nil
+	}
+	invalid := errors.New("initiate_login_uri must be an HTTPS URL without credentials, a fragment or login parameters")
+	var raw string
+	if json.Unmarshal(r.InitiateLoginURI, &raw) != nil || strings.ContainsAny(raw, " #\\\t\r\n") {
+		return "", invalid
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return "", invalid
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || q.Has("iss") || q.Has("login_hint") || q.Has("target_link_uri") {
+		return "", invalid
+	}
+	return raw, nil
+}
+
 // registrationRequest is the subset of RFC 7591 metadata acted on.
 //
 // Only fields we honour are modelled. An unmodelled field cannot be silently
 // accepted and then ignored, which is how a client ends up believing it
 // registered something it did not.
 type registrationRequest struct {
-	RedirectURIs            []string `json:"redirect_uris"`
-	ClientName              string   `json:"client_name"`
-	GrantTypes              []string `json:"grant_types"`
-	ResponseTypes           []string `json:"response_types"`
-	Scope                   string   `json:"scope"`
-	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
-	LogoutURI               string   `json:"backchannel_logout_uri"`
+	InitiateLoginURI        json.RawMessage `json:"initiate_login_uri"`
+	RedirectURIs            []string        `json:"redirect_uris"`
+	ClientName              string          `json:"client_name"`
+	GrantTypes              []string        `json:"grant_types"`
+	ResponseTypes           []string        `json:"response_types"`
+	Scope                   string          `json:"scope"`
+	TokenEndpointAuthMethod string          `json:"token_endpoint_auth_method"`
+	LogoutURI               string          `json:"backchannel_logout_uri"`
 
 	// Sign-out registration: where RP-initiated logout may return the browser,
 	// and the front-channel logout URI. Once dropped, as unmodelled metadata is,
@@ -284,6 +308,11 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	//
 	// After authorisation deliberately: metadata feedback to a caller who may not
 	// register here would let them probe what this issuer validates.
+	loginURI, err := req.loginURI()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_client_metadata", err.Error())
+		return
+	}
 	if m := req.BackchannelTokenDeliveryMode; m != "" && m != "poll" {
 		writeError(w, http.StatusBadRequest, "invalid_client_metadata",
 			"backchannel_token_delivery_mode "+m+" is supported by this issuer but "+
@@ -384,6 +413,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		settings.Sector = &sector
 	}
 	reg, err := store.RegisterClient(ctx, s.db, store.NewClientRegistration{
+		InitiateLoginURI: loginURI,
 		Settings:         settings,
 		JWKS:             req.JWKS,
 		OrgID:            orgID,
@@ -451,6 +481,9 @@ func (s *Server) registrationMetadata(c *store.RegisteredClient, sectorURI strin
 		"id_token_signed_response_alg":          st.IDTokenAlg,
 		"require_pushed_authorization_requests": st.RequirePAR,
 		"require_signed_request_object":         st.RequireSignedRequest,
+	}
+	if c.InitiateLoginURI != "" {
+		body["initiate_login_uri"] = c.InitiateLoginURI
 	}
 	if c.RegisteredAt != nil {
 		body["client_id_issued_at"] = c.RegisteredAt.Unix()
@@ -576,6 +609,11 @@ func (s *Server) replaceRegisteredClient(w http.ResponseWriter, r *http.Request,
 		writeError(w, http.StatusBadRequest, "invalid_client_metadata", err.Error())
 		return
 	}
+	loginURI, err := req.loginURI()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_client_metadata", err.Error())
+		return
+	}
 	if req.ClientID != c.ClientID {
 		writeError(w, http.StatusBadRequest, "invalid_client_metadata", "client_id must be the client being updated")
 		return
@@ -604,7 +642,7 @@ func (s *Server) replaceRegisteredClient(w http.ResponseWriter, r *http.Request,
 	}
 	name := displayNameFor(req.ClientName)
 	updated, err := store.UpdateRegisteredClient(ctx, s.db, c, name, names, req.RedirectURIs, strings.Fields(req.Scope),
-		store.RegisteredSubject{Type: kind, Sector: sector})
+		store.RegisteredSubject{Type: kind, Sector: sector}, loginURI)
 	if errors.Is(err, store.ErrRegistrationClosed) {
 		writeError(w, http.StatusUnauthorized, "invalid_token", "that token does not manage this client")
 		return

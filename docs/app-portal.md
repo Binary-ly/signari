@@ -114,12 +114,15 @@ The portal reads three flags:
 | `-logo-url` | Optional, https only |
 | `-portal-hidden` | Keep this client off the portal entirely |
 
-**`-launch-url` is the application's own address, not Signari's.** It maps to
-the OpenID Connect registration field `initiate_login_uri`, which exists for
-exactly this. Sign-in begins at the *application*, so the application's own
-state survives. Suppose a tile pointed at Signari's authorization endpoint
-instead. Its link would sign the person in, then drop them on a blank dashboard
-instead of the page they wanted.
+**Use the application's own address for `-launch-url`.** Starting at the
+application lets it remember which page the person wanted to visit.
+
+An application can also [register a sign-in address](dynamic-registration.md#let-someone-start-sign-in-from-another-site)
+for OpenID Connect. Check that you trust that address before you set it
+as the portal link. When the two addresses match exactly, the portal adds
+the HTTPS issuer address as `iss` and keeps any existing query parameters.
+The application should check that it trusts the issuer before starting
+sign-in. If the addresses differ, the portal uses your link unchanged.
 
 An application with no launch address is still listed, marked as unlaunchable,
 so that an administrator can see the missing address and fix it.

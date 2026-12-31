@@ -336,7 +336,7 @@ func TestRegistrationManagementStaysBoundToTheOriginalCredential(t *testing.T) {
 	if _, err = f.pool.Exec(ctx, "UPDATE core.clients SET registration_token_hash=NULL WHERE client_id=$1", id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = store.UpdateRegisteredClient(ctx, f.pool, c, "new name", nil, c.RedirectURIs, c.Scopes, store.RegisteredSubject{}); err != store.ErrRegistrationClosed {
+	if _, err = store.UpdateRegisteredClient(ctx, f.pool, c, "new name", nil, c.RedirectURIs, c.Scopes, store.RegisteredSubject{}, ""); err != store.ErrRegistrationClosed {
 		t.Fatalf("stale update: %v", err)
 	}
 	if err = store.DeleteRegisteredClient(ctx, f.pool, c); err != store.ErrRegistrationClosed {

@@ -9,6 +9,12 @@ It is generated from the migrations the binary embeds, by `engine/internal/migra
 `TestTheSchemaVersionNotesAreCurrent`; do not edit it by hand. How to upgrade, and what
 "compatible" lets you do during one, is in [Upgrading](upgrading.md).
 
+## 0312 registered_login_uri
+
+Compatible with the release before: its binary may still serve this schema.
+
+An application can register an HTTPS address for starting sign-in. Its choice stays separate from the link an administrator approves for the portal. Update all servers before using this registration field.
+
 ## 0311 credential_encryption_policy
 
 Compatible with the release before: its binary may still serve this schema.

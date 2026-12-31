@@ -63,6 +63,22 @@ shows the saved settings, including its sign-out addresses, token
 authentication method and signing algorithm. Neither response repeats
 the registration access token or the client secret. Save both when issued.
 
+## Let someone start sign-in from another site
+
+If your application can start sign-in from a link, send its HTTPS
+address in `initiate_login_uri`. For example, a wiki can register
+`https://wiki.example.com/start`. The wiki starts the sign-in process
+there. Its redirect address is where it receives the result.
+
+Signari returns the address when you register, read or replace the
+application. Include it again on each update to keep it. Leaving it out
+removes it. An HTTP address, even on localhost, returns
+`invalid_client_metadata`. Leave out credentials, fragments and the
+parameters `iss`, `login_hint` and `target_link_uri`.
+
+An administrator chooses the [portal link](app-portal.md#registering-an-application-for-the-portal)
+separately. Registering an address cannot change that link.
+
 ## The name in other languages
 
 An application can name itself in several languages, alongside the untagged

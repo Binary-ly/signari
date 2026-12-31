@@ -24,7 +24,9 @@ type PortalApp struct {
 	// an application nobody can launch is a configuration mistake, and silently
 	// omitting it is how it stays a mistake.
 	LaunchURL string
-	LogoURI   string
+	// Only an exact administrator-approved match may start OIDC login.
+	InitiateLogin bool
+	LogoURI       string
 }
 
 // PortalSAML is a service provider a sign-in can start from here.
@@ -67,7 +69,8 @@ func ListPortalCandidates(ctx context.Context, db *pgxpool.Pool, orgID string) (
 
 	rows, err := db.Query(ctx, `
 		SELECT client_id, display_name,
-		       COALESCE(initiate_login_uri, ''), COALESCE(logo_uri, '')
+		       COALESCE(initiate_login_uri, ''), COALESCE(logo_uri, ''),
+               COALESCE(dynamically_registered AND registered_initiate_login_uri = initiate_login_uri, false)
 		FROM core.clients
 		WHERE org_id = $1::uuid
 		  AND enabled
@@ -82,7 +85,7 @@ func ListPortalCandidates(ctx context.Context, db *pgxpool.Pool, orgID string) (
 	var out []PortalApp
 	for rows.Next() {
 		var a PortalApp
-		if err := rows.Scan(&a.ClientID, &a.DisplayName, &a.LaunchURL, &a.LogoURI); err != nil {
+		if err := rows.Scan(&a.ClientID, &a.DisplayName, &a.LaunchURL, &a.LogoURI, &a.InitiateLogin); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

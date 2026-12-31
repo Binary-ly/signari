@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Third Party-Initiated Login](docs/dynamic-registration.md#let-someone-start-sign-in-from-another-site).**
+  Signari now saves and returns an application's HTTPS `initiate_login_uri`
+  and rejects HTTP addresses. The portal sends the issuer only when an
+  administrator has chosen the same address for the link.
+
 - **[Helm upgrades](deploy/helm/signari/README.md#check-the-secret-before-upgrading).**
   Helm now rejects `extraEnv` overrides that conflict with the engine's
   database, root key, issuer or chart-managed listeners. Check your saved

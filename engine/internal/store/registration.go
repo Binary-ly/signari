@@ -201,13 +201,14 @@ func CountDynamicClients(ctx context.Context, db interface {
 
 // NewClientRegistration is what the handler asks for.
 type NewClientRegistration struct {
-	OrgID        string
-	DisplayName  string
-	RedirectURIs []string
-	Scopes       []string
-	Confidential bool
-	LogoutURI    string
-	InstanceID   string
+	InitiateLoginURI string
+	OrgID            string
+	DisplayName      string
+	RedirectURIs     []string
+	Scopes           []string
+	Confidential     bool
+	LogoutURI        string
+	InstanceID       string
 	// InitialTokenHash is nil only for a registration without credentials.
 	InitialTokenHash []byte
 
@@ -239,6 +240,7 @@ type NewClientRegistration struct {
 
 // RegisteredClient is what came back.
 type RegisteredClient struct {
+	InitiateLoginURI    string
 	ClientID            string
 	OrgID               string
 	DisplayName         string
@@ -347,12 +349,12 @@ func RegisterClient(ctx context.Context, db *pgxpool.Pool, in NewClientRegistrat
 			(client_id, org_id, display_name, client_type, client_secret_hash,
 			 scopes, backchannel_logout_uri, dynamically_registered,
 			 registration_token_hash, registered_at, dpop_bound_access_tokens,
-			 token_endpoint_auth_method)
+			 token_endpoint_auth_method, registered_initiate_login_uri)
 		VALUES ($1, $2::uuid, $3, $4, $5, $6, NULLIF($7,''), true, $8, now(), $9,
 		        -- What the registration response tells the registrant (register.go).
-		        CASE WHEN $4 = 'public' THEN 'none' ELSE 'client_secret_basic' END)`,
+		        CASE WHEN $4 = 'public' THEN 'none' ELSE 'client_secret_basic' END, NULLIF($10,''))`,
 		clientID, in.OrgID, in.DisplayName, kind, secretHash, scopes,
-		in.LogoutURI, regHash[:], in.DPoPBound); err != nil {
+		in.LogoutURI, regHash[:], in.DPoPBound, in.InitiateLoginURI); err != nil {
 		return nil, fmt.Errorf("creating the client: %w", err)
 	}
 
@@ -437,14 +439,14 @@ func registeredClient(ctx context.Context, tx pgx.Tx, clientID string, tokenHash
 	err := tx.QueryRow(ctx, `
 		SELECT c.client_id, c.org_id::text, c.display_name, c.scopes, c.grant_types, c.response_types,
 		       c.token_endpoint_auth_method, c.registered_at, c.dpop_bound_access_tokens,
-		       COALESCE(c.backchannel_logout_uri, ''), c.backchannel_logout_session_required, c.jwks,
+		       COALESCE(c.backchannel_logout_uri, ''), c.backchannel_logout_session_required, c.jwks, COALESCE(c.registered_initiate_login_uri, ''),
 		       ARRAY(SELECT redirect_uri FROM core.client_redirect_uris
 		             WHERE client_id = c.client_id ORDER BY redirect_uri)
 		FROM core.clients c
 		WHERE c.client_id = $1 AND c.dynamically_registered AND c.registration_token_hash = $2
 		  AND `+InInstance("c.org_id", "$3"), clientID, tokenHash, instanceID).
 		Scan(&c.ClientID, &c.OrgID, &c.DisplayName, &c.Scopes, &c.GrantTypes, &c.ResponseTypes, &c.AuthMethod,
-			&c.RegisteredAt, &c.DPoPBound, &c.Backchannel, &c.BackchannelSession, &c.PublicKeys, &c.RedirectURIs)
+			&c.RegisteredAt, &c.DPoPBound, &c.Backchannel, &c.BackchannelSession, &c.PublicKeys, &c.InitiateLoginURI, &c.RedirectURIs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrRegistrationClosed
 	}
@@ -473,9 +475,10 @@ type RegisteredSubject struct{ Type, Sector string }
 // its name, in each language it gives one in, where it may be redirected, what it may
 // ask for and how it names people. In one transaction, since a client caught between
 // the statements would have no redirect at all. RFC 7592 section 2.2's update replaces
-// the metadata, so names it leaves out are gone.
+// the metadata, so names and a login URI it leaves out are gone. The portal's
+// launch address belongs to the administrator and stays untouched.
 func UpdateRegisteredClient(ctx context.Context, db *pgxpool.Pool, c *RegisteredClient, name string, names map[string]string,
-	redirectURIs, requested []string, subject RegisteredSubject) (*RegisteredClient, error) {
+	redirectURIs, requested []string, subject RegisteredSubject, initiateLoginURI string) (*RegisteredClient, error) {
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return nil, err
@@ -489,9 +492,10 @@ func UpdateRegisteredClient(ctx context.Context, db *pgxpool.Pool, c *Registered
 	if err != nil {
 		return nil, err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE core.clients SET display_name = $2, scopes = $3, updated_at = now()
+	tag, err := tx.Exec(ctx, `UPDATE core.clients SET display_name = $2, scopes = $3, updated_at = now(),
+		registered_initiate_login_uri = NULLIF($6,'')
 		WHERE client_id = $1 AND dynamically_registered AND org_id = $4::uuid AND registration_token_hash = $5`,
-		c.ClientID, name, scopes, c.OrgID, c.managementHash)
+		c.ClientID, name, scopes, c.OrgID, c.managementHash, initiateLoginURI)
 	if err != nil {
 		return nil, fmt.Errorf("updating a registered client: %w", err)
 	}

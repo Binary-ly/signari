@@ -8,17 +8,18 @@ application, which needs its database. Each month's probes are in its CSV file.
 | | |
 |---|---|
 | Probed since | 11 December 2026 15:48 UTC |
-| Last probe | 31 December 2026 11:30 UTC |
+| Last probe | 31 December 2026 11:35 UTC |
 | Calendar days | 19 |
-| Observed hours (gaps excluded) | 288.31 |
-| Probes | 3492, 620 failed |
-| Success rate | 82.245% of probes |
-| Incidents | 491 |
+| Observed hours (gaps excluded) | 288.40 |
+| Probes | 3493, 621 failed |
+| Success rate | 82.221% of probes |
+| Incidents | 492 |
 
 ## Incidents
 
 | Began | Ended | Minutes | Failed probes | First failure |
 |---|---|---|---|---|
+| 2026-12-31 11:35 | not yet | 0 | 1 | discovery: TCP connect timeout: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
 | 2026-12-31 10:40 | 2026-12-31 10:45 | 5 | 1 | discovery: TCP connect timeout: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
 | 2026-12-31 10:20 | 2026-12-31 10:30 | 10 | 2 | discovery: TCP connect timeout: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |
 | 2026-12-31 09:05 | 2026-12-31 09:10 | 5 | 1 | discovery: TCP connect timeout: Get "https://conformance.signari.dev/.well-known/openid-configuration": context deadline exceeded (Client.Timeout exceeded while awaiting headers) |

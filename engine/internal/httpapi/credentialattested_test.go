@@ -59,7 +59,8 @@ func TestAttestedWalletCollectsACertificateBackedCredential(t *testing.T) {
 	par := post("/oauth2/par", q, http.StatusCreated)
 	handle := url.Values{"client_id": {f.clientID}, "request_uri": {par["request_uri"].(string)}}
 	code := redirected(t, c.approve(handle, c.scopePage(t, handle))).Get("code")
-	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {f.clientID}, "code": {code},
+	// The hosted wallet identifies itself in the attestation alone at /token.
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {code},
 		"redirect_uri": {q.Get("redirect_uri")}, "code_verifier": {"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"}}
 	granted := post(oidc.PathToken, form, http.StatusOK)
 	if granted["token_type"] != "DPoP" || granted["scope"] != q.Get("scope") {

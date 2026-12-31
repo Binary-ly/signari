@@ -179,6 +179,44 @@ func (f *abcaFixture) codeRequest(t *testing.T, verifier string) url.Values {
 }
 
 // The whole mechanism, working.
+func TestAnAttestationSubjectIsOnlyALookupHint(t *testing.T) {
+	f := newABCAFixture(t)
+	form := f.codeRequest(t, "verifier-abca-hint-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	form.Del("client_id")
+	att := f.attestation(t)
+	challenge := f.fetchChallenge(t)
+	pop := f.pop(t, challenge, "hint-proof")
+	other := *f
+	other.attester = newABCAKey(t)
+	fail := func(raw string, proof string) {
+		t.Helper()
+		code, body, _ := f.postABCA(t, form, raw, proof)
+		if code < 400 || code >= 500 || body["access_token"] != nil {
+			t.Fatalf("invalid client proof returned HTTP %d", code)
+		}
+	}
+	fail("broken", pop)
+	fail(other.attestation(t), pop)
+	fail(att, "")
+	form.Set("client_secret", "second-method")
+	fail(att, pop)
+	form.Del("client_secret")
+	// A rejected request must not consume a code or an unused challenge.
+	if code, _, _ := f.postABCA(t, form, att, pop); code != http.StatusOK {
+		t.Fatalf("valid attested request without a form client_id returned %d", code)
+	}
+}
+
+func TestAttestationAloneCannotRouteToAPublicClient(t *testing.T) {
+	f := &abcaFixture{tokenFixture: newTokenFixture(t), attester: newABCAKey(t), instance: newABCAKey(t)}
+	form := f.codeRequest(t, "verifier-abca-public-aaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	form.Del("client_id")
+	code, body, _ := f.postABCA(t, form, f.attestation(t), f.pop(t, "invalid", "jti-public"))
+	if code != http.StatusUnauthorized || body["access_token"] != nil {
+		t.Fatalf("an unverified subject selected a public client, HTTP %d", code)
+	}
+}
+
 func TestAClientAuthenticatesWithAnAttestationAndPoP(t *testing.T) {
 	f := newABCAFixture(t)
 	challenge := f.fetchChallenge(t)

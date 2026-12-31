@@ -15,6 +15,12 @@ the device at the token endpoint.
 You register the public keys of an attester you trust with
 `signari attester add`. See [every command](cli.md).
 
+When the wallet exchanges an authorization code, it can leave
+`client_id` out of the token request. Signari uses the attestation's
+`sub` value to find the registered application. If the wallet sends
+both values, they must match. Signari checks the attester's signature
+and the wallet's proof before issuing a token.
+
 > [!NOTE]
 > Compare this with [client authentication](client-authentication.md) for an
 > application that keeps a secret on a server.

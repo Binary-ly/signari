@@ -1007,6 +1007,10 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		s.handlePreAuthorizedCodeGrant(w, r, req)
 		return
 	}
+	if aerr := req.ResolveAttestation(r.Header, r.PostForm); aerr != nil {
+		writeTokenError(w, aerr)
+		return
+	}
 
 	// The client and, in the same round trip, the failure counters its authentication
 	// below consults (narrow read-only path for client_credentials and authorization_code).

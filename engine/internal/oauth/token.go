@@ -32,7 +32,7 @@ type TokenRequest struct {
 	// verified elsewhere, against the client's registered keys.
 	ClientAssertion     string
 	ClientAssertionType string
-	AuthMethod          string // client_secret_basic | client_secret_post | none
+	AuthMethod          string // client_secret_basic | client_secret_post | private_key_jwt | attest_jwt_client_auth | none
 }
 
 // TokenError is an RFC 6749 §5.2 token endpoint error.
@@ -154,6 +154,33 @@ func ParseClientCredentials(header http.Header, form url.Values) (ClientCredenti
 		c.ClientID, c.AuthMethod = bodyID, "none"
 	}
 	return c, nil
+}
+
+// ResolveAttestation handles token grants that resolve a client from the
+// request. Attestation-Based Client Authentication §§7.1 and 7.5 allow the
+// client_id parameter to be absent. The unverified sub only locates a client.
+// RequireClientAuth restricts this route to attested clients, and the handler
+// verifies the signature, subject, proof and challenge before redeeming a code.
+func (r *TokenRequest) ResolveAttestation(header http.Header, form url.Values) *TokenError {
+	att := header.Values(abca.HeaderAttestation)
+	if len(att) == 0 {
+		return nil
+	}
+	if r.AuthMethod != "none" || len(header.Values("Authorization")) != 0 ||
+		form.Has("client_secret") || form.Has("client_assertion") || form.Has("client_assertion_type") {
+		return tokenErr("invalid_request", "use only one client authentication method")
+	}
+	if len(att) != 1 || att[0] == "" {
+		return tokenErr("invalid_client", "expected one client attestation")
+	}
+	if !form.Has("client_id") {
+		r.ClientID = assertionSubject(att[0])
+	}
+	if strings.TrimSpace(r.ClientID) == "" {
+		return &TokenError{Code: abca.ErrInvalidClient, Description: "missing attested client identifier", Status: http.StatusUnauthorized}
+	}
+	r.AuthMethod = abca.MethodPoP
+	return nil
 }
 
 // assertionSubject is who a client assertion says it is from. RFC 7523 §3: "the subject
@@ -401,6 +428,10 @@ func ValidateCodeRedemption(req TokenRequest, c *clients.Client, g *GrantRecord,
 // secret: a public client with a secret is a secret embedded in a distributable
 // binary, and accepting it would legitimise that.
 func RequireClientAuth(c *clients.Client, req TokenRequest) *TokenError {
+	if req.AuthMethod == abca.MethodPoP && (c.Type != "confidential" ||
+		c.TokenEndpointAuthMethod != abca.MethodPoP || c.TLSExpectation().Configured()) {
+		return tokenErr("invalid_client", "client authentication failed")
+	}
 	switch c.Type {
 	case "confidential":
 		// A client assertion IS client authentication (RFC 7523 §2.2). This gate

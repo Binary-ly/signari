@@ -454,7 +454,12 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		// The application's own page, which walks the same stages over JSON. Not for
 		// that walk's own request, or it would be sent to the page it came from.
 		if c.LoginUI != "" && loginMsg == "" && headlessFrom(ctx) == nil {
-			http.Redirect(w, r, loginUIRedirect(c.LoginUI, r.URL.RawQuery), http.StatusSeeOther)
+			page := loginUIRedirect(c.LoginUI, r.URL.RawQuery)
+			if page == "" {
+				http.Error(w, "Invalid application sign-in page", http.StatusInternalServerError)
+				return
+			}
+			http.Redirect(w, r, page, http.StatusSeeOther)
 			return
 		}
 		// Seed loginOrgMemo with the client we already loaded so renderLogin does
@@ -1208,7 +1213,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			s.log.ErrorContext(ctx, "revoking after code reuse", "err", rerr)
 		} else if aerr := audit.Write(ctx, tx, audit.Event{
 			Type:          audit.EventCodeReused,
-			ClientID:      req.ClientID,
+			ClientID:      c.ClientID,
 			CorrelationID: correlationID(ctx),
 			Detail:        map[string]any{"families_revoked": n, "access_token_revoked": tokenRevoked},
 		}); aerr != nil {
@@ -1222,7 +1227,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		} else if err := tx.Commit(ctx); err != nil {
 			s.log.ErrorContext(ctx, "committing revocation after code reuse", "err", err)
 		}
-		s.log.WarnContext(ctx, "authorization code reuse detected", "client_id", req.ClientID,
+		s.log.WarnContext(ctx, "authorization code reuse detected", "client_id", c.ClientID,
 			"families_revoked", n, "access_token_revoked", tokenRevoked, "correlation_id", correlationID(ctx))
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_grant",
 			Description: "authorization code has already been used", Status: http.StatusBadRequest})

@@ -876,6 +876,7 @@ them as undocumented and so nobody sets them in production expecting an effect.
 | | |
 |---|---|
 | `SIGNARI_TEST_DSN` | Database for the test suite |
+| `SIGNARI_TEST_SLAPD_DIR` | Parent directory for the temporary OpenLDAP server used in directory sync tests. By default the test uses the system temporary directory. Use a private directory where `slapd` can read its files and lock its database. |
 | `SIGNARI_DESTRUCTIVE_TEST_DSN` | A **disposable** database for tests that deliberately break the audit chain. See [testing the chain](audit-chain-fork.md#testing-the-chain) |
 | `SIGNARI_DNS_CHECK`, `SIGNARI_DNS_DOMAIN` | Gate the live DNS deliverability test |
 | `SIGNARI_SMS_TWILIO_BASE_URL` | Points the Twilio client at a local server |

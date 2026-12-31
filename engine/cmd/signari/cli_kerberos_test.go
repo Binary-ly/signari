@@ -48,7 +48,9 @@ func TestKerberosDirectorySyncWithMIT(t *testing.T) {
 		t.Cleanup(func() { _ = ln.Close() })
 		return ln
 	}
-	kdc, admin := listen(), listen()
+	// MIT 1.20 treats an empty kpasswd_listen as the wildcard listener
+	// on privileged port 464. Keep password changes on loopback too.
+	kdc, admin, passwd := listen(), listen(), listen()
 	write := func(name, text string) {
 		t.Helper()
 		if err := os.WriteFile(name, []byte(text), 0o600); err != nil {
@@ -73,12 +75,12 @@ func TestKerberosDirectorySyncWithMIT(t *testing.T) {
   kdc_listen = ""
   kdc_tcp_listen = %s
   kadmind_listen = %s
-  kpasswd_listen = ""
+  kpasswd_listen = %s
   database_name = %s/principal
   key_stash_file = %s/stash
   acl_file = %s/kadm5.acl
  }
-`, realm, kdc.Addr(), admin.Addr(), dir, dir, dir))
+`, realm, kdc.Addr(), admin.Addr(), passwd.Addr(), dir, dir, dir))
 	write("kadm5.acl", "reader/admin@"+realm+" l\ndenied/admin@"+realm+" i\n")
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	t.Cleanup(cancel)
@@ -136,6 +138,7 @@ func TestKerberosDirectorySyncWithMIT(t *testing.T) {
 		t.Fatalf("%s did not start", name)
 	}
 	start(kdc, "krb5kdc", "-n")
+	_ = passwd.Close()
 	start(admin, "kadmind", "-nofork")
 
 	flags := func(name string) []string {

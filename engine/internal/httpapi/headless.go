@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"signari.dev/engine/internal/clients"
 	"signari.dev/engine/internal/oauth"
 	"signari.dev/engine/internal/oidc"
 )
@@ -423,11 +424,16 @@ func readForms(page, target string) ([]headlessForm, map[string]url.Values) {
 	return forms, hidden
 }
 
-// loginUIRedirect sends an authorization request to a client's own sign-in page.
+// Only the registered page selects the destination. Carry the original
+// authorization request as one query value, preserving any tenant selector.
 func loginUIRedirect(page, authzQuery string) string {
-	join := "?"
-	if strings.Contains(page, "?") {
-		join = "&"
+	u, err := clients.ParseLoginUI(page)
+	if err != nil {
+		return ""
 	}
-	return page + join + url.Values{"authz": {authzQuery}}.Encode()
+	if u.RawQuery != "" {
+		u.RawQuery += "&"
+	}
+	u.RawQuery += "authz=" + url.QueryEscape(authzQuery)
+	return u.String()
 }

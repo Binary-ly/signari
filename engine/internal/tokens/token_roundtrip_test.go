@@ -2,6 +2,8 @@ package tokens
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -10,6 +12,45 @@ import (
 
 	"signari.dev/engine/internal/keys"
 )
+
+func TestCredentialCertificateChainStaysOnItsOwnSignature(t *testing.T) {
+	_, key := testSet(t)
+	signer := NewSigner(key)
+	payload := []byte(`{"sub":"holder"}`)
+	const typ = "dc+sd-jwt"
+	chain := []string{"bGVhZg==", "aXNzdWVy"}
+	if _, err := signer.SignCredential(payload, typ, nil); err == nil {
+		t.Fatal("accepted an empty certificate chain")
+	}
+	token, err := signer.SignCredential(payload, typ, chain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := func(token string) map[string]json.RawMessage {
+		t.Helper()
+		encoded, _, _ := strings.Cut(token, ".")
+		data, err := base64.RawURLEncoding.DecodeString(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(data, &fields); err != nil {
+			t.Fatal(err)
+		}
+		return fields
+	}
+	var got []string
+	if err := json.Unmarshal(header(token)["x5c"], &got); err != nil || !slices.Equal(got, chain) {
+		t.Fatal("credential must carry the supplied certificate chain in order")
+	}
+	ordinary, err := signer.SignJSON(map[string]string{"sub": "holder"}, "JWT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := header(ordinary)["x5c"]; ok {
+		t.Fatal("an ordinary token inherited the credential's certificate header")
+	}
+}
 
 func TestJWSVerifyAllAlgorithmsAndEquivalence(t *testing.T) {
 	for _, alg := range keys.AllAlgorithms {

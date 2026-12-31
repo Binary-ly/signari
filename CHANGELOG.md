@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Custom sign-in pages](docs/headless-sign-in.md).** Check saved page
+  addresses before upgrading. Signari refuses user information and
+  malformed queries in the address. It reserves the `authz` parameter
+  for the sign-in request.
+
 - **Secret files.** The command line now requires a regular file for
   configuration secrets and remote access credentials. It checks the open
   file before reading it. If you use a pipe or device, switch to a private

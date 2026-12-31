@@ -67,7 +67,7 @@ func openSecretFile(path string) (*os.File, os.FileInfo, error) {
 		err = checkSecretFile(opened, path)
 	}
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, nil, err
 	}
 	return f, opened, nil

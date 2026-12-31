@@ -47,14 +47,15 @@ type Client struct {
 type Option func(*callConfig)
 
 type callConfig struct {
-	ifMatch int64
+	ifMatch *int64
 	query   url.Values
 	body    *[]byte
 }
 
 // IfMatch makes a write conditional on the configuration version it names,
-// as a read answered it.
-func IfMatch(version int64) Option { return func(c *callConfig) { c.ifMatch = version } }
+// as a read answered it. A zero or negative version stops the call before
+// sending a request. Omit the option for an unconditional write.
+func IfMatch(version int64) Option { return func(c *callConfig) { c.ifMatch = &version } }
 
 // Body keeps a successful answer's body in *dst as the server wrote it, and
 // the method answers an empty value: for a document to pass on whole, such
@@ -116,6 +117,9 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 	for _, o := range opts {
 		o(&cfg)
 	}
+	if cfg.ifMatch != nil && *cfg.ifMatch <= 0 {
+		return 0, errors.New("signari admin API: IfMatch needs a positive version from a strong ETag")
+	}
 	target := strings.TrimSuffix(c.Endpoint, "/") + path
 	if len(cfg.query) > 0 {
 		target += "?" + cfg.query.Encode()
@@ -145,8 +149,8 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		if cfg.ifMatch > 0 {
-			req.Header.Set("If-Match", strconv.Quote(strconv.FormatInt(cfg.ifMatch, 10)))
+		if cfg.ifMatch != nil {
+			req.Header.Set("If-Match", strconv.Quote(strconv.FormatInt(*cfg.ifMatch, 10)))
 		}
 		resp, err := hc.Do(req)
 		if err != nil {
@@ -166,7 +170,7 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 			}
 			continue
 		}
-		version := etag(resp.Header.Get("ETag"))
+		version := etag(resp.Header)
 		if resp.StatusCode >= 400 {
 			var e struct {
 				Error    string ` + "`json:\"error\"`" + `
@@ -194,11 +198,20 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 	}
 }
 
-// etag reads the version out of a strong entity tag; 0 for none.
-func etag(tag string) int64 {
-	tag = strings.TrimPrefix(strings.TrimSpace(tag), "W/")
-	v, err := strconv.ParseInt(strings.Trim(tag, "\""), 10, 64)
-	if err != nil {
+// Only accept a single strong tag the API could have issued. Converting
+// a weak tag or a partial number to an integer changes the precondition.
+func etag(h http.Header) int64 {
+	tags := h.Values("ETag")
+	if len(tags) != 1 {
+		return 0
+	}
+	tag := strings.Trim(tags[0], " \t")
+	if len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' {
+		return 0
+	}
+	digits := tag[1:len(tag)-1]
+	v, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || v <= 0 || strconv.FormatInt(v, 10) != digits {
 		return 0
 	}
 	return v

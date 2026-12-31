@@ -1,0 +1,10 @@
+version: 1
+scopes:
+  - name: tools.read
+    display_name: Read the list of tools
+clients:
+  - client_id: tools-desktop
+    name: Tools desktop
+    public: true
+    redirect_uris: [https://127.0.0.1:8780/callback]
+    scopes: [tools.read, offline_access]

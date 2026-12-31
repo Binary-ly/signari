@@ -351,3 +351,32 @@ func TestWhatListWillNotAnswer(t *testing.T) {
 		t.Errorf("a suspended organisation listed %d people: %v", len(got), err)
 	}
 }
+
+// A directory outage cannot be reported as a complete, empty result.
+func TestLDAPLookupReadsTheAccountAndGroupsTogether(t *testing.T) {
+	f := newDirectoryFixture(t, 2)
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `WITH added AS (
+		INSERT INTO core.groups (org_id,name,display_name) VALUES ($1,'readers','Readers') RETURNING id)
+		INSERT INTO core.group_members (group_id,user_id,org_id)
+		SELECT added.id, u.id, u.org_id FROM added, core.users u
+		WHERE u.org_id=$1 AND username='p1'`, f.orgID); err != nil {
+		t.Fatal(err)
+	}
+	before := f.queries.n.Load()
+	person, err := f.auth.Lookup(ctx, "mail1@example.test")
+	if err != nil || person == nil || person.Username != "p1" || len(person.Groups) != 1 || person.Groups[0] != "readers" {
+		t.Fatal("expected the person and their directory group", err)
+	}
+	if n := f.queries.n.Load() - before; n != 1 {
+		t.Errorf("reading one identity used %d statements, want a single snapshot", n)
+	}
+	if missing, err := f.auth.Lookup(ctx, "absent"); missing != nil || err != nil {
+		t.Error("a missing person is an empty result")
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if got, err := f.auth.Lookup(cancelled, "p1"); got != nil || !errors.Is(err, ldapd.ErrUnavailable) {
+		t.Error("an unavailable directory returned a missing person")
+	}
+}

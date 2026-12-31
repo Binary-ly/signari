@@ -99,7 +99,7 @@ func (s *Server) policyFor(ctx context.Context, q dbReader, orgID string) *polic
 	}
 
 	entry := policyEntry{digest: digest}
-	f, perr := policy.Parse([]byte(*doc))
+	f, perr := policy.ParseStored([]byte(*doc))
 	switch {
 	case perr == nil:
 		entry.file = f

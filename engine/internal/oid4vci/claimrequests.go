@@ -70,9 +70,35 @@ func (c Configuration) MandatoryClaims(asked []rar.ClaimDescription) ([]string, 
 	return out, nil
 }
 
-// claimNamed is the claim of this configuration a path starts in: the first key of
-// an SD-JWT VC, whose claims are the payload's, or the key under credentialSubject of
-// a JWT VC, whose claims are there.
+// SelectClaims limits optional disclosures to the fields requested by the
+// wallet. A nil request means the configured default. Fixed claims are part
+// of the credential type and are always shown to the holder before consent.
+func (c Configuration) SelectClaims(asked []rar.ClaimDescription) (Configuration, []string, error) {
+	required, err := c.MandatoryClaims(asked)
+	if err != nil || asked == nil {
+		return c, required, err
+	}
+	requested := make(map[string]bool, len(asked))
+	for _, claim := range asked {
+		if name, ok := c.claimNamed(claim.Path); ok {
+			requested[name] = true
+		}
+	}
+	var chosen []string
+	for _, name := range c.SelectiveClaims {
+		if requested[name] {
+			chosen = append(chosen, name)
+		}
+	}
+	if len(c.AlwaysClaims) == 0 && len(chosen) == 0 {
+		return c, nil, fmt.Errorf("none of the requested claims are available in %s", c.ID)
+	}
+	c.SelectiveClaims = chosen
+	return c, required, nil
+}
+
+// All supported account fields are scalar values. A child of a scalar
+// cannot satisfy a required path or select its parent for disclosure.
 func (c Configuration) claimNamed(path []any) (string, bool) {
 	at := 0
 	if c.Format == FormatJWTVC {
@@ -80,6 +106,9 @@ func (c Configuration) claimNamed(path []any) (string, bool) {
 			return "", false
 		}
 		at = 1
+	}
+	if len(path) != at+1 {
+		return "", false
 	}
 	name, ok := path[at].(string)
 	return name, ok

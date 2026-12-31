@@ -173,3 +173,35 @@ func TestDescribePutsDestructiveActionsFirst(t *testing.T) {
 		t.Errorf("deactivations are not listed before creations:\n%s", out)
 	}
 }
+
+// A ceiling is inclusive. A percentage just above it must not be rounded
+// down to the ceiling. Both passes use the operator's one setting.
+func TestDirectoryRemovalCeilings(t *testing.T) {
+	for _, tc := range []struct {
+		label                  string
+		before, removed, limit int
+		safe                   bool
+	}{
+		{"below", 101, 20, 20, true},
+		{"exact", 100, 20, 20, true},
+		{"fraction above", 99, 20, 20, false},
+		{"one in a large directory", 1000, 1, 0, false},
+		{"zero permits no removal", 1, 1, 0, false},
+		{"nothing removed", 1000, 0, 0, true},
+		{"all permitted", 7, 7, 100, true},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			people := Plan{ActiveBefore: tc.before}
+			groups := GroupPlan{MembershipsBefore: tc.before}
+			for range tc.removed {
+				people.Actions = append(people.Actions, Action{Kind: "deactivate"})
+				groups.Actions = append(groups.Actions, GroupAction{Kind: "leave"})
+			}
+			people.checkCeiling(tc.limit)
+			groups.checkRemovalCeiling(tc.limit)
+			if people.Safe() != tc.safe || groups.Safe() != tc.safe {
+				t.Errorf("%d of %d at %d%%: people safe=%t, groups safe=%t, want %t", tc.removed, tc.before, tc.limit, people.Safe(), groups.Safe(), tc.safe)
+			}
+		})
+	}
+}

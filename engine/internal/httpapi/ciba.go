@@ -1,12 +1,16 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"signari.dev/engine/internal/audit"
+	"signari.dev/engine/internal/clients"
 	"signari.dev/engine/internal/i18n"
 	"signari.dev/engine/internal/oauth"
 	"signari.dev/engine/internal/store"
@@ -27,7 +31,7 @@ const (
 //
 // # All three delivery modes, chosen per client
 //
-// §7.3 defines three. `backchannel_token_delivery_modes_supported` lists all
+// §5 defines three. `backchannel_token_delivery_modes_supported` lists all
 // three, and the mode is a property of the registered client rather than of the
 // request.
 //
@@ -198,44 +202,38 @@ func (s *Server) handleBackchannelAuth(w http.ResponseWriter, r *http.Request) {
 	}
 
 	lifetime := req.Expiry()
-	requestID, err := store.CreateBackchannelAuthentication(ctx, s.db, c.OrgID, c.ClientID,
-		userID, req.Scope, req.BindingMessage, req.ACRValues,
-		store.HashToken(authReqID), oauth.CIBAMinPollInterval, lifetime)
+	create := func(q dbReader) (string, error) {
+		return store.CreateBackchannelAuthentication(ctx, q, c.OrgID, c.ClientID,
+			userID, req.Scope, req.BindingMessage, req.ACRValues,
+			store.HashToken(authReqID), oauth.CIBAMinPollInterval, lifetime)
+	}
+	// A visible prompt must never precede the delivery that its decision
+	// will release. A failed seal or INSERT rolls the prompt back too.
+	if c.BackchannelTokenDeliveryMode == oauth.DeliveryPoll {
+		_, err = create(s.db)
+	} else {
+		err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+			requestID, err := create(tx)
+			if err != nil {
+				return err
+			}
+			switch c.BackchannelTokenDeliveryMode {
+			case oauth.DeliveryPush:
+				return store.QueueCIBAPush(ctx, tx, s.cfg.Root, requestID, c.ClientID,
+					c.BackchannelClientNotificationEndpoint, req.ClientNotificationToken, authReqID)
+			case oauth.DeliveryPing:
+				return store.QueueCIBAPing(ctx, tx, s.cfg.Root, requestID, c.ClientID,
+					c.BackchannelClientNotificationEndpoint, req.ClientNotificationToken, authReqID)
+			default:
+				return errors.New("unknown backchannel delivery mode")
+			}
+		})
+	}
 	if err != nil {
-		s.log.ErrorContext(ctx, "recording a backchannel authentication", "err", err)
+		s.log.ErrorContext(ctx, "recording a backchannel request and its delivery", "err", err)
 		writeCIBAError(w, &oauth.CIBAError{Status: http.StatusInternalServerError,
 			Code: "server_error", Description: "unavailable"})
 		return
-	}
-
-	// Ping delivery: park the notification now, while the auth_req_id still
-	// exists in plaintext. It is released when the person decides -- see
-	// store.QueueCIBAPing for why it cannot be built at that point instead.
-	if c.BackchannelTokenDeliveryMode == oauth.DeliveryPush {
-		// Push parks the same way and for the same reason. What differs is what
-		// the row eventually carries: the tokens, sealed, written when the person
-		// decides. See store.CIBAPush.Sealed.
-		if err := store.QueueCIBAPush(ctx, s.db, s.cfg.Root, requestID, c.ClientID,
-			c.BackchannelClientNotificationEndpoint, req.ClientNotificationToken,
-			authReqID); err != nil {
-			s.log.ErrorContext(ctx, "parking a CIBA push", "err", err, "client_id", c.ClientID)
-			writeCIBAError(w, &oauth.CIBAError{Status: http.StatusInternalServerError,
-				Code: "server_error", Description: "unavailable"})
-			return
-		}
-	}
-	if c.BackchannelTokenDeliveryMode == oauth.DeliveryPing {
-		if err := store.QueueCIBAPing(ctx, s.db, s.cfg.Root, requestID, c.ClientID,
-			c.BackchannelClientNotificationEndpoint, req.ClientNotificationToken,
-			authReqID); err != nil {
-			// Refused rather than issued: a ping client that receives an
-			// auth_req_id and no notification waits forever, which is the failure
-			// poll mode does not have and the reason this mode is opt-in.
-			s.log.ErrorContext(ctx, "parking a CIBA ping", "err", err, "client_id", c.ClientID)
-			writeCIBAError(w, &oauth.CIBAError{Status: http.StatusInternalServerError,
-				Code: "server_error", Description: "unavailable"})
-			return
-		}
 	}
 
 	s.auditDetached(ctx, audit.Event{
@@ -248,11 +246,11 @@ func (s *Server) handleBackchannelAuth(w http.ResponseWriter, r *http.Request) {
 	})
 
 	// §7.3's response. 200, not 201: the specification says "HTTP 200 OK".
-	writeJSON(w, http.StatusOK, map[string]any{
-		"auth_req_id": authReqID,
-		"expires_in":  int(lifetime.Seconds()),
-		"interval":    oauth.CIBAMinPollInterval,
-	})
+	response := map[string]any{"auth_req_id": authReqID, "expires_in": int(lifetime.Seconds())}
+	if c.BackchannelTokenDeliveryMode != oauth.DeliveryPush {
+		response["interval"] = oauth.CIBAMinPollInterval
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 // handleCIBAGrant is the token endpoint half, §10.1.
@@ -281,8 +279,13 @@ func (s *Server) handleCIBAGrant(w http.ResponseWriter, r *http.Request, clientI
 	// The client is also told plainly, because a client doing this has a
 	// configuration mistake and a generic invalid_grant would send it looking in
 	// the wrong place.
-	if c, cerr := s.lookupClient(ctx, clientID); cerr == nil && c != nil &&
-		c.BackchannelTokenDeliveryMode == oauth.DeliveryPush {
+	c, err := s.lookupClient(ctx, clientID)
+	if err != nil || c == nil || !c.AllowsGrantType(oauth.GrantTypeCIBA) {
+		writeTokenError(w, &oauth.TokenError{Code: "unauthorized_client",
+			Description: "this application cannot collect a backchannel result", Status: http.StatusBadRequest})
+		return
+	}
+	if c.BackchannelTokenDeliveryMode == oauth.DeliveryPush {
 		writeTokenError(w, &oauth.TokenError{Code: "unauthorized_client",
 			Description: "this client is registered for push delivery, so section 11 " +
 				"forbids it from calling the token endpoint with the CIBA grant; the " +
@@ -539,46 +542,118 @@ func (s *Server) decideBackchannel(w http.ResponseWriter, r *http.Request,
 		// the one answer, so nothing here says whether it exists.
 	}
 
-	// The session's user is passed to the store, which puts it in the WHERE
-	// clause. Approving somebody else's request is therefore not something this
-	// handler has to remember to prevent.
-	if err := store.DecideBackchannel(ctx, s.db, id, userID, sid, approve); err != nil {
-		// Not theirs, already answered, or expired. One message, because
-		// distinguishing them would say whether a request exists for somebody
-		// else.
-		s.log.InfoContext(ctx, "a backchannel decision did not apply", "err", err,
-			"correlation_id", correlationID(ctx))
-	} else {
-		verb := "denied"
-		if approve {
-			verb = "approved"
-		}
-		s.auditDetached(ctx, audit.Event{
-			Type: "ciba." + verb, OrgID: orgID, SubjectID: userID,
-			CorrelationID: correlationID(ctx),
-			Detail:        map[string]any{"request_id": id},
-		})
-
-		// The result, delivered. This page is the only place a CIBA request is
-		// decided, and it decided and stopped: ping and push -- both advertised
-		// in discovery -- parked a delivery at the request and nothing here ever
-		// released it, so neither mode ever told its client anything. The device
-		// page that did call these cannot see a CIBA request at all.
-		if d != nil {
-			if approve {
-				d.SID = sid
-				s.releaseCIBAPing(ctx, d.ID)
-				s.releaseCIBAPush(ctx, d)
-			} else {
-				s.announceDenial(ctx, d.ID)
-			}
-		}
+	if d == nil {
+		http.Redirect(w, r, "/account/requests", http.StatusSeeOther)
+		return
 	}
+	approved, err := s.commitBackchannelDecision(ctx, d, sid, userID, approve)
+	if errors.Is(err, store.ErrDeviceCodeUnknown) {
+		// Another tab decided the request, or it expired while we waited.
+		http.Redirect(w, r, "/account/requests", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		s.log.ErrorContext(ctx, "recording a backchannel decision", "err", err, "correlation_id", correlationID(ctx))
+		http.Error(w, "that decision could not be confirmed; reload and try again", http.StatusServiceUnavailable)
+		return
+	}
+	verb := "denied"
+	if approved {
+		verb = "approved"
+	} else if approve {
+		refusal = "This application could not be authorized."
+	}
+	s.auditDetached(ctx, audit.Event{
+		Type: "ciba." + verb, OrgID: orgID, SubjectID: userID,
+		CorrelationID: correlationID(ctx),
+		Detail:        map[string]any{"request_id": id},
+	})
 	if refusal != "" {
 		s.renderBackchannel(w, r, userID, refusal)
 		return
 	}
 	http.Redirect(w, r, "/account/requests", http.StatusSeeOther)
+}
+
+// cibaPushIDKey carries only the verified request identifier, and only for
+// the initial push. It must never reach later refresh or poll responses.
+type cibaPushIDKey struct{}
+
+// commitBackchannelDecision records the decision, issues any tokens and
+// releases the callback in one transaction. HTTP delivery runs later.
+func (s *Server) commitBackchannelDecision(ctx context.Context, d *store.DeviceAuthorization, sid, userID string, approve bool) (bool, error) {
+	c, err := s.lookupClient(ctx, d.ClientID)
+	if err != nil || c == nil || c.OrgID != d.OrgID {
+		return false, errors.New("backchannel application unavailable")
+	}
+	mode := c.BackchannelTokenDeliveryMode
+	if approve && mode == oauth.DeliveryPush {
+		// Consult external policy before taking a row lock. A veto denies the
+		// request without sharing the provider's reason with the application.
+		scopes := splitScopes(d.Scope)
+		if c.Type != "confidential" || !c.AllowsGrantType(oauth.GrantTypeCIBA) ||
+			!containsScope(scopes, "openid") || len(c.UnknownScopes(scopes)) != 0 {
+			return false, errors.New("backchannel grant or scopes no longer available")
+		}
+		req := store.TokenHookRequest{Subject: userID, ClientID: c.ClientID, Scopes: scopes,
+			Grant: oauth.GrantTypeCIBA, OrgID: d.OrgID}
+		hook, err := store.ConsultTokenProvider(ctx, s.db, s.root, s.outboundClient, s.log, d.OrgID, req)
+		if err != nil {
+			return false, err
+		}
+		if hook.Vetoed {
+			s.recordVeto(ctx, req, hook.Reason)
+			approve = false
+		}
+		ctx = withHookClaims(ctx, hook.Claims)
+	}
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := store.DecideBackchannel(ctx, tx, d.ID, userID, sid, approve); err != nil {
+			return err
+		}
+		requestID, err := store.LockCIBADelivery(ctx, tx, s.cfg.Root, d, mode, c.BackchannelClientNotificationEndpoint)
+		if err != nil {
+			return err
+		}
+		var released bool
+		switch mode {
+		case oauth.DeliveryPoll:
+			return nil
+		case oauth.DeliveryPing:
+			released, err = store.ReleaseCIBAPing(ctx, tx, d.ID)
+		case oauth.DeliveryPush:
+			released, err = s.sealCIBAResult(ctx, tx, c, d, sid, requestID, approve)
+		}
+		if err != nil {
+			return err
+		}
+		if !released {
+			return errors.New("no matching parked callback to release")
+		}
+		return nil
+	})
+	return approve, err
+}
+
+func (s *Server) sealCIBAResult(ctx context.Context, tx pgx.Tx, c *clients.Client,
+	d *store.DeviceAuthorization, sid, requestID string, approve bool) (bool, error) {
+	if !approve {
+		return store.ReleaseCIBAPush(ctx, tx, s.cfg.Root, d.ID, map[string]string{"error": "access_denied"})
+	}
+	ctx = context.WithValue(ctx, cibaPushIDKey{}, requestID)
+	resp, _, err := s.mintSet(ctx, tx, c, d.OrgID, d.UserID, sid, "", splitScopes(d.Scope), d.Resource, nil, "")
+	if err != nil {
+		return false, err
+	}
+	if err := store.ConsumeCIBAPush(ctx, tx, d.ID, c.BackchannelClientNotificationEndpoint); err != nil {
+		return false, err
+	}
+	ttl, ok := s.remainingTokenLifetime(resp)
+	if !ok {
+		return false, errTokenExpiredDuringIssuance
+	}
+	resp.ExpiresIn = ttl
+	return store.ReleaseCIBAPush(ctx, tx, s.cfg.Root, d.ID, resp)
 }
 
 // writeCIBAError renders §13's error response with its own status code.

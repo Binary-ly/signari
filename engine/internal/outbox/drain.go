@@ -81,6 +81,11 @@ type claimed struct {
 
 // drainTopic claims a batch, delivers it, and records what happened.
 func (w *Worker) drainTopic(ctx context.Context, spec drainSpec) (int, error) {
+	// A topic without its own delay still needs a retry policy. In
+	// particular, a transient push callback failure must not stop the worker.
+	if spec.backoff == nil {
+		spec.backoff = backoffFor
+	}
 	batch, err := w.claimTopic(ctx, spec.topic, spec.batch)
 	if err != nil || len(batch) == 0 {
 		return 0, err

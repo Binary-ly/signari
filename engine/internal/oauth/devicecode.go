@@ -29,37 +29,9 @@ const GrantTypePreAuthorizedCode = "urn:ietf:params:oauth:grant-type:pre-authori
 // attempt limit and the ten-minute expiry are.
 const DeviceCodeAlphabet = "ACDEFGHJKLMNPQRTUVWXY"
 
-// UserCodeLength is the number of characters, before formatting.
-//
-// Eight from a 21-character alphabet: 21^8 = 2^35.14.
-//
-// An earlier version of this comment said "RFC 8628 §5.1 asks for at least 20
-// bits of entropy". **It does not, and there is no 20-bit figure anywhere in
-// §5.1.** The number came from misreading the section's worked example, which
-// says "an 8-character BASE 20 user code (with roughly 34.5 bits of entropy)" —
-// base 20 is the size of the alphabet, not a bit count. The correction matters
-// because the mistaken version made our margin look like 15 spare bits when it
-// is really about half a bit over the RFC's own illustration.
-//
-// What §5.1 actually says:
-//
-//	"it is recommended that the server rate-limit user code attempts."
-//	"The user code SHOULD have enough entropy that, when combined with
-//	 rate-limiting and other mitigations, a brute-force attack becomes
-//	 infeasible."
-//
-// So entropy is only half the requirement and the arithmetic has to include the
-// limit. Ours: 20 attempts per ten minutes per address (deviceAttemptsPerWindow),
-// against a code that lives ten minutes, so an address gets at most ~20 guesses
-// in a code's lifetime: 20 / 2^35.14 = 2^-30.8.
-//
-// §5.1's illustration targets 2^-32 and observes that at 34.5 bits you would
-// "only allow 5 attempts" to reach it. Five would put us at 2^-32.8. We are
-// therefore roughly four times more permissive than that illustration, which is
-// a deliberate usability choice — a person mistyping a code off a television
-// gets more than five tries — and is stated here rather than rounded away. The
-// limit is also per-address, so a distributed attacker is bounded by the code
-// lifetime rather than by this number.
+// UserCodeLength counts letters before formatting. The example in RFC 8628
+// §5.1 uses an alphabet of 20 symbols. Here each position has 21 options.
+// The verification handler limits both the signed-in account and the address.
 const UserCodeLength = 8
 
 // NewUserCode returns a code a person can read off a screen and type.
@@ -102,7 +74,7 @@ func FormatUserCode(code string) string {
 //
 // The alphabet already solves this by construction: B, I, O, S and Z are never
 // generated, so a code containing one is a misreading that cannot match anything
-// and is rejected by ValidUserCodeShape before it costs an attempt.
+// and is rejected by ValidUserCodeShape before the database lookup.
 func NormalizeUserCode(in string) string {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(strings.TrimSpace(in)) {
@@ -120,7 +92,7 @@ func NormalizeUserCode(in string) string {
 // ours, without touching the database.
 //
 // A cheap filter in front of the lookup: nothing else should reach a query, and
-// an obviously malformed code should not consume an attempt.
+// an obviously malformed code needs no lookup.
 func ValidUserCodeShape(code string) bool {
 	if len(code) != UserCodeLength {
 		return false

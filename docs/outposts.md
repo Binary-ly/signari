@@ -97,10 +97,12 @@ outpost is for, so these controls keep a token from being used for anything else
   change. `SIGNARI_LDAP_SEARCH_GROUP` is for the engine's own LDAP listener. An
   outpost ignores it, and logs that it did.
 
-  A bind proof lasts eight hours. That limit is not the control: the person it
-  names is read again, status and groups, on every use. After eight hours the
-  outpost's searches fail, and the client binds again. An outpost older than its
-  core sends no proof, so it can still bind but not search until it is upgraded.
+  A bind proof lasts eight hours. The core checks the account ID, name,
+  status and groups on every use. If another person receives the old
+  username or email address, the earlier proof stops working. After an
+  upgrade from a version that issued proofs without account IDs, have
+  clients bind again.
+  Upgrade any outpost that cannot send a proof before using it for searches.
 - **Somebody under a multi-factor authentication ([MFA](glossary.md#mfa)) mandate is
   refused** when their organisation is set to `refuse_when_mfa`. That is the
   default. LDAP and RADIUS carry only a password. See [a password

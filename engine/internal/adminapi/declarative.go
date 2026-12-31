@@ -68,7 +68,7 @@ func (s *Server) getSignInFlowPaths(w http.ResponseWriter, r *http.Request) {
 		if got.Document == "" {
 			file, err = flow.Default()
 		} else {
-			file, err = flow.Parse([]byte(got.Document))
+			file, err = flow.ParseStored([]byte(got.Document))
 		}
 	}
 	if err != nil {

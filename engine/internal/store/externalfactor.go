@@ -126,7 +126,7 @@ func RemoveExternalFactor(ctx context.Context, q outpostDB, orgID, name string) 
 		return false, err
 	}
 	if f.Document != "" {
-		if file, perr := flow.Parse([]byte(f.Document)); perr == nil {
+		if file, perr := flow.ParseStored([]byte(f.Document)); perr == nil {
 			if fl, ok := file.For(flow.Authentication); ok && slices.Contains(fl.Factors(), name) {
 				return false, fmt.Errorf("%w: apply a flow without it first", ErrExternalFactorInUse)
 			}

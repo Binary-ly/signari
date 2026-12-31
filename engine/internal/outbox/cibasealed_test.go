@@ -7,12 +7,27 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"signari.dev/engine/internal/keys"
 	"signari.dev/engine/internal/store"
 )
+
+func TestCIBAPingRequiresHTTPSAtDelivery(t *testing.T) {
+	w, _ := pushWorker(t)
+	var called atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		called.Store(true)
+		rw.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	p := store.CIBAPing{Endpoint: srv.URL, ClientID: "client", Token: "synthetic", AuthReqID: "request"}
+	if err := w.deliverCIBAPing(t.Context(), p); err == nil || called.Load() {
+		t.Error("a ping tried to send a notification credential over HTTP")
+	}
+}
 
 // A parked CIBA delivery holds the client's notification token and the
 // auth_req_id sealed, and the worker opens them at delivery. Driven from a row
@@ -25,13 +40,14 @@ func TestASealedPingIsDeliveredWithItsCredentials(t *testing.T) {
 
 	var gotAuth string
 	var gotBody map[string]string
-	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &gotBody)
 		rw.WriteHeader(http.StatusNoContent)
 	}))
 	defer srv.Close()
+	w.client = withNoRedirects(srv.Client())
 
 	requestID := fmt.Sprintf("00000000-0000-4000-8000-%012d", time.Now().UnixNano()%1e12)
 	t.Cleanup(func() {
@@ -76,11 +92,12 @@ func TestASealedPingIsDeliveredWithItsCredentials(t *testing.T) {
 func TestAPingParkedBeforeSealingStillDelivers(t *testing.T) {
 	w, _ := pushWorker(t)
 	var gotAuth string
-	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
 		rw.WriteHeader(http.StatusNoContent)
 	}))
 	defer srv.Close()
+	w.client = withNoRedirects(srv.Client())
 
 	legacy := fmt.Sprintf(`{"endpoint":%q,"token":"old-token","auth_req_id":"old-ar","client_id":"c1"}`, srv.URL)
 	if err := w.deliverCIBAPingRow(context.Background(), []byte(legacy)); err != nil {

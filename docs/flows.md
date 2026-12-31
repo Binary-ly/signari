@@ -306,22 +306,25 @@ proving stage must be that route's proof: `password` for the sign-in form
 `federated` for an upstream provider, `email_otp` for a code emailed to the
 account's address. A sign-in by any other proof is refused,
 and the refusal is audited as `login.failed` with the reason
-`flow_requires_another_proof`, the stage required and the one presented. These
-alternatives show how a file chooses among the routes:
+`flow_requires_another_proof`, the stage required and the one presented.
+
+Choose one of these two `stages` sections for your sign-in flow.
+To require a passkey, use this section:
 
 ```yaml
-# Passkeys only: a password, a ticket or a provider is refused.
 stages: [passkey, session]
+```
 
----
-# Allow any of these four routes.
+To offer four ways to sign in and require a second factor only for
+people who use a password, use this section:
+
+```yaml
 stages:
   - one_of:
       - {stage: passkey,   when: proved_by_passkey}
       - {stage: kerberos,  when: proved_by_kerberos}
       - {stage: federated, when: proved_by_federated}
       - {stage: password}
-  # Only people who came in with a password need a second factor.
   - {stage: mfa, when: proved_by_password}
   - session
 ```
@@ -383,7 +386,7 @@ stages:
   - one_of:
       - {stage: email_otp, when: proved_by_email}
       - {stage: password}
-  # Ask an emailed sign-in for an authenticator, when the person has one.
+  # Both routes ask for a second factor when the person has one.
   - {stage: mfa, when: user_has_second_factor}
   - session
 ```

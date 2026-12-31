@@ -20,6 +20,15 @@ import { join } from "node:path";
 
 const [BASE, EMAIL, argumentPassword] = process.argv.slice(2);
 const PASSWORD = process.env.SIGNARI_TEST_PASSWORD || argumentPassword;
+const partnerPassword = process.env.SIGNARI_TEST_UPSTREAM_PASSWORD;
+const registrationToken = process.env.SIGNARI_TEST_REGISTRATION_TOKEN;
+delete process.env.SIGNARI_TEST_REGISTRATION_TOKEN;
+// The test driver fills in the forms. Its Chrome child needs no secrets.
+const clients = { push: process.env.SIGNARI_TEST_PUSH_SECRET, ping: process.env.SIGNARI_TEST_PING_SECRET };
+delete process.env.SIGNARI_TEST_PUSH_SECRET;
+delete process.env.SIGNARI_TEST_PING_SECRET;
+delete process.env.SIGNARI_TEST_PASSWORD;
+delete process.env.SIGNARI_TEST_UPSTREAM_PASSWORD;
 const CONSOLE = process.env.SIGNARI_TEST_CONSOLE;
 const testPin = process.env.SIGNARI_TEST_SPKI;
 if ((CONSOLE || testPin) && (CONSOLE !== "http://localhost:8000" || BASE !== "https://localhost:8443")) {
@@ -145,10 +154,10 @@ async function main() {
     });
     check("virtual authenticator attached", !!authenticatorId);
 
-    const evalJS = async (expr) => {
-      const r = await S("Runtime.evaluate", {
+    const evalJS = async (expr, tab = sessionId) => {
+      const r = await cdp.send("Runtime.evaluate", {
         expression: expr, awaitPromise: true, returnByValue: true,
-      });
+      }, tab);
       if (r.exceptionDetails) {
         throw new Error(r.exceptionDetails.exception?.description || "js error");
       }
@@ -209,6 +218,15 @@ async function main() {
         expected ? allowed : refused, users.path);
     };
 
+    if (CONSOLE) {
+      const { testMCP } = await import("./mcp-e2e.mjs");
+      await testMCP({ goto, evalJS, check, email: EMAIL, password: PASSWORD,
+        metadata: process.env.SIGNARI_TEST_MCP_METADATA });
+      await S("Network.clearBrowserCookies");
+      const { testRegistration } = await import("./registration-e2e.mjs");
+      await testRegistration({ goto, evalJS, check, email: EMAIL, password: PASSWORD, registrationToken });
+      await S("Network.clearBrowserCookies");
+    }
     // --- 1. sign in with a password so we can register a passkey -------------
     await goto(`${BASE}/login`);
     const signedIn = await evalJS(`(async () => {
@@ -223,8 +241,11 @@ async function main() {
     })()`);
     check("password sign-in", signedIn === 200 || signedIn === 302, `status ${signedIn}`);
 
+    let device;
     if (CONSOLE) {
       check("password session active on engine", await isSignedIn(evalJS));
+      const { startDeviceTest } = await import("./device-e2e.mjs");
+      device = await startDeviceTest({ goto, evalJS, check });
       await consoleAccess(false);
       await goto(BASE + "/account");
     }
@@ -299,8 +320,31 @@ async function main() {
     const after = await S("WebAuthn.getCredentials", { authenticatorId });
     check("authenticator signed a fresh assertion", after.credentials.some(c =>
       c.credentialId === creds.credentials[0].credentialId && c.signCount > creds.credentials[0].signCount));
-    if (CONSOLE) await consoleAccess(true);
+    if (CONSOLE) {
+      await consoleAccess(true);
+      // Pair the companion before the decision, in a separate tab. No
+      // application script needs access to the issuer's page or cookies.
+      await device.finishWithPasskey(async (url, run) => {
+        const { targetId } = await cdp.send("Target.createTarget", { url, background: true });
+        try {
+          const tab = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+          await run(expr => evalJS(expr, tab.sessionId));
+        } finally {
+          await cdp.send("Target.closeTarget", { targetId });
+        }
+      });
+      const { testBackchannel } = await import("./ciba-e2e.mjs");
+      await testBackchannel({ goto, evalJS, check, clients, email: EMAIL });
+    }
     await S("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
+    if (CONSOLE) {
+      const { testFederation } = await import("./federation-e2e.mjs");
+      await testFederation({ goto, evalJS, check, password: partnerPassword,
+        clearCookies: () => S("Network.clearBrowserCookies") });
+      const { testWalletSignIn } = await import("./wallet-signin.mjs");
+      await testWalletSignIn({ goto, evalJS, check, password: partnerPassword,
+        clearCookies: () => S("Network.clearBrowserCookies") });
+    }
     ws.close();
   } finally {
     chrome.kill();

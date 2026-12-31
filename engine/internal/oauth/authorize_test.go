@@ -446,3 +446,41 @@ func TestAClientMayNotUseAFlowItIsNotRegisteredFor(t *testing.T) {
 		}
 	})
 }
+
+func TestAPIOnlyCodeUsesRegisteredClientScopes(t *testing.T) {
+	c := testClient()
+	c.AllowHybrid = true
+	c.Scopes = append(c.Scopes, "tools.read", "offline_access")
+	c.ResponseTypes = append(c.ResponseTypes, "code id_token")
+	for _, tc := range []struct {
+		name, scope      string
+		noTarget, hybrid bool
+		want             string
+	}{
+		{"read", "tools.read", false, false, ""},
+		{"refresh", "tools.read offline_access", false, false, ""},
+		{"no resource", "tools.read", true, false, "invalid_scope"},
+		{"no API scope", "offline_access", false, false, "invalid_scope"},
+		{"identity scope", "profile", false, false, "invalid_scope"},
+		{"mixed identity", "tools.read email", false, false, "invalid_scope"},
+		{"unregistered", "tools.write", false, false, "invalid_scope"},
+		{"front channel ID token", "tools.read", false, true, "invalid_scope"},
+		{"OpenID unchanged", "openid profile", true, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := goodRequest()
+			req.Scope = tc.scope
+			if !tc.noTarget {
+				req.Resources = []string{"https://api.example.test/mcp"}
+			}
+			if tc.hybrid {
+				req.ResponseType = "code id_token"
+				req.Nonce = "n"
+			}
+			err := ValidateAuthz(req, c, nil)
+			if err == nil && tc.want != "" || err != nil && err.Code != tc.want {
+				t.Errorf("got %v, want error code %q", err, tc.want)
+			}
+		})
+	}
+}

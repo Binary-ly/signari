@@ -45,19 +45,6 @@ func decodeInto(body []byte, v any) {
 	_ = json.Unmarshal(body, v)
 }
 
-// pick returns the first non-zero of two versions.
-//
-// The ETag header is authoritative; the body's config_version is the fallback
-// for a response that carried one and no header. Both are populated by this
-// server, and preferring the header means the provider keeps working against one
-// that stops putting the version in the body.
-func pick(header, body int64) int64 {
-	if header > 0 {
-		return header
-	}
-	return body
-}
-
 // boolRequiresReplace is RequiresReplace for a bool attribute.
 func boolRequiresReplace() planmodifier.Bool {
 	return boolplanmodifier.RequiresReplace()

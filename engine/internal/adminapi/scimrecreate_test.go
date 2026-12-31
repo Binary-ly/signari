@@ -279,3 +279,101 @@ func TestRecreateIsSetLikeAnyOtherSetting(t *testing.T) {
 		t.Errorf("the list read %s", rec.Body.String())
 	}
 }
+
+// Scope changes go through the live handler and the link table. A batch
+// refusal must come before even one target change or local intent write.
+func TestLargeSCIMRemovalNeedsConfirmation(t *testing.T) {
+	for _, policy := range []string{"deactivate", "delete"} {
+		t.Run(policy, func(t *testing.T) {
+			f := newRecreateFixture(t, policy, false, 8)
+			if got := f.sync(t, true); got["created"] != float64(8) {
+				t.Fatal(got)
+			}
+			ctx := t.Context()
+			var group string
+			if err := f.s.db.QueryRow(ctx, `INSERT INTO core.groups(org_id,name,display_name)
+     VALUES($1::uuid,'narrow','Narrow') RETURNING id::text`, f.org).Scan(&group); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.s.db.Exec(ctx, `INSERT INTO core.scim_target_scope_groups(target_id,org_id,group_id)
+    SELECT id, org_id, $2::uuid FROM core.scim_targets WHERE org_id=$1::uuid`, f.org, group); err != nil {
+				t.Fatal(err)
+			}
+			field := "deactivated"
+			if policy == "delete" {
+				field = "deleted"
+			}
+			preview := f.sync(t, false)
+			if preview[field] != float64(8) || preview["confirmation_required"] != true {
+				t.Errorf("preview: %v", preview)
+			}
+			rec := call(t, f.s, http.MethodPost, f.base+"/sync", testToken, map[string]any{"apply": true})
+			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"error":"bulk_removal_refused"`) || !strings.Contains(rec.Body.String(), `"applied":false`) {
+				t.Fatalf("refusal: %d %s", rec.Code, rec.Body.String())
+			}
+			var untouched int
+			if err := f.s.db.QueryRow(ctx, `SELECT count(*) FROM core.scim_links WHERE org_id=$1::uuid AND should_be_active`, f.org).Scan(&untouched); err != nil || untouched != 8 {
+				t.Fatalf("intent changed on refusal: %d %v", untouched, err)
+			}
+			rec = call(t, f.s, http.MethodPost, f.base+"/sync", testToken, map[string]any{"apply": true, "force": true})
+			var accepted map[string]any
+			if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &accepted) != nil || accepted[field] != float64(8) || accepted["applied"] != true {
+				t.Fatalf("confirmation: %d %s", rec.Code, rec.Body.String())
+			}
+			if after := f.sync(t, false); after["confirmation_required"] == true {
+				t.Error("previously confirmed removals blocked the next run")
+			}
+		})
+	}
+}
+
+// Two returned of five looks like three lost accounts, below the bulk
+// threshold. Only a complete read can justify recreating even one.
+func TestCappedSCIMPagesNeverCauseDuplicateAccounts(t *testing.T) {
+	f := newRecreateFixture(t, "deactivate", true, 5)
+	f.sync(t, true)
+	before := f.links(t)
+	for _, broken := range []bool{false, true, false} {
+		f.fake.mu.Lock()
+		f.fake.pageSize, f.fake.breakPage, f.fake.listed = 2, broken, 0
+		f.fake.mu.Unlock()
+		got := f.sync(t, true)
+		f.fake.mu.Lock()
+		listed, people := f.fake.listed, len(f.fake.users)
+		f.fake.mu.Unlock()
+		pages, failures := 3, 0
+		if broken {
+			pages, failures = 2, 1
+		}
+		if got["created"] != float64(0) || got["failed"] != float64(failures) || listed != pages || people != 5 {
+			t.Fatalf("broken=%t: pages=%d people=%d result=%v", broken, listed, people, got)
+		}
+		after := f.links(t)
+		for id, remote := range before {
+			if after[id] != remote {
+				t.Fatal("a link changed after a short or partial page")
+			}
+		}
+	}
+}
+
+func TestForceCannotOverrideTargetDryRun(t *testing.T) {
+	f := newRecreateFixture(t, "delete", false, 5)
+	f.sync(t, true)
+	if _, err := f.s.db.Exec(t.Context(), `UPDATE core.scim_targets SET dry_run=true WHERE org_id=$1::uuid`, f.org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.db.Exec(t.Context(), `UPDATE core.users SET status='deactivated' WHERE org_id=$1::uuid`, f.org); err != nil {
+		t.Fatal(err)
+	}
+	rec := call(t, f.s, http.MethodPost, f.base+"/sync", testToken, map[string]any{"apply": true, "force": true})
+	var out map[string]any
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil || out["applied"] != false || out["deleted"] != float64(5) || out["confirmation_required"] != true || len(f.links(t)) != 5 {
+		t.Fatalf("dry run: %d %s", rec.Code, rec.Body.String())
+	}
+	f.fake.mu.Lock()
+	defer f.fake.mu.Unlock()
+	if len(f.fake.users) != 5 {
+		t.Fatal("forced dry run deleted accounts")
+	}
+}

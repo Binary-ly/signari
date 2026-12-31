@@ -50,6 +50,43 @@ chart renders.
 {{- end -}}
 {{- end -}}
 
+{{/* A Secret may also contain a superuser DSN. Select each key by name.
+Each workload can opt into more keys without placing values in Helm. */}}
+{{- define "signari.engineKeys" -}}
+{{- $chart := .chart -}}
+{{- $keys := list "SIGNARI_DSN" "SIGNARI_ROOT_KEY" "SIGNARI_ROOT_KEY_REF" "SIGNARI_ACCEPTED_ROOT_KEY" "SIGNARI_ACCEPTED_ROOT_KEY_REF" -}}
+{{- $optional := list "SIGNARI_ROOT_KEY_REF" "SIGNARI_ACCEPTED_ROOT_KEY" "SIGNARI_ACCEPTED_ROOT_KEY_REF" -}}
+{{- $reserved := list "SIGNARI_ADMIN_TOKEN" "SIGNARI_ISSUER" "SIGNARI_ADMIN_ADDR" "SIGNARI_ADMIN_INSECURE" "SIGNARI_METRICS_ADDR" "SIGNARI_TLS_CERT" "SIGNARI_TLS_KEY" "SIGNARI_SHUTDOWN_DRAIN" "SIGNARI_SHUTDOWN_TIMEOUT" "SIGNARI_ALLOW_HTTP" -}}
+{{- if and .serve $chart.Values.adminApi.enabled -}}
+  {{- $keys = append $keys "SIGNARI_ADMIN_TOKEN" -}}
+  {{- $optional = append $optional "SIGNARI_ADMIN_TOKEN" -}}
+{{- end -}}
+{{- range $key := .extra -}}
+  {{- if or (not $chart.Values.secret.existingSecret) (not (regexMatch "^SIGNARI_[A-Z0-9_]+$" $key)) -}}
+    {{- fail "signari: extra keys must be SIGNARI_ names from secret.existingSecret" -}}
+  {{- end -}}
+  {{- if or (has $key $keys) (has $key $reserved) (and $.serve (hasKey ($chart.Values.extraEnv | default dict) $key)) -}}
+    {{- fail "signari: choose distinct extra keys, separate from built-in keys and extraEnv" -}}
+  {{- end -}}
+  {{- $keys = append $keys $key -}}
+{{- end -}}
+{{- range $key := $keys }}
+{{- if or (eq $key $chart.Values.migrations.superuserDsnSecretKey) (eq $key $chart.Values.backup.dsnSecretKey) -}}
+  {{- fail "signari: give the migration and backup credentials keys separate from the engine's keys" -}}
+{{- end }}
+{{- if not (and $.serve (hasKey ($chart.Values.extraEnv | default dict) $key)) }}
+- name: {{ $key }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "signari.secretName" $chart }}
+      key: {{ $key }}
+      {{- if has $key $optional }}
+      optional: true
+      {{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
 {{/*
 Refuse to render an unsafe deployment. The two values here are the ones whose
 absence is not a warning but a broken or dangerous engine:
@@ -90,7 +127,22 @@ Fail at template time, where the operator sees it, rather than at pod crash.
 {{- fail "signari: console.enabled writes through the Admin API; enable adminApi or give console.adminUrl" -}}
 {{- end -}}
 {{- end -}}
+{{/* The engine and its setup Jobs must agree on their database, key and
+issuer. Do not allow a second value for a listener configured by the chart. */}}
+{{- $managed := list "SIGNARI_DSN" "SIGNARI_ROOT_KEY" "SIGNARI_ISSUER" -}}
+{{- if .Values.tls.certSecretName -}}
+  {{- $managed = concat $managed (list "SIGNARI_TLS_CERT" "SIGNARI_TLS_KEY") -}}
+{{- end -}}
+{{- if .Values.adminApi.enabled -}}
+  {{- $managed = concat $managed (list "SIGNARI_ADMIN_ADDR" "SIGNARI_ADMIN_INSECURE") -}}
+{{- end -}}
+{{- if .Values.metrics.enabled -}}
+  {{- $managed = append $managed "SIGNARI_METRICS_ADDR" -}}
+{{- end -}}
 {{- range $k, $v := .Values.extraEnv -}}
+{{- if has $k $managed -}}
+{{- fail (printf "signari: remove %s from extraEnv and use the chart setting for it" $k) -}}
+{{- end -}}
 {{- if has $k (list "SIGNARI_SHUTDOWN_DRAIN" "SIGNARI_SHUTDOWN_TIMEOUT") -}}
 {{- fail (printf "signari: set %s through shutdown.drainSeconds and shutdown.timeoutSeconds, not extraEnv, so the pod's grace period follows it" $k) -}}
 {{- end -}}

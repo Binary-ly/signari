@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"signari.dev/engine/internal/abca"
 	"signari.dev/engine/internal/audit"
 	"signari.dev/engine/internal/clientauth"
 	"signari.dev/engine/internal/clients"
@@ -132,7 +133,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		query = pushed
 	}
 
-	req := oauth.ParseAuthz(query)
+	req := s.parseAuthorizationRequest(query)
 	req.RequestObjectProblem = objectProblem
 
 	s.admitMetadataClient(r, req.ClientID)
@@ -191,7 +192,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if query.Get("claims") != "" {
-		req = oauth.ParseAuthz(query)
+		req = s.parseAuthorizationRequest(query)
 		if !wasPushed {
 			r = r.Clone(ctx)
 			r.URL.RawQuery = query.Encode()
@@ -210,6 +211,10 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 
 	// Redirected like the shape check: the redirect_uri is validated by now.
 	if c != nil {
+		if aerr := s.resolveAuthorizationDetails(ctx, c, &req); aerr != nil {
+			s.writeAuthzError(w, r, req, c, aerr)
+			return
+		}
 		if err := s.checkResources(ctx, s.db, c, c.OrgID, req.Resources); err != nil {
 			aerr := &oauth.AuthzError{Code: "invalid_target", Description: err.Error(),
 				Disposition: oauth.DispositionRedirect}
@@ -228,23 +233,6 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		s.writeAuthzError(w, r, req, c, &oauth.AuthzError{Code: "invalid_request",
 			Description: "this client must send state", Disposition: oauth.DispositionRedirect})
 		return
-	}
-
-	// RFC 9396: validated here, after the client is known, because §5's
-	// unknown-field rule is enforced against the types this CLIENT may request.
-	//
-	// Refused as a redirected error, not a rendered page: by this point the
-	// redirect_uri is validated, and §5 names an error code
-	// (`invalid_authorization_details`) that only reaches the client through the
-	// redirect. A client that asked for a permission it may not have needs to be
-	// told which one, in the place it is listening.
-	if c != nil && req.RawAuthorizationDetails != "" {
-		details, aerr := s.parseAuthorizationDetails(ctx, c, req.RawAuthorizationDetails)
-		if aerr != nil {
-			s.writeAuthzError(w, r, req, c, aerr)
-			return
-		}
-		req.AuthorizationDetails = details
 	}
 
 	// A client marked as requiring PAR must not be able to start an ordinary
@@ -466,7 +454,12 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		// The application's own page, which walks the same stages over JSON. Not for
 		// that walk's own request, or it would be sent to the page it came from.
 		if c.LoginUI != "" && loginMsg == "" && headlessFrom(ctx) == nil {
-			http.Redirect(w, r, loginUIRedirect(c.LoginUI, r.URL.RawQuery), http.StatusSeeOther)
+			page := loginUIRedirect(c.LoginUI, r.URL.RawQuery)
+			if page == "" {
+				http.Error(w, "Invalid application sign-in page", http.StatusInternalServerError)
+				return
+			}
+			http.Redirect(w, r, page, http.StatusSeeOther)
 			return
 		}
 		// Seed loginOrgMemo with the client we already loaded so renderLogin does
@@ -1020,6 +1013,10 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		s.handlePreAuthorizedCodeGrant(w, r, req)
 		return
 	}
+	if aerr := req.ResolveAttestation(r.Header, r.PostForm); aerr != nil {
+		writeTokenError(w, aerr)
+		return
+	}
 
 	// The client and, in the same round trip, the failure counters its authentication
 	// below consults (narrow read-only path for client_credentials and authorization_code).
@@ -1029,9 +1026,22 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			Description: "unknown client", Status: http.StatusUnauthorized})
 		return
 	}
+	if c.TokenEndpointAuthMethod == abca.MethodPoP {
+		instance := &verifiedInstance{}
+		if req.GrantType == "refresh_token" && req.RefreshToken != "" {
+			instance.refreshHash = store.HashToken(req.RefreshToken)
+		}
+		ctx = context.WithValue(ctx, instanceResultKey{}, instance)
+	}
 	r = r.WithContext(ctx)
 	if aerr := oauth.RequireClientAuth(c, req); aerr != nil {
 		writeTokenError(w, aerr)
+		return
+	}
+	// A missing mandatory DPoP proof makes this attested request incomplete.
+	// Reject it before consuming the wallet's independent, single-use
+	// challenge, just as we do for an invalid DPoP proof above.
+	if req.AuthMethod == abca.MethodPoP && s.refuseUnboundTokenRequest(w, ctx, c) {
 		return
 	}
 	if c.Type == "confidential" {
@@ -1043,6 +1053,11 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			// everything into `invalid_client` would tell a correctly-configured
 			// client only that something was wrong, when the draft defines an
 			// error whose whole purpose is to say what to do next.
+			if errors.Is(err, errInstanceGrantMismatch) {
+				s.offerAttestationChallenge(w, r, c)
+				writeTokenError(w, &oauth.TokenError{Code: "invalid_grant", Description: "refresh token does not match this client instance", Status: http.StatusBadRequest})
+				return
+			}
 			if isAttestationFailure(c, err) {
 				s.writeAttestationError(w, r, c, err)
 				return
@@ -1053,6 +1068,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	s.offerAttestationChallenge(w, r, c)
 	if s.refuseUnboundTokenRequest(w, ctx, c) || s.refuseOutOfProfile(w, r, c) {
 		return
 	}
@@ -1197,7 +1213,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			s.log.ErrorContext(ctx, "revoking after code reuse", "err", rerr)
 		} else if aerr := audit.Write(ctx, tx, audit.Event{
 			Type:          audit.EventCodeReused,
-			ClientID:      req.ClientID,
+			ClientID:      c.ClientID,
 			CorrelationID: correlationID(ctx),
 			Detail:        map[string]any{"families_revoked": n, "access_token_revoked": tokenRevoked},
 		}); aerr != nil {
@@ -1211,7 +1227,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		} else if err := tx.Commit(ctx); err != nil {
 			s.log.ErrorContext(ctx, "committing revocation after code reuse", "err", err)
 		}
-		s.log.WarnContext(ctx, "authorization code reuse detected", "client_id", req.ClientID,
+		s.log.WarnContext(ctx, "authorization code reuse detected", "client_id", c.ClientID,
 			"families_revoked", n, "access_token_revoked", tokenRevoked, "correlation_id", correlationID(ctx))
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_grant",
 			Description: "authorization code has already been used", Status: http.StatusBadRequest})
@@ -1305,7 +1321,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx = withCodeTokenRecordHash(ctx, hash)
 
-	resp, err := s.mintTokens(ctx, tx, c, consumed)
+	resp, err := s.mintTokens(ctx, tx, c, consumed, req.Resources)
 	if err != nil {
 		s.log.ErrorContext(ctx, "minting tokens", "err", err)
 		writeMintError(w, err)
@@ -1599,8 +1615,8 @@ type tokenResponse struct {
 	family string
 }
 
-// mintSet issues the access token, ID token, and -- when offline_access was
-// granted -- a refresh token, all from one authenticated subject.
+// mintSet issues tokens for one authenticated subject. A refresh token needs
+// offline_access or an explicitly approved session-bound wallet grant.
 //
 // familyID is empty for a first issuance (an authorization code) and set when
 // rotating, so a rotated token stays in its original lineage. Starting a new
@@ -1608,6 +1624,12 @@ type tokenResponse struct {
 // nothing to revoke.
 func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	orgID, userID, sid, nonce string, scopes, resources []string,
+	details []rar.Detail, familyID string) (*tokenResponse, []byte, error) {
+	return s.mintForTargets(ctx, tx, c, orgID, userID, sid, nonce, scopes, resources, nil, details, familyID)
+}
+
+func (s *Server) mintForTargets(ctx context.Context, tx pgx.Tx, c *clients.Client,
+	orgID, userID, sid, nonce string, scopes, resources, targets []string,
 	details []rar.Detail, familyID string) (*tokenResponse, []byte, error) {
 
 	// The DPoP thumbprint for this request, if the caller proved possession of a
@@ -1660,27 +1682,20 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 
 	issuer := s.issuerFor(c)
 
-	// RFC 8707: the requested resources become the AUDIENCE.
-	//
-	// Until now `resource` was parsed, stored and carried through refresh, and
-	// then quietly dropped -- every access token was audienced to the client
-	// itself. That means a token a client obtained for the billing API is
-	// equally valid at the admin API, because neither can tell them apart: the
-	// only audience either sees is "this client". Asking for a narrow token and
-	// receiving a universal one is the opposite of what the parameter is for.
-	//
-	// With resources present, they ARE the audience. The client id stays only
-	// when none were requested, which preserves today's behaviour for callers
-	// that do not use the parameter.
-	audience := []string{c.ClientID}
-	if len(resources) > 0 {
-		audience = resources
-	}
-	// Details of a credential are what the token is for, on every token of the
-	// grant, so that a refresh stays good for issuance and nothing else.
+	// Keep the full, freshly checked grant for refresh. Credential issuance
+	// has its own target check and always uses the issuer's audience.
 	credentials := len(rar.CredentialConfigurations(details)) > 0
+	var audience []string
 	if issuanceAudienceFrom(ctx) || credentials {
 		audience = []string{s.credentialAudience()}
+	} else {
+		audience, err = accessTargets(resources, targets)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(audience) == 0 {
+			audience = []string{c.ClientID}
+		}
 	}
 
 	// The actor behind this session, if an administrator started it.
@@ -1729,11 +1744,19 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	// Under a managed grant there is always one, refresh token or none, because a
 	// lineage is what revoking the grant reaches an access token through.
 	managed := clientGrantFrom(ctx)
+	refreshAllowed := containsScope(scopes, "offline_access")
+	if len(details) == 1 && details[0].SessionRefresh {
+		if !s.walletMayRefresh(c, details, scopes) || sid == "" || jkt == "" ||
+			managed != "" || len(idTokenClaimsFrom(ctx)) != 0 || act != nil {
+			return nil, nil, errWalletGrantEnded
+		}
+		refreshAllowed = true
+	}
 	var (
 		preIssuedRT     string
 		preIssuedRTHash []byte
 	)
-	if familyID == "" && (containsScope(scopes, "offline_access") || managed != "") {
+	if familyID == "" && (refreshAllowed || managed != "") {
 		// Details go on the FAMILY, not the token: they belong to the
 		// authorization, and every rotation in the lineage inherits the same
 		// grant. Storing them per-token would let two live tokens from one
@@ -1743,7 +1766,7 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 			return nil, nil, derr
 		}
 		_, rotating := replacingFrom(ctx)
-		if containsScope(scopes, "offline_access") && managed == "" &&
+		if refreshAllowed && managed == "" &&
 			len(idTokenClaimsFrom(ctx)) == 0 && !refreshKeptFrom(ctx) && !rotating {
 			rt, rerr := newSID()
 			if rerr != nil {
@@ -1772,6 +1795,11 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 				if err := store.SetFamilyIDTokenClaims(ctx, tx, familyID, asked); err != nil {
 					return nil, nil, err
 				}
+			}
+		}
+		if refreshAllowed && c.TokenEndpointAuthMethod == abca.MethodPoP {
+			if err := store.BindClientInstance(ctx, tx, familyID, verifiedInstanceJKT(ctx)); err != nil {
+				return nil, nil, err
 			}
 		}
 	}
@@ -1902,11 +1930,6 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	if err != nil {
 		return nil, nil, err
 	}
-	atHash, err := tokens.AtHash(alg, at)
-	if err != nil {
-		return nil, nil, err
-	}
-
 	resp := &tokenResponse{
 		AccessToken: at,
 		// "DPoP", not "Bearer", when the token is sender-constrained (RFC 9449
@@ -1927,7 +1950,30 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	if wantOpenID {
 		idClaims.Expiry = issuedAt.Add(tokens.DefaultIDTokenTTL).Unix()
 		idClaims.IssuedAt = issuedAt.Unix()
-		idClaims.AccessTokenHash = atHash
+		var requestID string
+		if c.BackchannelTokenDeliveryMode == oauth.DeliveryPush {
+			requestID, _ = ctx.Value(cibaPushIDKey{}).(string)
+		}
+		if requestID != "" {
+			// CIBA Core §10.3.1. Only push uses the ID token as a detached
+			// signature over a response delivered to the application.
+			idClaims.BackchannelAuthReqID = requestID
+			idClaims.AccessTokenHash, err = tokens.CIBAPushHash(alg, at)
+			if err != nil || idClaims.AccessTokenHash == "" {
+				return nil, nil, errors.New("cannot bind the CIBA push access token")
+			}
+			if containsScope(scopes, "offline_access") {
+				if preIssuedRT == "" {
+					return nil, nil, errors.New("missing refresh token before signing the CIBA push")
+				}
+				idClaims.RefreshTokenHash, err = tokens.CIBAPushHash(alg, preIssuedRT)
+				if err != nil || idClaims.RefreshTokenHash == "" {
+					return nil, nil, errors.New("cannot bind the CIBA push refresh token")
+				}
+			}
+		} else if idClaims.AccessTokenHash, err = tokens.AtHash(alg, at); err != nil {
+			return nil, nil, err
+		}
 
 		// Overlap RecordCodeToken on the standard pgx.Tx with SignIDToken CPU work
 		// once the access token's exact jti and exp are minted. Always drain and
@@ -1967,7 +2013,7 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 		}
 	}
 
-	if !containsScope(scopes, "offline_access") || refreshKeptFrom(ctx) {
+	if !refreshAllowed || refreshKeptFrom(ctx) {
 		return resp, nil, nil
 	}
 	if preIssuedRT != "" {
@@ -2003,7 +2049,7 @@ func (s *Server) mintSet(ctx context.Context, tx pgx.Tx, c *clients.Client,
 	return resp, rtHash, nil
 }
 
-func (s *Server) mintTokens(ctx context.Context, tx pgx.Tx, c *clients.Client, g *store.ConsumedCode) (*tokenResponse, error) {
+func (s *Server) mintTokens(ctx context.Context, tx pgx.Tx, c *clients.Client, g *store.ConsumedCode, targets []string) (*tokenResponse, error) {
 	// §7: returned "as granted by the resource owner" -- read back from the code,
 	// never from a parameter the client resends at the token endpoint. A client
 	// that could resend them is a client that could change them.
@@ -2011,9 +2057,12 @@ func (s *Server) mintTokens(ctx context.Context, tx pgx.Tx, c *clients.Client, g
 	if derr != nil {
 		return nil, derr
 	}
+	if err := s.checkWalletGrant(ctx, tx, c, granted, targets); err != nil {
+		return nil, err
+	}
 	ctx = withIDTokenClaims(withGrantedACR(ctx, g.ACR), g.IDTokenClaims)
-	resp, _, err := s.mintSet(ctx, tx, c, g.OrgID, g.UserID, g.SessionID, g.Nonce,
-		g.Scopes, g.Resources, granted, "")
+	resp, _, err := s.mintForTargets(ctx, tx, c, g.OrgID, g.UserID, g.SessionID, g.Nonce,
+		g.Scopes, g.Resources, targets, granted, "")
 	if err != nil {
 		return resp, err
 	}
@@ -2028,7 +2077,7 @@ func (s *Server) mintTokens(ctx context.Context, tx pgx.Tx, c *clients.Client, g
 // function must never be the place that decides, because it is also called
 // where there is nothing to compare against.
 func (s *Server) mintFromGrant(ctx context.Context, tx pgx.Tx, c *clients.Client,
-	g *store.RefreshGrant, scopes []string) (*tokenResponse, []byte, error) {
+	g *store.RefreshGrant, scopes, targets []string) (*tokenResponse, []byte, error) {
 	// No nonce on refresh: the claim belongs to the original authorization
 	// request, and re-emitting a stale one would assert a binding that no longer
 	// corresponds to any live client request.
@@ -2047,10 +2096,23 @@ func (s *Server) mintFromGrant(ctx context.Context, tx pgx.Tx, c *clients.Client
 	if len(scopes) == 0 {
 		scopes = g.Scopes
 	}
+	// The family retains the initial grant. Every successor has its own
+	// scope list, so a later rotation must also apply earlier reductions.
+	if len(granted) > 0 {
+		granted = slices.DeleteFunc(granted, func(d rar.Detail) bool {
+			return d.CredentialScope != "" && !containsScope(scopes, d.CredentialScope)
+		})
+		if len(granted) == 0 {
+			return nil, nil, errEmptyCredentialGrant
+		}
+		if err := s.checkWalletGrant(ctx, tx, c, granted, targets); err != nil {
+			return nil, nil, err
+		}
+	}
 	// The ID token claims the authorization asked for, kept on the family, so a
 	// refreshed ID token carries what the first one did (OIDC Core §12.2).
-	resp, rtHash, err := s.mintSet(withIDTokenClaims(ctx, g.IDTokenClaims), tx, c, g.OrgID, g.UserID, g.SessionID, "",
-		scopes, g.Resources, granted, g.FamilyID)
+	resp, rtHash, err := s.mintForTargets(withIDTokenClaims(ctx, g.IDTokenClaims), tx, c, g.OrgID, g.UserID, g.SessionID, "",
+		scopes, g.Resources, targets, granted, g.FamilyID)
 	if err != nil {
 		return resp, rtHash, err
 	}
@@ -2363,10 +2425,23 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 	var grant *store.RefreshGrant
 	var rerr error
 	kept := c.FAPI2()
+	// Apply the same rule to a consented, session-only HAIP wallet grant.
+	// Each use requires a fresh proof by the original attested instance.
+	// Inspect the saved grant, never the scope supplied in this request.
+	if kept || (s.walletSessionRefresh && c.TokenEndpointAuthMethod == abca.MethodPoP) {
+		grant, rerr = store.ReadRefreshGrant(ctx, tx, oldHash)
+		if !kept && rerr == nil {
+			details, err := store.UnmarshalDetails(grant.Details)
+			if err != nil {
+				writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+				return
+			}
+			kept = s.walletMayRefresh(c, details, grant.Scopes) && details[0].SessionRefresh
+		}
+	}
 	if kept {
 		ctx = withRefreshKept(ctx)
-		grant, rerr = store.ReadRefreshGrant(ctx, tx, oldHash)
-	} else {
+	} else if rerr == nil {
 		grant, rerr = store.RotateRefreshToken(ctx, tx, oldHash)
 	}
 
@@ -2423,6 +2498,14 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_grant",
 			Description: "refresh token was not issued to this client", Status: http.StatusBadRequest})
 		return
+	}
+	// Client attestation §9.3 binds refresh to the verified cnf key.
+	// The independent DPoP key can rotate for each access token (RFC 9449 §5).
+	if grant.ClientInstanceJKT != "" || c.TokenEndpointAuthMethod == abca.MethodPoP {
+		if jkt := verifiedInstanceJKT(ctx); jkt == "" || grant.ClientInstanceJKT != jkt {
+			writeTokenError(w, &oauth.TokenError{Code: "invalid_grant", Description: "refresh token does not match this client instance", Status: http.StatusBadRequest})
+			return
+		}
 	}
 
 	// An application refreshing is a use of the session it holds the token
@@ -2604,7 +2687,7 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 		ctx = withReplacing(ctx, replacing{oldHash: oldHash, oldToken: req.RefreshToken,
 			sealRetry: c.RefreshReuseGrace > 0})
 	}
-	resp, newHash, err := s.mintFromGrant(ctx, tx, c, grant, scopes)
+	resp, newHash, err := s.mintFromGrant(ctx, tx, c, grant, scopes, req.Resources)
 	if err != nil {
 		s.log.ErrorContext(ctx, "minting from refresh", "err", err)
 		writeMintError(w, err)

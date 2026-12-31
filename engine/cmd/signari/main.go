@@ -17,7 +17,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"gopkg.in/yaml.v3"
 	"io"
 	"log/slog"
 	"net"
@@ -36,6 +35,7 @@ import (
 	"signari.dev/engine/internal/outpost"
 	"signari.dev/engine/internal/prompts"
 	"signari.dev/engine/internal/provision"
+	"signari.dev/engine/internal/yamlfile"
 	"slices"
 	"strconv"
 	"strings"
@@ -275,6 +275,7 @@ verifiable credentials:
   credential untrust-root  stop trusting a CA for x5c key proofs
   credential roots         the CAs x5c key proofs may verify to
   credential encryption-key  make a new key for wallets to encrypt to
+  credential encryption-policy  show or set the issuer's wallet encryption requirements
   credential issued        what has been issued and can be revoked
   credential revoke        take back one credential, or all a person holds
   attester add           trust a Client Attester's public keys
@@ -667,7 +668,8 @@ func run(args []string) (err error) {
 	srcSkew := fs.Int("skew", 30, "clock tolerance in seconds, at most 300")
 	ldapURL := fs.String("ldap-url", "", "ldap:// or ldaps:// URL of the directory")
 	ldapBindDN := fs.String("ldap-bind-dn", "", "DN to bind as when reading")
-	ldapPassword := fs.String("ldap-password", "", "password for the bind DN")
+	ldapPassword := fs.String("ldap-password", "", "password for the bind DN (prefer -ldap-password-file)")
+	ldapPasswordFile := fs.String("ldap-password-file", "", "private file holding the LDAP bind password on one line")
 	ldapBaseDN := fs.String("ldap-base-dn", "", "base DN to search under")
 	ldapFlavour := fs.String("ldap-flavour", "openldap", "openldap, ad or freeipa")
 	ldapStartTLS := fs.Bool("ldap-start-tls", true, "upgrade a plaintext connection with StartTLS")
@@ -682,7 +684,7 @@ func run(args []string) (err error) {
 	dirDomain := fs.String("domain", "", "Google Workspace domain; `import shadow`: the domain each account's address is made with")
 	dirImpersonate := fs.String("impersonate", "", "administrator the service account acts as")
 	dirTenant := fs.String("tenant", "", "Entra tenant id (read from the credential file)")
-	dirFilter := fs.String("filter", "", "user filter: Google query or Entra OData")
+	dirFilter := fs.String("filter", "", "user filter: LDAP search filter, Google query or Entra OData")
 	outFile := fs.String("out", "", "write to this file instead of stdout")
 	echPublicName := fs.String("public-name", "",
 		"`ech new`: the DNS name sent in the clear in place of the one asked for; the server needs a certificate for it")
@@ -745,7 +747,8 @@ func run(args []string) (err error) {
 	providerTimeout := fs.Duration("provider-timeout", 2*time.Second, "how long to wait for it (max 5s)")
 	providerPosition := fs.Int("position", 0, "when a provider is asked among its hook's, lowest first")
 	radiusNet := fs.String("network", "", "CIDR the RADIUS device sends from, e.g. 10.0.0.0/24")
-	radiusSecret := fs.String("secret", "", "shared secret configured on the RADIUS device")
+	radiusSecret := fs.String("secret", "", "shared secret configured on the RADIUS device (prefer -secret-file)")
+	radiusSecretFile := fs.String("secret-file", "", "private file holding the RADIUS device's shared secret on one line")
 	tokenScopes := fs.String("scopes", "",
 		"comma-separated admin token scopes, e.g. users:write,clients:write, or what a resource's metadata offers (resource add)")
 	roleName := fs.String("role", "", "an administrative role: org-owner, user-manager, app-manager or auditor")
@@ -1044,6 +1047,7 @@ func run(args []string) (err error) {
 	contentEnc := fs.String("enc", "", "`client set-encryption`: the content encryption (default "+
 		tokens.DefaultContentEncryption+")")
 	onlyGroups := fs.String("only", "", "comma-separated groups to release (default: all)")
+	scimForce := fs.Bool("force", false, "confirm a bulk removal for one scim sync with -org, -slug and -apply")
 	apply := fs.Bool("apply", false, "actually make changes (scim sync defaults to a preview)")
 	grantTypes := fs.String("grant-types", "",
 		"comma-separated grant types this client may use, replacing what it has: "+
@@ -1069,6 +1073,8 @@ func run(args []string) (err error) {
 	credConfigs := fs.String("credential-configuration", "",
 		"comma-separated credential_configuration_id values, as they appear in the "+
 			"Credential Issuer's metadata (credential offer)")
+	credEncryption := fs.String("credential-encryption", "",
+		"`credential encryption-policy`: optional, request or both. Omit to read the current policy")
 	credIssuer := fs.String("credential-issuer", "",
 		"the Credential Issuer identifier the wallet fetches metadata from. "+
 			"Defaults to -issuer, which is right only when this deployment is both")
@@ -1822,9 +1828,22 @@ func run(args []string) (err error) {
 	case "import pskc":
 		return importPSKC(ctx, conn, *orgID, *file, *pskcKeyFile, *pskcAssignments, !*apply)
 	case "dir add":
+		bindPassword := *ldapPassword
+		if flagGiven(fs, "ldap-password-file") {
+			if flagGiven(fs, "ldap-password") {
+				return usageError{errors.New("choose either -ldap-password-file or -ldap-password")}
+			}
+			if *kind != "ldap" || strings.TrimSpace(*ldapBindDN) == "" {
+				return usageError{errors.New("-ldap-password-file requires -kind ldap and -ldap-bind-dn")}
+			}
+			bindPassword, err = readPrivateLine(*ldapPasswordFile, "-ldap-password-file")
+			if err != nil {
+				return err
+			}
+		}
 		return dirAdd(ctx, conn, *orgID, *kind, *slug, *name, *file, *dirDomain,
 			*dirImpersonate, *dirTenant, *dirFilter, *ldapURL, *ldapBindDN,
-			*ldapPassword, *ldapBaseDN, *ldapFlavour, *ldapCA, *ldapStartTLS, *fetchGroups, *groupAttribute)
+			bindPassword, *ldapBaseDN, *ldapFlavour, *ldapCA, *ldapStartTLS, *fetchGroups, *groupAttribute)
 	case "dir sync":
 		return dirSync(ctx, conn, *orgID, *slug, *apply)
 	case "dir test":
@@ -1921,7 +1940,10 @@ func run(args []string) (err error) {
 	case "provider claims":
 		return providerClaimsSet(ctx, conn, *orgID, *providerHook, *name, *providerClaims)
 	case "radius add-client":
-		return radiusAddClient(ctx, conn, *orgID, *name, *radiusNet, *radiusSecret)
+		if flagGiven(fs, "secret-file") && flagGiven(fs, "secret") {
+			return usageError{errors.New("choose either -secret-file or -secret")}
+		}
+		return radiusAddClient(ctx, conn, *orgID, *name, *radiusNet, *radiusSecret, *radiusSecretFile)
 	case "radius disable-client":
 		return radiusSetClientEnabled(ctx, conn, *orgID, *name, false)
 	case "radius enable-client":
@@ -2066,6 +2088,10 @@ func run(args []string) (err error) {
 		return credentialUntrustRoot(ctx, conn, *orgID, *name)
 	case "credential encryption-key":
 		return credentialEncryptionKey(ctx, conn)
+	case "credential encryption-policy":
+		var change bool
+		fs.Visit(func(f *flag.Flag) { change = change || f.Name == "credential-encryption" })
+		return credentialPolicy(ctx, conn, *credEncryption, change)
 	case "resource add":
 		return resourceAdd(ctx, conn, *orgID, *resourceURI, *name, *tokenScopes)
 	case "resource list":
@@ -2389,7 +2415,7 @@ func run(args []string) (err error) {
 	case "scim list":
 		return scimList(ctx, conn, *outputFormat)
 	case "scim sync":
-		return scimSync(ctx, conn, *orgID, *slug, *apply)
+		return scimSync(ctx, conn, *orgID, *slug, *apply, *scimForce)
 	case "scim verify":
 		return scimVerify(ctx, conn, *orgID, *slug)
 	case "scim scope":
@@ -3009,6 +3035,10 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 		return err
 	}
 	served := append([]servedInstance{{id: instanceID, issuer: issuer}}, extra...)
+	credentialChains, err := credentialSigningChains(os.Getenv("SIGNARI_CREDENTIAL_SIGNING_CHAINS"), served)
+	if err != nil {
+		return fmt.Errorf("SIGNARI_CREDENTIAL_SIGNING_CHAINS: %w", err)
+	}
 	for i := range served {
 		if served[i].keys, err = keys.LoadSet(ctx, conn, served[i].id, root); err != nil {
 			return fmt.Errorf("loading signing keys for %s: %w", served[i].issuer, err)
@@ -3170,9 +3200,15 @@ func serve(conn *pgx.Conn, addr, tlsCert, tlsKey, adminAddr string, adminInsecur
 		// Which instance's clients, sessions and accounts it serves: every
 		// lookup without a token asks.
 		srv.SetInstance(inst.id)
+		if chains := credentialChains[inst.issuer]; chains != nil {
+			if err := srv.SetCredentialSigningChains(chains); err != nil {
+				return fmt.Errorf("credential signing for %s: %w", inst.issuer, err)
+			}
+		}
 		// Needed to unseal personal user attributes for operator-defined claims.
 		srv.SetRootKey(root)
 		srv.SetDPoPNonces(os.Getenv("SIGNARI_DPOP_NONCE") == "1")
+		srv.SetWalletSessionRefresh(os.Getenv("SIGNARI_WALLET_SESSION_REFRESH") == "1")
 		decisionLog, err := httpapi.ParseDecisionLogRate(os.Getenv("SIGNARI_AUTHZ_DECISION_LOG"))
 		if err != nil {
 			return err
@@ -5241,7 +5277,15 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 		return nil
 	}
 
-	var criticals, unreachable, findings, skipped int
+	hc, err := scimHTTPClient()
+	if err != nil {
+		return err
+	}
+	return verifyTargets(ctx, conn, targets, hc)
+}
+
+func verifyTargets(ctx context.Context, conn *pgx.Conn, targets []scim.Target, hc *http.Client) error {
+	var criticals, unreachable, unknown, findings, checked int
 	for _, t := range targets {
 		desired, err := store.SCIMDesiredState(ctx, conn, t)
 		if err != nil {
@@ -5258,22 +5302,7 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 			})
 		}
 
-		hc, err := scimHTTPClient()
-		if err != nil {
-			return err
-		}
-		// Verification is SCIM-specific: it checks a server's ServiceProviderConfig
-		// and filter behaviour, neither of which a native target has.
-		if t.Kind != "" && t.Kind != "scim" {
-			fmt.Printf("%s: %s targets are written through their own API and have "+
-				"no SCIM surface to verify\n", t.Slug, t.Kind)
-			skipped++
-			continue
-		}
-		rep, err := scim.Verify(ctx, scim.NewClient(t, hc), expected, nil)
-		if err != nil {
-			return err
-		}
+		rep := provision.Verify(ctx, t, hc, expected)
 
 		fmt.Printf("\n  %s\n", rep.Summary())
 		if rep.Unreachable {
@@ -5282,11 +5311,13 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 		}
 		for _, f := range rep.Findings {
 			fmt.Printf("    [%-8s] %-28s %s\n", f.Severity, f.UserName, f.Summary)
-			if f.Severity == scim.Critical {
+			if f.Severity != scim.Info {
 				fmt.Printf("               -> %s\n", wrap(f.Fix, 62, "                  "))
 			}
 		}
 		criticals += len(rep.CriticalFindings())
+		unknown += rep.Unknown
+		checked += rep.Checked
 		findings += len(rep.Findings)
 	}
 
@@ -5299,30 +5330,23 @@ func scimVerify(ctx context.Context, conn *pgx.Conn, orgID, only string) error {
 	case unreachable > 0:
 		return fmt.Errorf("%d target(s) could not be reached, so their state is unknown",
 			unreachable)
-	case skipped == len(targets):
-		// Nothing was read, so nothing can be said to agree.
-		fmt.Println("  No target was verified: only a SCIM server can be.")
-		return nil
+	case unknown > 0:
+		return fmt.Errorf("%d linked account(s) have unknown status", unknown)
 	case findings > 0:
-		// Exit 0: nobody has access they should not, which is what this command
-		// gates on. But saying "every target agrees" here would be a plain
-		// falsehood -- it printed the disagreements four lines earlier.
-		fmt.Printf("  %d finding(s), none of them a security problem. "+
-			"Nobody has access they should not.\n", findings)
-	case skipped > 0:
-		fmt.Println("  Every SCIM target agrees with this directory.")
+		fmt.Printf("  %d finding(s), no linked account due for deactivation was reported active.\n", findings)
+	case checked == 0:
+		fmt.Println("  No linked accounts to check.")
 	default:
-		fmt.Println("  Every target agrees with this directory.")
-	}
-	// The sentence above is about the targets it read, never one it did not.
-	if skipped > 0 {
-		fmt.Printf("  %d target(s) written through their own API were not verified.\n", skipped)
+		fmt.Println("  All checked account links agree with this directory.")
 	}
 	return nil
 }
 
 // scimSync converges each target on the desired state.
-func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply bool) error {
+func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply, force bool) error {
+	if force && (!apply || orgID == "" || only == "") {
+		return fmt.Errorf("-force requires -org, -slug and -apply for a single target")
+	}
 	root, err := rootKey()
 	if err != nil {
 		return err
@@ -5332,19 +5356,27 @@ func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply boo
 		return err
 	}
 
-	previewed := 0
+	previewed, failures := 0, 0
 	for _, t := range targets {
 		hc, err := scimHTTPClient()
 		if err != nil {
 			return err
 		}
 		// The same pass the Admin API's sync runs (provision.Sync).
-		r, err := provision.Sync(ctx, conn, t, hc, apply)
+		r, err := provision.Sync(ctx, conn, t, hc, provision.SyncOptions{Apply: apply, Force: force})
+		if errors.Is(err, provision.ErrBulkRemoval) {
+			return fmt.Errorf("target %s: %w. Review the preview before using -force with -org, -slug and -apply", t.Slug, err)
+		}
+		if r.RemovalWarning != "" {
+			fmt.Printf("  %s: %s. Review the scope before using -force with -org, -slug and -apply.\n", t.Slug, r.RemovalWarning)
+		}
 		for _, f := range r.Failures {
 			fmt.Printf("    %s\n", f)
 		}
+		failures += r.Failed
 		for _, g := range r.Groups {
 			if g.Unreadable != "" {
+				failures++
 				fmt.Printf("  %s: group %q could not be read (%s); skipped\n", t.Slug, g.Name, g.Unreadable)
 				continue
 			}
@@ -5366,6 +5398,9 @@ func scimSync(ctx context.Context, conn *pgx.Conn, orgID, only string, apply boo
 		}
 	}
 
+	if failures > 0 {
+		return fmt.Errorf("%d provisioning check(s) or changes failed, review the target before retrying", failures)
+	}
 	if !apply {
 		fmt.Println("\n  Nothing was sent. Re-run with -apply to make these changes.")
 		return nil
@@ -6234,7 +6269,7 @@ func truncate(s string, n int) string {
 }
 
 // radiusAddClient registers a network device permitted to send Access-Requests.
-func radiusAddClient(ctx context.Context, conn *pgx.Conn, orgID, name, network, secret string) error {
+func radiusAddClient(ctx context.Context, conn *pgx.Conn, orgID, name, network, secret, secretFile string) error {
 	switch {
 	case orgID == "":
 		return fmt.Errorf("give -org, the organisation uuid this device authenticates against")
@@ -6243,8 +6278,15 @@ func radiusAddClient(ctx context.Context, conn *pgx.Conn, orgID, name, network, 
 	case network == "":
 		return fmt.Errorf("give -network, the CIDR the device sends from, e.g. 10.0.0.0/24")
 	}
+	if secretFile != "" {
+		var err error
+		secret, err = readPrivateLine(secretFile, "-secret-file")
+		if err != nil {
+			return err
+		}
+	}
 	if secret == "" {
-		return fmt.Errorf("give -secret, the shared secret configured on the device")
+		return fmt.Errorf("give -secret-file or -secret for the shared secret configured on the device")
 	}
 	root, err := rootKey()
 	if err != nil {
@@ -7130,6 +7172,9 @@ func dirSync(ctx context.Context, conn *pgx.Conn, givenOrg, slug string, apply b
 	if r.Attributes != "" {
 		fmt.Printf("\n  Attributes: %s\n", r.Attributes)
 	}
+	if r.Groups != "" {
+		fmt.Printf("\n  Groups: %s\n", r.Groups)
+	}
 	switch {
 	case errors.Is(err, directory.ErrSourceUnknown):
 		return fmt.Errorf("no enabled directory source with slug %q", slug)
@@ -7137,16 +7182,15 @@ func dirSync(ctx context.Context, conn *pgx.Conn, givenOrg, slug string, apply b
 		// Non-zero: this is the case a cron job must notice.
 		return fmt.Errorf("sync refused")
 	case err != nil:
-		if r.Groups != "" {
-			fmt.Printf("\n  Groups: %s\n", r.Groups)
-		}
 		return err
 	}
 	if !r.Applied {
-		fmt.Println("\n  DRY RUN -- nothing was written. Re-run with -apply.")
+		fmt.Println("\n  DRY RUN -- nothing was written.")
 		if r.DryRunConfigured {
-			fmt.Println("  (this source is also configured dry_run=true in the database)")
+			fmt.Println("  This source is configured dry_run=true. Review the plan before enabling writes.")
+			fmt.Println("  Use signari dir set with -dry-run=false for this source first.")
 		}
+		fmt.Println("  To save changes, run signari dir sync for this source with -apply.")
 		return nil
 	}
 	fmt.Println("\n  Applied.")
@@ -7154,9 +7198,6 @@ func dirSync(ctx context.Context, conn *pgx.Conn, givenOrg, slug string, apply b
 		fmt.Println("\n  Group mappings are configured but this source does not fetch")
 		fmt.Println("  group memberships, so nothing was changed. `signari dir set")
 		fmt.Println("  -fetch-groups` turns it on.")
-	}
-	if r.Groups != "" {
-		fmt.Printf("\n  Groups: %s\n", r.Groups)
 	}
 	return nil
 }
@@ -7656,11 +7697,14 @@ func eapTLSFromEnv(pool *pgxpool.Pool, orgID string) (*radius.EAPTLSConfig, erro
 		return nil, fmt.Errorf("%s contains no certificates", caFile)
 	}
 
+	auth, err := httpapi.NewEAPCertAuthenticator(pool, orgID, os.Getenv("SIGNARI_EAP_IDENTITY_FROM"))
+	if err != nil {
+		return nil, fmt.Errorf("SIGNARI_EAP_IDENTITY_FROM: %w", err)
+	}
 	return &radius.EAPTLSConfig{
 		Certificate: cert,
 		ClientCAs:   pool2,
-		Auth: httpapi.NewEAPCertAuthenticator(pool, orgID,
-			os.Getenv("SIGNARI_EAP_IDENTITY_FROM")),
+		Auth:        auth,
 	}, nil
 }
 
@@ -8852,7 +8896,6 @@ func kerberosCheck(keytabPath, realm, spn string) error {
 	fmt.Printf("  %d principal(s)\n\n", len(entries))
 
 	problems := 0
-	sawSPN := spn == ""
 	strong := false
 	for _, e := range entries {
 		mark := " "
@@ -8864,15 +8907,20 @@ func kerberosCheck(keytabPath, realm, spn string) error {
 		}
 		fmt.Printf("  %s %-44s kvno %-4d %s\n", mark, e.Principal, e.KVNO,
 			kerberos.EncTypeName(e.EncType))
-		if spn != "" && strings.HasPrefix(strings.ToLower(e.Principal),
-			strings.ToLower(spn)) {
-			sawSPN = true
-		}
 	}
 
 	fmt.Println()
-	if !sawSPN {
-		fmt.Printf("  PROBLEM: no entry for %s.\n", spn)
+	// Realm registration normalises -realm to upper case. Service principal
+	// components and an explicit @REALM on the service name remain exact.
+	if !kerberos.MatchesKeytab(kt, spn, strings.ToUpper(realm)) {
+		switch {
+		case spn == "":
+			fmt.Printf("  PROBLEM: no entry in realm %s.\n", strings.ToUpper(realm))
+		case realm == "":
+			fmt.Printf("  PROBLEM: no entry for %s.\n", spn)
+		default:
+			fmt.Printf("  PROBLEM: no entry for %s in realm %s.\n", spn, strings.ToUpper(realm))
+		}
 		fmt.Println("    The browser asks the KDC for a ticket to THIS name. A keytab")
 		fmt.Println("    without it authenticates nobody, and the browser falls back to")
 		fmt.Println("    a password prompt without saying why.")
@@ -8927,22 +8975,7 @@ func configPlan(ctx context.Context, conn *pgx.Conn, orgID, path string,
 	if orgID == "" {
 		orgID = f.Org
 	}
-	if orgID == "" {
-		// The only organisation there is, as `user create` and `client create` take
-		// it: a first run's file, applied before anybody knows the id bootstrap gave
-		// it. Unlike them, none is made when there is none, since a plan writes
-		// nothing.
-		var n int
-		if err := conn.QueryRow(ctx, `SELECT count(*), COALESCE(min(id::text), '') FROM core.organizations`).
-			Scan(&n, &orgID); err != nil {
-			return err
-		}
-		if n != 1 {
-			return fmt.Errorf("give -org, or set `org:` in the file: this database holds %d organisations", n)
-		}
-	}
-	// Secrets the file names by reference are read here, where it is applied
-	// from; the plan compares each with the one held.
+	// Resolve local files before holding a database lock.
 	if err := f.ResolveSecrets(localSecret(path)); err != nil {
 		return err
 	}
@@ -8950,13 +8983,36 @@ func configPlan(ctx context.Context, conn *pgx.Conn, orgID, path string,
 	if err != nil {
 		return err
 	}
-
-	tx, err := conn.Begin(ctx)
+	// A preview reads one snapshot. Apply recomputes the plan after
+	// serialising with other configuration writers, as the API does.
+	var opts pgx.TxOptions
+	if !doApply {
+		opts = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	}
+	tx, err := conn.BeginTx(ctx, opts)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-
+	if doApply {
+		if err := store.LockConfigVersion(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if orgID == "" {
+		// The only organisation there is, as `user create` and `client create` take
+		// it: a first run's file, applied before anybody knows the id bootstrap gave
+		// it. Unlike them, none is made when there is none, since a plan writes
+		// nothing.
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*), COALESCE(min(id::text), '') FROM core.organizations`).
+			Scan(&n, &orgID); err != nil {
+			return err
+		}
+		if n != 1 {
+			return fmt.Errorf("give -org, or set `org:` in the file: this database holds %d organisations", n)
+		}
+	}
 	plan, err := config.BuildPlanWith(ctx, tx, orgID, f, prune, config.Options{Root: root})
 	if err != nil {
 		return err
@@ -9028,9 +9084,7 @@ func promptSet(ctx context.Context, conn *pgx.Conn, orgID, slug, path string) er
 		return err
 	}
 	var d promptDef
-	dec := yaml.NewDecoder(strings.NewReader(string(raw)))
-	dec.KnownFields(true)
-	if err := dec.Decode(&d); err != nil {
+	if err := yamlfile.Decode(raw, &d); err != nil {
 		return fmt.Errorf("the prompt did not parse: %w", err)
 	}
 	if slug != "" {
@@ -9067,12 +9121,12 @@ func promptSet(ctx context.Context, conn *pgx.Conn, orgID, slug, path string) er
 		fmt.Printf("    %-10s %s%s\n", f.Type, f.Label, req)
 	}
 	if once {
-		fmt.Println("  asked until answered, then never again")
+		fmt.Println("  asked until this version is answered")
 	} else {
-		fmt.Println("  asked on EVERY sign-in")
+		fmt.Println("  asked each time sign-in reaches the prompt stage")
 	}
-	fmt.Println("\nIt is shown between authentication and the session, on every")
-	fmt.Println("sign-in route -- password, passkey, MFA, Kerberos and federated.")
+	fmt.Println("\nThe built-in sign-in flow asks before creating a session.")
+	fmt.Println("For a custom flow, run signari doctor to check for routes that skip the prompt stage.")
 	return nil
 }
 
@@ -9230,8 +9284,10 @@ func syncRealmPeople(ctx context.Context, conn *pgx.Conn, orgID, realm string, n
 	}
 
 	fmt.Printf("\n  %d already here, %d to create\n", existing, created)
-	if adopt {
+	if adopt && apply {
 		fmt.Printf("  %d of those already here marked pending (-adopt-existing)\n", adopted)
+	} else if adopt {
+		fmt.Printf("  %d of those already here would be marked pending (-adopt-existing)\n", adopted)
 	}
 	if !apply && (created > 0 || adopted > 0) {
 		fmt.Println("\nNothing was changed. Re-run with -apply.")
@@ -9756,7 +9812,7 @@ func authzExpand(ctx context.Context, conn *pgx.Conn, orgID, action, object, for
 	if !defined {
 		return fmt.Errorf("the model defines no action %q on %s", action, otyp)
 	}
-	people, more, err := store.SubjectsWith(ctx, conn, orgID, relations, otyp, oid, authzListLimit, "")
+	people, more, err := store.SubjectsWith(ctx, conn, orgID, "user", relations, otyp, oid, authzListLimit, "")
 	if err != nil {
 		return err
 	}
@@ -10289,7 +10345,12 @@ func credentialOffer(ctx context.Context, conn *pgx.Conn, orgID, email, clientID
 	// finds out otherwise is the holder, standing wherever they scanned it.
 	spec := store.OfferSpec{UserID: userID, ClientID: clientID, CredentialIssuer: ci, ConfigIDs: ids,
 		TxCode: wantTxCode, TxLength: txLength, TTL: ttl, AuthorizationCode: authorizationCode}
-	minted, err := store.MintCredentialOffer(ctx, conn, orgID, spec)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	minted, err := store.MintCredentialOffer(ctx, tx, orgID, spec)
 	if errors.Is(err, store.ErrOfferClientCannotRedeem) {
 		return fmt.Errorf("%w. Give the client that grant with `signari client set-grants`", err)
 	}
@@ -10303,30 +10364,29 @@ func credentialOffer(ctx context.Context, conn *pgx.Conn, orgID, email, clientID
 		return err
 	}
 
-	fmt.Printf("credential offer for %s\n", email)
-	fmt.Printf("  issuer    : %s\n", ci)
-	fmt.Printf("  credential: %s\n", strings.Join(ids, ", "))
-	fmt.Printf("  expires   : %s from now\n", ttl)
-	fmt.Printf("\n%s\n", blob)
-	// §G.7.1: the wallet is invoked with the offer by value in a query
-	// parameter, or by reference to where to fetch it. Printed rather than
-	// rendered as a QR code, because whatever puts this on a screen is the
-	// operator's own front desk software, and a terminal is not where a holder
-	// scans anything.
+	// Publish the reference and its code together. Print neither until
+	// the wallet can use the offer.
+	var invocation string
 	if byReference {
 		root, err := rootKey()
 		if err != nil {
 			return err
 		}
-		invocation, err := store.OfferByReference(ctx, conn, root, orgID, blob, ttl)
+		invocation, err = store.OfferByReference(ctx, tx, root, orgID, blob, ttl)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("\n%s\n", invocation)
 	} else {
-		fmt.Printf("\n%s://?credential_offer=%s\n",
-			oid4vci.CredentialOfferURIScheme, url.QueryEscape(string(blob)))
+		invocation = oid4vci.CredentialOfferURIScheme + "://?credential_offer=" + url.QueryEscape(string(blob))
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	fmt.Printf("credential offer for %s\n", email)
+	fmt.Printf("  issuer    : %s\n", ci)
+	fmt.Printf("  credential: %s\n", strings.Join(ids, ", "))
+	fmt.Printf("  expires   : %s from now\n", ttl)
+	fmt.Printf("\n%s\n\n%s\n", blob, invocation)
 	if txPlain != "" {
 		// Deliberately separate from everything above. §3.5: the transaction code
 		// "MUST be sent via a different channel than the Credential Offer" —
@@ -10830,6 +10890,10 @@ func credentialEncryptionKey(ctx context.Context, conn *pgx.Conn) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// Take the configuration lock before the rotation lock, as the Admin API does.
+	if err := store.LockConfigVersion(ctx, tx); err != nil {
+		return err
+	}
 	key, err := keys.RotateEncryptionKey(ctx, tx, instanceID, root, "cli")
 	if err != nil {
 		return err

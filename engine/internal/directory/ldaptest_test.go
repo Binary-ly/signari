@@ -112,7 +112,7 @@ func TestAConnectionTestSaysWhereItStopped(t *testing.T) {
 	if !r.OK || r.Server != "ldaps://b.test" || r.Found != testEntries {
 		t.Errorf("a full directory: %+v", r)
 	}
-	if f.searched == nil || f.searched.SizeLimit != testEntries {
+	if f.searched == nil || f.searched.SizeLimit != testEntries || !f.searched.EnforceSizeLimit {
 		t.Errorf("searched %+v", f.searched)
 	}
 	if f.pageSize != 0 {
@@ -133,9 +133,44 @@ func TestEachURLIsHeldToTheRule(t *testing.T) {
 	if err := spec("ldap://a.test ldap://b.test", true).Validate(); err != nil {
 		t.Errorf("two with StartTLS: %v", err)
 	}
-	for _, url := range []string{"ldaps://a.test ldap://b.test", "ldaps://a.test http://b.test", "a.test"} {
+	for _, url := range []string{"ldaps://a.test ldap://b.test", "ldaps://a.test http://b.test", "a.test",
+		" ", "ldaps://", "ldaps://a.test ldaps://:636", "ldaps://reader@a.test"} {
 		if err := spec(url, false).Validate(); !errors.Is(err, ErrSourceInvalid) {
 			t.Errorf("%s answered %v", url, err)
+		}
+	}
+}
+
+func TestLDAPFilterRegistration(t *testing.T) {
+	for _, tc := range []struct {
+		filter string
+		valid  bool
+	}{
+		{"", true}, {"(&(objectClass=posixAccount)(uid=lab*))", true},
+		{`(cn=an\2aexample)`, true},
+		{"uid=lab*", false}, {"(uid=lab*)(uid=*)", false}, {"(uid=private-value", false},
+	} {
+		s := SourceSpec{Kind: "ldap", Slug: "example", LDAPURL: "ldaps://ipa.example.test",
+			LDAPBaseDN: "cn=users,cn=accounts,dc=example,dc=test", LDAPFlavour: "freeipa", Filter: tc.filter}
+		err := s.Validate()
+		if tc.valid && err != nil {
+			t.Errorf("filter %q refused: %v", tc.filter, err)
+		}
+		if !tc.valid && (!errors.Is(err, ErrSourceInvalid) || !strings.Contains(err.Error(), "LDAP filter") ||
+			strings.Contains(err.Error(), "private-value")) {
+			t.Errorf("malformed filter should fail without disclosing its value, got %v", err)
+		}
+	}
+}
+
+func TestDirectoryReplicaHostnames(t *testing.T) {
+	for address, want := range map[string]string{
+		"ldaps://one.test:636": "one.test", "ldap://two.test:389": "two.test",
+		"ldap://[::1]:1389": "::1", "ldap://127.0.0.1": "127.0.0.1",
+	} {
+		u, err := ldapEndpoint(address, true)
+		if err != nil || u.Hostname() != want {
+			t.Fatalf("replica %q: got %v, %v", address, u, err)
 		}
 	}
 }

@@ -18,8 +18,10 @@ certificate, a header from a trusted proxy, or
 
 ## Require a device
 
-These two rules require a managed device for `finance-app`, and a compliant one
-for `admin-console`:
+The finance application requires a managed device. The administrators'
+console also requires a current report that the device is healthy.
+The setting `device_compliant: true` checks both conditions.
+Add both rules to your access policy:
 
 ```yaml
 policies:

@@ -13,6 +13,24 @@ var ForbiddenRedirectParams = map[string]bool{
 	"session_state": true,
 }
 
+// ParseLoginUI checks the application's registered sign-in page both when it
+// is saved and when it is used. Only Signari supplies the authz parameter.
+func ParseLoginUI(page string) (*url.URL, error) {
+	u, err := url.Parse(page)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.Contains(page, "#") {
+		return nil, fmt.Errorf("a login page needs a host and no user information or fragment")
+	}
+	local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"
+	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
+		return nil, fmt.Errorf("a login page is https, or http on this machine")
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || q.Has("authz") {
+		return nil, fmt.Errorf("a login page needs a valid query without the reserved authz parameter")
+	}
+	return u, nil
+}
+
 // SecureLaunchURL reports whether a portal launch URL is safe to put on a
 // person's portal: https, or http to this machine, with no user information.
 //

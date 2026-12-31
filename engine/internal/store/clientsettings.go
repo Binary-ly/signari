@@ -472,9 +472,13 @@ func CheckClientSettings(s ClientSettings) error {
 		return fmt.Errorf("%w: %q is part of the token's own structure, or too long to be a claim's name, so "+
 			"roles cannot be carried in it", ErrInvalidClientSetting, *v)
 	}
-	if v := s.LoginUI; v != nil && *v != "" && !loginUIShape.MatchString(*v) {
-		return fmt.Errorf("%w: a login page is https, or http on this machine, with no fragment, not %q",
-			ErrInvalidClientSetting, *v)
+	if v := s.LoginUI; v != nil && *v != "" {
+		if !loginUIShape.MatchString(*v) {
+			return fmt.Errorf("%w: a login page is https, or http on this machine, with no fragment", ErrInvalidClientSetting)
+		}
+		if _, err := clients.ParseLoginUI(*v); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidClientSetting, err)
+		}
 	}
 	if d := s.ConsentLifetime; d != nil && *d != 0 &&
 		(*d < MinConsentLifetime || *d > MaxConsentLifetime || *d%time.Second != 0) {

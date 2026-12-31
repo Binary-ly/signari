@@ -116,6 +116,12 @@ signari kerberos check -keytab http.keytab -realm EXAMPLE.COM \
   -spn HTTP/auth.example.com
 ```
 
+Use the complete service name, including the capital letters in `HTTP`.
+If you supply both `-spn` and `-realm`, one keytab entry must match both.
+For example, `HTTP/auth.example.com` does not match `HTTP/auth.example.com.au`.
+If the service name includes `@EXAMPLE.COM`, that ending must agree with
+the Kerberos realm you register.
+
 This output shows the right Kerberos realm with the wrong hostname, the most
 common mistake:
 
@@ -272,14 +278,37 @@ realm whose KDCs move is fixed by editing a file, not by a restart.
 
 ### Directory sync
 
-To list a Kerberos realm's principals, then create accounts from them:
+Use the [MIT Kerberos administration client](https://web.mit.edu/kerberos/krb5-1.22/doc/admin/admin_commands/kadmin_local.html)
+(`kadmin` version 1.14 or later). Give a dedicated account the
+[list permission](https://web.mit.edu/kerberos/krb5-1.22/doc/admin/conf_files/kadm5_acl.html)
+(`l`) and keep its keytab separate from the HTTP service keytab.
+Make sure `krb5.conf` names the administration server as well as the KDC.
+If the file is outside the usual location, set `KRB5_CONFIG` for
+`kadmin`. The password backend reads `SIGNARI_KERBEROS_CONF` separately.
+
+First, check which people Signari can see:
 
 ```sh
 signari kerberos principals -realm EXAMPLE.COM \
-  -admin-principal signari/admin@EXAMPLE.COM -keytab admin.keytab
+  -admin-principal reader/admin@EXAMPLE.COM -keytab reader.keytab
+```
 
+If the command reports `kadmin failed`, check the list permission and
+the keytab. A successful result with zero people means the listing worked
+and Signari found no people to import.
+
+Replace `<uuid>` with the organisation ID and preview the changes:
+
+```sh
 signari kerberos sync -org '<uuid>' -realm EXAMPLE.COM \
-  -admin-principal signari/admin@EXAMPLE.COM -keytab admin.keytab -apply
+  -admin-principal reader/admin@EXAMPLE.COM -keytab reader.keytab
+```
+
+Check the addresses in the preview. To create the accounts, run:
+
+```sh
+signari kerberos sync -org '<uuid>' -realm EXAMPLE.COM \
+  -admin-principal reader/admin@EXAMPLE.COM -keytab reader.keytab -apply
 ```
 
 Service and administrative principals are filtered out, such as `host/web01`,
@@ -303,13 +332,6 @@ sync brought in from the Kerberos realm's own directory.
 Somebody with a local password is never adopted, since they are checked here and
 never sent to the Kerberos realm. Neither is anybody whose migration is complete.
 
-**This runs `kadmin`.** The Kerberos administration protocol is a remote
-procedure call (RPC) protocol over GSSAPI, with no Go implementation. Writing one
-to list principals would be a large amount of protocol code with one consumer.
-`kadmin` is on every machine that administers a Kerberos realm, and is the command
-an administrator already uses. If it is missing, Signari says so, instead of
-producing an empty list that looks like an empty Kerberos realm.
-
 **The Lightweight Directory Access Protocol (LDAP) is usually the better route.**
 Active Directory and FreeIPA both publish the same principals over LDAP. They give
 richer attributes, and an immutable identifier Signari already understands. See [LDAP as a source](ldap-source.md). The kadmin path exists for a
@@ -329,12 +351,11 @@ application:
   message: The console needs a passkey as well as your domain sign-in.
 ```
 
-## What has not been verified
+## What the tests cover
 
-**MIT Kerberos, and not Active Directory.** Every continuous integration (CI) run
-starts MIT Kerberos's own
-Key Distribution Center (KDC), takes a ticket from it, and checks that SPNEGO
-accepts it (`TestARealKDCsTicketIsAccepted`). It also checks a password against
-that KDC, and then against an impostor in its place that says yes to any password.
-The impostor must be refused (`TestAPasswordIsCheckedAgainstARealKDCAndNotAnImpostor`).
-No ticket from a real Active Directory domain controller has been through this.
+The [ticket and password checks](../engine/internal/kerberos/realkdc_test.go)
+use MIT Kerberos. They also check that a second KDC without the service
+key cannot sign someone in. The [directory check](../engine/cmd/signari/cli_kerberos_test.go)
+uses a real administration server to test the list permission, preview
+and import. A ticket from a Windows Active Directory domain controller
+still needs a separate check.

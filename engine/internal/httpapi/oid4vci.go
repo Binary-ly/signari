@@ -40,7 +40,7 @@ func (s *Server) handlePreAuthorizedCodeGrant(w http.ResponseWriter, r *http.Req
 		TxCode:    r.PostForm.Get("tx_code"),
 	}
 
-	stored, err := store.LookupPreAuthorizedCode(ctx, s.db, store.HashToken(vreq.Code))
+	stored, err := store.LookupPreAuthorizedCode(ctx, s.db, vreq.Code)
 	if err != nil && !errors.Is(err, store.ErrPreAuthUnknown) {
 		s.log.ErrorContext(ctx, "looking up a pre-authorized code", "err", err)
 		writeTokenError(w, &oauth.TokenError{Code: "server_error",
@@ -202,13 +202,6 @@ func (s *Server) handlePreAuthorizedCodeGrant(w http.ResponseWriter, r *http.Req
 	}
 	ctx = hookCtx
 
-	// Single use, claimed atomically, and only once everything else has passed.
-	if cerr := store.ClaimPreAuthorizedCode(ctx, s.db, stored.ID); cerr != nil {
-		writeTokenError(w, &oauth.TokenError{Code: "invalid_grant",
-			Description: cerr.Error(), Status: http.StatusBadRequest})
-		return
-	}
-
 	// Tokens, through the same path every other grant uses.
 	//
 	// No session id and no nonce: a pre-authorized code is issued out of band, so
@@ -222,6 +215,17 @@ func (s *Server) handlePreAuthorizedCodeGrant(w http.ResponseWriter, r *http.Req
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := store.ClaimPreAuthorizedCode(ctx, tx, stored.ID); err != nil {
+		if errors.Is(err, store.ErrPreAuthUnknown) {
+			writeTokenError(w, &oauth.TokenError{Code: "invalid_grant",
+				Description: "this offer is no longer available", Status: http.StatusBadRequest})
+			return
+		}
+		s.log.ErrorContext(ctx, "claiming a pre-authorized code", "err", err)
+		writeTokenError(w, &oauth.TokenError{Code: "server_error", Status: http.StatusInternalServerError})
+		return
+	}
 
 	resp, _, merr := s.mintSet(withIssuanceAudience(ctx), tx, c, stored.OrgID, stored.UserID, "", "",
 		scopes, nil, nil, "")

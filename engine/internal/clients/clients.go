@@ -97,20 +97,20 @@ type Client struct {
 
 	ExchangeRequiresAudienceMatch bool
 
-	// BackchannelTokenDeliveryMode is "poll" or "ping" (CIBA Core 1.0 §7.3).
+	// BackchannelTokenDeliveryMode is "poll", "ping" or "push" (CIBA Core §10).
 	//
 	// Poll has the client ask repeatedly whether the person has approved. Ping
 	// has us call BackchannelClientNotificationEndpoint the moment the result
 	// exists, after which the client collects the token in one request.
 	//
-	// Per client rather than per deployment, because the two modes are a property
+	// Push delivers the result directly to the client. The modes are a property
 	// of what the client can receive: a mobile app with no reachable endpoint
 	// cannot be pinged, and a backend service should not have to poll.
 	BackchannelTokenDeliveryMode string
 
-	// BackchannelClientNotificationEndpoint is where a ping is delivered.
+	// BackchannelClientNotificationEndpoint is where a ping or push is delivered.
 	//
-	// Required for ping and refused for poll, both in the schema and at
+	// Required for ping and push and refused for poll, both in the schema and at
 	// registration. A ping client without one would be accepted and then have
 	// nowhere to deliver to -- the same silent success the logout worker refuses
 	// to mint a token for.
@@ -291,7 +291,7 @@ type Querier interface {
 // tolerance, and no normalisation beyond what the client registered -- every one
 // of those "conveniences" has produced a redirect-bypass CVE somewhere.
 func Lookup(ctx context.Context, q Querier, clientID string) (*Client, error) {
-	return scanLookup(q.QueryRow(ctx, lookupStatement, clientID), clientID)
+	return scanLookup(q.QueryRow(ctx, lookupStatement, clientID))
 }
 
 // QueueLookup queues Lookup's statement on b, so it travels with whatever else the
@@ -301,7 +301,7 @@ func QueueLookup(b *pgx.Batch, clientID string) func() (*Client, error) {
 	var c *Client
 	err := errors.New("the batch holding the client lookup was not sent")
 	b.Queue(lookupStatement, clientID).QueryRow(func(row pgx.Row) error {
-		c, err = scanLookup(row, clientID)
+		c, err = scanLookup(row)
 		return nil
 	})
 	return func() (*Client, error) { return c, err }
@@ -313,8 +313,8 @@ func QueueLookup(b *pgx.Batch, clientID string) func() (*Client, error) {
 func LookupWithTwoRates(ctx context.Context, q Querier, clientID, key1 string, win1Sec float64,
 	key2 string, win2Sec float64) (*Client, int, int, error) {
 	var count1, count2 int
-	c, err := scanLookupExtra(q.QueryRow(ctx, lookupWithTwoRatesStatement,
-		clientID, key1, win1Sec, key2, win2Sec), clientID, &count1, &count2)
+	c, err := scanLookup(q.QueryRow(ctx, lookupWithTwoRatesStatement,
+		clientID, key1, win1Sec, key2, win2Sec), &count1, &count2)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -328,7 +328,7 @@ func LookupWithTwoRates(ctx context.Context, q Querier, clientID, key1 string, w
 // budget write lock in core.rate_limits.
 func LookupClientCredentialsWithTwoRates(ctx context.Context, q Querier, clientID,
 	key1 string, win1Sec float64, key2 string, win2Sec float64) (*Client, int, int, error) {
-	c := &Client{ClientID: clientID}
+	c := &Client{}
 	var (
 		secret, alias                          *string
 		tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail *string
@@ -343,14 +343,14 @@ func LookupClientCredentialsWithTwoRates(ctx context.Context, q Querier, clientI
 		&c.TLSThumbprint, &c.TLSBoundTokens,
 		&c.TokenEndpointAuthMethod, &c.DPoPBoundAccessTokens,
 		&c.AccessTTL, &c.FederationExpiry, &c.AdminAPI,
-		&c.OrgSuspended, &c.InstanceID, &c.TokenBudget, &c.HasTokenHook,
+		&c.OrgSuspended, &c.InstanceID, &c.TokenBudget, &c.HasTokenHook, &c.ClientID,
 		&count1, &count2,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, 0, 0, ErrNotFound
 	}
 	if err != nil {
-		return nil, 0, 0, fmt.Errorf("looking up client %q: %w", clientID, err)
+		return nil, 0, 0, fmt.Errorf("looking up client: %w", err)
 	}
 	assignOptionalClientStrings(c, secret, alias, tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail)
 	return c, count1, count2, nil
@@ -364,7 +364,7 @@ func LookupClientCredentialsWithTwoRates(ctx context.Context, q Querier, clientI
 // extension authentication method.
 func LookupAuthorizationCodeWithTwoRates(ctx context.Context, q Querier, clientID,
 	key1 string, win1Sec float64, key2 string, win2Sec float64) (*Client, int, int, error) {
-	c := &Client{ClientID: clientID}
+	c := &Client{}
 	var (
 		secret, alias                          *string
 		tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail *string
@@ -373,7 +373,7 @@ func LookupAuthorizationCodeWithTwoRates(ctx context.Context, q Querier, clientI
 	err := q.QueryRow(ctx, lookupAuthorizationCodeWithTwoRatesStatement,
 		clientID, key1, win1Sec, key2, win2Sec).Scan(
 		&c.OrgID, &c.Type, &secret, &c.Enabled,
-		&c.GrantTypes, &c.RequirePKCE,
+		&c.GrantTypes, &c.RequirePKCE, &c.RequirePAR,
 		&c.IDTokenAlg, &c.AccessAlg, &c.RolesClaim,
 		&c.AccessFormat, &c.SubjectType, &c.Sector,
 		&c.SecurityProfile, &c.RefreshTTL, &alias,
@@ -384,14 +384,14 @@ func LookupAuthorizationCodeWithTwoRates(ctx context.Context, q Querier, clientI
 		&c.IDTokenEncryption.Alg, &c.IDTokenEncryption.Enc, &c.EncryptionKeys,
 		&c.FederationExpiry, &c.AdminAPI, &c.ScopeClaimsOutOfIDToken,
 		&c.OrgSuspended, &c.InstanceID, &c.TokenBudget,
-		&c.HasClaimMappers, &c.HasTokenHook,
+		&c.HasClaimMappers, &c.HasTokenHook, &c.ClientID,
 		&count1, &count2,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, 0, 0, ErrNotFound
 	}
 	if err != nil {
-		return nil, 0, 0, fmt.Errorf("looking up client %q: %w", clientID, err)
+		return nil, 0, 0, fmt.Errorf("looking up client: %w", err)
 	}
 	assignOptionalClientStrings(c, secret, alias, tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail)
 	return c, count1, count2, nil
@@ -445,6 +445,7 @@ const lookupClientCredentialsWithTwoRatesStatement = `
 		       COALESCE(o.instance_id::text, ''),
 		       o.token_budget_per_minute,
 		       EXISTS (SELECT 1 FROM core.providers p WHERE p.org_id = c.org_id AND p.hook = 'token_issue'),
+		       c.client_id,
 		       COALESCE((SELECT r.count FROM core.rate_limits r
 		                  WHERE r.bucket_key = $2
 		                    AND r.window_start = to_timestamp(floor(extract(epoch FROM now()) / $3) * $3)), 0),
@@ -461,7 +462,7 @@ const lookupAuthorizationCodeWithTwoRatesStatement = `
 		       c.client_secret_hash,
 		       c.enabled,
 		       c.grant_types,
-		       c.require_pkce,
+		       c.require_pkce, c.require_pushed_authorization,
 		       c.id_token_signed_alg,
 		       COALESCE(c.access_token_signed_alg, ''),
 		       COALESCE(c.roles_claim, ''),
@@ -488,6 +489,7 @@ const lookupAuthorizationCodeWithTwoRatesStatement = `
 		       o.token_budget_per_minute,
 		       EXISTS (SELECT 1 FROM core.claim_mappers m WHERE m.org_id = c.org_id),
 		       EXISTS (SELECT 1 FROM core.providers p WHERE p.org_id = c.org_id AND p.hook = 'token_issue'),
+		       c.client_id,
 		       COALESCE((SELECT r.count FROM core.rate_limits r
 		                  WHERE r.bucket_key = $2
 		                    AND r.window_start = to_timestamp(floor(extract(epoch FROM now()) / $3) * $3)), 0),
@@ -548,7 +550,7 @@ const lookupSelectColumns = `
 		       EXISTS (SELECT 1 FROM core.access_policies a WHERE a.org_id = core.clients.org_id),
 		       COALESCE(prov.has_client_access_hook, false),
 		       COALESCE(login_ui_url, ''), NOT scope_claims_in_id_token,
-		       org.signin_budget_per_minute`
+		       org.signin_budget_per_minute, core.clients.client_id`
 
 const lookupFromWhere = `
 		FROM core.clients
@@ -582,13 +584,10 @@ const lookupWithTwoRatesStatement = lookupSelectColumns + `,
 		                    AND r.window_start = to_timestamp(floor(extract(epoch FROM now()) / $5) * $5)), 0)` +
 	lookupFromWhere
 
-// scanLookup reads lookupStatement's row into a client.
-func scanLookup(row pgx.Row, clientID string) (*Client, error) {
-	return scanLookupExtra(row, clientID)
-}
-
-func scanLookupExtra(row pgx.Row, clientID string, extra ...any) (*Client, error) {
-	c := &Client{ClientID: clientID}
+// All lookup paths use the request's ID only to select a row. Return the
+// registered ID so downstream logs never copy the Authorization header.
+func scanLookup(row pgx.Row, extra ...any) (*Client, error) {
+	c := &Client{}
 	var secret *string
 	var alias *string
 	var tlsDN, tlsDNS, tlsURI, tlsIP, tlsEmail *string
@@ -612,7 +611,7 @@ func scanLookupExtra(row pgx.Row, clientID string, extra ...any) (*Client, error
 		&c.IntrospectionEncryption.Alg, &c.IntrospectionEncryption.Enc, &c.EncryptionKeys,
 		&c.FederationExpiry, &c.RequireState, &c.MinimumACR, &c.AdminAPI,
 		&c.OrgSuspended, &c.InstanceID, &c.RedirectURIs, &c.TokenBudget, &c.HasClaimMappers, &c.HasTokenHook,
-		&c.HasAccessPolicy, &c.HasClientAccessHook, &c.LoginUI, &c.ScopeClaimsOutOfIDToken, &c.SignInBudget}
+		&c.HasAccessPolicy, &c.HasClientAccessHook, &c.LoginUI, &c.ScopeClaimsOutOfIDToken, &c.SignInBudget, &c.ClientID}
 	if len(extra) > 0 {
 		dests = append(dests, extra...)
 	}
@@ -621,7 +620,7 @@ func scanLookupExtra(row pgx.Row, clientID string, extra ...any) (*Client, error
 		return nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("looking up client %q: %w", clientID, err)
+		return nil, fmt.Errorf("looking up client: %w", err)
 	}
 	if secret != nil {
 		c.SecretHash = *secret

@@ -20,6 +20,24 @@ import (
 
 const headlessPage = "https://app.example.test/login"
 
+func TestLoginUIRedirectKeepsTheRegisteredDestination(t *testing.T) {
+	const query = "client_id=a&state=one%26two&redirect_uri=https%3A%2F%2Frp.example.test%2Fback"
+	for _, page := range []string{headlessPage, headlessPage + "?tenant=one%20two", "http://localhost:8080/login", "http://127.0.0.1/login"} {
+		want, _ := url.Parse(page)
+		got, err := url.Parse(loginUIRedirect(page, query))
+		if err != nil || got.Scheme != want.Scheme || got.Host != want.Host || got.Path != want.Path ||
+			got.Query().Get("tenant") != want.Query().Get("tenant") || got.Query().Has("redirect_uri") ||
+			len(got.Query()["authz"]) != 1 || got.Query().Get("authz") != query {
+			t.Errorf("wrong destination or nested request for %s", page)
+		}
+	}
+	for _, page := range []string{"/login", "http://app.example.test/login", "https://user@app.example.test/", "https:///login", headlessPage + "#fragment", headlessPage + "?authz=old"} {
+		if got := loginUIRedirect(page, query); got != "" {
+			t.Errorf("should refuse invalid or ambiguous login page %s", page)
+		}
+	}
+}
+
 // newHeadlessFixture is a person with a second factor, and a client that names a
 // sign-in page of its own and asks for a scope that wants consent.
 func newHeadlessFixture(t *testing.T) (*signInFixture, []byte) {

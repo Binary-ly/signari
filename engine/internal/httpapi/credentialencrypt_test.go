@@ -32,13 +32,7 @@ func newSealingWallet(t *testing.T) *sealingWallet {
 	t.Helper()
 	f := newTokenFixture(t)
 	configureCredential(t, f)
-	ctx := context.Background()
-	var instanceID string
-	if err := f.pool.QueryRow(ctx, `SELECT instance_id::text FROM core.organizations WHERE id = $1::uuid`,
-		f.orgID).Scan(&instanceID); err != nil {
-		t.Fatal(err)
-	}
-	f.srv.SetInstance(instanceID)
+	instanceID := f.srv.instanceID
 	root, err := keys.NewRootKey("credential-encrypt-test", make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)

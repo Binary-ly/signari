@@ -8,10 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"signari.dev/engine/internal/keys"
 	"signari.dev/engine/internal/oid4vci"
 	"signari.dev/engine/internal/store"
-	"signari.dev/engine/internal/tokens"
 )
 
 // Token Status List's Status Provider (specs/token-status-list.txt §8). A verifier asks
@@ -25,7 +23,7 @@ func (s *Server) credentialStatusURI(listID string) string {
 }
 
 // credentialStatusPlace takes a place for a credential about to be signed.
-func (s *Server) credentialStatusPlace(ctx context.Context, orgID, userID string, cfg oid4vci.Configuration,
+func (s *Server) credentialStatusPlace(ctx context.Context, tx pgx.Tx, orgID, userID string, cfg oid4vci.Configuration,
 	now time.Time) (*oid4vci.StatusPlace, error) {
 
 	var expiresAt *time.Time
@@ -33,16 +31,11 @@ func (s *Server) credentialStatusPlace(ctx context.Context, orgID, userID string
 		at := now.Add(cfg.Lifetime)
 		expiresAt = &at
 	}
-	var place *oid4vci.StatusPlace
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		listID, index, err := store.AllocateCredentialStatus(ctx, tx, orgID, userID, cfg.ID, expiresAt)
-		if err != nil {
-			return err
-		}
-		place = &oid4vci.StatusPlace{Index: index, URI: s.credentialStatusURI(listID)}
-		return nil
-	})
-	return place, err
+	listID, index, err := store.AllocateCredentialStatus(ctx, tx, orgID, userID, cfg.ID, expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	return &oid4vci.StatusPlace{Index: index, URI: s.credentialStatusURI(listID)}, nil
 }
 
 // handleCredentialStatus answers §8.1's GET with a token made from what the database says
@@ -66,14 +59,12 @@ func (s *Server) handleCredentialStatus(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, "not_found", "no such status list")
 		return
 	}
-	token, err := oid4vci.StatusListToken(s.credentialStatusURI(listID), s.credentialIssuerID(), invalid, time.Now(),
-		func(payload []byte, typ string) (string, error) {
-			key, kerr := s.cfg.Keys.Active(keys.ES256)
-			if kerr != nil {
-				return "", kerr
-			}
-			return tokens.NewSigner(key).SignRaw(payload, typ)
-		})
+	now := time.Now()
+	sign, err := s.credentialSigner(true, now)
+	var token string
+	if err == nil {
+		token, err = oid4vci.StatusListToken(s.credentialStatusURI(listID), s.credentialIssuerID(), invalid, now, sign)
+	}
 	if err != nil {
 		s.log.ErrorContext(ctx, "signing a status list", "err", err, "correlation_id", correlationID(ctx))
 		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")

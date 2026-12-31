@@ -89,25 +89,7 @@ func enrolPasskey(ctx context.Context, hc *http.Client, e *env) (*softPasskey, e
 
 // attest is what navigator.credentials.create() posts, with a "none" attestation.
 func (p *softPasskey) attest(challenge string) ([]byte, error) {
-	x, y := make([]byte, 32), make([]byte, 32)
-	p.key.X.FillBytes(x)
-	p.key.Y.FillBytes(y)
-	// A COSE EC2 key for ES256 (RFC 9052): kty 2, alg -7, crv 1, x, y.
-	cose := []byte{0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21}
-	cose = append(append(cose, cborBytes(x)...), 0x22)
-	cose = append(cose, cborBytes(y)...)
-
-	attested := make([]byte, 16) // an AAGUID of zero, as a software authenticator's is
-	attested = binary.BigEndian.AppendUint16(attested, uint16(len(p.id)))
-	attested = append(append(attested, p.id...), cose...)
-	data := p.authenticatorData(flagUserPresent|flagUserVerified|flagAttested, 0, attested)
-
-	object := []byte{0xa3}
-	object = append(append(object, cborText("fmt")...), cborText("none")...)
-	object = append(append(object, cborText("attStmt")...), 0xa0)
-	object = append(append(object, cborText("authData")...), cborBytes(data)...)
-
-	cdj, err := p.clientData("webauthn.create", challenge)
+	cdj, object, err := p.attestParts(challenge)
 	if err != nil {
 		return nil, err
 	}
@@ -122,15 +104,7 @@ func (p *softPasskey) attest(challenge string) ([]byte, error) {
 // assert is what navigator.credentials.get() posts. The counter advances as a real
 // authenticator's does, or the engine reads the second use as a clone.
 func (p *softPasskey) assert(challenge string) ([]byte, error) {
-	p.count++
-	data := p.authenticatorData(flagUserPresent|flagUserVerified, p.count, nil)
-	cdj, err := p.clientData("webauthn.get", challenge)
-	if err != nil {
-		return nil, err
-	}
-	cdh := sha256.Sum256(cdj)
-	digest := sha256.Sum256(append(append([]byte(nil), data...), cdh[:]...))
-	sig, err := ecdsa.SignASN1(rand.Reader, p.key, digest[:])
+	cdj, data, sig, err := p.assertParts(challenge)
 	if err != nil {
 		return nil, err
 	}

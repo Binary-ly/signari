@@ -99,7 +99,7 @@ func TestEntraDisablesWithTheRightVerbAndField(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	e := &Entra{BaseURL: srv.URL, token: "t", expires: farFuture()}
+	e := &Entra{BaseURL: srv.URL, HTTP: srv.Client(), token: "t", expires: farFuture()}
 	if err := e.SetActive(context.Background(), "abc", false); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestEntraCompletesAUserPrincipalName(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	e := &Entra{BaseURL: srv.URL, Domain: "acme.test", token: "t", expires: farFuture()}
+	e := &Entra{BaseURL: srv.URL, HTTP: srv.Client(), Domain: "acme.test", token: "t", expires: farFuture()}
 	id, err := e.CreateUser(context.Background(), User{
 		UserName: "alice", DisplayName: "Alice", Active: true,
 	})
@@ -152,7 +152,7 @@ func TestAPIErrorsCarryTheBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	e := &Entra{BaseURL: srv.URL, token: "t", expires: farFuture()}
+	e := &Entra{BaseURL: srv.URL, HTTP: srv.Client(), token: "t", expires: farFuture()}
 	_, err := e.CreateUser(context.Background(), User{UserName: "x@y.test", Active: true})
 	if err == nil {
 		t.Fatal("a 400 was not reported")
@@ -163,13 +163,15 @@ func TestAPIErrorsCarryTheBody(t *testing.T) {
 }
 
 func TestSafetyLimitRefusesAMassDeactivation(t *testing.T) {
-	d := Drift{ToDeactivate: make([]User, 60)}
-	if err := CheckSafety(d, 100); err == nil {
-		t.Fatal("deactivating 60 of 100 accounts was allowed")
-	}
-	// A small proportion is ordinary leaver processing and must not be blocked.
-	if err := CheckSafety(Drift{ToDeactivate: make([]User, 5)}, 100); err != nil {
-		t.Errorf("deactivating 5 of 100 should be fine: %v", err)
+	for _, c := range []struct {
+		leave, managed int
+		refused        bool
+	}{
+		{60, 100, true}, {5, 100, false}, {4, 4, false}, {5, 5, true}, {5, 20, false}, {5, 19, true}, {25, 99, true},
+	} {
+		if err := CheckSafety(c.leave, c.managed); (err != nil) != c.refused {
+			t.Errorf("%d of %d: refused=%t, err=%v", c.leave, c.managed, c.refused, err)
+		}
 	}
 }
 

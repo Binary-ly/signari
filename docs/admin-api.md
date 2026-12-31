@@ -18,32 +18,44 @@ or [groups](#groups). The addresses use `clients` for applications and
 
 ## Conditional writes
 
-**Every mutation accepts an `If-Match` precondition, and every response carries an
-`ETag`.**
+Imagine two administrators open the same application. One disables it.
+The other saves an older copy of the settings and enables it again by mistake.
 
-This prevents lost updates. Two administrators open the same client. The first
-disables it. The second, working from a page rendered before that, saves an
-unrelated change, and the client is enabled again. Neither is told.
-The audit trail records two successful updates, because both were.
+To prevent this, read the configuration version from the `ETag` response
+header. Send the same value, including its quotes, as `If-Match` when
+you write. The [Go and TypeScript clients](sdk.md) can do this for you.
 
-To prevent it, keep the `ETag` from a read, and send it back as `If-Match` with
-the write:
+The following script disables a **test application** with the client ID
+`wiki`. Set `SIGNARI_ADMIN_URL` to your private HTTPS address without a
+trailing slash. Set `TOKEN` to a test token with `clients:read` and
+`clients:write`. Save the script as `disable.sh` and run `sh disable.sh`
+with curl 7.76 or later:
 
 ```sh
-# read, and keep the tag
-curl -s -D- https://admin.internal/admin/clients/wiki \
-     -H 'Authorization: Bearer $TOKEN' | grep -i '^etag'
-# ETag: "417"
+set -eu
+url="${SIGNARI_ADMIN_URL:?Set the private Admin API address}/admin/clients/wiki"
+: "${TOKEN:?Set a test token}"
 
-# write only if nothing has changed since
-curl -X PATCH https://admin.internal/admin/clients/wiki \
-     -H 'Authorization: Bearer $TOKEN' \
-     -H 'If-Match: "417"' \
-     -d '{"enabled": false}'
+admin_request() {
+  printf 'Authorization: Bearer %s\n' "$TOKEN" |
+    curl --silent --show-error --fail-with-body --header @- "$@" "$url"
+}
+
+headers=$(admin_request --dump-header - --output /dev/null)
+tag=$(printf '%s\n' "$headers" | awk '
+  tolower($1) == "etag:" { sub(/\r$/, ""); count++; if (NF == 2) value = $2 }
+  END { if (count == 1 && value ~ /^"[1-9][0-9]*"$/) print value }
+')
+if [ -z "$tag" ]; then
+  echo 'No usable version. Stopping before the write.' >&2
+  exit 1
+fi
+admin_request -X PATCH -H "If-Match: $tag" \
+  -H 'Content-Type: application/json' -d '{"enabled":false}'
 ```
 
-If the configuration moved in between, the write is **refused before anything is
-written** and you are told both versions:
+If you read version `417` and the configuration changes to `419`, Signari
+refuses the update with status `412`. Review the changes before trying again:
 
 ```json
 {
@@ -59,14 +71,12 @@ Three rules apply:
 - **A refused precondition writes nothing.** The check runs inside the
   transaction, holding a row lock, before the handler's work, so a 412 never
   arrives after the change has committed.
-- **A malformed `If-Match` is refused, not ignored.** `If-Match: 42` is unquoted,
-  which Request for Comments (RFC) 7232 does not permit, and gets a 400. Ignoring
-  it would perform an unconditional write for a caller who asked for a
-  conditional one.
+- **Use the exact tag.** Signari returns `400` for an empty, repeated,
+  weak or unquoted tag. Keep the quotes and digits exactly as received.
 - **Omitting `If-Match` is unconditional.** Preconditions are
   available, not mandatory. A mandatory one would break every existing caller.
 
-`If-Match: *` means "if any configuration exists", per RFC 7232 §3.1.
+`If-Match: *` checks only whether a configuration exists. It cannot detect a change.
 
 The console sends, with every write it makes, creates included, the version each
 page was rendered from. It reads that version before the rows it shows. A
@@ -101,12 +111,13 @@ Every audit record a request writes names the admin token that made it, in
 has no row to name, is marked `break_glass: true` in its detail.
 
 A caller acting for a person can say which person with `Signari-Operator`. Every
-record of the request then carries it as `detail.operator`:
+record of the request then carries it as `detail.operator`. To record who
+made the change, replace the final `admin_request` call in the script above:
 
 ```sh
-curl -X PATCH https://admin.internal/admin/clients/wiki \
-     -H 'Authorization: Bearer $TOKEN' -H 'Signari-Operator: console-user:42' \
-     -H 'If-Match: "417"' -d '{"enabled": false}'
+admin_request -X PATCH -H "If-Match: $tag" \
+  -H 'Signari-Operator: console-user:42' \
+  -H 'Content-Type: application/json' -d '{"enabled":false}'
 ```
 
 The console sends the reference of the person signed in to it this way. So two
@@ -181,6 +192,8 @@ abbreviations. Each is explained in the [glossary](glossary.md):
 | `POST /admin/instances/{instanceID}/keys/rotate` | `{"algorithm": "", "rsa_bits": 0, "promote_now": false}` takes the next safe step for each algorithm in use, or only the one named, whether or not it has a key yet, as `signari keys rotate` does: publishes a `next` key where there is none, and promotes one once it has been published for a day, demoting the active one to passive. `rsa_bits` sizes the key published for a named RSA algorithm, 2048, 3072 or 4096, where 0 keeps the size of the key it replaces. The answer's `steps` say what was done, or how long until the next key may be promoted (`wait_s`). `promote_now` promotes before the wait is over, which is right for a compromised key; applications whose key cache predates it reject its signatures until they refresh, and the step says `forced`. An algorithm nothing signs with is `400 cannot_rotate`: rotation does not introduce one. Waits for the unattended rotator's pass rather than racing it. Each step is audited `keys.rotated`; `organizations:write` and an unscoped token |
 | `POST /admin/instances/{instanceID}/keys/retire` | Retire every passive key whose dwell is over, as `signari keys retire` does, answering the `retired` key ids; one still within its dwell, or with no demotion time recorded, stays. There is no early retirement: it would not stop a compromised key being used, which demotion did, and would break tokens already in the field |
 | `POST /admin/instances/{instanceID}/credential-encryption-key` | Make a new key for wallets to encrypt a credential request to, as `signari credential encryption-key` does, answering its `kid`. The key before it keeps opening what was sealed to it and the one before that stops ([issuing credentials to wallets](oid4vci.md#a-credential-only-the-wallet-can-read)) |
+| `GET /admin/instances/{instanceID}/credential-encryption-policy` | Read the issuer's `mode`, `instance_id` and `config_version`. Save the ETag for the next write. Requires a deployment-wide token with `config:read`. |
+| `PUT /admin/instances/{instanceID}/credential-encryption-policy` | Send `{"mode":"both"}` with the ETag in `If-Match`. Choose `optional`, `request` or `both`. The reply includes the saved mode and version. A missing active key gives `409 credential_encryption_key_required`. A stale ETag gives `412`. Requires a deployment-wide token with `organizations:write`. Records `admin.credential_encryption_policy_set`. [Choose when wallets must encrypt](oid4vci.md#choose-when-wallets-must-encrypt). |
 | `GET /admin/instances/{instanceID}/client-metadata-rules` | Whose `client_id` URLs the instance will fetch a metadata document from: each `url_prefix`, `org_id` and `scopes` (see [applications known by their URL](client-metadata-documents.md)) |
 | `PUT /admin/instances/{instanceID}/client-metadata-rules` | `{"url_prefix": "https://mcp.example.com/", "org_id": "...", "scopes": ["openid"]}` adds a rule or replaces what it says, as `signari client-metadata allow` does. Deployment-wide tokens only |
 | `DELETE /admin/instances/{instanceID}/client-metadata-rules` | `?url_prefix=<prefix>`: stop, and delete the clients the rule admitted, answering how many in `clients_removed` |
@@ -440,7 +453,7 @@ No organisation may register `<issuer>/admin` as a resource server of its own.
 | `PATCH /admin/organizations/{orgID}/scim-targets/{slug}` | `{"enabled": false}` takes it out of service, as `signari scim disable` does: syncs skip it and its links are kept, so people deactivated meanwhile keep their access there until it is enabled and synced. `{"scope_groups": ["engineering", "data"]}` limits it to the members of those groups, as `signari scim scope` does, and `[]` widens it to everybody; the next sync deprovisions whoever falls out. `{"recreate_missing": true}` turns on recreating an account gone from the target, and `{"compatibility": ["no-patch"]}` replaces what it needs. `404 target_not_found` or `404 group_not_found`. Audited `admin.scim_target_updated` |
 | `PUT /admin/organizations/{orgID}/scim-targets/{slug}/groups/{group}` | Create the organisation's group at the target and record that this deployment owns it, as `signari scim provision-group` does; members are added by the next sync. The target is called before anything is recorded, so `If-Match` is checked before the call and the record written after it. A target that is disabled, not SCIM, or in dry-run mode is `409 target_unavailable`; a group already provisioned is `409 already_provisioned` with its `remote_id`; one the target refuses is `502 target_failed`. Audited `admin.scim_group_provisioned` |
 | `DELETE /admin/organizations/{orgID}/scim-targets/{slug}/groups/{group}` | Delete that group at the target and forget it, in that order, as `signari scim deprovision-group` does; the local group is untouched. `404 group_not_provisioned` for one this deployment never created there. Audited `admin.scim_group_deprovisioned` |
-| `POST /admin/organizations/{orgID}/scim-targets/{slug}/sync` | `{"apply": true}` converges the target on who should have an account there, as `signari scim sync -apply` does: accounts `created`, of which `recreated` gave back one gone from the target, `deactivated` or `deleted`, how many `failed` and why in `failures`, and each provisioned group's members to `add` and `remove`. `{"apply": false}` answers the same counts and sends nothing but the reads a group's members need. A pass that stopped part-way is `502 sync_incomplete` with what it did and `error_detail`. `404 target_not_found`, or `409 target_unavailable` for a disabled one. Audited `admin.scim_target_synced` with the counts |
+| `POST /admin/organizations/{orgID}/scim-targets/{slug}/sync` | `{"apply": true}` converges the target on who should have an account there, as `signari scim sync -apply` does: accounts `created`, of which `recreated` gave back one gone from the target, `deactivated` or `deleted`, how many `failed` and why in `failures`, and each provisioned group's members to `add` and `remove`. `{"apply": false}` answers the same counts and sends nothing but the reads a group or account check needs. For a [return after suspension](scim.md#when-someone-returns), check `failed` and `failures` even on a successful response. A preview that crosses the [safety limit](provisioning.md#the-safety-limit) includes `confirmation_required: true`. A write without confirmation returns `409 bulk_removal_refused` with `applied: false`. After reviewing the scope, send `{"apply":true,"force":true}` to confirm this target only. The target's dry-run setting still applies. A pass that stopped part-way is `502 sync_incomplete` with what it did and `error_detail`. `404 target_not_found`, or `409 target_unavailable` for a disabled one. Audited `admin.scim_target_synced` with the counts |
 | `POST /admin/organizations/{orgID}/scim-targets/{slug}/authorization` | `{"redirect_uri": "https://console.example.com/scim/callback"}` starts an authorization of a target that takes the authorization code grant, as `signari scim authorize` does, replacing one still waiting: `201` with the `authorization_url` to send the person to, the `state` their code comes back with, which the caller keeps to tell its own redirect from anybody else's, and `expires_at`, ten minutes on. The PKCE verifier stays in the engine, sealed. The redirect URI is `https`, or `http` to `127.0.0.1` or `[::1]`, with no fragment, and the target must allow it. A target with no `oauth_authorize_url`, or a redirect URI refused, is `400 invalid_target`; `404 target_not_found`. Audited `admin.scim_target_authorization_started`, never with the state |
 | `POST /admin/organizations/{orgID}/scim-targets/{slug}/authorization/code` | `{"state": "<from the redirect>", "code": "<from the redirect>"}` redeems the code at the target's token endpoint and keeps the refresh token it issues, sealed: `200` with `authorized_at`. The authorization is spent before the call, whatever the target answers, so a code is never redeemed twice. A state no authorization waits with, one already used, or one past its ten minutes is `400 authorization_unknown`; an answer with no refresh token, or any other refusal by the target, is `502 target_failed` with its detail, and the authorization is started again; a grant changed while the person signed in is `409 grant_changed`. If-Match is checked before the call and the token kept after it. Audited `admin.scim_target_authorized`, never with the token |
 | `GET /admin/organizations/{orgID}/ssf-streams` | The applications' Shared Signals streams (see [sending Shared Signals and CAEP](ssf-caep.md)): each one's `id`, `client_id`, `delivery_method` (`push` or `poll`), `endpoint`, `status`, the `events` it carries, and whether it `has_receiver_token`. Never the token. A token limited to named applications sees theirs only. `clients:read`; registered with a root key |
@@ -784,7 +797,7 @@ the token could act on both.
 | `GET /admin/users/{userID}/sessions` | Live sessions for a person, newest first, paged with `limit` and `cursor` like the other lists |
 | `DELETE /admin/users/{userID}/sessions` | End all of them |
 | `GET /admin/users/{userID}/consents` | What the person sees at `/account/connected`: each application they consented to, that holds a live grant or that holds a UMA persisted claims token about them, with its scopes, when it was granted, how many refresh grants are live, until when an offline one lasts and until when the last persisted claims token does (`persisted_claims_until`, null for none). A token narrowed to named clients sees only those. `users:read` |
-| `POST /admin/users/{userID}/credential-offers` | `{"client_id": "wallet", "credential_configurations": ["staff-id"], "tx_code": true, "tx_code_length": 6, "expires_in_s": 300, "credential_issuer": "https://id.example.com"}` mints an OID4VCI Credential Offer for the person, as `signari credential offer` does, and answers it as `offer` and as the `offer_uri` a wallet opens (shown as a QR code or deep link; `"by_reference": true` keeps the offer here so that URI is short), with `expires_at` and, when asked for, the `tx_code`. `"authorization_code": true` has the holder sign in to take it up: the offer carries an `issuer_state` rather than a code, and takes no transaction code. Whoever holds the offer, with its transaction code if it has one, redeems it into a token for the person through that client, so send the transaction code by another channel; both are answered once and kept only as hashes, and the answer is `Cache-Control: no-store`. The issuer defaults to the organisation's instance. A client of another organisation or one the token is not limited to, an unknown or repeated configuration, an offer lasting past an hour, a transaction code outside 4 to 12 digits or an issuer that is not `https` is `400 invalid_credential` (`403` for a client outside the token); a client not registered for the offer's grant is `409 client_cannot_redeem`. A person who may impersonate needs `privileged-users:write`. Audited `admin.credential_offered`, never the codes; `users:write` |
+| `POST /admin/users/{userID}/credential-offers` | `{"client_id": "wallet", "credential_configurations": ["staff-id"], "tx_code": true, "tx_code_length": 6, "expires_in_s": 300, "credential_issuer": "https://id.example.com"}` mints an OID4VCI Credential Offer for the person, as `signari credential offer` does, and answers it as `offer` and as the `offer_uri` a wallet opens (shown as a QR code or deep link; `"by_reference": true` keeps the offer here so that URI is short), with `expires_at` and, when asked for, the `tx_code`. For [sign-in offers](oid4vci.md#invite-one-person-to-collect-a-credential), set `"authorization_code": true` and allow `openid_credential` for the wallet first. The offer carries `issuer_state` and the named holder signs in. For pre-authorized offers, send the transaction code separately. A used or expired link returns `404`. Responses use `Cache-Control: no-store`. The issuer defaults to the organisation's instance. A client of another organisation or one the token is not limited to, an unknown or repeated configuration, an offer lasting past an hour, a transaction code outside 4 to 12 digits or an issuer that is not `https` is `400 invalid_credential` (`403` for a client outside the token); a client not registered for the offer's grant is `409 client_cannot_redeem`. A person who may impersonate needs `privileged-users:write`. Audited `admin.credential_offered`, never the codes; `users:write` |
 | `GET /admin/users/{userID}/identity-links` | The upstream subjects the person is linked to (see [machine sign-in with a signed assertion](jwt-bearer.md)): each one's `provider` slug, `kind`, `subject`, `linked_at`, and `last_sign_in_at` (null for a link nobody has signed in through). `users:read` |
 | `PUT /admin/users/{userID}/identity-links/{slug}` | `{"subject": "repo:acme/deploy:ref:refs/heads/main"}` makes that subject at the organisation's provider act as the person, as `signari idp link` does: the jwt-bearer grant then mints tokens for the person from that issuer's assertions naming it, so whoever controls the subject there acts as them here. The same link again answers `changed: false` and moves no version. A subject that acts as somebody else, or a person known to the provider as another subject, is `409 link_taken`: a link is moved by removing it first. A provider of another organisation is `404 provider_not_found`. A person who may impersonate needs `privileged-users:write`. Audited `admin.identity_linked`; `users:write` |
 | `DELETE /admin/users/{userID}/identity-links/{slug}` | Detach the person from the provider, as `signari idp unlink` does: the next assertion naming the subject is refused, and the grant issues no refresh token, so nothing outlives it. `404 link_not_found`. Audited `admin.identity_unlinked` |

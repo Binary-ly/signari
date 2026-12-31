@@ -110,7 +110,9 @@ func SCIMEnterpriseValues(ctx context.Context, db *pgxpool.Pool, orgID string, u
 
 // UserAttributeValues reads the named attributes of a page of people, by person
 // and attribute, in a few statements however many there are.
-func UserAttributeValues(ctx context.Context, db *pgxpool.Pool, orgID string, names, userIDs []string,
+func UserAttributeValues(ctx context.Context, db interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, orgID string, names, userIDs []string,
 	root *keys.RootKey) (map[string]map[string]string, error) {
 
 	rows, err := db.Query(ctx, `

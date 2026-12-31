@@ -19,6 +19,11 @@ dry run and safety limits as every [directory sync](directory-sync.md).
 
 ## Add a source and test it
 
+Save the directory reader's password in a private file on the machine
+where you run Signari. Use mode `0400` or `0600`. The file holds one
+nonempty line of at most 64 KiB, including any final newline. Signari
+keeps spaces in the password and removes the final line ending.
+
 These commands add an Active Directory source, check that Signari can read it,
 and preview the changes:
 
@@ -26,7 +31,7 @@ and preview the changes:
 signari dir add -org '<uuid>' -kind ldap -slug corp \
   -ldap-url ldaps://dc01.corp.example:636 \
   -ldap-bind-dn "cn=signari,ou=service,dc=corp,dc=example" \
-  -ldap-password "$BIND_PW" \
+  -ldap-password-file /etc/signari/corp-password \
   -ldap-base-dn "ou=people,dc=corp,dc=example" \
   -ldap-flavour ad \
   -ldap-ca /etc/signari/corp-ca.pem
@@ -35,9 +40,15 @@ signari dir test -slug corp            # connect, bind, read a few people
 signari dir sync -slug corp            # preview, writes nothing
 ```
 
+Each new source starts in preview mode. The first command below enables
+writes for this source, including any scheduled runs. The second saves
+the changes. On later runs, use the second command alone. Omitting
+`-apply` always gives you a preview.
+
 Check the preview. When the changes match what you expect, apply them:
 
 ```sh
+signari dir set -slug corp -dry-run=false
 signari dir sync -slug corp -apply
 ```
 
@@ -46,7 +57,11 @@ and `-ldap-base-dn` is where it searches. A "bind" is LDAP's request that checks
 a name and a password. A "DN", or distinguished name, is an entry's full name in
 the directory. `-ldap-flavour ad` says the directory is Active Directory, and
 `-ldap-ca` holds the certificate authority (CA) roots that verify the directory
-server.
+server. Keep credentials out of the URL. Give the bind name and password
+in their own options. Use only one of `-ldap-password-file` and
+`-ldap-password`. The file keeps the password out of the process list.
+Signari reads the file when you register the source and stores the
+password encrypted. Editing the file later does not rotate the password.
 
 Without `-ldap-bind-dn`, Signari binds anonymously, and reads only what the
 directory shows to anyone. A bind DN with an empty password is refused. On most
@@ -57,6 +72,41 @@ Through the Admin API, an LDAP source is registered only by a deployment-wide
 token. The engine dials its URL from inside the deployment's network. So
 choosing the URL is choosing where the engine connects, and that is not a
 setting for one organisation's administrator. See [the Admin API](admin-api.md).
+
+## Import a team from FreeIPA
+
+Use a [FreeIPA system account](https://www.freeipa.org/page/HowTo/LDAP.html#system-accounts)
+that can read the people and groups you need. Save its password as
+described above. Copy the FreeIPA CA certificate to the Signari machine.
+
+Start with the [commands above](#add-a-source-and-test-it). Keep the
+organisation ID and source name the same in all three commands. For
+FreeIPA, use these settings on `dir add`. Replace the example host,
+domain and reader with your own.
+
+| Option | Example value |
+|---|---|
+| `-ldap-url` | `ldaps://ipa.example.test` |
+| `-ldap-bind-dn` | `uid=signari-sync,cn=sysaccounts,cn=etc,dc=example,dc=test` |
+| `-ldap-password-file` | `/etc/signari/ipa-password` |
+| `-ldap-base-dn` | `cn=users,cn=accounts,dc=example,dc=test` |
+| `-ldap-flavour` | `freeipa` |
+| `-ldap-ca` | `/etc/signari/ipa-ca.crt` |
+| `-filter` | `'(&(objectClass=posixAccount)(uid=staff*))'` |
+
+The example selects people whose `uid` starts with `staff`. Add
+`-fetch-groups` to read their groups.
+
+The [LDAP filter](https://www.rfc-editor.org/rfc/rfc4515) replaces the
+default filter. Keep the object class in the expression. Include disabled
+people so Signari can read `nsAccountLock`. A person excluded by the
+filter counts as missing. The default missing-person rule leaves their
+account active.
+
+Check the number of people in the preview. To grant access through a
+group, [map the group's full DN](directory-sync.md#groups) before you
+enable writes. A person can then leave the group and stay in scope for
+the next sync.
 
 ## Several servers, and asking one before trusting it
 
@@ -88,11 +138,12 @@ where it stopped:
 | `connect` | No server could be reached, or TLS failed |
 | `bind` | The directory answered and refused the credentials |
 | `search` | The bind worked and the search failed or found nobody, so the base DN or the filter is wrong |
-| `identity` | An entry has no value for what this flavour tracks people by, so the flavour is wrong for this server |
+| `identity` | Check the directory flavour and the reader's access to identifiers and account status. |
 
-It reads five entries. A server that stops there on a size limit has still
-answered, so that counts as success. `dir sync` is what proves the whole
-directory reads, and its paged search treats a short list as a failure.
+The test checks up to five people, even if the directory sends more.
+Run `dir sync` without `-apply` to preview the full directory. If the
+directory reports a size limit during a sync, Signari stops without
+saving a partial list.
 
 ## Reading more than a flavour names
 
@@ -159,17 +210,30 @@ An entry without its flavour's identifier is **refused**, never imported under
 the DN. Importing under the DN would lock out everyone in an OU tree on the day
 it is reorganised.
 
-Choosing the wrong flavour is reported as a configuration error:
+## Check an Active Directory source
 
-```
-every one of the 143 entries found lacks "objectGUID". This is usually the wrong
-flavour: Active Directory uses objectGUID, OpenLDAP and FreeIPA use entryUUID or
-ipaUniqueID
-```
+Choose `-ldap-flavour ad` and set the base DN to include the places
+where people may move. The default filter excludes computers. Signari
+uses the [16-byte identifier](https://learn.microsoft.com/en-us/windows/desktop/ad/naming-properties)
+to follow a person across a move or a rename.
+
+Make sure the directory reader can read both `objectGUID` and
+[`userAccountControl`](https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/useraccountcontrol-manipulate-account-properties)
+for everyone in scope. If either value is missing or invalid, Signari
+stops the sync. Fix the reader's permissions and preview again before
+you enable writes.
+
+For [mapped groups](directory-sync.md#groups), Signari also checks
+membership through nested groups. If a membership refers to a person
+missing from the initial search, or two entries have the same identifier,
+retry the preview after directory changes have settled.
 
 ## An example with OpenLDAP
 
-This is what syncs do with OpenLDAP's `slapd`, a private CA and `ldaps://`:
+The [OpenLDAP test](../engine/cmd/signari/cli_openldap_test.go) uses a
+private CA. It checks both `ldaps://` and `ldap://` with StartTLS.
+The certificate for each replica must match the hostname or IP address
+in its URL.
 
 | | |
 |---|---|
@@ -177,14 +241,16 @@ This is what syncs do with OpenLDAP's `slapd`, a private CA and `ldaps://`:
 | immediate re-sync | **proposes nothing**, no churn |
 | rename + move to another OU (`uid`, `cn`, `mail`, DN all change) | **one update**, not a delete plus a create |
 | server `sizelimit` smaller than the directory | **error**, not a short list |
-| directory emptied upstream | **refused** at 66%, nothing written |
+| two of three people missing | reported by default. With deactivation enabled, **refused** at the default 20% limit |
+| 501 people over StartTLS | the preview reads both pages and leaves local accounts unchanged |
+| certificate issued by an untrusted CA | connection refused on both transports |
 
-In the rename case, `uid=alice,ou=people` becomes
-`uid=alice.anderson,ou=engineering,ou=people`, with a new address and a new
+In the rename case, `uid=ada,ou=people` becomes
+`uid=ada.new,ou=engineering,ou=people`, with a new address and a new
 display name. Only `entryUUID` is unchanged, and that is enough:
 
 ```
-update  alice.anderson@example.test: "alice@example.test" -> "alice.anderson@example.test"
+update         ada.new@example.test: "ada@example.test" -> "ada.new@example.test"
 ```
 
 ## No `InsecureSkipVerify`
@@ -208,9 +274,10 @@ usually read the whole directory. Use ldaps:// or leave StartTLS on
 
 ## Paged, because unpaged searches truncate
 
-Searches use RFC 2696 paged results. A plain search stops at the directory
-server's size limit and **reports success**. A sync reading that short list would
-treat the missing people as having left.
+Signari uses [paged results](https://www.rfc-editor.org/rfc/rfc2696.html)
+to read large directories. A server can return some entries before it reports
+a size limit. Treating those entries as the whole directory would make
+everyone else look like they had left.
 
 With the directory's `sizelimit` below the number of people in it, the sync
 errors, instead of reporting that 13 of 15 people left the company.

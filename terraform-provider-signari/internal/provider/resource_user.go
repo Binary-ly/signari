@@ -159,7 +159,7 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 		GivenName: types.StringValue(""), Surname: types.StringValue(""), Locale: types.StringValue(""),
 		Active: types.BoolValue(true)}
 	if body := plan.changes(made); len(body) > 0 {
-		if _, err := r.data.change(ctx, http.MethodPatch, userPath(id), body, version); err != nil {
+		if _, err := r.data.change(ctx, http.MethodPatch, userPath(id), body, observed(version)); err != nil {
 			failed(&resp.Diagnostics, "setting the new user's names", err)
 		}
 	}
@@ -195,7 +195,7 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 	if len(body) > 0 {
 		if _, err := r.data.change(ctx, http.MethodPatch, userPath(state.ID.ValueString()), body,
-			state.ConfigVersion.ValueInt64()); err != nil {
+			observed(state.ConfigVersion.ValueInt64())); err != nil {
 			failed(&resp.Diagnostics, "updating the user", err)
 			return
 		}

@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"signari.dev/engine/internal/oauth"
 )
 
 // Scopes an organisation has declared.
@@ -25,9 +27,7 @@ type Scope struct {
 //
 // Exported so the discovery document and the declaration path agree on the set
 // without either holding its own copy.
-var StandardScopes = []string{
-	"openid", "profile", "email", "address", "phone", "groups", "offline_access",
-}
+var StandardScopes = oauth.StandardScopes()
 
 // IsStandardScope reports whether a name belongs to the fixed set.
 func IsStandardScope(name string) bool {

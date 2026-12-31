@@ -70,6 +70,8 @@ func TestADirectorySourceIsManagedThroughTheAPI(t *testing.T) {
 		"ldap_bind_dn": "cn=reader,dc=example,dc=test", "ldap_password": "a-bind-password",
 		"ldap_base_dn": "dc=example,dc=test", "ldap_flavour": "ad"}
 	for _, bad := range []map[string]any{
+		{"kind": "ldap", "slug": "corp", "ldap_url": "ldaps://ipa.example.test", "ldap_base_dn": "dc=x",
+			"ldap_flavour": "freeipa", "filter": "(uid=unfinished"},
 		{"kind": "ldap", "slug": "corp", "ldap_url": "ldap://ldap.example.test", "ldap_base_dn": "dc=x",
 			"ldap_flavour": "ad", "ldap_start_tls": false},
 		{"kind": "ldap", "slug": "corp", "ldap_url": "ldaps://ldap.example.test", "ldap_base_dn": "dc=x",

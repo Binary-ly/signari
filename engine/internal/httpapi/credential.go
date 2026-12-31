@@ -7,14 +7,17 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
+	"github.com/jackc/pgx/v5"
 
 	"signari.dev/engine/internal/audit"
 	"signari.dev/engine/internal/dpop"
+	"signari.dev/engine/internal/jsonstrict"
 	"signari.dev/engine/internal/keys"
 	"signari.dev/engine/internal/oauth"
 	"signari.dev/engine/internal/oid4vci"
@@ -179,21 +182,23 @@ func (s *Server) handleCredentialNotification(w http.ResponseWriter, r *http.Req
 	if claims == nil {
 		return
 	}
-	var req struct {
-		NotificationID   string `json:"notification_id"`
-		Event            string `json:"event"`
-		EventDescription string `json:"event_description"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
-		writeCredentialError(w, http.StatusBadRequest, "invalid_notification_request", "the request body is not JSON")
+	// Section 11.1 allows extensions. Read the three recognized names exactly
+	// and reject repeated members or a second document before recording a word.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	var fields map[string]json.RawMessage
+	if err != nil || json.Unmarshal(body, &fields) != nil || jsonstrict.NoDuplicateKeys(body) != nil {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_notification_request", "give one JSON object with unique parameter names")
 		return
 	}
-	if req.NotificationID == "" || !notificationEvents[req.Event] || !notificationText(req.EventDescription) {
-		writeCredentialError(w, http.StatusBadRequest, "invalid_notification_request",
-			"give a notification_id and an event of credential_accepted, credential_failure or credential_deleted")
+	var id, event, description string
+	raw, provided := fields["event_description"]
+	if json.Unmarshal(fields["notification_id"], &id) != nil || id == "" ||
+		json.Unmarshal(fields["event"], &event) != nil || !notificationEvents[event] ||
+		(provided && (string(raw) == "null" || json.Unmarshal(raw, &description) != nil || !notificationText(description))) {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_notification_request", "give a notification_id, a recognized event and an optional ASCII description")
 		return
 	}
-	configuration, err := store.CredentialNotified(ctx, s.db, req.NotificationID, claims.JTI)
+	configuration, err := store.CredentialNotified(ctx, s.db, id, claims.JTI)
 	if errors.Is(err, store.ErrNotificationUnknown) {
 		writeCredentialError(w, http.StatusBadRequest, "invalid_notification_id", err.Error())
 		return
@@ -205,7 +210,7 @@ func (s *Server) handleCredentialNotification(w http.ResponseWriter, r *http.Req
 	}
 	s.auditDetached(ctx, audit.Event{Type: "oid4vci.credential_notified", SubjectID: claims.Subject,
 		ClientID: claims.ClientID, CorrelationID: correlationID(ctx),
-		Detail: map[string]any{"configuration": configuration, "event": req.Event, "description": req.EventDescription}})
+		Detail: map[string]any{"configuration": configuration, "event": event, "description": description}})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -234,14 +239,13 @@ func (s *Server) handleCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req oid4vci.CredentialRequest
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := json.Unmarshal(body, &req); err != nil || jsonstrict.NoDuplicateKeys(body) != nil {
 		writeCredentialError(w, http.StatusBadRequest, "invalid_credential_request",
 			"the request body is not JSON")
 		return
 	}
-	seal, serr := sealFor(req.ResponseEncryption, encrypted)
-	if serr != nil {
-		writeCredentialError(w, http.StatusBadRequest, "invalid_encryption_parameters", serr.Error())
+	seal, ok := s.credentialReply(w, r, req.ResponseEncryption, encrypted)
+	if !ok {
 		return
 	}
 	proofs, verr := req.Validate()
@@ -381,18 +385,9 @@ func (s *Server) handleCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// One instant for the whole batch.
-	//
-	// RFC 9901 §10.1 requires the time claims to be rounded, and `Issue` rounds
-	// them -- but it was previously called with a fresh `time.Now()` per proof,
-	// so a batch that straddled a period boundary would still emit two different
-	// values. Reading the clock once makes the batch agree by construction
-	// instead of by how fast the loop happened to run.
-	issuedAt := time.Now()
-
 	// Each proof binds one credential (§8.3: "Each key provided by the Wallet is
-	// used to bind to, at most, one Credential"), so each is validated and each
-	// c_nonce spent separately.
+	// used to bind to, at most, one Credential"), so check each proof.
+	// Proofs in the same request may share one fresh nonce.
 	//
 	// §10.1 requires NEW key binding keys for each credential in a batch, and a
 	// wallet that sends the same key twice -- with two different c_nonces, which
@@ -427,14 +422,37 @@ func (s *Server) handleCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	holderKeys := make([]*jose.JSONWebKey, 0, len(proofs))
-	spent := map[string]bool{}
-	for _, p := range proofs {
-		key, attested, perr := s.validateCredentialProof(ctx, claims, p, attesters, roots, spent)
-		if errors.Is(perr, errCredentialNonce) {
-			writeCredentialError(w, http.StatusBadRequest, "invalid_nonce", perr.Error())
+	// Screen the whole batch in one read before checking signatures. A
+	// shared nonce counts once, but every proof must still bind its own key.
+	nonces := make([]string, len(proofs))
+	seen := make(map[string]bool, len(proofs))
+	var hashes [][]byte
+	for i, proof := range proofs {
+		nonce := oid4vci.NonceFromProof(proof)
+		if nonce == "" {
+			writeCredentialError(w, http.StatusBadRequest, "invalid_proof", "the key proof must carry a c_nonce")
 			return
 		}
+		nonces[i] = nonce
+		if !seen[nonce] {
+			seen[nonce] = true
+			hashes = append(hashes, store.HashToken(nonce))
+		}
+	}
+	live, err := store.CredentialNoncesLive(ctx, s.db, hashes)
+	if err != nil {
+		s.log.ErrorContext(ctx, "checking credential nonces", "err", err)
+		writeCredentialError(w, http.StatusInternalServerError, "server_error", "unavailable")
+		return
+	}
+	if !live {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_nonce", errCredentialNonce.Error())
+		return
+	}
+
+	holderKeys := make([]*jose.JSONWebKey, 0, len(proofs))
+	for i, p := range proofs {
+		key, attested, perr := s.validateCredentialProof(claims, p, nonces[i], attesters, roots)
 		if perr != nil {
 			writeCredentialError(w, http.StatusBadRequest, "invalid_proof", perr.Error())
 			return
@@ -465,52 +483,12 @@ func (s *Server) handleCredential(w http.ResponseWriter, r *http.Request) {
 		holderKeys = append(holderKeys, key)
 	}
 
+	c := credentialCollection{orgID: orgID, configuration: cfg, holderKeys: holderKeys, nonceHashes: hashes, encrypted: encrypted}
 	if cfg.Deferred {
-		s.deferCredential(w, r, seal, orgID, claims, cfg, holderKeys)
+		s.deferCredential(w, r, seal, claims, c)
 		return
 	}
-	issued, ierr := s.mintCredentials(ctx, orgID, claims, cfg, holderKeys, issuedAt)
-	if ierr != nil {
-		s.log.ErrorContext(ctx, "issuing a credential", "err", ierr, "correlation_id", correlationID(ctx))
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "the credential could not be issued")
-		return
-	}
-	s.answerIssued(w, r, seal, orgID, claims, cfg, issued)
-}
-
-// mintCredentials mints one credential per key.
-func (s *Server) mintCredentials(ctx context.Context, orgID string, claims *tokens.AccessTokenClaims,
-	cfg oid4vci.Configuration, holderKeys []*jose.JSONWebKey, at time.Time) ([]oid4vci.IssuedCredential, error) {
-
-	issued := make([]oid4vci.IssuedCredential, 0, len(holderKeys))
-	for _, key := range holderKeys {
-		cred, err := s.issueCredential(ctx, orgID, claims, cfg, key, at)
-		if err != nil {
-			return nil, err
-		}
-		issued = append(issued, oid4vci.IssuedCredential{Credential: cred})
-	}
-	return issued, nil
-}
-
-// answerIssued is the end of an issuance, immediate or deferred.
-func (s *Server) answerIssued(w http.ResponseWriter, r *http.Request, seal *credentialSeal, orgID string,
-	claims *tokens.AccessTokenClaims, cfg oid4vci.Configuration, issued []oid4vci.IssuedCredential) {
-	ctx := r.Context()
-	s.auditDetached(ctx, audit.Event{
-		Type: "oid4vci.credential_issued", OrgID: orgID, SubjectID: claims.Subject,
-		ClientID: claims.ClientID, CorrelationID: correlationID(ctx),
-		Detail: map[string]any{"configuration": cfg.ID, "vct": cfg.VCT,
-			"count": len(issued), "format": cfg.Format},
-	})
-
-	// Issued whether or not this can be written: the credential is the point, and a
-	// wallet with no id reports nothing, which §11 allows of any wallet.
-	notification, nerr := store.NewCredentialNotification(ctx, s.db, orgID, claims.Subject, claims.JTI, cfg.ID)
-	if nerr != nil {
-		s.log.ErrorContext(ctx, "recording an issuance", "err", nerr, "correlation_id", correlationID(ctx))
-	}
-	s.writeCredentialAnswer(w, r, seal, http.StatusOK, oid4vci.CredentialResponse{Credentials: issued, NotificationID: notification})
+	s.completeCredential(w, r, seal, claims, c)
 }
 
 // deferredInterval is §8.3's wait, as a wallet is told it: long enough not to be
@@ -520,28 +498,50 @@ const deferredInterval = 30
 
 // deferCredential parks a request whose proofs have passed, keeping the keys and not the
 // proofs: a nonce is spent once, so a proof could not be checked again and need not be.
-func (s *Server) deferCredential(w http.ResponseWriter, r *http.Request, seal *credentialSeal, orgID string,
-	claims *tokens.AccessTokenClaims, cfg oid4vci.Configuration, holderKeys []*jose.JSONWebKey) {
+func (s *Server) deferCredential(w http.ResponseWriter, r *http.Request, seal *credentialSeal,
+	claims *tokens.AccessTokenClaims, c credentialCollection) {
 	ctx := r.Context()
-	keysJSON, err := json.Marshal(holderKeys)
-	if err == nil {
-		var transaction string
-		if transaction, err = store.NewCredentialRequest(ctx, s.db, orgID, claims.Subject, claims.JTI, cfg.ID, keysJSON); err == nil {
-			s.auditDetached(ctx, audit.Event{Type: "oid4vci.credential_deferred", OrgID: orgID, SubjectID: claims.Subject,
-				ClientID: claims.ClientID, CorrelationID: correlationID(ctx), Detail: map[string]any{"configuration": cfg.ID}})
-			s.writeCredentialAnswer(w, r, seal, http.StatusAccepted, map[string]any{"transaction_id": transaction, "interval": deferredInterval})
-			return
+	var body []byte
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := store.ClaimCredentialNonces(ctx, tx, c.nonceHashes); err != nil {
+			return err
 		}
+		if err := store.LockCredentialPolicy(ctx, tx, s.instanceID, c.encrypted, seal != nil); err != nil {
+			return err
+		}
+		keysJSON, err := json.Marshal(c.holderKeys)
+		if err != nil {
+			return err
+		}
+		transaction, err := store.NewCredentialRequest(ctx, tx, c.orgID, claims.Subject, claims.JTI, c.configuration, keysJSON)
+		if err != nil {
+			return err
+		}
+		body, err = seal.encode(map[string]any{"transaction_id": transaction, "interval": deferredInterval})
+		return err
+	})
+	if errors.Is(err, store.ErrCredentialEncryptionRequired) {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_encryption_parameters", err.Error())
+		return
 	}
-	s.log.ErrorContext(ctx, "parking a credential request", "err", err, "correlation_id", correlationID(ctx))
-	writeCredentialError(w, http.StatusInternalServerError, "server_error", "the request could not be kept")
+	if errors.Is(err, store.ErrNonceUnknown) {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_nonce", errCredentialNonce.Error())
+		return
+	}
+	if err != nil {
+		s.log.ErrorContext(ctx, "parking a credential request", "err", err, "correlation_id", correlationID(ctx))
+		writeCredentialError(w, http.StatusInternalServerError, "server_error", "the request could not be kept")
+		return
+	}
+	s.auditDetached(ctx, audit.Event{Type: "oid4vci.credential_deferred", OrgID: c.orgID, SubjectID: claims.Subject,
+		ClientID: claims.ClientID, CorrelationID: correlationID(ctx), Detail: map[string]any{"configuration": c.configuration.ID}})
+	s.sendCredentialAnswer(w, r, seal, http.StatusAccepted, body)
 }
 
 // handleDeferredCredential implements §9: what came of a parked request. Asked with the
 // token that made it, since §9 wants one valid for that issuance, and read again now: a
 // person deactivated, or a configuration removed, since the request gets nothing.
 func (s *Server) handleDeferredCredential(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	w.Header().Set("Cache-Control", "no-store")
 	claims := s.issuanceToken(w, r)
 	if claims == nil {
@@ -555,71 +555,15 @@ func (s *Server) handleDeferredCredential(w http.ResponseWriter, r *http.Request
 		TransactionID      string          `json:"transaction_id"`
 		ResponseEncryption json.RawMessage `json:"credential_response_encryption"`
 	}
-	if err := json.Unmarshal(body, &req); err != nil || req.TransactionID == "" {
+	if err := json.Unmarshal(body, &req); err != nil || req.TransactionID == "" || jsonstrict.NoDuplicateKeys(body) != nil {
 		writeCredentialError(w, http.StatusBadRequest, "invalid_credential_request", "give a transaction_id")
 		return
 	}
-	seal, serr := sealFor(req.ResponseEncryption, encrypted)
-	if serr != nil {
-		writeCredentialError(w, http.StatusBadRequest, "invalid_encryption_parameters", serr.Error())
+	seal, ok := s.credentialReply(w, r, req.ResponseEncryption, encrypted)
+	if !ok {
 		return
 	}
-	parked, err := store.CredentialRequestFor(ctx, s.db, req.TransactionID, claims.JTI)
-	if err != nil {
-		s.log.ErrorContext(ctx, "reading a parked credential request", "err", err, "correlation_id", correlationID(ctx))
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "unavailable")
-		return
-	}
-	if parked == nil {
-		writeCredentialError(w, http.StatusBadRequest, "invalid_transaction_id",
-			"that transaction_id was not issued to this token, or has already been used")
-		return
-	}
-	switch parked.State {
-	case "pending":
-		s.writeCredentialAnswer(w, r, seal, http.StatusAccepted, map[string]any{"transaction_id": req.TransactionID, "interval": deferredInterval})
-		return
-	case "denied":
-		writeCredentialError(w, http.StatusBadRequest, "credential_request_denied", "this request was not accepted")
-		return
-	}
-	configs, err := store.CredentialConfigurations(ctx, s.db, parked.OrgID)
-	if err != nil {
-		s.log.ErrorContext(ctx, "loading credential configurations", "err", err)
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "unavailable")
-		return
-	}
-	cfg, known := configs[parked.Configuration]
-	if !known {
-		writeCredentialError(w, http.StatusBadRequest, "credential_request_denied",
-			"this issuer no longer offers that credential")
-		return
-	}
-	var holderKeys []*jose.JSONWebKey
-	if err := json.Unmarshal(parked.HolderKeys, &holderKeys); err != nil {
-		s.log.ErrorContext(ctx, "reading a parked request's keys", "err", err, "correlation_id", correlationID(ctx))
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "unavailable")
-		return
-	}
-	issued, err := s.mintCredentials(ctx, parked.OrgID, claims, cfg, holderKeys, time.Now())
-	if err != nil {
-		s.log.ErrorContext(ctx, "issuing a deferred credential", "err", err, "correlation_id", correlationID(ctx))
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "the credential could not be issued")
-		return
-	}
-	// Spent after minting, so that a failure above leaves the wallet able to come back,
-	// and before answering, so that of two racing one is answered.
-	spent, err := store.SpendCredentialRequest(ctx, s.db, parked.ID)
-	if err != nil {
-		s.log.ErrorContext(ctx, "spending a parked request", "err", err, "correlation_id", correlationID(ctx))
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "unavailable")
-		return
-	}
-	if !spent {
-		writeCredentialError(w, http.StatusBadRequest, "invalid_transaction_id", "that transaction_id has already been used")
-		return
-	}
-	s.answerIssued(w, r, seal, parked.OrgID, claims, cfg, issued)
+	s.completeCredential(w, r, seal, claims, credentialCollection{transaction: req.TransactionID, encrypted: encrypted})
 }
 
 // errCredentialNonce is a proof whose c_nonce is not one this issuer gave out and has
@@ -628,29 +572,10 @@ func (s *Server) handleDeferredCredential(w http.ResponseWriter, r *http.Request
 var errCredentialNonce = errors.New("the key proof does not carry a fresh c_nonce from " +
 	"this issuer's nonce endpoint")
 
-// validateCredentialProof checks one key proof and spends its nonce. attested
-// reports whether a trusted attester vouched for the key. spent holds the nonces
-// this request has spent already: a batch's proofs, each for a key of its own, carry
-// the one c_nonce a wallet fetched, and that is not a replay. Spending it per proof
-// refused every batch at its second proof (13.01, the OID4VCI plan's batch-issuance).
-func (s *Server) validateCredentialProof(ctx context.Context,
-	claims *tokens.AccessTokenClaims, proof string, attesters []*jose.JSONWebKey,
-	roots *x509.CertPool, spent map[string]bool) (_ *jose.JSONWebKey, attested bool, _ error) {
-
-	// The nonce is read from the proof before validation so the right expected
-	// value can be supplied; the proof's signature is what makes it trustworthy,
-	// and the claim is compared, not believed.
-	presented := oid4vci.NonceFromProof(proof)
-	if presented == "" {
-		return nil, false, errors.New("the key proof carries no c_nonce, and this issuer has a nonce endpoint")
-	}
-	if !spent[presented] {
-		if err := store.ClaimCredentialNonce(ctx, s.db, presented); err != nil {
-			return nil, false, errCredentialNonce
-		}
-		spent[presented] = true
-	}
-
+// validateCredentialProof checks one proof against the nonce read from it.
+// Only the issuing transaction can spend a nonce.
+func (s *Server) validateCredentialProof(claims *tokens.AccessTokenClaims, proof, presented string,
+	attesters []*jose.JSONWebKey, roots *x509.CertPool) (_ *jose.JSONWebKey, attested bool, _ error) {
 	key, err := oid4vci.ValidateJWTProof(proof, oid4vci.ProofContext{
 		CredentialIssuer: s.credentialIssuerID(),
 		ClientID:         claims.ClientID,
@@ -665,37 +590,6 @@ func (s *Server) validateCredentialProof(ctx context.Context,
 		return nil, false, err
 	}
 	return key.JWK, key.Attested, nil
-}
-
-// issueCredential mints one SD-JWT VC, naming the person as the token's client does:
-// a credential is presented to verifiers this deployment never meets.
-func (s *Server) issueCredential(ctx context.Context, orgID string, claims *tokens.AccessTokenClaims,
-	cfg oid4vci.Configuration, holderKey *jose.JSONWebKey, now time.Time) (string, error) {
-
-	subject, err := store.CredentialSubject(ctx, s.db, claims.Subject)
-	if err != nil {
-		return "", err
-	}
-	subject["sub"] = claims.Presented()
-	issuer := oid4vci.Issuer{
-		CredentialIssuer: s.credentialIssuerID(),
-		Sign: func(payload []byte, typ string) (string, error) {
-			key, kerr := s.cfg.Keys.Active(keys.ES256)
-			if kerr != nil {
-				return "", kerr
-			}
-			return tokens.NewSigner(key).SignRaw(payload, typ)
-		},
-	}
-	if cfg.Revocable {
-		// A place of its own, batch or not: §13.2, "every Referenced Token MUST have a
-		// dedicated Status List entry". Taken before signing, because a place left over
-		// is a decoy and a credential with no place could never be taken back.
-		if issuer.Status, err = s.credentialStatusPlace(ctx, orgID, claims.Subject, cfg, now); err != nil {
-			return "", err
-		}
-	}
-	return issuer.Issue(cfg, subject, holderKey, now)
 }
 
 // credentialIssuerID is the identifier a proof's `aud` must equal (§F.1).
@@ -732,6 +626,12 @@ func (s *Server) handleCredentialIssuerMetadata(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	scopeIDs, err := store.CredentialScopeIDs(ctx, s.db, s.instanceID)
+	if err != nil {
+		s.log.ErrorContext(ctx, "loading credential scopes", "err", err)
+		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
+		return
+	}
 	supported := map[string]any{}
 	for id, c := range configs {
 		jwtProof := map[string]any{
@@ -782,10 +682,12 @@ func (s *Server) handleCredentialIssuerMetadata(w http.ResponseWriter, r *http.R
 		if c.DisplayName != "" {
 			entry["display"] = []map[string]any{{"name": c.DisplayName, "locale": "en-US"}}
 		}
+		if scopeIDs[id] {
+			entry["scope"] = s.credentialScope(id)
+		}
 		supported[id] = entry
 	}
 
-	w.Header().Set("Cache-Control", "public, max-age=300")
 	document := map[string]any{
 		// §12.2.3 makes this the mix-up defence: a wallet compares it against the
 		// identifier it inserted the well-known path into, and refuses the
@@ -818,9 +720,21 @@ func (s *Server) handleCredentialIssuerMetadata(w http.ResponseWriter, r *http.R
 		},
 		"credential_configurations_supported": supported,
 	}
-	for name, value := range s.credentialEncryptionMetadata(r) {
+	encryption, err := s.credentialEncryptionMetadata(r)
+	if err != nil {
+		s.log.ErrorContext(ctx, "loading credential encryption metadata", "err", err)
+		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
+		return
+	}
+	for name, value := range encryption {
 		document[name] = value
 	}
+	w.Header().Add("Vary", "Accept")
+	if s.credentialChains != nil && wantsSignedMetadata(r.Header.Values("Accept")) {
+		s.writeSignedCredentialMetadata(w, r, document)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
 	writeJSON(w, http.StatusOK, document)
 }
 

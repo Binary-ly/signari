@@ -985,16 +985,21 @@ func allMutatingRoutes() []mutatingRoute {
 		{
 			name: "PUT /admin/organizations/{orgID}/credential-requests/{requestID}", method: http.MethodPut,
 			path: func(t *testing.T, s *Server) string {
-				org := newDriftMigrationOrg(t, s, false)
-				user := newDriftUserIn(t, s, org)
-				var id string
-				if err := s.db.QueryRow(context.Background(), `
-					INSERT INTO core.credential_requests (org_id, user_id, configuration, token_jti, transaction_hash, holder_keys)
-					VALUES ($1::uuid, $2::uuid, 'drift', 'drift', sha256(gen_random_uuid()::text::bytea), '[]')
-					RETURNING id::text`, org, user).Scan(&id); err != nil {
+				org, _, name, user := newDriftWallet(t, s)
+				configs, err := store.CredentialConfigurations(t.Context(), s.db, org)
+				if err != nil {
 					t.Fatal(err)
 				}
-				return "/admin/organizations/" + org + "/credential-requests/" + id
+				cfg := configs[name]
+				cfg.Deferred = true
+				if _, err := store.NewCredentialRequest(t.Context(), s.db, org, user, "drift", cfg, []byte("[]")); err != nil {
+					t.Fatal(err)
+				}
+				requests, err := store.PendingCredentialRequests(t.Context(), s.db, org)
+				if err != nil || len(requests) != 1 {
+					t.Fatalf("expected one pending approval, got %d: %v", len(requests), err)
+				}
+				return "/admin/organizations/" + org + "/credential-requests/" + requests[0].ID
 			},
 			body: func(*testing.T, *Server, string) string { return `{"decision":"deny"}` },
 		},
@@ -1328,6 +1333,13 @@ func allMutatingRoutes() []mutatingRoute {
 				return "/admin/instances/" + newDriftKeyedInstance(t, s) + "/credential-encryption-key"
 			},
 			body: func(*testing.T, *Server, string) string { return "" },
+		},
+		{
+			name: "PUT /admin/instances/{instanceID}/credential-encryption-policy", method: http.MethodPut,
+			path: func(t *testing.T, s *Server) string {
+				return "/admin/instances/" + newDriftKeyedInstance(t, s) + "/credential-encryption-policy"
+			},
+			body: func(*testing.T, *Server, string) string { return `{"mode":"optional"}` },
 		},
 		{
 			name: "POST /admin/instances/{instanceID}/keys/retire", method: http.MethodPost,

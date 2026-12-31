@@ -34,7 +34,7 @@ func TestE2EEveryObjectLivesThroughAnApply(t *testing.T) {
 		t.Skip("SIGNARI_E2E_ENDPOINT, SIGNARI_E2E_TOKEN and SIGNARI_E2E_ORG_ID not set")
 	}
 	ctx := context.Background()
-	api := &signari.Client{Endpoint: endpoint, Token: token}
+	api := fixtureClient(t, endpoint, token)
 	// Each apply is a provider process of its own, with its own write chain.
 	apply := func() *providerData { return &providerData{client: api, conditional: true} }
 	n := time.Now().UnixNano()

@@ -24,6 +24,18 @@ records disappear](#guard-against-mass-deactivation).
 
 ## Add a source and sync it
 
+Keep credential files out of source control. Give Signari read access only.
+
+- **Google Workspace.** Set up [domain-wide delegation](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority)
+  for the service account. Grant the scope
+  `https://www.googleapis.com/auth/admin.directory.user.readonly`.
+  Save the service account key as `service-account.json`.
+- **Microsoft Entra ID.** Register an application and get
+  [administrator consent](https://learn.microsoft.com/en-us/graph/auth-v2-service)
+  for the Microsoft Graph application permission `User.Read.All`.
+  In `entra.json`, use the fields `tenant_id`, `client_id` and `client_secret`.
+  Enter the secret value in the last field. The secret ID will not work.
+
 Choose one source. For Google Workspace, name the Google administrator the
 service account acts as with `-impersonate`:
 
@@ -40,18 +52,27 @@ signari dir add -org '<uuid>' -kind entra -slug tenant -file entra.json
 
 For Active Directory or FreeIPA, follow [LDAP as a source](ldap-source.md).
 
-Use the source name you chose above in both commands. For example, preview
+Use the name you chose in every command below. For example, replace
+`workspace` with `tenant` for the Entra example. Preview
 what would change for `workspace` without saving anything:
 
 ```sh
 signari dir sync -org '<uuid>' -slug workspace
 ```
 
+A new source stays in preview mode even if you pass `-apply`. Read the plan
+first. If you already set a [schedule](#on-a-schedule), check when it will
+run. Turning off preview mode also allows scheduled changes.
+
 Check which accounts would change. When you are ready to save the changes, run:
 
 ```sh
+signari dir set -org '<uuid>' -slug workspace -dry-run=false
 signari dir sync -org '<uuid>' -slug workspace -apply
 ```
+
+You only need the first command once per source. A manual sync without
+`-apply` still shows a preview. To pause writes again, set `-dry-run=true`.
 
 The Admin API registers, tunes, maps and syncs sources the same way, under
 `/admin/organizations/{orgID}/directories`. It runs the same sync as the
@@ -67,12 +88,13 @@ So the defaults are cautious:
 
 | | |
 |---|---|
-| `dry_run` | **true**: a new source writes nothing until told twice |
-| `on_missing` | **report**: names who would go, deactivates nobody |
+| `dry_run` | **true**: the source can only preview changes |
+| `on_missing` | **report**: lists missing people and keeps their accounts active |
 | `max_deactivate_percent` | **20**: above this the whole sync is refused |
 
-You turn each off yourself, after you have read a dry run. A "dry run" reports
-what a sync would do, and changes nothing.
+You can keep the missing-person rule and the ceiling when you enable writes.
+If a directory explicitly marks someone as suspended, Signari can deactivate
+that account even in `report` mode. This setting covers missing records only.
 
 ### Refused, not truncated
 
@@ -83,7 +105,7 @@ the input is probably wrong, so none of it is applied.
 This is the message a refused sync prints:
 
 ```
-this sync would deactivate 50 of 50 active users (100%), over the 20% ceiling.
+this sync would deactivate 50 of 50 active users, over the 20% ceiling.
 Nothing has been applied. A cliff like this is almost always a bad fetch -- a
 filter matching too little, a truncated page, an upstream outage -- rather than
 that many people leaving at once.
@@ -92,8 +114,11 @@ that many people leaving at once.
 The ceiling is enforced in `Apply` as well as in the caller. `Apply` is the
 function that makes the changes, so a future caller cannot skip the check.
 
-Reactivations are **not** counted against it, because the ceiling exists to stop
-mass removal.
+At 20%, removing 20 out of 100 is allowed. Removing 20 out of 99 exceeds
+the limit. Signari checks account deactivations and group removals
+separately. If either exceeds its limit, the sync saves no account,
+attribute or membership changes. Setting the ceiling to zero prevents
+any removal. Reactivating an account does not count toward the limit.
 
 ## Matching is on the remote id, never on email
 
@@ -107,43 +132,46 @@ without one is skipped, rather than matched by address.
 Each link also keeps the display name the directory last sent, and the next sync
 compares against it. So a second sync of an unchanged directory proposes nothing.
 
+If a person returns with a different email address, the preview shows
+both an update and a reactivation. Signari saves them together. The new
+address needs its own verification. A display name change alone keeps
+the existing verification.
+
 A new remote record whose address matches an existing local account adopts it,
 which links the record to that account instead of creating another. The
 exception is a person who may act as other people through
 [impersonation](impersonation.md). Such a person is never adopted, and a linked
 person who later came to administer is never re-addressed by the directory.
+If the directory reports a new address for that person while the account
+is inactive, the account stays inactive until the addresses agree.
 
 Each skip is recorded as `directory.privileged_skipped`, and the rest of the run
 carries on. Deactivation is never skipped, because a departed administrator must
 stop getting in.
 
-Somebody a paged fetch returns twice is one person, and the later entry is the
-one kept. Two different entries with one address are two people claiming one
-account. A source links a person once, so the run stops, names the address and
-changes nothing. Fix it upstream and sync again.
+With Active Directory, Entra or Google, a repeated identifier stops
+the sync. Check the results of a fresh preview. If two new people
+share one email address, Signari refuses the import. Correct the
+address upstream and sync again.
 
-A run is one transaction. Anything else writing addresses or usernames in that
-organisation waits for it to commit. Creating 100,000 people takes about eight
-seconds on a laptop, and a later run touches only what changed.
+Signari fetches the directory before it starts writing. It then saves
+accounts, mapped attributes and group memberships in one transaction.
+If a write fails, Signari rolls back all three. Use `signari dir list`
+to see the error and the time of the last successful sync.
 
 ## A failed page is an error
 
-The Google and Entra adapters both treat a failure part-way through pagination
-as an **error**, never as a shorter list. The reconciler cannot tell "these are
-all the people" from "these are the ones read before something broke". So the
-fetch must not return a partial list.
+Google and Entra return large lists in pages. If a page fails, Signari
+keeps the previous accounts and memberships. This also happens when a
+page repeats, a person appears twice or a required account field is missing.
+Check `signari dir list` for the error. Run another preview before applying
+the changes.
 
-- **Google** paginates with `nextPageToken`. A service account also needs
-  domain-wide delegation and an administrator to impersonate. That is checked up
-  front, because Google's 403 does not say what is missing.
-- **Entra** paginates with an absolute `@odata.nextLink` carrying an opaque skip
-  token, followed *as given*. Rebuilding the query from parts loses the token,
-  and reads page one again in a loop.
-
-Both cap pagination at 500 pages rather than looping without bound.
-
-Google's scope is `admin.directory.user.readonly`. A sync only reads the
-directory, so it is not given write access to Workspace.
+Signari reads up to 500 pages of people and 100 pages of groups per person.
+Each response can contain up to 16 MiB. A request that exceeds a limit
+stops the sync. Signari uses Google's `nextPageToken` or the complete
+Microsoft Graph `@odata.nextLink` for the next page. It refuses redirects
+and links to a different service.
 
 ## On a schedule
 
@@ -176,10 +204,10 @@ A sync handles each of these cases as shown:
 | | |
 |---|---|
 | create, then re-sync unchanged | second run proposes nothing |
-| a person removed from the source directory | deactivated, sessions ended, each application they reached sent a back-channel sign-out notice |
+| a person missing from the source directory | reported by default. With `-on-missing deactivate`, Signari deactivates the account and ends its sessions if the plan stays within the limit |
 | a person still present | untouched |
-| empty directory, 50 local accounts | **refused**, nothing written |
-| two leavers out of fifty | allowed |
+| all 50 linked accounts missing, with deactivation enabled | **refused** at the default 20% limit |
+| two leavers out of fifty, with deactivation enabled | allowed at the default limit |
 | a rename | one update, not a delete plus a create |
 | suspended or archived upstream | deactivated here |
 | a page failing mid-fetch | error, and no partial list returned |
@@ -203,16 +231,26 @@ distinguished name (DN), its full name in the directory:
 | Source | What a group is called | Nesting | Needs |
 |---|---|---|---|
 | LDAP | its DN, from `memberOf` or `-group-attribute` | Active Directory: resolved for each mapped group with the in-chain matching rule; elsewhere, direct only | read access to the attribute |
-| Entra | its object id | transitive (`transitiveMemberOf`) | `GroupMember.Read.All` |
+| Entra | its object ID | direct and nested groups (`transitiveMemberOf`) | `User.Read.All` for group IDs |
 | Google | its address | direct only | `admin.directory.group.readonly` delegated |
 
-The names are chosen so that a mapping cannot be claimed from upstream. A display
-name is not unique, and anybody able to create a group could give one the name
-of a mapped group. An ID, an address or a DN cannot be reused that way.
+For Google, also delegate
+`https://www.googleapis.com/auth/admin.directory.group.readonly`.
+Review the mapping if a group changes address or someone reuses its address.
+
+For Entra, use the group ID even if the display name looks unique.
+[Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/user-list-transitivememberof?view=graph-rest-1.0)
+uses an index for this group query. Recent changes may take time to appear.
+If you use hidden memberships, check the `Member.Read.Hidden` permission.
+Confirm the expected memberships in a preview before you apply changes.
 
 A source that does not fetch groups changes no membership. That is different
 from a source saying somebody is in no groups. Removals are bounded by the same
 ceiling as deactivations.
+
+The preview checks memberships for people already linked to the source.
+When you apply the plan, Signari checks again after linking new people
+and before saving the changes.
 
 Fetching is off by default, because it needs more of the upstream than reading
 people does.
@@ -222,9 +260,11 @@ people does.
 The **LDAP** source works with OpenLDAP, over Transport Layer Security
 ([TLS](glossary.md#tls)) with a private certificate authority (CA). That includes
 a rename across organisational units and a server-side size limit. See
-[LDAP as a source](ldap-source.md).
+[LDAP as a source](ldap-source.md). The [FreeIPA check](../interop/freeipa.sh)
+also verifies that a suspended person can return with a changed address
+and keep the same local account.
 
-The Google and Entra adapters follow the documented response shapes. Pagination,
-error handling, credential exchange and the reconciler work against those shapes.
-**Whether real Google and real Microsoft match them is not yet known.** Run a dry
-run first, and read it.
+The [Google and Entra tests](../engine/internal/directory/cloud_test.go)
+use simulated services and a real PostgreSQL database. They check a failed
+membership page and a successful retry. We still need to verify these
+steps against live directories.

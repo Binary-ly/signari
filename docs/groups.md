@@ -135,13 +135,21 @@ That holds everywhere a group means something:
 - the people a SCIM (System for Cross-domain Identity Management)
   [target](scim.md) is sent for a group or a scope.
 
-In a configuration file, a group names the groups it is inside with `member_of`:
+In a [configuration file](config-as-code.md), `member_of` names the groups
+that contain this group. To try it in an empty test organisation, save
+these two groups in `signari.yaml`:
 
 ```yaml
+version: 1
 groups:
+  - name: engineering
   - name: oncall
     member_of: [engineering]
 ```
+
+Preview and apply the file. A person you add to `oncall` now also belongs
+to `engineering`. If `engineering` already exists, you can leave its own
+entry out of the file and still name it in `member_of`.
 
 If you leave `member_of` out, the group stays inside whatever it is in now.
 `member_of: []` takes it out of everything.
@@ -156,8 +164,9 @@ would put each of the three groups inside the others. The
 database refuses it from every writer: the command line, the Admin API and a
 configuration file. While it checks, it holds off other nestings in the
 organisation, so two nestings that would close a loop together cannot both pass.
-A configuration file whose own `member_of` makes a loop is refused by
-`signari plan` before anything is applied. Both groups must be the same organisation's.
+`signari plan` checks the proposed relationships together with the groups
+already in the organisation. If they form a loop, the preview stops before
+anything changes. Both groups must belong to the same organisation.
 
 **Only an organisation-wide administrator nests.** A nesting changes who is in
 every group above it, so it reaches people the caller never named. A token

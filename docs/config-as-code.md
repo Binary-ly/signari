@@ -15,6 +15,11 @@ it.
 You run both commands on the command line, or send the same file to the
 [Admin API](admin-api.md).
 
+Keep all settings in one YAML document. A line containing `---` between
+two groups of settings starts another document. Signari refuses the whole
+file in that case. The same rule applies to each policy, sign-in flow and
+authorization model you include in the file.
+
 > [!NOTE]
 > For a single application, start with [manual
 > registration](first-application.md#5-register-an-application-of-your-own). A
@@ -22,19 +27,39 @@ You run both commands on the command line, or send the same file to the
 
 ## Planning and applying
 
-Run `signari plan` to see what a file would change, then `signari apply` to make
-the change:
+Start with a [test database](cli.md#before-you-run-a-command) that has one
+organisation and no group called `release-team`. In an empty directory, save
+this file as `signari.yaml`:
 
-```sh
-signari plan  -f signari.yaml     # what would change
-signari apply -f signari.yaml     # make it so
+```yaml
+version: 1
+groups:
+  - name: release-team
+    display_name: Release team
 ```
 
-The Admin API takes the same file at `POST /admin/organizations/{orgID}/config`.
-With `"dry_run": true`, it answers the plan and the version it was computed
-against. An apply sent with that version as `If-Match` is refused if anything
-changed since, so what is applied is what was reviewed. See [the Admin
-API](admin-api.md).
+Preview the change:
+
+```sh
+signari plan -f signari.yaml
+```
+
+Look for `1 to create, 0 to update, 0 to delete`. Exit code `3` means
+the file differs from the database. The group does not exist yet. If you
+see any other changes, check the file and the database address before
+continuing.
+
+Create the group and check again:
+
+```sh
+signari apply -f signari.yaml
+signari plan -f signari.yaml
+```
+
+The second plan should show `0 to create, 0 to update, 0 to delete`
+and exit with code `0`. If the database holds several organisations,
+set `org` to the organisation's ID in the file or give both commands
+the same `-org` value.
 
 ## An example file
 
@@ -412,8 +437,18 @@ Nothing was changed. Run `signari apply` to make it so.
 Anything not in the file was left alone; -prune would delete it.
 ```
 
-The plan and the apply share one diff function, and the apply writes only what
-the diff covers. So a plan cannot describe something the apply does not do.
+The command line reads one snapshot for the preview. When you run
+`signari apply`, it checks the file against the database again. If someone
+edited the configuration in between, the changes can differ from your
+preview.
+
+To apply only the version you reviewed, send the file to the
+[Admin API](admin-api.md#conditional-writes) at
+`POST /admin/organizations/{orgID}/config` with `"dry_run": true`.
+Review the changes. Send the same file and deletion options with
+`"dry_run": false` and copy the response's `ETag`, including the quotes,
+into the `If-Match` header. If Signari replies with `412`, someone
+changed the configuration. Preview the file again and review the new plan.
 
 **A field the file leaves out keeps its value.** Take a client's `name`, `scopes`
 and `enabled`, and a Security Assertion Markup Language ([SAML](glossary.md#saml))
@@ -629,9 +664,10 @@ afterwards.
 
 ### Groups and names
 
-A group's `member_of`, left out, keeps the group where it is, and `[]` takes it
-out of everything. A loop among the file's own groups is refused by `signari
-plan`. See [groups inside groups](groups.md#groups-inside-groups).
+Leave out `member_of` to keep a group's current parents. Use `member_of: []`
+to remove them all. `signari plan` checks for loops through the groups in
+the file and the existing groups in the organisation. See
+[groups inside groups](groups.md#groups-inside-groups).
 
 A client's `localized_names` are written by Best Current Practice (BCP) 47 tag,
 the standard code for a language. Left out, they are kept, and `{}` takes them away.
@@ -646,12 +682,20 @@ A claim mapper names its client or says `all_clients`, so the wider disclosure i
 never what a missing line means. A prompt a pruned file leaves out is **disabled,
 not deleted**: its answers are the record of who agreed to what.
 
+Set [`once`](prompts.md#once) explicitly when moving a prompt into this
+file. Here it defaults to `false`, so the prompt appears each time the
+person reaches that stage.
+
 ### Attributes, scopes and sign-up
 
 An attribute's `personal` is fixed once declared, since it decides whether the
 values are sealed. Its `value_type` changes only while nobody holds a value. A
 file that asks otherwise is refused at the plan, before anything is written.
 Pruning an attribute erases every person's value of it, which the plan says.
+
+Set `advertise: true` to list a scope in the public discovery document.
+This file defaults to `false`. The Admin API's individual scope endpoint
+defaults to `true`. Neither setting grants a client access.
 
 A scope a claim mapper is gated on is not pruned while the mapper stays. The
 sign-up rule's groups must be the organisation's or the file's own.

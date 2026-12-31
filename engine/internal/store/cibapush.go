@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"signari.dev/engine/internal/keys"
 )
 
@@ -31,7 +29,7 @@ type CIBAPush struct {
 	Credentials []byte `json:"credentials,omitempty"`
 	Token       string `json:"token,omitempty"`
 	AuthReqID   string `json:"auth_req_id,omitempty"`
-	// Sealed is the token response, encrypted under the root key.
+	// Sealed is the token response or refusal, encrypted under the root key.
 	//
 	// # Why it is sealed and why it is here at all
 	//
@@ -63,7 +61,7 @@ func (p *CIBAPush) Open(root *keys.RootKey) error {
 // Queued at creation for the same reason as ping: the notification carries the
 // `auth_req_id` the client holds, and this server stores only its hash, so at
 // approval time the plaintext no longer exists. Sealed for the same reason too.
-func QueueCIBAPush(ctx context.Context, db *pgxpool.Pool, root *keys.RootKey, requestID,
+func QueueCIBAPush(ctx context.Context, db Execer, root *keys.RootKey, requestID,
 	clientID, endpoint, notificationToken, authReqID string) error {
 
 	if endpoint == "" || notificationToken == "" {
@@ -95,7 +93,7 @@ func QueueCIBAPush(ctx context.Context, db *pgxpool.Pool, root *keys.RootKey, re
 // crash between them would leave a row that is either releasable with no tokens
 // -- delivering an empty body to a client that will never ask again -- or sealed
 // and parked forever.
-func ReleaseCIBAPush(ctx context.Context, db *pgxpool.Pool, root *keys.RootKey,
+func ReleaseCIBAPush(ctx context.Context, db Execer, root *keys.RootKey,
 	requestID string, tokenResponse any) (bool, error) {
 
 	if root == nil {
@@ -120,26 +118,13 @@ func ReleaseCIBAPush(ctx context.Context, db *pgxpool.Pool, root *keys.RootKey,
 		UPDATE core.outbox
 		SET payload = jsonb_set(payload::jsonb, '{sealed}', to_jsonb($3::text))::json,
 		    next_attempt_at = now()
-		WHERE topic = $1 AND subject_key = $2 AND delivered_at IS NULL`,
+		WHERE topic = $1 AND subject_key = $2 AND delivered_at IS NULL
+		  AND next_attempt_at = 'infinity'`,
 		CIBAPushTopicName, requestID, encodeSealed(sealed))
 	if err != nil {
 		return false, fmt.Errorf("releasing a CIBA push: %w", err)
 	}
 	return tag.RowsAffected() > 0, nil
-}
-
-// DiscardCIBAPush drops a parked delivery.
-//
-// Used when the request was denied or expired: §10.3 defines the push callback as
-// a TOKEN delivery, and there are no tokens to send. A ping client is notified of
-// a refusal because it would otherwise poll forever; a push client has nothing to
-// wait for and nothing to stop doing.
-func DiscardCIBAPush(ctx context.Context, db *pgxpool.Pool, requestID string) error {
-	_, err := db.Exec(ctx, `
-		DELETE FROM core.outbox
-		WHERE topic = $1 AND subject_key = $2 AND delivered_at IS NULL`,
-		CIBAPushTopicName, requestID)
-	return err
 }
 
 // encodeSealed renders sealed bytes for storage in a JSON payload.

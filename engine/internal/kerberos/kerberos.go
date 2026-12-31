@@ -109,9 +109,26 @@ func Negotiate(next http.Handler, kt *keytab.Keytab, servicePrincipal string) ht
 // keytab without one opens no ticket, and looks like a working one until somebody
 // signs in.
 func Holds(kt *keytab.Keytab, servicePrincipal, realm string) bool {
-	name, _, _ := strings.Cut(servicePrincipal, "@")
+	return servicePrincipal != "" && realm != "" && MatchesKeytab(kt, servicePrincipal, realm)
+}
+
+// MatchesKeytab checks the fields supplied to "kerberos check". Either
+// filter can be omitted for inspection. Registration requires both via
+// Holds. Compare components exactly as gokrb5's GetEncryptionKey does.
+func MatchesKeytab(kt *keytab.Keytab, servicePrincipal, realm string) bool {
+	name, suffix, qualified := strings.Cut(servicePrincipal, "@")
+	if qualified {
+		if name == "" || suffix == "" || (realm != "" && realm != suffix) {
+			return false
+		}
+		realm = suffix
+	}
+	parts := strings.Split(name, "/")
 	for _, e := range kt.Entries {
-		if strings.Join(e.Principal.Components, "/") == name && strings.EqualFold(e.Principal.Realm, realm) {
+		if realm != "" && realm != e.Principal.Realm {
+			continue
+		}
+		if name == "" || slices.Equal(e.Principal.Components, parts) {
 			return true
 		}
 	}

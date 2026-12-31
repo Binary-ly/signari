@@ -61,9 +61,12 @@ func (e *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": e.refuse, "detail": "the file names a scope nobody declared"})
 		return
 	}
-	var changes []admin.Change
+	changes := []admin.Change{}
 	if body.Document != e.held {
 		changes = []admin.Change{{Action: "create", Kind: "group", Name: "engineering"}}
+		for _, m := range e.minted {
+			changes = append(changes, admin.Change{Action: "create", Kind: m.Kind, Name: m.Name})
+		}
 	}
 	out := admin.Result{DryRun: body.DryRun, Changes: changes, Create: len(changes), ConfigVersion: e.version}
 	if !body.DryRun {
@@ -77,6 +80,7 @@ func (e *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		out.ConfigVersion, out.Minted = e.version, e.minted
 	}
+	w.Header().Set("ETag", `"`+itoa(out.ConfigVersion)+`"`)
 	_ = json.NewEncoder(w).Encode(out)
 }
 
@@ -105,7 +109,7 @@ func setup(t *testing.T, objs ...client.Object) (*Reconciler, client.Client, *fa
 }
 
 func resource(doc string) *v1alpha1.SignariConfig {
-	return &v1alpha1.SignariConfig{ObjectMeta: metav1.ObjectMeta{Name: "acme", Namespace: "idp", Generation: 1},
+	return &v1alpha1.SignariConfig{ObjectMeta: metav1.ObjectMeta{Name: "acme", Namespace: "idp", Generation: 1, UID: "guide-owner"},
 		Spec: v1alpha1.SignariConfigSpec{Organization: "org-1", Document: doc,
 			TokenSecretRef: v1alpha1.SecretKeyRef{Name: "admin-token"}}}
 }
@@ -194,7 +198,7 @@ func TestAnApplyOverADeploymentThatMovedIsPlannedAgain(t *testing.T) {
 		return moved, err
 	}
 	res := reconcileOnce(t, r)
-	if !res.Requeue {
+	if res.RequeueAfter != time.Second {
 		t.Errorf("a refused apply was not planned again: %+v", res)
 	}
 }
@@ -229,7 +233,7 @@ func TestMintedSecretsAreKeptInASecretAndNotInTheStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(s.Data["provider.risk-hook"]) != "whsec_once" || sc.Status.MintedSecret != "acme-minted" {
-		t.Errorf("the minted Secret holds %v and the status names %q", s.Data, sc.Status.MintedSecret)
+		t.Error("the issued value or its Secret reference is missing")
 	}
 	if len(s.OwnerReferences) != 1 || s.OwnerReferences[0].Name != "acme" {
 		t.Errorf("the minted Secret is owned by %+v", s.OwnerReferences)

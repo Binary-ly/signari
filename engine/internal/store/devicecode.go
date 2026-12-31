@@ -81,7 +81,7 @@ func LookupUserCode(ctx context.Context, db *pgxpool.Pool, userHash []byte) (*De
 	err := db.QueryRow(ctx, `
 		SELECT id::text, org_id::text, client_id, scope, resource, status, interval_s, expires_at
 		FROM core.device_authorizations
-		WHERE user_code_hash = $1 AND status = 'pending' AND expires_at > now()`,
+		WHERE user_code_hash = $1 AND flow = 'device' AND status = 'pending' AND expires_at > now()`,
 		userHash).Scan(&d.ID, &d.OrgID, &d.ClientID, &d.Scope, &d.Resource, &d.Status,
 		&d.Interval, &d.ExpiresAt)
 	if err != nil {
@@ -95,27 +95,35 @@ func LookupUserCode(ctx context.Context, db *pgxpool.Pool, userHash []byte) (*De
 
 // ApproveDeviceAuthorization records that a person allowed the device.
 func ApproveDeviceAuthorization(ctx context.Context, db *pgxpool.Pool, id, userID, sid string) error {
-	tag, err := db.Exec(ctx, `
-		UPDATE core.device_authorizations
-		SET status = 'approved', user_id = $2::uuid, sid = $3
-		WHERE id = $1::uuid AND status = 'pending' AND expires_at > now()`,
-		id, userID, sid)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		// Already decided, or expired between the screen rendering and the click.
-		return ErrDeviceCodeUnknown
-	}
-	return nil
+	return decideDeviceAuthorization(ctx, db, id, "approved", &userID, &sid)
 }
 
 // DenyDeviceAuthorization records a refusal.
 func DenyDeviceAuthorization(ctx context.Context, db *pgxpool.Pool, id string) error {
-	_, err := db.Exec(ctx, `
-		UPDATE core.device_authorizations SET status = 'denied'
-		WHERE id = $1::uuid AND status = 'pending'`, id)
-	return err
+	return decideDeviceAuthorization(ctx, db, id, "denied", nil, nil)
+}
+
+// The code lookup may have raced another tab or a poll. Lock the pending
+// device request first, then check the time. Even clock_timestamp() in a
+// plain UPDATE's WHERE could run before the wait for an unchanged row.
+func decideDeviceAuthorization(ctx context.Context, db *pgxpool.Pool, id, status string, userID, sid *string) error {
+	tag, err := db.Exec(ctx, `
+		WITH waiting AS MATERIALIZED (
+			SELECT id, expires_at FROM core.device_authorizations
+			WHERE id = $1::uuid AND flow = 'device' AND status = 'pending'
+			FOR UPDATE
+		)
+		UPDATE core.device_authorizations
+		SET status = $2, user_id = $3::uuid, sid = $4
+		WHERE id = (SELECT id FROM waiting WHERE expires_at > clock_timestamp())`,
+		id, status, userID, sid)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrDeviceCodeUnknown
+	}
+	return nil
 }
 
 // ErrDeviceCodeWrongClient means the code was issued to a different client.
@@ -124,7 +132,7 @@ var ErrDeviceCodeWrongClient = errors.New("device code belongs to another client
 // PollDeviceCode is what the device calls, repeatedly.
 //
 // Returns the authorization only when it is approved and unredeemed, and marks
-// it redeemed in the same statement so a replayed device_code gets nothing.
+// it redeemed before releasing the lock so a replayed device_code gets nothing.
 //
 // clientID is checked INSIDE this transaction, before anything is consumed. It
 // was originally checked by the caller afterwards, which meant a party holding a
@@ -141,11 +149,9 @@ var ErrDeviceCodeWrongClient = errors.New("device code belongs to another client
 // confusion, and the fix is one WHERE clause rather than an argument about
 // whether it matters.
 //
-// Every answer but an approval is one statement: a device waiting on a person polls
-// every few seconds for minutes, and each poll was a transaction of four round trips. The
-// statement asks in the order the transaction did (whose code, then expiry and redemption,
-// then the interval, then the status), moves nothing for the first two, and for an approval
-// moves nothing either, which goes the whole way in a transaction as it always did.
+// Pending, refused and early polls use the same single statement.
+// An approved poll needs a fresh check after acquiring the lock again
+// in the transaction that consumes it.
 func PollDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 	clientID, flow string) (*DeviceAuthorization, error) {
 	var outcome string
@@ -166,37 +172,43 @@ func PollDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 		return nil, ErrDeviceCodePending
 	case "denied":
 		return nil, ErrDeviceCodeDenied
+	case "approved":
+		return redeemDeviceCode(ctx, db, deviceHash, clientID, flow)
 	}
-	return redeemDeviceCode(ctx, db, deviceHash, clientID, flow)
+	return nil, fmt.Errorf("unexpected device poll outcome %q", outcome)
 }
 
 // pollStatement is a poll's verdict, and for a poll that is answered without tokens, its
 // record: when it came, and the interval grown by five seconds when it came too soon
-// (RFC 8628 §3.5). A statement modifying in WITH runs once whether or not the query reads it.
+// (RFC 8628 §3.5). Sample the database clock once after acquiring the row.
+// now() would count time spent waiting for the lock towards the next interval
+// and could report a pending grant that expired during the wait.
 const pollStatement = `
-	WITH cur AS (
+	WITH cur AS MATERIALIZED (
 		SELECT id, client_id, status, interval_s, expires_at, last_polled_at, redeemed_at
 		  FROM core.device_authorizations
 		 WHERE device_code_hash = $1 AND flow = $2
 		   FOR UPDATE),
+	stamped AS MATERIALIZED (
+		SELECT cur.*, clock_timestamp() AS polled_at FROM cur),
 	verdict AS (
-		SELECT id, CASE
+		SELECT id, polled_at, CASE
 		         WHEN client_id <> $3 THEN 'wrong_client'
-		         WHEN now() > expires_at OR redeemed_at IS NOT NULL THEN 'unknown'
+		         WHEN polled_at >= expires_at OR redeemed_at IS NOT NULL THEN 'unknown'
 		         WHEN last_polled_at IS NOT NULL
-		              AND now() - last_polled_at < make_interval(secs => interval_s::double precision) THEN 'slow_down'
+		              AND polled_at - last_polled_at < make_interval(secs => interval_s::double precision) THEN 'slow_down'
 		         ELSE status
 		       END AS outcome
-		  FROM cur),
+		  FROM stamped),
 	polled AS (
 		UPDATE core.device_authorizations d
-		   SET last_polled_at = now(),
+		   SET last_polled_at = v.polled_at,
 		       interval_s = d.interval_s + CASE WHEN v.outcome = 'slow_down' THEN 5 ELSE 0 END
 		  FROM verdict v
 		 WHERE d.id = v.id AND v.outcome IN ('slow_down', 'pending', 'denied'))
 	SELECT outcome FROM verdict`
 
-// redeemDeviceCode is a poll the statement found approved, the whole way, in a transaction:
+// redeemDeviceCode checks a possible approval in a transaction:
 // every check again under the row's lock, the session behind the approval, and the code
 // marked redeemed in the transaction that hands it over.
 func redeemDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
@@ -210,15 +222,18 @@ func redeemDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 	d := &DeviceAuthorization{}
 	var lastPolled *time.Time
 	var redeemed *time.Time
+	var polledAt time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT id::text, org_id::text, client_id, scope, resource, status,
-		       COALESCE(user_id::text,''), COALESCE(sid,''), interval_s,
-		       expires_at, last_polled_at, redeemed_at
-		FROM core.device_authorizations
-		WHERE device_code_hash = $1 AND flow = $2
-		FOR UPDATE`, deviceHash, flow).
+		WITH locked AS MATERIALIZED (
+			SELECT id::text, org_id::text, client_id, scope, resource, status,
+			       COALESCE(user_id::text,''), COALESCE(sid,''), interval_s,
+			       expires_at, last_polled_at, redeemed_at
+			FROM core.device_authorizations
+			WHERE device_code_hash = $1 AND flow = $2
+			FOR UPDATE)
+		SELECT locked.*, clock_timestamp() FROM locked`, deviceHash, flow).
 		Scan(&d.ID, &d.OrgID, &d.ClientID, &d.Scope, &d.Resource, &d.Status,
-			&d.UserID, &d.SID, &d.Interval, &d.ExpiresAt, &lastPolled, &redeemed)
+			&d.UserID, &d.SID, &d.Interval, &d.ExpiresAt, &lastPolled, &redeemed, &polledAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrDeviceCodeUnknown
@@ -232,7 +247,7 @@ func redeemDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 	}
 
 	// Expiry next: an expired approval is not an approval.
-	if time.Now().After(d.ExpiresAt) {
+	if !polledAt.Before(d.ExpiresAt) {
 		return nil, ErrDeviceCodeUnknown
 	}
 	if redeemed != nil {
@@ -244,14 +259,14 @@ func redeemDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 	// Polling discipline. Checked BEFORE the status so a device that hammers the
 	// endpoint is slowed whether or not the person has approved yet -- otherwise
 	// the rule would only apply to the boring case.
-	if lastPolled != nil && time.Since(*lastPolled) < time.Duration(d.Interval)*time.Second {
+	if lastPolled != nil && polledAt.Sub(*lastPolled) < time.Duration(d.Interval)*time.Second {
 		// RFC 8628 §3.5: each slow_down adds 5 seconds to the client's interval.
 		// Persisted so the requirement is real rather than a suggestion the
 		// client is free to ignore.
 		if _, err := tx.Exec(ctx, `
 			UPDATE core.device_authorizations
-			SET last_polled_at = now(), interval_s = interval_s + 5
-			WHERE id = $1::uuid`, d.ID); err != nil {
+			SET last_polled_at = $2, interval_s = interval_s + 5
+			WHERE id = $1::uuid`, d.ID, polledAt); err != nil {
 			return nil, err
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -260,48 +275,47 @@ func redeemDeviceCode(ctx context.Context, db *pgxpool.Pool, deviceHash []byte,
 		return nil, ErrDeviceCodeSlowDown
 	}
 
-	if _, err := tx.Exec(ctx,
-		`UPDATE core.device_authorizations SET last_polled_at = now() WHERE id = $1::uuid`,
-		d.ID); err != nil {
-		return nil, err
-	}
-
-	switch d.Status {
-	case "pending":
+	if d.Status != "approved" {
+		if _, err := tx.Exec(ctx,
+			`UPDATE core.device_authorizations SET last_polled_at = $2 WHERE id = $1::uuid`,
+			d.ID, polledAt); err != nil {
+			return nil, err
+		}
 		if err := tx.Commit(ctx); err != nil {
 			return nil, err
 		}
-		return nil, ErrDeviceCodePending
-	case "denied":
-		if err := tx.Commit(ctx); err != nil {
-			return nil, err
+		if d.Status == "pending" {
+			return nil, ErrDeviceCodePending
 		}
 		return nil, ErrDeviceCodeDenied
 	}
 
-	var live bool
+	// The session check needs a fresh statement after the lock. A sign-out
+	// could have committed while we waited for the device row. Record the
+	// poll even if the session ended. The session must still belong to
+	// this organisation and the person who approved the request.
+	var granted bool
 	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM core.sessions
-			WHERE sid = $1 AND revoked_at IS NULL AND not_after > now())`,
-		d.SID).Scan(&live); err != nil {
-		return nil, err
-	}
-	if !live {
-		if err := tx.Commit(ctx); err != nil {
-			return nil, err
+		UPDATE core.device_authorizations AS d
+		   SET last_polled_at = statement_timestamp(),
+		       redeemed_at = CASE WHEN EXISTS (
+		           SELECT 1 FROM core.sessions AS s
+		            WHERE s.sid = d.sid AND s.org_id = d.org_id AND s.user_id = d.user_id
+		              AND s.revoked_at IS NULL AND s.not_after > clock_timestamp()
+		       ) THEN statement_timestamp() END
+		 WHERE d.id = $1::uuid AND d.redeemed_at IS NULL AND d.status = 'approved'
+		   AND d.expires_at > clock_timestamp()
+		 RETURNING d.redeemed_at IS NOT NULL`, d.ID).Scan(&granted); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrDeviceCodeUnknown
 		}
-		return nil, ErrDeviceCodeSessionGone
-	}
-
-	// Approved. Mark redeemed in the same transaction that hands it over.
-	if _, err := tx.Exec(ctx,
-		`UPDATE core.device_authorizations SET redeemed_at = now() WHERE id = $1::uuid`,
-		d.ID); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
+	}
+	if !granted {
+		return nil, ErrDeviceCodeSessionGone
 	}
 	return d, nil
 }

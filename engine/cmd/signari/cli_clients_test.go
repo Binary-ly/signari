@@ -512,6 +512,8 @@ func TestAClientsSwitchesAreWrittenAndAValueTheServerCannotHonourIsRefused(t *te
 		"a sign-in for it goes to "+login)
 	cli.refused("a login page is https, or http on this machine", "client set-login-ui",
 		"-client-id", app, "-url", "http://login."+host+"/")
+	cli.refused("reserved authz", "client set-login-ui", "-client-id", app, "-url", login+"?authz=old")
+	cli.refused("no user information", "client set-login-ui", "-client-id", app, "-url", "https://user@"+host+"/")
 	if got := clientsColumn[*string](t, db, app, "login_ui_url"); got == nil || *got != login {
 		t.Errorf("login_ui_url = %v", got)
 	}

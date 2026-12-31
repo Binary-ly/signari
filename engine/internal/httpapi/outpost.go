@@ -261,18 +261,21 @@ type outpostBindClaims struct {
 	Issuer  string `json:"iss"`
 	Outpost string `json:"out"`
 	OrgID   string `json:"org"`
-	// Subject is the username the bind resolved to, read again on each use.
-	Subject string `json:"sub"`
-	Expiry  int64  `json:"exp"`
+	// Pin the login and account together. A later owner of this name
+	// must authenticate in their own right.
+	AccountID string `json:"account_id"`
+	Subject   string `json:"sub"`
+	Expiry    int64  `json:"exp"`
 }
 
-func (s *Server) outpostBindProof(c *outpostCaller, username string) (string, error) {
+func (s *Server) outpostBindProof(c *outpostCaller, id *ldapd.Identity) (string, error) {
 	key, err := s.anySigningKey()
 	if err != nil {
 		return "", err
 	}
 	return tokens.NewSigner(key).SignJSON(outpostBindClaims{
-		Issuer: s.cfg.Issuer, Outpost: c.ID, OrgID: c.OrgID, Subject: username,
+		Issuer: s.cfg.Issuer, Outpost: c.ID, OrgID: c.OrgID,
+		Subject: id.Username, AccountID: id.UserID,
 		Expiry: time.Now().Add(outpostBindTTL).Unix(),
 	}, typOutpostBind)
 }
@@ -282,25 +285,28 @@ func (s *Server) outpostBindProof(c *outpostCaller, username string) (string, er
 // proof from another outpost or organisation, an expired one, or a person no
 // longer active, and there is nobody asking.
 func (s *Server) outpostAsker(r *http.Request, c *outpostCaller, auth *LDAPAuthenticator,
-	proof string) *ldapd.Identity {
+	proof string) (*ldapd.Identity, error) {
 
 	if proof == "" {
-		return nil
+		return nil, nil
 	}
 	payload, err := tokens.VerifyTyped(s.cfg.Keys, s.cfg.Issuer, proof, typOutpostBind)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var cl outpostBindClaims
 	if err := json.Unmarshal(payload, &cl); err != nil ||
-		cl.Outpost != c.ID || cl.OrgID != c.OrgID || time.Now().After(time.Unix(cl.Expiry, 0)) {
-		return nil
+		cl.AccountID == "" || cl.Outpost != c.ID || cl.OrgID != c.OrgID || time.Now().After(time.Unix(cl.Expiry, 0)) {
+		return nil, nil
 	}
 	id, err := auth.Lookup(r.Context(), cl.Subject)
-	if err != nil || id == nil || !id.Active {
-		return nil
+	if err != nil {
+		return nil, err
 	}
-	return id
+	if id == nil || !id.Active || id.UserID != cl.AccountID {
+		return nil, nil
+	}
+	return id, nil
 }
 
 // mayReadDirectory reports whether the asker may read entries other than their
@@ -309,7 +315,11 @@ func (c *outpostCaller) mayReadDirectory(asker *ldapd.Identity) bool {
 	return c.SearchGroup != "" && slices.Contains(asker.Groups, c.SearchGroup)
 }
 
-func refuseOutpostAsker(w http.ResponseWriter) {
+func refuseOutpostAsker(w http.ResponseWriter, err error) {
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "the directory is unavailable")
+		return
+	}
 	writeError(w, http.StatusUnauthorized, "bind_required",
 		"this request carries no valid proof of a bind through this outpost; bind again")
 }
@@ -351,6 +361,10 @@ func (s *Server) handleOutpostAuthenticate(w http.ResponseWriter, r *http.Reques
 	auth := NewLDAPAuthenticator(s.db, passwords.Shared(), orgID, s.log).
 		WithMFAGate(s.BindDemandsMFA).WithCodes(s.BindCodeOK).withVia(kind).withOutpost(name)
 	ident, err := auth.Authenticate(ctx, body.Username, body.Password)
+	if errors.Is(err, ldapd.ErrUnavailable) {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "the directory is unavailable")
+		return
+	}
 	if errors.Is(err, ldapd.ErrBusy) {
 		// Not a judgement of the password, so not answered as one.
 		writeError(w, http.StatusTooManyRequests, "slow_down", "too many recent authentication failures")
@@ -366,7 +380,7 @@ func (s *Server) handleOutpostAuthenticate(w http.ResponseWriter, r *http.Reques
 	resp := asOutpostIdentity(ident)
 	// Only an LDAP outpost searches, so only it is handed what searching takes.
 	if kind == "ldap" {
-		proof, perr := s.outpostBindProof(c, ident.Username)
+		proof, perr := s.outpostBindProof(c, ident)
 		if perr != nil {
 			s.log.ErrorContext(ctx, "signing an outpost bind proof", "err", perr)
 			writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
@@ -400,14 +414,17 @@ func (s *Server) handleOutpostLookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auth := NewLDAPAuthenticator(s.db, passwords.Shared(), c.OrgID, s.log)
-	asker := s.outpostAsker(r, c, auth, body.BindProof)
+	asker, err := s.outpostAsker(r, c, auth, body.BindProof)
 	if asker == nil {
-		refuseOutpostAsker(w)
+		refuseOutpostAsker(w, err)
 		return
 	}
 	ident, err := auth.Lookup(r.Context(), body.Username)
-	if err != nil || ident == nil ||
-		(ident.Username != asker.Username && !c.mayReadDirectory(asker)) {
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "the directory is unavailable")
+		return
+	}
+	if ident == nil || (ident.UserID != asker.UserID && !c.mayReadDirectory(asker)) {
 		writeError(w, http.StatusNotFound, "not_found", "no such user")
 		return
 	}
@@ -504,9 +521,9 @@ func (s *Server) outpostDirectoryQuery(w http.ResponseWriter, r *http.Request, c
 		body.Limit = outpostListLimit
 	}
 	auth := NewLDAPAuthenticator(s.db, passwords.Shared(), c.OrgID, s.log)
-	asker := s.outpostAsker(r, c, auth, body.BindProof)
+	asker, err := s.outpostAsker(r, c, auth, body.BindProof)
 	if asker == nil {
-		refuseOutpostAsker(w)
+		refuseOutpostAsker(w, err)
 		return nil, nil, body.Query, false
 	}
 	return auth, asker, body.Query, true

@@ -85,6 +85,21 @@ type Detail struct {
 	// CredentialIdentifiers is what a token response adds to one (OID4VCI §6.2),
 	// and never read from a request.
 	CredentialIdentifiers []string `json:"credential_identifiers,omitempty"`
+	// CredentialVersion is supplied by the issuer, never decoded by
+	// decodeDetail from client input. The code, refresh grant and signed
+	// access token carry it. The token response returns standard fields.
+	CredentialVersion string `json:"signari_credential_version,omitempty"`
+	// CredentialScope records a scope-only grant for refresh narrowing.
+	// Like CredentialVersion, this is never read from a wallet's request.
+	CredentialScope string `json:"signari_credential_scope,omitempty"`
+	// Issuer-only, covered by the consent digest. Never decode it from client input.
+	SessionRefresh bool `json:"signari_session_refresh,omitempty"`
+	// Only used when displaying the live consent screen.
+	Disclosure *Disclosure `json:"-"`
+}
+
+type Disclosure struct {
+	Fixed, Selective, Required []string
 }
 
 // CredentialType is the type OID4VCI §5.1.1 defines, asking for a credential.
@@ -120,6 +135,10 @@ func WithCredentialIdentifiers(details []Detail) []Detail {
 	for i := range out {
 		if out[i].Type == CredentialType {
 			out[i].CredentialIdentifiers = []string{out[i].CredentialConfigurationID}
+			out[i].CredentialVersion = ""
+			out[i].CredentialScope = ""
+			out[i].SessionRefresh = false
+			out[i].Disclosure = nil
 		}
 	}
 	return out

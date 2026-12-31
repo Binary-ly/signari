@@ -244,78 +244,58 @@ type PendingRequest struct {
 	ExpiresAt            time.Time
 }
 
-// SubmitRequest records a refusal for a resource owner to decide, returning the
-// pending request.
-//
-// Idempotent by design: a client polling every thirty seconds arrives here on
-// every poll, and each arrival must find the SAME decision rather than enqueue
-// another. The partial unique index makes that a single statement -- ON CONFLICT
-// DO UPDATE with a no-op touch so RETURNING yields the existing row, which a
-// plain DO NOTHING would not.
+// ErrUMARequestInProgress keeps two different requests from sharing a
+// decision. The partial unique index allows one pending ask per client,
+// requesting party and resource server in an organisation.
+var ErrUMARequestInProgress = errors.New("another UMA request is pending")
+
+// SubmitRequest starts an owner decision or joins the identical pending
+// request. Subsequent polls use the decision ID on the ticket directly.
 func SubmitRequest(ctx context.Context, db *pgxpool.Pool, p PendingRequest,
 	lifetime time.Duration) (*PendingRequest, error) {
-
 	blob, err := json.Marshal(p.Permissions)
 	if err != nil {
 		return nil, err
 	}
-	// Look first, because ON CONFLICT cannot target a partial index predicate
-	// that references a column not in the index. A pending row found here is
-	// returned unchanged; the INSERT below still races against a concurrent poll,
-	// and the unique index is what settles that -- see the retry.
-	if existing, err := pendingFor(ctx, db, p.OrgID, p.ClientID, p.RequestingParty,
-		p.ResourceServer); err == nil {
-		return existing, nil
-	} else if !errors.Is(err, ErrPendingUnknown) {
-		return nil, err
-	}
-
-	var id string
-	err = db.QueryRow(ctx, `
-		INSERT INTO core.uma_pending_requests
-			(org_id, resource_server, client_id, requesting_party, permissions, expires_at)
-		VALUES ($1::uuid, $2, $3, $4::uuid, $5, now() + $6::interval)
-		RETURNING id::text`,
-		p.OrgID, p.ResourceServer, p.ClientID, p.RequestingParty, blob,
-		fmt.Sprintf("%d seconds", int(lifetime.Seconds()))).Scan(&id)
-	if err != nil {
-		// The unique index fired: another poll from the same client for the same
-		// person got there first. That is the expected outcome of the race, not an
-		// error to report -- read theirs.
-		if existing, e := pendingFor(ctx, db, p.OrgID, p.ClientID, p.RequestingParty,
-			p.ResourceServer); e == nil {
-			return existing, nil
+	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		// An expired row still occupies the unique index until the next
+		// sweep. Retire just this asker's expired request before inserting.
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM core.uma_pending_requests
+			WHERE org_id=$1::uuid AND client_id=$2 AND requesting_party=$3::uuid
+			  AND resource_server=$4 AND state='pending' AND expires_at<=clock_timestamp()`,
+			p.OrgID, p.ClientID, p.RequestingParty, p.ResourceServer); err != nil {
+			return err
 		}
+		err := tx.QueryRow(ctx, `
+			INSERT INTO core.uma_pending_requests
+				(org_id,resource_server,client_id,requesting_party,permissions,expires_at)
+			VALUES ($1::uuid,$2,$3,$4::uuid,$5,now()+$6::interval)
+			ON CONFLICT (org_id,client_id,requesting_party,resource_server)
+				WHERE state='pending' DO NOTHING
+			RETURNING id::text,created_at,expires_at`,
+			p.OrgID, p.ResourceServer, p.ClientID, p.RequestingParty, blob,
+			fmt.Sprintf("%d seconds", int(lifetime.Seconds()))).Scan(&p.ID, &p.CreatedAt, &p.ExpiresAt)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		// The competing insert is visible in this next statement. A changed
+		// permission set or a decision that just closed cannot be joined.
+		err = tx.QueryRow(ctx, `
+			SELECT id::text,created_at,expires_at FROM core.uma_pending_requests
+			WHERE org_id=$1::uuid AND client_id=$2 AND requesting_party=$3::uuid
+			  AND resource_server=$4 AND state='pending' AND expires_at>clock_timestamp()
+			  AND permissions=$5::jsonb`,
+			p.OrgID, p.ClientID, p.RequestingParty, p.ResourceServer, blob).Scan(&p.ID, &p.CreatedAt, &p.ExpiresAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrUMARequestInProgress
+		}
+		return err
+	})
+	if err != nil {
 		return nil, fmt.Errorf("recording a pending request: %w", err)
 	}
-	p.ID, p.State = id, "pending"
-	return &p, nil
-}
-
-func pendingFor(ctx context.Context, db *pgxpool.Pool, orgID, clientID,
-	party, rs string) (*PendingRequest, error) {
-
-	var p PendingRequest
-	var blob []byte
-	err := db.QueryRow(ctx, `
-		SELECT id::text, org_id::text, resource_server, client_id,
-		       requesting_party::text, permissions, state,
-		       COALESCE(granted_relation,''), created_at, expires_at
-		FROM core.uma_pending_requests
-		WHERE org_id = $1::uuid AND client_id = $2 AND requesting_party = $3::uuid
-		  AND resource_server = $4 AND state = 'pending' AND expires_at > now()`,
-		orgID, clientID, party, rs).
-		Scan(&p.ID, &p.OrgID, &p.ResourceServer, &p.ClientID, &p.RequestingParty,
-			&blob, &p.State, &p.GrantedRelation, &p.CreatedAt, &p.ExpiresAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrPendingUnknown
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(blob, &p.Permissions); err != nil {
-		return nil, err
-	}
+	p.State = "pending"
 	return &p, nil
 }
 
@@ -329,7 +309,7 @@ func PendingRequestByID(ctx context.Context, db TrustMarkDB, id string) (*Pendin
 		       COALESCE(p.granted_relation,''), p.created_at, p.expires_at
 		FROM core.uma_pending_requests p
 		LEFT JOIN core.users u ON u.id = p.requesting_party
-		WHERE p.id = $1::uuid`, id).
+		WHERE p.id = $1::uuid AND p.expires_at > clock_timestamp()`, id).
 		Scan(&p.ID, &p.OrgID, &p.ResourceServer, &p.ClientID, &p.RequestingParty,
 			&p.RequestingPartyEmail, &blob, &p.State, &p.GrantedRelation,
 			&p.CreatedAt, &p.ExpiresAt)
@@ -397,7 +377,7 @@ func DecidePendingRequest(ctx context.Context, e Execer, id, state, decidedBy,
 	tag, err := e.Exec(ctx, `
 		UPDATE core.uma_pending_requests
 		SET state = $2, decided_at = now(), decided_by = $3::uuid, granted_relation = $4
-		WHERE id = $1::uuid AND state = 'pending'`, id, state, by, rel)
+		WHERE id = $1::uuid AND state = 'pending' AND expires_at > clock_timestamp()`, id, state, by, rel)
 	if err != nil {
 		return err
 	}

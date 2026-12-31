@@ -29,7 +29,6 @@ spec:
               securityContext:
                 {{- toYaml $.Values.securityContext | nindent 16 }}
               args: {{ toJson .args }}
-              envFrom:
-                - secretRef:
-                    name: {{ include "signari.secretName" $ }}
+              env:
+                {{- include "signari.engineKeys" (dict "chart" $ "serve" false "extra" .extraKeys) | nindent 16 }}
 {{- end }}

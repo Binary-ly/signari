@@ -13,7 +13,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -78,25 +78,57 @@ var drivers = map[string]driver{
 	// where the product it walks may be named.
 }
 
-// traceHop prints a hop of a sign-in to stderr when BENCH_TRACE is set: where it went, what
-// came back, and the fields of the form a page held. Writing a driver for a product's pages
-// is reading them, and this is how.
+// A form action, redirect, field name or page body can contain credentials.
+// Keep debug output useful without copying any of those values into logs.
 func traceHop(hop int, req *http.Request, resp *http.Response, body []byte) {
 	if os.Getenv("BENCH_TRACE") == "" {
 		return
 	}
-	line := fmt.Sprintf("%2d %s %s -> %d %s", hop, req.Method, req.URL.Path, resp.StatusCode, resp.Header.Get("Location"))
-	if action, fields, ok := parseForm(string(body)); ok {
-		names := make([]string, 0, len(fields))
-		for name := range fields {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		line += fmt.Sprintf("\n   form %s %v", action, names)
-	} else if resp.StatusCode == http.StatusOK {
-		line += "\n   " + trim(body)
+	fmt.Fprintln(os.Stderr, hopDescription(hop, req, resp, body))
+}
+
+func hopDescription(hop int, req *http.Request, resp *http.Response, body []byte) string {
+	_, fields, form := parseForm(string(body))
+	return fmt.Sprintf("%2d %s -> %d redirect=%t form=%t fields=%d",
+		hop, req.Method, resp.StatusCode, resp.Header.Get("Location") != "", form, len(fields))
+}
+
+// callbackReply distinguishes an intermediate redirect from the response
+// for this transaction. Keep registered query fields even if reordered
+// when the authorization server appends the response (RFC 6749 §3.1.2).
+func callbackReply(loc *url.URL, registered, state string) (url.Values, error) {
+	want, err := url.Parse(registered)
+	if err != nil || !want.IsAbs() || want.User != nil || want.Fragment != "" || state == "" {
+		return nil, errLoginResponse
 	}
-	fmt.Fprintln(os.Stderr, line)
+	fixed, err := url.ParseQuery(want.RawQuery)
+	if err != nil {
+		return nil, errLoginResponse
+	}
+	response, parseErr := url.ParseQuery(loc.RawQuery)
+	got := *loc
+	got.RawQuery, got.Fragment, got.RawFragment, got.ForceQuery = "", "", "", false
+	want.RawQuery, want.ForceQuery = "", false
+	if got.String() != want.String() {
+		// Never follow a response for our state to another destination.
+		// Federation redirects for a different transaction may have a code too.
+		forClient := slices.Contains(response["state"], state) || strings.HasPrefix(got.String(), want.String())
+		if forClient && (response.Has("code") || response.Has("error")) {
+			return nil, errLoginResponse
+		}
+		return nil, nil
+	}
+	if parseErr != nil || loc.Fragment != "" || response.Has("error") ||
+		len(response["state"]) != 1 || response.Get("state") != state ||
+		len(response["code"]) != 1 || response.Get("code") == "" || len(response["iss"]) > 1 {
+		return nil, errLoginResponse
+	}
+	for key, values := range fixed {
+		if key == "state" || key == "code" || key == "iss" || !slices.Equal(values, response[key]) {
+			return nil, errLoginResponse
+		}
+	}
+	return response, nil
 }
 
 // driverFor is the -driver named, Signari's when none is.
@@ -168,8 +200,15 @@ func signIn(ctx context.Context, hc *http.Client, e *env) (tok tokenResponse, er
 			if err != nil {
 				return tokenResponse{}, err
 			}
-			if strings.HasPrefix(loc.String(), c.RedirectURI) {
-				return redeem(ctx, hc, e, loc.Query(), state, verifier)
+			reply, err := callbackReply(loc, c.RedirectURI, state)
+			if err != nil {
+				return tokenResponse{}, err
+			}
+			if reply != nil {
+				if reply.Has("iss") && reply.Get("iss") != c.Issuer {
+					return tokenResponse{}, errLoginResponse
+				}
+				return redeem(ctx, hc, e, reply, state, verifier)
 			}
 			if next, err = http.NewRequestWithContext(ctx, http.MethodGet, loc.String(), nil); err != nil {
 				return tokenResponse{}, err

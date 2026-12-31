@@ -178,6 +178,9 @@ func withVersion(props map[string]jsonSchema) map[string]jsonSchema {
 // Every field is optional: a pointer is "absent leaves it as it is", and the
 // handler names what it requires when it refuses.
 func requestSchema(t reflect.Type) jsonSchema {
+	if t == typeOf[putCredentialPolicyRequest]() {
+		return object([]string{"mode"}, map[string]jsonSchema{"mode": credentialModeSchema()})
+	}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -303,7 +306,8 @@ var (
 			"federation_anchor":                    nullable(str()), "federation_expires_at": nullable(dateTime()),
 			"client_metadata_prefix": nullable(str()), "roles_claim": nullable(str()), "login_ui_url": nullable(str()), "access_token_format": str(),
 			"subject_type": str(), "sector": str(), "security_profile": str(),
-			"initiate_login_uri": nullable(str()), "issuer_alias": nullable(str()), "jwks": nullable(openObject()),
+			"initiate_login_uri": nullable(str()), "registered_initiate_login_uri": nullable(str()),
+			"issuer_alias": nullable(str()), "jwks": nullable(openObject()),
 			"jwt_bearer_providers": arrayOf(str()), "logo_uri": nullable(str()),
 			"may_exchange": boolean(), "minimum_acr": str(), "org_id": uuidStr(), "portal_hidden": boolean(),
 			"redirect_uris": arrayOf(str()), "refresh_reuse_grace_s": integer(), "refresh_token_ttl_s": integer(),
@@ -804,10 +808,11 @@ var opSchemas = map[string]opSchema{
 			"scope_groups": arrayOf(str()), "recreate_missing": boolean(), "compatibility": arrayOf(str())}))},
 	"PUT /admin/organizations/{orgID}/scim-targets/{slug}/groups/{group}":    {http.StatusOK, nil, scimGroupSchema},
 	"DELETE /admin/organizations/{orgID}/scim-targets/{slug}/groups/{group}": {http.StatusOK, nil, scimGroupSchema},
-	"POST /admin/organizations/{orgID}/scim-targets/{slug}/sync": {http.StatusOK, typeOf[syncRequest](), object(
+	"POST /admin/organizations/{orgID}/scim-targets/{slug}/sync": {http.StatusOK, typeOf[targetSyncRequest](), object(
 		[]string{"slug", "applied", "created", "recreated", "deactivated", "deleted", "failed", "failures", "groups",
 			"config_version"}, withVersion(map[string]jsonSchema{"slug": str(), "applied": boolean(),
-			"created": integer(), "recreated": integer(), "deactivated": integer(), "deleted": integer(), "failed": integer(),
+			"confirmation_required": boolean(),
+			"created":               integer(), "recreated": integer(), "deactivated": integer(), "deleted": integer(), "failed": integer(),
 			"failures": arrayOf(str()), "error": str(), "error_detail": str(),
 			"groups": arrayOf(object([]string{"name", "add", "remove", "unreadable", "members_synced"},
 				map[string]jsonSchema{"name": str(), "add": integer(), "remove": integer(), "unreadable": str(),
@@ -1016,6 +1021,8 @@ var opSchemas = map[string]opSchema{
 	"DELETE /admin/instances/{instanceID}/client-metadata-rules": {http.StatusOK, nil, object(
 		[]string{"instance_id", "url_prefix", "removed", "clients_removed", "config_version"}, withVersion(map[string]jsonSchema{
 			"instance_id": uuidStr(), "url_prefix": str(), "removed": boolean(), "clients_removed": integer()}))},
+	"GET /admin/instances/{instanceID}/credential-encryption-policy": {http.StatusOK, nil, credentialPolicySchema()},
+	"PUT /admin/instances/{instanceID}/credential-encryption-policy": {http.StatusOK, typeOf[putCredentialPolicyRequest](), credentialPolicySchema()},
 	"POST /admin/instances/{instanceID}/credential-encryption-key": {http.StatusOK, nil, object(
 		[]string{"instance_id", "kid", "config_version"}, withVersion(map[string]jsonSchema{
 			"instance_id": uuidStr(), "kid": str()}))},

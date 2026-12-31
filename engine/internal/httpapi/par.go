@@ -156,10 +156,17 @@ func (s *Server) handlePAR(w http.ResponseWriter, r *http.Request) {
 		if err := s.authenticateConfidentialClient(ctx, r, c, creds.ClientSecret); err != nil {
 			s.log.InfoContext(ctx, "PAR client authentication failed", "client_id", clientID, "err", err,
 				"correlation_id", correlationID(ctx))
+			if isAttestationFailure(c, err) {
+				s.writeAttestationError(w, r, c, err)
+				return
+			}
 			writeTokenError(w, &oauth.TokenError{Code: "invalid_client",
 				Description: "client authentication failed", Status: http.StatusUnauthorized})
 			return
 		}
+		// Authentication consumed the single-use challenge. A wallet asked
+		// for a DPoP nonce below needs a fresh attestation proof to retry.
+		s.offerAttestationChallenge(w, r, c)
 	}
 
 	// Out of its profile, a client gets nothing to authorize.
@@ -210,7 +217,7 @@ func (s *Server) handlePAR(w http.ResponseWriter, r *http.Request) {
 	// receive a handle, and discover the problem in a browser -- where the error
 	// has to be rendered to a person instead of returned to the caller that can
 	// act on it.
-	req := oauth.ParseAuthz(r.PostForm)
+	req := s.parseAuthorizationRequest(r.PostForm)
 	req.ClientID = clientID
 	if aerr := oauth.ValidateAuthz(req, c, nil); aerr != nil {
 		// Returned as a normal error response, NOT as a redirect. There is no
@@ -223,6 +230,12 @@ func (s *Server) handlePAR(w http.ResponseWriter, r *http.Request) {
 	// all it will see.
 	if _, cerr := oauth.CompileClaims(r.PostForm, c); cerr != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", cerr.Error())
+		return
+	}
+	// Keep the original parameters in PAR storage. A later authorization
+	// resolves them again against the current permissions and configurations.
+	if aerr := s.resolveAuthorizationDetails(ctx, c, &req); aerr != nil {
+		writeError(w, http.StatusBadRequest, aerr.Code, aerr.Description)
 		return
 	}
 	if err := s.checkResources(ctx, s.db, c, c.OrgID, req.Resources); err != nil {

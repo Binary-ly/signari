@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"signari.dev/engine/internal/keys"
+	"signari.dev/engine/internal/oid4vci"
 	"signari.dev/engine/internal/store"
 )
 
@@ -117,7 +118,15 @@ func TestAnOfferKeptByReferenceIsFetchedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.srv.root = root
-	offer := []byte(`{"credential_issuer":"https://id.example","grants":{"code":"the-pre-authorized-code"}}`)
+	code := f.preAuth(t, "", time.Minute)
+	minted, err := oid4vci.BuildOffer(f.srv.cfg.Issuer, []string{"TestCredential"}, code, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer, err := json.Marshal(minted)
+	if err != nil {
+		t.Fatal(err)
+	}
 	invocation, err := store.OfferByReference(ctx, f.pool, root, f.orgID, offer, time.Minute)
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +162,7 @@ func TestAnOfferKeptByReferenceIsFetchedOnce(t *testing.T) {
 		ORDER BY created_at DESC LIMIT 1`, f.orgID).Scan(&sealed); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(sealed), "the-pre-authorized-code") {
+	if strings.Contains(string(sealed), code) {
 		t.Fatal("the code was kept in clear")
 	}
 

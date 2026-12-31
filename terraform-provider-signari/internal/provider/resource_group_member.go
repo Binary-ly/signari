@@ -65,7 +65,7 @@ func (r *groupMemberResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 	group, user := plan.GroupID.ValueString(), plan.UserID.ValueString()
-	version, err := r.data.change(ctx, http.MethodPut, memberPath(group, user), nil, 0)
+	version, err := r.data.change(ctx, http.MethodPut, memberPath(group, user), nil, creating())
 	if err != nil {
 		failed(&resp.Diagnostics, "adding the member", err)
 		return

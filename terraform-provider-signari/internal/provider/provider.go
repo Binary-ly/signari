@@ -3,10 +3,7 @@ package provider
 
 import (
 	"context"
-	"crypto/tls"
-	"net/http"
 	"os"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -86,6 +83,11 @@ func (p *signariProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
+	if cfg.Endpoint.IsUnknown() || cfg.Token.IsUnknown() {
+		resp.Diagnostics.AddError("Admin API settings are unknown",
+			"Resolve the endpoint and token before configuring Signari.")
+		return
+	}
 	endpoint := os.Getenv("SIGNARI_ADMIN_ENDPOINT")
 	if !cfg.Endpoint.IsNull() && cfg.Endpoint.ValueString() != "" {
 		endpoint = cfg.Endpoint.ValueString()
@@ -112,20 +114,14 @@ func (p *signariProvider) Configure(ctx context.Context, req provider.ConfigureR
 	// Conditional writes are ON unless explicitly disabled. A safety property
 	// that has to be opted into is one most deployments never get.
 	conditional := true
-	if !cfg.ConditionalWrites.IsNull() {
+	if !cfg.ConditionalWrites.IsNull() && !cfg.ConditionalWrites.IsUnknown() {
 		conditional = cfg.ConditionalWrites.ValueBool()
 	}
 
-	client := &signari.Client{Endpoint: endpoint, Token: token}
-	// For a listener with SIGNARI_ADMIN_CLIENT_CA, which admits nobody without one.
-	if cert := os.Getenv("SIGNARI_ADMIN_CLIENT_CERT"); cert != "" {
-		pair, err := tls.LoadX509KeyPair(cert, os.Getenv("SIGNARI_ADMIN_CLIENT_KEY"))
-		if err != nil {
-			resp.Diagnostics.AddError("the Admin API client certificate cannot be read", err.Error())
-			return
-		}
-		client.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}}}
+	client, err := signari.NewClient(endpoint, token)
+	if err != nil {
+		resp.Diagnostics.AddError("configuring the Admin API connection", err.Error())
+		return
 	}
 
 	data := &providerData{client: client, conditional: conditional}

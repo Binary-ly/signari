@@ -86,7 +86,7 @@ func Options() laravel.Options {
 			signari = signin.Origin(env.String("SIGNARI_ISSUER", ""))
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			m.Proxies = proxies
+			m.TrustedProxies = proxies
 			// First of all, so every response carries the headers: a 404, the health check,
 			// and the framework's own refusals before routing, an untrusted Host among them.
 			m.Global.Prepend(headers.Secure{Signari: signari})

@@ -227,7 +227,8 @@ only its value.
 |---|---|
 | nobody identified, and this client **can** identify somebody | `need_info`: gathering claims could change the answer |
 | nobody identified, and it **cannot** | `request_denied` |
-| identified, and this org offers owner intervention | `request_submitted`: a person can still say yes |
+| identified, and an owner can still decide this request | `request_submitted` |
+| the owner refused, or the approved access no longer applies | `request_denied` |
 | identified, and it does not | `request_denied`, which is **final** |
 
 `request_denied` is final by design. Asking the same question again cannot produce
@@ -279,8 +280,8 @@ so they are not answered with an invitation to retry.
 whose "value MUST NOT be the same as the one the client used to make its
 request". And §3.3.1 says tickets are single-use.
 
-The two fit together: each poll **spends** its ticket and receives the next
-one. The chain is what makes polling possible without ever replaying a ticket.
+Each poll **spends** its ticket. While you wait for a decision, each
+`request_submitted` response gives you a new ticket for the next poll.
 
 Successors carry the predecessor's permissions **verbatim**. Re-deriving them
 would let what is being asked for change between a refusal and the retry it
@@ -292,15 +293,19 @@ a second client present the successor would hand it somebody else's proof.
 
 ## Resource-owner intervention
 
-An administrator can turn on owner intervention for an organisation, list the
-pending requests, and approve or deny each one:
+By default, Signari refuses a request when the person lacks access. Turn on
+owner intervention if someone will review requests for your organisation.
+Use the organisation ID in both commands:
 
 ```sh
 signari uma settings -org '<id>' -owner-intervention -poll-interval 30s
 signari uma requests -org '<id>'
 ```
 
-Use the ID of a pending request to grant access:
+The second command lists who asked, which document they want and which
+roles would give them access. Check the other permissions each role grants
+in your [authorization model](authorization.md). To let someone read the
+document, use the **request ID** and a listed relation such as `viewer`:
 
 ```sh
 signari uma approve -uma-request '<id>' -relation viewer
@@ -309,44 +314,48 @@ signari uma approve -uma-request '<id>' -relation viewer
 To refuse a request, use its ID in this command instead:
 
 ```sh
-signari uma deny    -uma-request '<id>'
+signari uma deny -uma-request '<id>'
 ```
 
-**Off by default**. UMA's §3.3.4 makes `request_submitted` conditional on
-capability, not preference. A server may answer it only "if [it] has a way to notify the
-resource owner about the ... resource request and seek an added policy covering
-it". With no owner to ask, a refusal stays `request_denied`.
+### How the application checks the decision
+
+1. When the token endpoint returns HTTP 403 with `request_submitted`,
+   save the new `ticket`. Wait at least `interval` seconds. The example
+   above sets the interval to 30 seconds.
+2. Send the UMA grant to the token endpoint again with the new ticket
+   and the same client credentials. The ticket already identifies the
+   person, so leave out the original `claim_token` and its format.
+3. Repeat only while you receive `request_submitted`. Use the latest
+   ticket and interval each time.
+
+| Response | What the application should do |
+|---|---|
+| HTTP 200 with an access token | Present the token to the document API. |
+| HTTP 403 with `request_denied` | Stop polling. Tell the person they do not have access. |
+| HTTP 400 with `invalid_grant` | Stop polling. A used or expired ticket cannot be used again. If the person still wants access, ask the API for a fresh ticket. |
+
+For each person, application and resource server in an organisation,
+Signari keeps one request open at a time. Asking again for the same
+permissions shares that decision. A different request receives
+`request_denied` while the first one is open.
+
+Most tickets last two minutes. If the poll interval exceeds one minute,
+the polling ticket lasts for the interval plus one minute. The request
+itself expires seven days after submission. Polling never resets that
+deadline. Once it passes, the administrator cannot approve the request.
 
 ### Approval grants a relation
 
-Recording "request 7 is approved" for the next poll to find would build a second,
-parallel authorization store. Its access would be invisible to
-`signari authz check`, absent from every policy graph, and revocable only through
-a mechanism nothing else uses.
+Approval gives the person a relation, such as `viewer`, on each requested
+resource. Signari checks that the relation covers every requested scope.
+You can check the resulting access with `signari authz check`. Add
+`-expires-in 720h` to the approval command to grant access for 30 days.
+Otherwise the relation lasts until you revoke it.
 
-So approving **grants a relation in the authorization model**, and the next poll
-passes policy on its own, with no special case anywhere. The pending row records
-that a decision was made, and what was granted. The access itself lives where all
-the other access lives.
-
-`uma requests` prints which relations would satisfy each request. The compiled
-model is the only place that answer exists, and the person approving a request
-should not have to read it.
-
-`uma approve` **refuses** a relation that would not satisfy *every* scope asked
-for. Granting one that covers three of four would leave the client polling
-indefinitely, while the pending row says `approved`.
-
-`-expires-in 720h` grants it for thirty days instead of until revoked. Access
-someone needed for a project then ends without anyone having to remember it.
-
-Denial reaches the client on its next poll, as `request_denied`. There is no way to
-tell it sooner, because the ticket flow is the only channel the protocol has.
-
-Pending requests expire after seven days, and the janitor, Signari's background
-clean-up, sweeps them. Unlike the other rows it sweeps, an old pending request is
-a risk: it is a standing offer to grant access, and an administrator approving a
-month-old one may not remember its context.
+Signari checks the current policy before it issues a token. If you remove
+access before the next poll, the application receives `request_denied`.
+Once you deny a request, a later approval for a separate request cannot
+change the first answer.
 
 ## Discovery
 
@@ -416,8 +425,16 @@ A person who signed in to the resource server and agreed owns what it registers
 with their PAT. A PAT by the client credentials grant registers for the
 organisation. A resource server reads, replaces and deletes only what it
 registered for that owner. Anything else is a 404, as a resource that is not there
-is. The client needs the `uma_protection` scope among its scopes, and the client
-credentials grant for an organisation's PAT.
+is.
+
+To register documents for the organisation, use a separate confidential
+client for the document API. In the [Admin API](admin-api.md), declare
+`uma_protection` with `PUT /admin/organizations/{orgID}/scopes`. Include
+it in the document API client's `scopes` with
+`PATCH /admin/clients/{clientID}`. Keep the other scopes that client
+still needs. Enable the `client_credentials` grant for that client.
+Use its credentials to request a token with `scope=uma_protection`
+and send that token as a bearer token on both POST requests above.
 
 **`type` is required here**, and names a type of the organisation's authorization
 model. The model is what decides who may reach a resource, and `"document 42"` and

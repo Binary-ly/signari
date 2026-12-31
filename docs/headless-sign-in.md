@@ -19,6 +19,9 @@ sign-in page.
 
 ## Naming the page
 
+Leave the username, password, URL fragment and `authz` parameter out of the
+address. Signari adds `authz` when it sends the browser to your page.
+
 Name the application's sign-in page with `signari client set-login-ui`:
 
 ```sh

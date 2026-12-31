@@ -20,9 +20,14 @@ issuer: ""           # e.g. https://auth.example.com  (REQUIRED)
 # over inlining values here, so they never sit in a values file or Helm release.
 secret:
   # When set, the chart uses this Secret and ignores the inline values below.
-  # It must contain keys: SIGNARI_DSN, SIGNARI_ROOT_KEY, and optionally
-  # SIGNARI_ADMIN_TOKEN.
+  # Required keys are SIGNARI_DSN and SIGNARI_ROOT_KEY. See the README
+  # for optional rotation keys and the Admin API token.
   existingSecret: ""
+  # Other SIGNARI_ keys from that Secret to load in the serving pod only.
+  # List names, never values. Keep migration and backup keys separate.
+  extraKeys: []
+  # Additional keys for the instance creation hook, such as Vault settings.
+  instanceKeys: []
   # Inline values, used only when existingSecret is empty. Leaving dsn or rootKey
   # empty makes the chart refuse to render (see _helpers.tpl) rather than deploy
   # an engine that cannot start or one whose root key regenerates on restart.
@@ -126,6 +131,7 @@ networkPolicy:
 #     - name: audit-verify
 #       schedule: "0 3 * * *"
 #       args: ["audit", "verify"]
+#       extraKeys: []   # additional SIGNARI_ keys for this job only
 cronJobs: []
 
 # A scheduled database backup, the runbook's (docs/runbook-backup-restore.md): pg_dump in
@@ -168,6 +174,8 @@ tls:
 
 # Extra environment for optional features (SMTP, SMS, GeoIP, audit streaming...).
 # See docs/configuration.md for the full list.
+# Additional settings only. Set issuer, database, root key, TLS and enabled
+# listener addresses through the corresponding chart values above.
 extraEnv: {}
   # SIGNARI_SMTP_HOST: smtp.example.com
   # SIGNARI_AUDIT_WEBHOOK_URL: https://siem.example.com/ingest

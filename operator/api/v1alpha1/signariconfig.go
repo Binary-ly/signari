@@ -7,7 +7,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"sigs.k8s.io/controller-runtime/pkg/scheme"
 )
 
 // GroupVersion is the resource's API group and version.
@@ -15,12 +14,14 @@ var GroupVersion = schema.GroupVersion{Group: "signari.dev", Version: "v1alpha1"
 
 var (
 	// SchemeBuilder registers the types with a scheme.
-	SchemeBuilder = &scheme.Builder{GroupVersion: GroupVersion}
+	SchemeBuilder = runtime.NewSchemeBuilder(func(s *runtime.Scheme) error {
+		s.AddKnownTypes(GroupVersion, &SignariConfig{}, &SignariConfigList{})
+		metav1.AddToGroupVersion(s, GroupVersion)
+		return nil
+	})
 	// AddToScheme adds them.
 	AddToScheme = SchemeBuilder.AddToScheme
 )
-
-func init() { SchemeBuilder.Register(&SignariConfig{}, &SignariConfigList{}) }
 
 // SignariConfig is one organisation's configuration file, kept applied.
 type SignariConfig struct {
@@ -75,6 +76,9 @@ type SignariConfigStatus struct {
 	Deleted int `json:"deleted,omitempty"`
 	// MintedSecret names the Secret the secrets an apply minted were written to.
 	MintedSecret string `json:"mintedSecret,omitempty"`
+	// PendingSecretKeys holds only key names when a one-time credential
+	// could not be saved after Signari committed the change.
+	PendingSecretKeys []string `json:"pendingSecretKeys,omitempty"`
 	// Conditions has Ready: True when the deployment matches the file.
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
@@ -100,6 +104,7 @@ func (in *SignariConfig) DeepCopyInto(out *SignariConfig) {
 	if in.Status.LastApplied != nil {
 		out.Status.LastApplied = in.Status.LastApplied.DeepCopy()
 	}
+	out.Status.PendingSecretKeys = append([]string(nil), in.Status.PendingSecretKeys...)
 	if in.Status.Conditions != nil {
 		out.Status.Conditions = make([]metav1.Condition, len(in.Status.Conditions))
 		for i := range in.Status.Conditions {

@@ -31,22 +31,53 @@ signari registration enable -org '<uuid>' -max-clients 100
 signari registration token  -org '<uuid>' -name "ci pipeline" -uses 3
 ```
 
-An application then registers and manages itself at these addresses:
+Replace `<uuid>` with your organisation's ID. Save the initial access token
+when the command prints it. Send it as `Authorization: Bearer <token>`
+with the registration request. Send the application details as JSON with
+`Content-Type: application/json`.
 
-```
-POST   /oauth2/register                 register
-GET    /oauth2/register/{client_id}     read it back
-PUT    /oauth2/register/{client_id}     replace its name, redirects and scope
-DELETE /oauth2/register/{client_id}     remove it
-```
+This token can register three applications.
+If Signari refuses a redirect address or cannot save the application, you
+can correct the problem and try again with the same token. Deleting an
+application frees a place in the organisation but does not restore a token
+use. If you lose the response, check whether the application was created
+before trying again.
 
-`PUT` takes the `client_id`, `redirect_uris`, `client_name` and `scope`. It is held
-to what registering was: the same redirect rules, and scopes intersected with the
-policy as it stands now. So a policy tightened since then narrows the application.
+Signari returns the new application's ID, its management address
+(`registration_client_uri`) and its own `registration_access_token`. Save
+this second token too. Use it to manage this application.
 
-A secret cannot be chosen, and the "registration access token" stays as it is.
-That token is the one Signari gave the application when it registered, for
-managing its registration. Nothing else the application registered with changes.
+| What you want to do | Request | Bearer token |
+|---|---|---|
+| Register an application | `POST /oauth2/register` | Initial access token |
+| Read its settings | `GET /oauth2/register/{client_id}` | Registration access token |
+| Replace its settings | `PUT /oauth2/register/{client_id}` | Registration access token |
+| Remove it | `DELETE /oauth2/register/{client_id}` | Registration access token |
+
+For an update, send `client_id`, `redirect_uris`, `client_name` and `scope`.
+Signari checks the new addresses against the same rules as before and
+applies the organisation's current scope limits.
+
+You cannot choose a client secret. Reading or replacing an application
+shows the saved settings, including its sign-out addresses, token
+authentication method and signing algorithm. Neither response repeats
+the registration access token or the client secret. Save both when issued.
+
+## Let someone start sign-in from another site
+
+If your application can start sign-in from a link, send its HTTPS
+address in `initiate_login_uri`. For example, a wiki can register
+`https://wiki.example.com/start`. The wiki starts the sign-in process
+there. Its redirect address is where it receives the result.
+
+Signari returns the address when you register, read or replace the
+application. Include it again on each update to keep it. Leaving it out
+removes it. An HTTP address, even on localhost, returns
+`invalid_client_metadata`. Leave out credentials, fragments and the
+parameters `iss`, `login_hint` and `target_link_uri`.
+
+An administrator chooses the [portal link](app-portal.md#registering-an-application-for-the-portal)
+separately. Registering an address cannot change that link.
 
 ## The name in other languages
 
@@ -130,12 +161,16 @@ Registration is held to these limits:
 | initial access tokens | optional use count, optional expiry, revocable with `registration revoke` |
 | rate limit | 20 attempts per address per hour, counted before anything else, then a shared allowance of three a second that only a caller allowed to register can spend |
 
-At the ceiling, registration is **refused**. Signari never deletes an existing
-application to make room for a new one.
+At the ceiling, registration is **refused**. If two requests arrive together
+for the last place, only one can take it. Signari keeps every existing
+application. A refused request still counts towards the rate limit.
 
-Scopes are **intersected rather than rejected**, which RFC 7591 §3.2.1 permits. An
-application asking for more gets what it may have, and sees the difference in the
-response. Asking for `openid profile email admin` returns `openid profile email`.
+If you omit `scope`, the organisation's allowed scopes apply. If you ask
+for specific scopes, Signari returns the ones the organisation allows.
+With the default policy, asking for `openid profile email admin` returns
+`openid profile email`. Asking for `admin` alone gives
+`invalid_client_metadata`. A rejected update leaves the existing settings
+in place. Check the scope in the response before you start a sign-in.
 
 Registered applications are **public by default**. A secret given to a caller
 that cannot be identified does not prove who that caller is.
@@ -200,27 +235,28 @@ At registration, "not enabled here", "no token" and "bad token" also answer
 identically. Distinguishing them would let a caller map where registration is
 open.
 
-## Example: a self-registered application signs in
+## How a self-registered application signs in
 
-Here, an application registers itself and completes a sign-in:
+The application requests `openid profile email admin` during registration.
+It asks the person for only `openid profile` when they sign in. After the
+person signs in and approves, Signari sends a code to the application.
 
-```
-POST /oauth2/register            -> 201, client_id dyn_LoxEUrkC0B…
-                                    scope "openid profile email" (admin dropped)
-                                    token_endpoint_auth_method "none"
-GET  /oauth2/authorize           -> sign-in
-POST /login                      -> resumes the parked request
-                                 -> https://app.test/cb?code=…&iss=…&state=xyz
-POST /oauth2/token (PKCE)        -> Bearer, scope "openid profile"
-                                    id_token aud dyn_LoxEUrkC0B…
-```
+The application uses [Proof Key for Code Exchange (PKCE)](glossary.md#pkce).
+It creates a random value called a verifier before sign-in and sends a
+hash of it with the first browser request. Signari checks the verifier
+when the application asks for tokens.
 
-In this example, `state` is preserved and the RFC 9207 `iss` is present. Proof
-Key for Code Exchange (PKCE, see the [glossary](glossary.md#pkce)) is enforced,
-and the audience is correct.
+| Request | Expected result |
+|---|---|
+| `POST /oauth2/register` | HTTP 201, a new `client_id`, scope `openid profile email` and `token_endpoint_auth_method` set to `none` |
+| `GET /oauth2/authorize` | The browser shows the sign-in page |
+| `POST /login` | The browser shows the application's name and the permissions it requested |
+| `POST /consent` | After approval, the browser returns to the registered address with `code`, the original `state` and the issuer in `iss` |
+| `POST /oauth2/token` | The application sends the code and its verifier. It receives an access token for `openid profile` and an ID token whose audience is the new `client_id` |
 
-Registering past a ceiling of 5 answers `created`, then
-`this organisation has reached its limit of 5`.
+The [browser test](../interop/registration-e2e.mjs) also exercises a
+change of address. It registers the translated names above, replaces
+the example address with a local one, signs in and removes the application.
 
 ## A note on the parked-return redirect
 

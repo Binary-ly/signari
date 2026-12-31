@@ -1,15 +1,6 @@
-// Package oid4vci implements the authorization server's half of OpenID for
-// Verifiable Credential Issuance 1.0 (Final, 16 September 2025).
-//
-// # Which half
-//
-// OID4VCI separates two roles. The **Credential Issuer** holds the credential
-// endpoint and knows how to mint an SD-JWT VC or an ISO mdoc. The
-// **Authorization Server** issues the access token that credential endpoint will
-// accept. Signari is the second, so its entire contribution to OID4VCI is the
-// Pre-Authorized Code grant and the Credential Offer that carries it.
-//
-// Nothing here mints a credential, and nothing advertises that it can.
+// Package oid4vci implements OpenID for Verifiable Credential Issuance 1.0.
+// Signari acts as both the authorization server and the credential issuer.
+// The issuer binds SD-JWT VC and JWT VC credentials to the wallet's keys.
 //
 // # Why this grant needs more care than it looks
 //

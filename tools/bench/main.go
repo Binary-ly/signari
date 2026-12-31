@@ -32,6 +32,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -56,9 +57,13 @@ func main() {
 
 func dispatch(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("give a command: run, compare, seed, upstream or scenarios")
+		return fmt.Errorf("give a command: run, compare, signins, device, seed, upstream or scenarios")
 	}
 	switch args[0] {
+	case "device":
+		return pacedDevice(args[1:], os.Stdout)
+	case "signins":
+		return pairedSignins(args[1:], os.Stdin, os.Stdout)
 	case "compare":
 		return compare(args[1:])
 	case "run":
@@ -92,7 +97,7 @@ func dispatch(args []string) error {
 	if command, ok := commands[args[0]]; ok {
 		return command(args[1:])
 	}
-	return fmt.Errorf("unknown command %q: run, compare, seed, upstream or scenarios", args[0])
+	return fmt.Errorf("unknown command %q: run, compare, signins, device, seed, upstream or scenarios", args[0])
 }
 
 // commands are further commands a file of its own adds at init, as a driver of another
@@ -104,7 +109,10 @@ const signariAdminList = "/admin/users?limit=100"
 
 // config is everything a scenario may need. Most use a handful of fields.
 type config struct {
-	LocalComparison bool
+	comparisonPort string
+	service        *serviceSnapshot
+	meter          *resourceMeter
+	httpRoots      *x509.CertPool
 	// Driver names the product whose sign-in pages a scenario fills in (signin.go).
 	Driver                                             string
 	Issuer, ClientID, ClientSecret, RedirectURI, Scope string
@@ -202,6 +210,7 @@ func runBench(args []string, output io.Writer) error {
 	fs.DurationVar(&c.Duration, "d", 20*time.Second, "measured duration per scenario")
 	fs.DurationVar(&c.Warmup, "warmup", 5*time.Second, "unmeasured run before each scenario")
 	fs.BoolVar(&c.Insecure, "insecure", false, "skip TLS verification (a self-signed test deployment only)")
+	ca := fs.String("ca", "", "PEM bundle of trusted HTTPS test authorities")
 	fs.StringVar(&c.IntrospectURL, "introspect-url", "", "introspect here rather than at the discovered endpoint (introspect)")
 	fs.StringVar(&c.IntrospectClientID, "introspect-client-id", "", "introspect as this client rather than -client-id (introspect)")
 	fs.StringVar(&c.IntrospectClientSecret, "introspect-client-secret", "", "its secret (client_secret_basic)")
@@ -217,6 +226,16 @@ func runBench(args []string, output io.Writer) error {
 	}
 	if fs.NArg() == 0 {
 		return fmt.Errorf("name at least one scenario; `bench scenarios` lists them")
+	}
+	if *ca != "" {
+		if c.Insecure {
+			return fmt.Errorf("-ca requires TLS verification, remove -insecure")
+		}
+		roots, err := labRoots(*ca)
+		if err != nil {
+			return err
+		}
+		c.httpRoots = roots
 	}
 	if c.Concurrency < 1 {
 		return fmt.Errorf("-c must be at least 1")
@@ -280,12 +299,16 @@ func resumeTurns(path string) (save func()) {
 }
 
 type deviceAnswers struct {
-	Pending  int `json:"authorization_pending"`
-	SlowDown int `json:"slow_down"`
+	Pending      int     `json:"authorization_pending"`
+	SlowDown     int     `json:"slow_down"`
+	PendingRate  float64 `json:"pending_per_second"`
+	SlowDownRate float64 `json:"slow_down_per_second"`
 }
 
 // result is one scenario's line of output.
 type result struct {
+	Checks      *serviceChecks     `json:"checks,omitempty"`
+	Resources   *resourceUse       `json:"resources,omitempty"`
 	Comparison  *discoveryMetadata `json:"discovery_check,omitempty"`
 	Round       int                `json:"round,omitempty"`
 	Device      *deviceAnswers     `json:"device_answers,omitempty"`
@@ -307,16 +330,30 @@ type result struct {
 	FirstShed string `json:"first_shed,omitempty"`
 }
 
+func labRoots(filename string) (*x509.CertPool, error) {
+	if filename == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(filename)
+	roots := x509.NewCertPool()
+	if err != nil || !roots.AppendCertsFromPEM(data) {
+		return nil, fmt.Errorf("cannot load the lab certificate bundle")
+	}
+	return roots, nil
+}
+
 // httpClient is one worker's browser: its own cookie jar, and redirects
 // returned rather than followed, so a scenario sees each hop.
 func httpClient(c *config) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.MaxIdleConnsPerHost = c.Concurrency * 2
-	if c.LocalComparison {
-		localTransport(tr)
+	if c.comparisonPort != "" {
+		localTLS(tr, c.comparisonPort)
 	}
-	if c.Insecure {
+	if c.httpRoots != nil {
+		tr.TLSClientConfig = &tls.Config{RootCAs: c.httpRoots, MinVersion: tls.VersionTLS12}
+	} else if c.Insecure {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- asked for by -insecure
 	}
 	return &http.Client{
@@ -333,24 +370,60 @@ func measure(ctx context.Context, c *config, name string, sc scenario) (result, 
 	if err != nil {
 		return result{}, err
 	}
-	ops := make([]func(context.Context) error, c.Concurrency)
-	for i := range ops {
-		op, err := sc.worker(ctx, env)
-		if err != nil {
-			return result{}, fmt.Errorf("setting up worker %d: %w", i, err)
+	if name == "device-start" || name == "device-poll" {
+		if err := discoverDevice(ctx, env); err != nil {
+			return result{}, err
 		}
-		ops[i] = op
 	}
+	ops := make([]func(context.Context) error, c.Concurrency)
+	setup := func() error {
+		for i := range ops {
+			op, err := sc.worker(ctx, env)
+			if err != nil {
+				return fmt.Errorf("setting up worker %d: %w", i, err)
+			}
+			ops[i] = op
+		}
+		return nil
+	}
+	if err := setup(); err != nil {
+		return result{}, err
+	}
+	var checks *serviceChecks
 	if c.Warmup > 0 {
-		run(ctx, ops, c.Warmup)
+		warm := run(ctx, ops, c.Warmup)
+		// Early polls raise the interval for that code. Carrying it into
+		// the timed window would measure a penalty earned in warm-up.
+		if name == "device-poll" {
+			if err := setup(); err != nil {
+				return result{}, err
+			}
+		}
+		if c.service != nil {
+			checks = &serviceChecks{Method: serviceMethod, Ops: len(warm.lat), Errors: warm.errs, Shed: warm.shed}
+		}
 	}
 	// All warm-up workers have joined. Only measured answers belong in the result.
 	env.slowDown.Store(0)
+	window, err := c.meter.start()
+	if err != nil {
+		return result{}, err
+	}
 	t := run(ctx, ops, c.Duration)
+	use, err := window.finish()
 	res := summarise(name, c, t)
+	res.Checks = checks
+	res.Resources = use
+	if err != nil {
+		return res, err
+	}
 	if name == "device-poll" {
 		slow := int(env.slowDown.Load())
 		res.Device = &deviceAnswers{Pending: res.Ops - slow, SlowDown: slow}
+		if res.Seconds > 0 {
+			res.Device.PendingRate = float64(res.Device.Pending) / res.Seconds
+			res.Device.SlowDownRate = float64(slow) / res.Seconds
+		}
 	}
 	return res, nil
 }

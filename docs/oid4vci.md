@@ -18,23 +18,145 @@ You define what Signari issues, and make offers, with the command line or the
 Admin API.
 
 > [!NOTE]
-> Use this guide to give Ada a credential she can keep. To accept a credential from
-> her phone, use [Signing in with a wallet](wallet-sign-in.md).
+> To accept a credential that someone presents from a phone, use [Signing in with a wallet](wallet-sign-in.md).
+
+## Issue a first credential
+
+Use a test organisation with an [existing account](cli.md) for
+`holder@example.com`. Replace `<uuid>` with its organisation ID,
+`https://id.example.com` with your Signari issuer and the example callback
+with the address your wallet uses. Choose a wallet that accepts
+[Selective Disclosure JWT (SD-JWT)](glossary.md#sd-jwt) credentials and
+the pre-authorized code grant.
+
+### Registering the grant
+
+The second command replaces the grants for this client. Register a
+separate public wallet and enable the pre-authorized code grant:
+
+```sh
+signari client create -org '<uuid>' -client-id wallet -public \
+  -name 'Example wallet' -redirect https://wallet.example.com/callback
+signari client set-grants -client-id wallet \
+  -grant-types urn:ietf:params:oauth:grant-type:pre-authorized_code
+```
+
+### Defining what this issuer mints
+
+A configuration names one kind of credential. Here, everyone the holder
+shows it to can see the subject identifier (`sub`). The holder chooses
+whether to reveal the email address, verification status and username.
+Define the credential with a lifetime of 30 days:
+
+```sh
+signari credential define -org '<uuid>' \
+  -credential-configuration IdentityCredential \
+  -vct https://example.com/identity \
+  -always sub \
+  -selective email,preferred_username,email_verified \
+  -valid-for 720h
+```
+
+### Minting an offer
+
+Create the offer with the same configuration name and wallet client ID:
+
+```sh
+signari credential offer -org '<uuid>' -email holder@example.com \
+  -client-id wallet -credential-configuration IdentityCredential \
+  -credential-issuer https://id.example.com -tx-code
+```
+
+1. Give the holder the `openid-credential-offer://` link or a QR code
+   containing only that link. Keep the terminal output private.
+2. Send the six-digit transaction code through a different channel.
+   Anyone who has both can collect the credential.
+3. Have the holder open the link in the wallet and enter the code within
+   five minutes. The wallet should show one credential from your issuer.
+   The offer stops working once the wallet has redeemed it.
+
+The wallet checks the issuer's signature and that the credential belongs to
+its key. See [an example credential](#an-example-credential) for the fields.
+To withdraw a credential later, [enable revocation](#taking-a-credential-back)
+before issuing it.
+
+The offer lasts five minutes by default. Set `-offer-expires` to change
+that, up to one hour. A front desk can use
+[`POST /admin/users/{userID}/credential-offers`](admin-api.md#people)
+instead. Send the code separately when using the API too.
+
+## Send a signing certificate to wallets
+
+Some wallets check who signed a credential using a certificate authority
+(CA) they already trust. If your wallets use this method, ask that CA for
+a certificate for your issuer's active ES256 signing key. Keep your
+private key in Signari or its hardware module.
+
+1. Give the CA the public key from your issuer's `/oauth2/jwks`. Check
+   the key ID against the active signing key. Ask for a P-256 signing
+   certificate with the exact HTTPS issuer address as a URI in the
+   subject alternative names. It needs the `digitalSignature` usage
+   and no restricted extended key usage.
+2. Put the certificate first in a PEM file, followed by any intermediate
+   certificates in order and the self-signed root last. Use only public
+   certificates. Check the root with the CA and protect the file from
+   changes. Signari trusts that root for this chain.
+3. Set `SIGNARI_CREDENTIAL_SIGNING_CHAINS` on each issuer server to
+   `[{"issuer":"https://id.example.com","file":"/etc/signari/issuer.pem"}]`.
+   Replace the example address and file path with your own. Restart Signari.
+
+Signari includes the signing certificate and any intermediates in the
+protected `x5c` header of SD-JWT credentials, status lists and signed issuer metadata.
+Wallets need their own trusted copy of the root. Signari leaves it out
+of the header. Other issuers keep their settings. Ordinary sign-in tokens
+and W3C JWT credentials keep their existing headers.
+
+Before rotating keys, add a second entry with the same issuer and the
+next key's certificate file. Restart every server before promoting
+the key. With automatic rotation, do this during the publication
+period described in [Rotating the signing keys](configuration.md#rotating-the-signing-keys).
+If a certificate expires or a new key has no matching certificate,
+the issuer fails its readiness check and stops signing these credentials
+and lists. Requests for signed metadata also fail. Install a valid
+chain and restart Signari.
+
+### Ask for signed metadata
+
+To check who provided the issuer settings, a wallet can send
+`Accept: application/jwt` to `/.well-known/openid-credential-issuer`.
+With a signing chain configured, Signari returns a signed document
+valid for five minutes. Check the signature against a root you already
+trust. Check that `sub` and `credential_issuer` both match the issuer
+you requested. Wallets that require a signature must reject unsigned
+responses. The default response is still JSON.
+
+### Let a wallet renew access while the holder is signed in
+
+By default, a wallet that asks for one credential receives no refresh
+token. Set `SIGNARI_WALLET_SESSION_REFRESH=1` and restart Signari to
+offer renewal during the current session. This setting applies to all
+issuers on that server. The consent page explains the renewal before
+the holder approves it.
+
+The wallet must request exactly one published credential scope. Register
+it as a confidential client with attestation. Enable the authorization
+code and refresh token grants. Require [Pushed Authorization Requests (PAR)](glossary.md#par),
+[Proof Key for Code Exchange (PKCE)](glossary.md#pkce) and
+[Demonstrating Proof of Possession (DPoP)](glossary.md#dpop).
+The wallet must prove it holds the same attested instance key when
+it refreshes. It may choose a new DPoP key for the new access token.
+Keep the original refresh token. Signari issues a new access token
+after each fresh proof and keeps the refresh token valid for its
+original lifetime while the session is active.
+Signing out or revoking the wallet's permission stops renewal. This setting grants
+no `offline_access`.
 
 ## The two roles, and which Signari plays
 
-OID4VCI separates two roles:
-
-- The **Credential Issuer** holds the credential endpoint, and knows how to mint
-  a Selective Disclosure JWT ([SD-JWT](glossary.md#sd-jwt)) VC or an ISO mdoc.
-- The **Authorization Server** issues the access token that credential endpoint
-  will accept.
-
-Signari plays both. It is the Authorization Server for the **Pre-Authorized Code
-grant** and the **Credential Offer** that carries it, and the Credential Issuer: see
-[the Credential Issuer half](#the-credential-issuer-half).
-
-An endpoint enters a metadata document only once it works.
+Signari can play both roles in [OpenID for Verifiable Credential Issuance 1.0](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html).
+The authorization server checks the offer and issues an access token. The
+credential issuer checks the token and the wallet's proof before signing
+the credential. A wallet can also [start with sign-in](#a-wallet-that-asks-first).
 
 ## Why this grant needs extra care
 
@@ -108,8 +230,9 @@ no `tx_code` object", as distinct from "it had an empty one".
 > OPTIONAL... and, as a consequence, the `client_id` parameter is **only needed
 > when a form of Client Authentication that relies on this parameter is used**.
 
-So a conformant wallet redeems with `grant_type` and `pre-authorized_code`, and
-nothing else.
+A public wallet sends `grant_type` and `pre-authorized_code`. It must
+also send `tx_code` when the offer calls for one. A confidential client
+still needs to authenticate.
 
 There is still a client, because a token needs an audience, scopes and a lifetime.
 It is chosen when the **offer** is minted, by the administrator who knows which
@@ -120,57 +243,6 @@ This is also safer. If the wallet named the client, the wallet would be choosing
 which client's scopes its own token carries. A wallet that *does* send
 `client_id` must send the one the offer was issued to. The parameter is optional,
 but it is still checked.
-
-## Minting an offer
-
-To mint an offer of a credential for one person, with a transaction code:
-
-```sh
-signari credential offer \
-  -org '<uuid>' \
-  -email holder@example.com \
-  -client-id wallet \
-  -credential-configuration UniversityDegree_JWT \
-  -credential-issuer https://credentials.example.com \
-  -tx-code
-```
-
-It prints the offer JSON and the `openid-credential-offer://` deep link from
-§G.7.1. Separately, with the reason attached, it prints the transaction code.
-
-§3.5 requires the transaction code to travel by a different channel than the
-offer, because the offer may have been photographed. Sending both to the holder in
-one message defeats the transaction code, so the output says so.
-
-`-offer-expires` defaults to five minutes, and is capped at an hour. §3.5 says the
-code MUST be short lived, and it is redeemed within seconds of being scanned.
-
-A front desk with no shell mints the same offer at
-`POST /admin/users/{userID}/credential-offers` in the [Admin API](admin-api.md#people).
-The Admin API also defines credentials, and trusts `x5c` roots, under the
-organisation (`credential-configurations`, `credential-proof-roots`). It answers
-the transaction code beside the offer only so the caller can send it by another
-channel.
-
-## Registering the grant
-
-A client may only use grants it is registered for. RFC 6749 §5.2's
-`unauthorized_client` is "The authenticated client is not authorized to use this
-authorization grant type". To register the wallet client for this grant:
-
-```sh
-signari client set-grants -client-id wallet \
-  -grant-types urn:ietf:params:oauth:grant-type:pre-authorized_code
-```
-
-It is checked when the offer is **minted**, not only when it is redeemed.
-Otherwise the holder would find out at redemption, after scanning the QR code,
-and could do nothing about it.
-
-The device grant is checked too, at both of its endpoints: a client must be
-registered for it, and the default value of `grant_types` does not include it.
-The check for every grant the token endpoint dispatches lives in one place, not
-repeated per handler. See [Device authorization grant](device-flow.md).
 
 ## Order of operations at redemption
 
@@ -183,13 +255,9 @@ shoulder-surfing defence into a denial of service, which anybody who photographe
 the QR code could perform. Five wrong guesses end the offer, and the sixth attempt
 fails even with the right code.
 
-Every refusal is `invalid_grant`, whatever the reason: an unknown code, a spent
-code, an expired code, a missing transaction code, or too many guesses. The
-`description` says which, so a wallet can tell the person waiting why their
-credential did not arrive.
-
-The error `code` does not vary. So nothing parsing the response programmatically
-can tell a code that never existed from one already spent.
+An unknown, expired or spent offer and a missing or incorrect transaction
+code all return `invalid_grant`. The description can explain the reason.
+A wallet should start again with a new offer after the old one expires.
 
 ## The Credential Issuer half
 
@@ -205,20 +273,17 @@ GET  /oid4vci/offer/{handle}                 §4.1.3 — unauthenticated
 GET  /.well-known/openid-credential-issuer   §12.2
 ```
 
-Format: **SD-JWT VC**, `draft-ietf-oauth-sd-jwt-vc-18` (3 August 2026).
+Signari issues SD-JWT VC and [W3C credentials as JWTs](#a-w3c-credential-as-a-jwt).
 
 ### Which tokens it accepts
 
-It accepts only a token that a redeemed offer minted, and only for the
-configurations that offer named. The specification's §5.1.2 has the issuer read
-what a token authorizes as the issuance of particular credential types
-(`specs/oid4vci.txt:1332`). And §8.3.1.1 answers a token that does not enable the
-requested one with an RFC 6750 error. So:
+Use an access token issued for the credential endpoint, either from an
+offer or from a sign-in that approved the requested credential.
 
 | The token | The answer |
 |---|---|
-| audienced to anything but this endpoint, which is every sign-in token | `401`, `error="invalid_token"` |
-| audienced here and minted by no offer | `401`, `error="invalid_token"` |
+| intended for a different endpoint | `401`, `error="invalid_token"` |
+| intended for this endpoint but covering no credential | `401`, `error="invalid_token"` |
 | from an offer that did not name the requested configuration | `403`, `error="insufficient_scope"` |
 | from an offer naming a configuration since removed | `400`, `unknown_credential_configuration` (§8.3.1.2) |
 | revoked, or from a revoked grant or an ended session | `401`, read at the request as userinfo reads it |
@@ -309,49 +374,26 @@ client"* are different states, and only the second forbids the claim.
 
 ### `c_nonce` is single use
 
-§7 requires a Nonce Endpoint when proofs must carry a nonce, and §8.2 has the
-nonce establish freshness. A nonce that can be presented twice establishes it
-once, so it is spent in the statement that reads it.
+A `c_nonce` is a fresh challenge from the issuer. The wallet includes
+it in the signed proof so the issuer can tell whether the request is new.
+Anyone can request a challenge. The access token identifies the account
+and organisation.
 
-It is spent once per request, not once per proof. A batch's proofs, each for a key
-of its own, carry the one nonce the wallet fetched, and that is no replay.
+One batch can share a challenge across proofs. Each credential still
+needs a different holder key. Signari spends the challenges together when
+it issues the batch or saves the request for approval. If signing or
+encrypting the response fails before Signari saves it, the wallet can
+retry while the proofs, challenges and access token are still valid.
 
-A nonce already spent, or never given out, is answered `invalid_nonce`. After
-that, "the wallet should retrieve a new c_nonce value" (§8.3.1.2). A proof with no
-nonce at all is `invalid_proof`. A request with no `proofs` is `invalid_proof` too,
-"if the field is missing".
+| Wallet receives | What to do |
+|---|---|
+| `invalid_nonce` | Fetch a fresh challenge and sign the proofs again. The old challenge may have expired or already been used. |
+| `invalid_proof` | Check that each proof includes the challenge, uses the correct issuer address and has a valid signature. |
+| HTTP 202 | Keep the transaction ID and wait for the stated interval before checking for approval. |
 
-The endpoint is **unauthenticated**, as §7.1 states. A wallet needs the nonce
-*before* it can build the proof that the token-bearing request depends on.
-
-The nonce is also **not organisation-scoped**. Scoping it would force an
-unauthenticated endpoint to guess an organisation. A `c_nonce` proves freshness
-and identifies nobody. Which organisation a credential is issued for comes from
-the access token's subject, at an endpoint where there is one.
-
-### Defining what this issuer mints
-
-A "credential configuration" says what one kind of credential holds. This command
-defines one, with the subject always shown and three claims the holder can choose
-to reveal:
-
-```sh
-signari credential define -org '<uuid>' \
-  -credential-configuration IdentityCredential \
-  -vct https://example.com/identity \
-  -always sub \
-  -selective email,preferred_username,email_verified \
-  -valid-for 720h
-```
-
-The `always`/`selective` split is the main choice, so it is two flags, not one
-list with a flag per claim. A claim under `always` is visible to **every verifier
-the holder ever presents to**. With two flags, a typo cannot move a claim there.
-
-Claim names come from a fixed list (`sub`, `email`, `email_verified`,
-`preferred_username`). Every value ends up inside a credential the holder can show
-anybody. So what may appear is chosen, and does not follow whatever the
-`core.users` table holds.
+If the connection drops after sending the request, the issuer may already
+have saved it. A lost response does not undo a completed issuance. Check
+the request with the issuer before starting a new one.
 
 ### An example credential
 
@@ -361,15 +403,15 @@ SD-JWT VC. Decoded, it reads like this:
 ```
 c_nonce: ZvzT7BS1g4bu4dbY...
 typ        : dc+sd-jwt
-vct        : https://vci-e2e.test/identity
+vct        : https://example.com/identity
 cnf bound  : True
 _sd_alg    : sha-256
 in payload : ['cnf', 'exp', 'iat', 'iss', 'sub', 'vct']
 
 disclosures the holder may reveal:
-  email              = 'holder@vci-e2e.test'  digest in _sd: True
+  email              = 'holder@example.com'  digest in _sd: True
   email_verified     = False                  digest in _sd: True
-  preferred_username = 'holder@vci-e2e.test'  digest in _sd: True
+  preferred_username = 'holder@example.com'  digest in _sd: True
 ```
 
 In this example, the wallet redeemed the pre-authorized code **with no
@@ -386,10 +428,14 @@ it here instead. The person scans a short address (§4.1.3):
 openid-credential-offer://?credential_offer_uri=https%3A%2F%2Fid.example%2Foid4vci%2Foffer%2F...
 ```
 
-The offer holds a pre-authorized code. So it is sealed under the root key, only
-the handle's hash is stored, it is served `no-store`, and it goes when the code
-does. The address is as good as the code to whoever has it. So use a transaction
-code for an offer shown where others can see it.
+Keep this link private. Signari encrypts the offer and tells the wallet
+to skip caching it. The wallet can fetch it again until the offer expires,
+the holder uses it or the transaction code runs out of attempts. After
+that, the link returns HTTP 404. Ask the issuer for a new offer.
+
+For a pre-authorized offer, send the transaction code separately. If the
+issuer fails to sign the access token, the wallet can retry the same
+offer while it is still valid.
 
 ## What became of a credential
 
@@ -403,114 +449,202 @@ wallet may never say, and the window is the token's lifetime.
 
 ## A credential somebody has to look at first
 
-Some credentials are not issued on the strength of a code alone. `signari
-credential define -deferred`, `"deferred": true` on the Admin API, or
-`deferred: true` in a configuration file holds each request for a decision (§9).
-An administrator lists the requests waiting, and decides each one:
+The `-by-reference` option keeps the QR code short. Use the same wallet
+and holder to offer a staff badge that needs approval:
+
+```sh
+signari credential define -org '<uuid>' -credential-configuration StaffBadge \
+  -vct https://example.com/staff -selective email -valid-for 720h -revocable -deferred
+signari credential offer -org '<uuid>' -email holder@example.com \
+  -client-id wallet -credential-configuration StaffBadge \
+  -credential-issuer https://id.example.com -tx-code -by-reference
+```
+
+Give the holder the link and send the code separately. After the holder
+enters the code, list the waiting requests. Check the account and
+credential name, then approve the matching request by ID:
 
 ```sh
 signari credential requests -org '<uuid>'
 signari credential decide -org '<uuid>' -request '<id>' -decision approve
 ```
 
-The wallet's proofs are checked when it asks. It is answered `202`, with a
-`transaction_id` and an `interval`. It then asks `POST /oid4vci/deferred_credential`
-with the same token until there is an answer:
+Signari checks the wallet's proof and returns HTTP `202` with a
+`transaction_id` and an `interval` in seconds. The wallet waits that
+long before calling `POST /oid4vci/deferred_credential` with the same
+token and transaction ID.
 
 | The decision | The wallet is answered |
 |---|---|
 | none yet | `202`, with the same `transaction_id` |
 | approved | `200` with the credentials, bound to the keys it proved, once |
 | denied | `400 credential_request_denied` |
-| the configuration has been removed | `400 credential_request_denied` |
+| the configuration was removed, its issuance settings changed, or a required claim disappeared | `400 credential_request_denied` |
 | an id not given to this token, or already used | `400 invalid_transaction_id` |
 
-What waits is the public keys, not the proofs, because a nonce is spent once. A
-person deactivated while waiting gets nothing. Their token stops working, as it
-does at the Credential Endpoint.
+Signari records the public keys and the credential settings at the time
+of the request. Changing the display name alone is fine. If the claims,
+visibility, format, validity or key requirements change, start again.
+Signari also checks that the account and token are still active.
 
-**A decision has as long as the wallet's token lasts.** That is five minutes,
-unless `signari client set-lifetimes -access-ttl` says otherwise for the wallet
-client, and at most an hour. §9 requires a token valid for the issuance. An
-offer's code is spent, so a wallet cannot get another. A request nobody decides in
-that time is swept. This suits a person at a counter, and not a review that takes
-days.
+If signing or response encryption fails, the wallet can retry collection
+while the token is valid. Only one collection can succeed. If the connection
+drops after Signari commits the result, the wallet may need a new offer.
+
+**Upgrading to schema 0310.** Finish existing requests before updating all
+issuers together. Earlier versions did not record the settings alongside
+the request. Wallets must submit any unfinished requests again.
+
+**Decide before the access token expires.** The default is five minutes.
+You can set a different lifetime with `signari client set-lifetimes -access-ttl`,
+up to one hour. After that, the holder needs a new offer.
 
 ## A wallet that asks first
 
-Everything above starts with an offer. The authorization code flow (§3.3) can start
-with the wallet. It sends the holder to the authorization endpoint with details of
-type `openid_credential`. They sign in and approve what they are shown, and the
-token response names what they were granted. The wallet's request looks like this:
+A wallet can ask for a credential without an offer. The holder signs in
+with the issuer, reviews what the wallet will receive and chooses whether
+to allow it. If the holder declines, the wallet gets no authorization code.
 
-```
-GET /oauth2/authorize?response_type=code&client_id=wallet&code_challenge=...
-    &code_challenge_method=S256&redirect_uri=https://wallet.example/cb
-    &authorization_details=[{"type":"openid_credential",
-                             "credential_configuration_id":"Employee"}]
-```
+### Set up a wallet for sign-in
 
-`scope` can be left out, as the specification's own example does, and then no ID
-token comes back. The client has to be allowed the type, as for any other detail:
+Use a separate public client for this example. The first wallet only accepts
+pre-authorized codes. Replace the callback address with the one your wallet
+registers. If you already registered `openid_credential` in this organisation,
+skip the `rar register` command.
+
+Register the client and let it request credentials through the authorization code flow:
 
 ```sh
+signari client create -org '<uuid>' -client-id badge-wallet -public \
+  -name 'Badge wallet' -redirect https://wallet.example.com/issued
+signari client set-grants -client-id badge-wallet -grant-types authorization_code
 signari rar register -org '<uuid>' -type openid_credential -fields locations
-signari rar allow -client-id wallet -type openid_credential
+signari rar allow -client-id badge-wallet -type openid_credential
 ```
 
-**Who may ask.** A wallet can ask for anything the metadata lists. The claims
-coming from the person's own record does not make holding the credential theirs to
-decide. So a configuration is closed until it says otherwise. To open one:
+**Who may ask.** The `-wallet-initiated` flag lets anyone who can sign in
+to this organisation request the credential. Use a test organisation for
+this example. Leave the flag off for a real staff badge that requires an
+individual offer.
+
+Define the test credential with a fixed account ID and three optional fields:
 
 ```sh
-signari credential define -org '<uuid>' \
-  -credential-configuration Employee -vct https://example.com/employee \
-  -always sub -selective email -valid-for 720h -wallet-initiated
+signari credential define -org '<uuid>' -credential-configuration StaffID \
+  -vct https://example.com/staff-id -always sub -selective email,preferred_username,email_verified \
+  -valid-for 720h -wallet-initiated -revocable
 ```
 
-That opens it to anybody who can sign in here. Asking for one that is closed
-answers `access_denied`, and says nothing about whether somebody else was offered
-it.
+### Request a credential by scope
 
-**An offer to sign in with.** `credential offer -authorization-code` (or
-`authorization_code` at the Admin API) makes an offer of a closed credential, which
-the holder signs in to take up. It carries an `issuer_state` and no code:
+A scope is a name the wallet sends to ask for permission. Use this
+option when the wallet needs every field in the credential. To ask for
+fewer fields, [choose the fields](#choose-the-fields) instead.
+
+1. Read `/.well-known/openid-credential-issuer` on the issuer's site.
+   Find `StaffID` under `credential_configurations_supported` and copy
+   its `scope`. For this example it is
+   `https://id.example.com/oid4vci/scope/StaffID`. Treat it as a name.
+   You do not need to visit that address.
+2. Start the [authorization code flow](oidc-parameters.md) with a fresh
+   code challenge and state. Set `scope` to the value you copied and
+   `resource` to the exact `credential_issuer` from the same document.
+   You can leave out `authorization_details`.
+3. Sign in and check the consent page. The test badge includes the account
+   ID and all three optional fields. Approve, then
+   [collect the credential](#collect-the-credential-after-sign-in).
+
+Separate multiple scopes with spaces. If you also send
+`authorization_details` for the same credential, its field selection
+takes precedence. Signari ignores unknown names under its credential
+scope address. If none of the requested credentials are available, a
+scope request returns `invalid_scope`. Other application scopes still
+need to be registered.
+
+The wallet needs the same `openid_credential` permission and any required
+invitation with either method. Without `openid`, it receives no ID token.
+
+### Choose the fields
+
+The wallet starts an [authorization code flow](oidc-parameters.md)
+with a fresh code challenge and state. It sends `authorization_details`
+as a URL-encoded JSON array. Use the credential issuer's exact address in
+`locations`. The wallet can leave out `scope`.
+
+To request an email address, send this array in `authorization_details`:
 
 ```json
-{"credential_issuer": "https://id.example.com",
- "credential_configuration_ids": ["Employee"],
- "grants": {"authorization_code": {"issuer_state": "..."}}}
+[{"type":"openid_credential","credential_configuration_id":"StaffID",
+  "locations":["https://id.example.com"],
+  "claims":[{"path":["email"],"mandatory":true}]}]
 ```
 
-§5.1.3 warns that a state "could have been injected by an attacker", so it decides
-nothing about who is signing in. It counts only for the person the offer names,
-through the client it names, for what it names, once. For anybody else it is
-ignored.
+On the consent page, check three rows.
 
-The offer is spent when the code is issued, not when the consent screen is drawn.
-So looking twice costs nothing, and of two racing requests one gets a code.
+| Row | What it means here |
+|---|---|
+| Always visible | Every presentation includes the account ID (`sub`). |
+| Holder chooses | The wallet receives `email`. The holder can leave it out when showing the badge. |
+| Required by wallet | The wallet cannot accept this badge without an email address. |
 
-A state is kept in the column a pre-authorized code is, under a hash no code can
-match. That is because a code is a bearer secret, and a state travels through a
-browser's address bar. Presented as a code, it is unknown, to this release and to
-the last.
+The wallet receives neither the username nor the email verification flag.
+If the wallet leaves out `claims`, it requests the configured set. Fixed
+fields still accompany a shorter list. A change to the terms on the consent
+page prompts the holder again. After approval, a change to those terms
+requires a new authorization.
 
-**The token** is good at the credential endpoint and nowhere else, and a refresh
-of the grant is the same. So details of this type are asked for alone. Another
-detail beside them would be approved on the screen, and carried by a token no
-resource server accepts.
+The wallet can later [present the badge](wallet-sign-in.md#use-a-staff-badge)
+to a separate application. Receiving the badge does not sign the holder
+in to that application.
 
-The token says what it was granted, in its own signed `authorization_details`
-claim, and needs no offer behind it. The token response returns those details with
-`credential_identifiers`, here the configuration's ID, since each configuration
-makes one credential from one person's record.
+### Invite one person to collect a credential
 
-A wallet then asks by identifier. §8.2 lets it use nothing else, and in turn an
-identifier from a token that was given none is refused. A wallet's request then
-looks like this:
+A visitor pass belongs to one person. Use the `badge-wallet` client you
+set up above. Replace `holder@example.com` with an account in your test
+organisation. Leave off `-wallet-initiated` so the pass needs an invitation.
+
+Define the pass and create a sign-in link for the visitor:
+
+```sh
+signari credential define -org '<uuid>' -credential-configuration VisitPass \
+  -vct https://example.com/visitor -always sub -selective email -valid-for 720h
+signari credential offer -org '<uuid>' -email holder@example.com -client-id badge-wallet \
+  -credential-configuration VisitPass -credential-issuer https://id.example.com \
+  -authorization-code -by-reference
+```
+
+1. Give the visitor the line starting with `openid-credential-offer://`.
+   The link lasts five minutes by default. The visitor signs in, so there
+   is no transaction code.
+2. The wallet fetches the offer from `credential_offer_uri`. It reads
+   `issuer_state` from `grants.authorization_code`.
+3. The wallet [requests the scope](#request-a-credential-by-scope) for
+   `VisitPass`. It sends `issuer_state` unchanged alongside its
+   own fresh `state` and code challenge. The wallet checks its own `state`
+   when the visitor returns.
+4. Sign in with the invited account. Decline once to check that the wallet
+   receives `access_denied`. Open the same link again and approve. This
+   time the wallet receives an authorization code and the link stops working.
+
+Signing in with a different account leaves the offer available to the
+visitor. When a wallet sends `issuer_state`, the account, wallet and all
+requested credentials must match the offer. For an open credential such
+as the test staff badge, leave out `issuer_state` to ask without an offer.
+
+### Collect the credential after sign-in
+
+Exchange the authorization code with the original code verifier. The
+access token works only at the credential endpoint. Request any unrelated
+permissions separately.
+
+Read `credential_identifiers` in the token response's `authorization_details`.
+Use the returned identifier in the credential request. For the visitor
+pass it is `VisitPass`. For the staff badge it is `StaffID`.
+
+Send the staff badge identifier with the wallet's proof:
 
 ```json
-{"credential_identifier": "Employee", "proofs": {"jwt": ["..."]}}
+{"credential_identifier": "StaffID", "proofs": {"jwt": ["..."]}}
 ```
 
 ## A W3C credential as a JWT
@@ -543,59 +677,116 @@ notification endpoint.
 
 ## A credential only the wallet can read
 
-Transport Layer Security ([TLS](glossary.md#tls)) protects a credential only up to
-the component that terminates it. A wallet with a backend, or an issuer behind
-something that terminates TLS, can have a credential pass through a component that
-should not see it. So a wallet can ask for the
-credential sealed to a key of its own (§10). To make the issuer's key for this:
+If a proxy handles Transport Layer Security ([TLS](glossary.md#tls)), it
+can read an ordinary JSON response. A wallet can ask Signari to encrypt
+the credential directly to a wallet key. Keep using HTTPS for every step.
+
+### Publish a key for incoming requests
+
+Set `SIGNARI_ISSUER` to the issuer you want to configure. Run this command
+once to enable encryption:
 
 ```sh
 signari credential encryption-key
 ```
 
-That makes a key and publishes it, as `credential_request_encryption.jwks` in the
-issuer metadata, with `credential_response_encryption` beside it. Until there is a
-key, the metadata mentions neither, and a request with
-`Content-Type: application/jwt` is refused.
+Check `/.well-known/openid-credential-issuer`. You should see two new
+entries. Until a key exists, both are absent.
 
-The key is for this alone. It is a P-256 key used for `ECDH-ES`. It signs nothing,
-and is never in the JSON Web Key Set ([JWKS](glossary.md#jwks)). It is sealed under
-the root key like any other, so `signari keys rotate` leaves it alone and
-`signari keys rewrap-root` carries it.
+| Metadata entry | What the wallet uses it for |
+|---|---|
+| `credential_request_encryption` | Read the issuer's public key from `jwks.keys` and choose an advertised content encryption method. |
+| `credential_response_encryption` | Check which key algorithms and content encryption methods the issuer accepts for replies. |
 
-The wallet sends its request as a JSON Web Encryption (JWE) in `application/jwt`,
-with `credential_response_encryption` inside it: `{"jwk": {...}, "enc": "A256GCM"}`,
-the key carrying an `alg` of `ECDH-ES` or `RSA-OAEP-256`. The answer comes back as a
-JWE in `application/jwt`, with that key's `kid` in the header.
+The request key is separate from the signing keys in the public
+JSON Web Key Set ([JWKS](glossary.md#jwks)).
+The command `signari keys rotate` leaves it alone. The command
+`signari keys rewrap-root` protects it with the new root key.
 
-It works the same at the deferred endpoint. There, the object in each request
-decides that request's answer, whatever the first one said.
+### Choose when wallets must encrypt
 
-**A request for encryption has to arrive encrypted.** §8.2: "Credential Request
-encryption MUST be used if the credential_response_encryption parameter is
-included, to prevent it being substituted by an attacker". Whoever could read the
-credential could otherwise have swapped the key for theirs. So the request is
-refused with `invalid_encryption_parameters`. It works the other way round: a
-sealed request that does not ask gets a plain JSON answer.
+This setting applies to every organisation on the issuer selected by
+`SIGNARI_ISSUER`. Upgrade every node to a version that supports schema
+0311 and this policy before requiring encryption. Older nodes ignore
+the setting. Existing issuers start in `optional` mode.
 
-**What cannot be sealed is refused before anything is issued.** These all answer
-`invalid_encryption_parameters`, with no proof spent and no credential minted: a
-compressed answer, an `enc` or `alg` not on offer, a key with no `alg`, or a
-signing key. If sealing fails after that, the wallet gets a 500, and not the
-credential in the clear. Errors are `application/json` either way, as §8.3.1 has
-them.
+Read the current policy:
 
-**Running the command again rotates.** The new key goes into the metadata. The old
-one keeps opening what a wallet sealed from a cached copy, and the one before that
-stops opening anything. So a key you believe lost takes two runs.
+```sh
+signari credential encryption-policy
+```
 
-Wallets have nothing to redo. They take the key from the metadata, and a refusal
-sends them back for it. There is no dwell as with a signing key, since nothing
-verifies against this key later. Each run is recorded as `keys.rotated`, with
-`purpose` saying which key.
+| Mode | Incoming request | Successful or pending reply |
+|---|---|---|
+| `optional` | JSON or encrypted | JSON unless the wallet requests encryption |
+| `request` | Encrypted | JSON unless the wallet requests encryption |
+| `both` | Encrypted | Encrypted with a public key supplied by the wallet |
 
-Under `fips140=only`, the offered `enc` values are the CBC ones ([FIPS
-140-3](fips.md)).
+Publish a key first. Check that your wallets can send encrypted requests
+before requiring them. A change takes effect immediately, including when
+a wallet returns for an approval it requested earlier.
+
+Require encrypted requests:
+
+```sh
+signari credential encryption-policy -credential-encryption request
+```
+
+Once every wallet can also supply a reply key, require both directions:
+
+```sh
+signari credential encryption-policy -credential-encryption both
+```
+
+Check the issuer metadata again. In `both` mode, `encryption_required` is
+`true` in both entries. A wallet must send its reply key inside every
+encrypted request, including polls. If it forgets the key, it receives
+`invalid_encryption_parameters` and can retry without losing its approval.
+
+To allow plain requests again while keeping the key available, run:
+
+```sh
+signari credential encryption-policy -credential-encryption optional
+```
+
+### Send and collect an encrypted credential
+
+1. Generate a wallet key pair for the response. Keep the private key
+   in the wallet. Use a different key for the proof of possession.
+2. Add `credential_response_encryption` to the request. Set its `jwk`
+   to the wallet's public key with `use` set to `enc`, a key ID (`kid`)
+   and an advertised `alg`, such as `ECDH-ES` or `RSA-OAEP-256`. Set
+   `enc` to an advertised value such as `A256GCM`. Under
+   [strict FIPS mode](fips.md), choose one of the advertised CBC methods.
+3. Encrypt the whole request with the issuer's P-256 public key as a
+   compact JSON Web Encryption (JWE) message. Use the issuer key's
+   `kid` and `alg` (`ECDH-ES`). Send it with `Content-Type: application/jwt`.
+4. Expect `application/jwt` for both an immediate credential (HTTP 200)
+   and a pending transaction (HTTP 202). Check the reply key ID, decrypt
+   with the wallet's private key and verify the signature of any issued
+   credential.
+5. For a pending transaction, wait for `interval` seconds. Encrypt each
+   follow-up request with its transaction ID and the response settings
+   for that request. The wallet can use a fresh reply key each time.
+
+For a JSON reply, leave out `credential_response_encryption`. Sending
+`null` gives an error. This also applies to follow-up requests.
+Use `Content-Type: application/json` for
+unencrypted requests. A wallet can encrypt the request alone. Asking
+for an encrypted reply requires an encrypted request to protect the reply key.
+
+### Rotate the issuer key
+
+Running the command again publishes a new key. Signari can still read
+requests encrypted to the previous key. After a second rotation it stops
+accepting that older key. Each rotation records a `keys.rotated` event.
+
+If the wallet receives `invalid_encryption_parameters`, fetch the metadata
+again. Check both key IDs and algorithms, omit compression and encrypt
+the request again with the current key. A rejected envelope leaves
+a valid challenge or pending approval available. Protocol errors come
+back as JSON. Signari never sends a credential in plain text after a
+failed attempt to encrypt it.
 
 ## Taking a credential back
 
@@ -611,14 +802,13 @@ signari credential define -org '<uuid>' \
 Each credential then carries a place in a [Token Status
 List](https://datatracker.ietf.org/doc/draft-ietf-oauth-status-list/), the
 `status` claim, and is remembered. Signari remembers who it was issued to, from
-which configuration, when, and where its bit is. Without `-revocable`, nothing
-about a credential is kept and it can only expire. So turning it on covers
-credentials issued from then on.
+which configuration, when, and where its bit is. Enabling `-revocable` covers future credentials only.
+Earlier credentials have no status entry.
 
-List the credentials issued to Ada and find the one you need:
+List the holder's credentials and find the ID of the staff badge:
 
 ```sh
-signari credential issued -org '<uuid>' -email ada@example.com
+signari credential issued -org '<uuid>' -email holder@example.com
 ```
 
 Revocation is permanent. To revoke one credential, use its ID:
@@ -627,10 +817,10 @@ Revocation is permanent. To revoke one credential, use its ID:
 signari credential revoke -org '<uuid>' -credential '<id>'     # one
 ```
 
-Only use the email address if you want to revoke **all** of Ada's credentials:
+Only use the email address if you want to revoke **all** the holder's credentials:
 
 ```sh
-signari credential revoke -org '<uuid>' -email ada@example.com   # everything they hold
+signari credential revoke -org '<uuid>' -email holder@example.com   # everything they hold
 ```
 
 There is no suspended state. The draft warns
@@ -639,8 +829,7 @@ than it needs to. Revoking and issuing a new one comes to the same. A new
 credential gets a new place.
 
 **A verifier fetches `GET /oid4vci/status/{list}`**, anonymously, from the `uri`
-in the credential. It gets a `statuslist+jwt` signed with the same key as the
-credential. It has one bit per place, 131,072 of them, and `sub` equal to that
+in the credential. It gets a `statuslist+jwt` signed by the issuer. It has one bit per place, 131,072 of them, and `sub` equal to that
 `uri`.
 
 The token is made from the database at each request, so the moment a revocation
@@ -679,13 +868,8 @@ is kept.
 - **ISO mdoc** (`mso_mdoc`), which needs COSE, and **`ldp_vc`**, which needs JSON-LD
   canonicalization. The `format` column has a CHECK constraint listing what is
   signed, so adding one is a migration, not a rewrite.
-- **Requiring encryption.** `encryption_required` is `false` both ways, and the
-  metadata names no `zip_values_supported`, so a compressed request is refused.
-- A credential requested by **`scope`** (§5.1.2). A wallet asks with
-  authorization details, and the metadata names no scope for it to use instead.
-- **Issuing fewer claims than a configuration carries** because a wallet's `claims`
-  asked for fewer. A credential holds what its configuration says, and the holder
-  chooses what to disclose of it.
+- **Compression.** The metadata omits `zip_values_supported`. Send
+  encrypted messages without compression.
 
 ## What a wallet asks to have in its credential
 
@@ -696,11 +880,12 @@ wallet takes no credential without the claim.
 They are held to Appendix B.3. Each of these refuses the request at the
 authorization endpoint with `invalid_authorization_details`:
 
+- The same credential configuration in more than one detail.
 - A claim described twice.
 - One array addressed whole and by an index.
 - One claim taken for an array and an object.
 - A path that is not one (Appendix C).
-- An empty list.
+- An empty list or a selection that leaves no configured fields.
 
 A claim marked `mandatory` must be one the configuration carries. It is named as
 its format names claims: the first key for `dc+sd-jwt`, and the key under
@@ -776,7 +961,7 @@ one the proof is signed with is refused, for every key source.
 
 `draft-ietf-oauth-selective-disclosure-jwt` was published as **RFC 9901,
 "Selective Disclosure for JSON Web Tokens", Internet Standards Track, November
-2025**. Every issuer-side requirement of it holds:
+2025**. Signari checks the following parts of the format.
 
 | RFC 9901 | |
 |---|---|
@@ -802,5 +987,5 @@ verifier hashes the string as received. Escaping is off for anything that
 re-serialises a Disclosure before hashing, and for somebody reading a credential
 by hand.
 
-**RFC 9901's verifier requirements do not apply to Signari.** Signari issues, and
-`Split` and `Parse` have no production callers.
+For the checks Signari makes when a holder presents a credential, see
+[Signing in with a wallet](wallet-sign-in.md).

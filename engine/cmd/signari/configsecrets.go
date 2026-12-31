@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,30 +31,88 @@ func localSecret(configPath string) func(config.SecretRef) (string, error) {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(dir, path)
 		}
-		info, err := os.Stat(path)
+		f, _, err := openSecretFile(path)
 		if err != nil {
 			return "", err
 		}
-		// Never a file the engine reads its own settings from, the root key's
-		// above all, whatever it is called here: the reference beside a URL
-		// would send it there.
-		for _, kv := range os.Environ() {
-			name, value, _ := strings.Cut(kv, "=")
-			if !strings.HasPrefix(name, "SIGNARI_") || !strings.HasSuffix(name, "_FILE") || value == "" {
-				continue
-			}
-			if setting, err := os.Stat(value); err == nil && os.SameFile(info, setting) {
-				return "", fmt.Errorf("%s is the file %s names, a setting of the engine and never another "+
-					"system's secret", ref.File, name)
-			}
-		}
-		raw, err := os.ReadFile(path) // #nosec G304 -- the operator names the file
+		defer f.Close()
+		raw, err := io.ReadAll(f)
 		if err != nil {
 			return "", err
 		}
 		// One trailing newline is how a file of one line ends, not part of it.
 		return strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r"), nil
 	}
+}
+
+// Check the file type before opening a possible pipe, then check the identity
+// and engine settings on the descriptor that the caller will actually read.
+func openSecretFile(path string) (*os.File, os.FileInfo, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf("%s must name a regular file", path)
+	}
+	f, err := os.Open(path) // #nosec G304 -- local CLI input, never an API path
+	if err != nil {
+		return nil, nil, err
+	}
+	opened, err := f.Stat()
+	if err == nil && (!opened.Mode().IsRegular() || !os.SameFile(info, opened)) {
+		err = fmt.Errorf("%s changed while opening the secret file", path)
+	}
+	if err == nil {
+		err = checkSecretFile(opened, path)
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	return f, opened, nil
+}
+
+func checkSecretFile(info os.FileInfo, path string) error {
+	// Never a file the engine reads its own settings from, the root key's
+	// above all, whatever it is called here: the reference beside a URL
+	// would send it there.
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if !strings.HasPrefix(name, "SIGNARI_") || !strings.HasSuffix(name, "_FILE") || value == "" {
+			continue
+		}
+		if setting, err := os.Stat(value); err == nil && os.SameFile(info, setting) {
+			return fmt.Errorf("%s is the file %s names, a setting of the engine and never another "+
+				"system's secret", path, name)
+		}
+	}
+	return nil
+}
+
+// readPrivateLine preserves spaces and removes only the final line ending.
+// Check the opened file before reading it. An empty value must never
+// become an anonymous bind or a generated replacement secret.
+func readPrivateLine(path, flagName string) (string, error) {
+	f, opened, err := openSecretFile(path)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", flagName, err)
+	}
+	defer f.Close()
+	perm := opened.Mode().Perm()
+	if perm != 0o400 && perm != 0o600 {
+		return "", fmt.Errorf("%s must be a private file with mode 0400 or 0600", flagName)
+	}
+	const limit = 64 << 10
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", flagName, err)
+	}
+	password := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+	if len(raw) > limit || password == "" || strings.ContainsAny(password, "\r\n") {
+		return "", fmt.Errorf("%s must contain one nonempty line in at most 64 KiB", flagName)
+	}
+	return password, nil
 }
 
 // racCredentials reads what a connection signs in with from files. A file and

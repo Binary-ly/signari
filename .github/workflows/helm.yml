@@ -6,14 +6,16 @@
 # only by installing it. This job installs it on kind from the image built here,
 # with PostgreSQL beside it, then upgrades it and checks that the hooks ran again.
 #
-# It runs when something that ships in the image or the chart changes, not on
-# every push: a change to tests or documentation cannot change what installs.
+# The same cluster exercises the operator with an isolated engine database.
 name: helm
 
 on:
   push:
     paths:
       - deploy/helm/**
+      - operator/**
+      - interop/operator-cluster.sh
+      - interop/helm-guide.yaml
       - engine/**
       - "!engine/**/*_test.go"
       - "!engine/**/testdata/**"
@@ -21,6 +23,9 @@ on:
   pull_request:
     paths:
       - deploy/helm/**
+      - operator/**
+      - interop/operator-cluster.sh
+      - interop/helm-guide.yaml
       - engine/**
       - "!engine/**/*_test.go"
       - "!engine/**/testdata/**"
@@ -384,9 +389,20 @@ jobs:
             echo "== $c"; kubectl logs job/restore-drill -c "$c"
           done
 
+      - name: Check operator rollout and Secret cleanup
+        env:
+          SIGNARI_CLUSTER_TEST: "1"
+        run: |
+          docker build -t signari-operator:dev operator
+          kind load docker-image --name signari signari-operator:dev
+          bash interop/operator-cluster.sh
+
       - name: What the cluster held
         if: failure()
         run: |
+          for ns in idp signari-operator; do
+            kubectl -n "$ns" get deployments,pods,events || true
+          done
           kubectl get all,events -o wide || true
           kubectl describe pods || true
           for p in $(kubectl get pods -o name); do

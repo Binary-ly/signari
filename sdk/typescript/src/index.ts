@@ -9,7 +9,7 @@
 
 /** Options for one call. */
 export interface CallOptions {
-  /** Makes a write conditional on the configuration version a read answered. */
+  /** A positive, safe integer from a strong ETag. Omit for an unconditional write. */
   ifMatch?: number
   /** Query parameters: a list's filters, limit and cursor. */
   query?: Record<string, string>
@@ -20,7 +20,7 @@ export interface CallOptions {
 /** What a call answers. */
 export interface Answer<T> {
   body: T
-  /** The configuration version the server reported, 0 for none. */
+  /** The configuration version, or 0 if there is no usable strong ETag. */
   version: number
 }
 
@@ -56,9 +56,9 @@ export class SignariAdminError extends Error {
 const retries = 8
 
 function etag(tag: string | null): number {
-  if (!tag) return 0
-  const v = Number.parseInt(tag.replace(/^W\//, "").replaceAll('"', ""), 10)
-  return Number.isFinite(v) ? v : 0
+  if (!tag || !/^"[1-9][0-9]*"$/.test(tag)) return 0
+  const v = Number(tag.slice(1, -1))
+  return Number.isSafeInteger(v) ? v : 0
 }
 
 /** A client of one Admin API. */
@@ -80,7 +80,13 @@ export class SignariAdmin {
     }
     const headers: Record<string, string> = { Authorization: "Bearer " + this.token, Accept: "application/json" }
     if (body !== undefined) headers["Content-Type"] = "application/json"
-    if (opts.ifMatch && opts.ifMatch > 0) headers["If-Match"] = '"' + opts.ifMatch + '"'
+    if ("ifMatch" in opts) {
+      const version = opts.ifMatch
+      if (typeof version !== "number" || !Number.isSafeInteger(version) || version <= 0) {
+        throw new RangeError("signari admin API: ifMatch needs a positive, safe integer from a strong ETag")
+      }
+      headers["If-Match"] = '"' + version + '"'
+    }
     for (let attempt = 0; ; attempt++) {
       const resp = await this.fetch(target, {
         method, headers, signal: opts.signal,
@@ -492,6 +498,12 @@ export class SignariAdmin {
   // will fetch. Needs config:read.
   getInstancesInstanceIDClientMetadataRules(instanceID: string, opts: CallOptions = {}): Promise<Answer<GetInstancesInstanceIDClientMetadataRulesResponse>> {
     return this.call<GetInstancesInstanceIDClientMetadataRulesResponse>("GET", `/admin/instances/${encodeURIComponent(instanceID)}/client-metadata-rules`, undefined, opts)
+  }
+
+  // GET /admin/instances/{instanceID}/credential-encryption-policy: Read the issuer's wallet
+  // encryption policy. Needs config:read.
+  getInstancesInstanceIDCredentialEncryptionPolicy(instanceID: string, opts: CallOptions = {}): Promise<Answer<GetInstancesInstanceIDCredentialEncryptionPolicyResponse>> {
+    return this.call<GetInstancesInstanceIDCredentialEncryptionPolicyResponse>("GET", `/admin/instances/${encodeURIComponent(instanceID)}/credential-encryption-policy`, undefined, opts)
   }
 
   // GET /admin/instances/{instanceID}/federation: Whether the instance is a federation entity, and
@@ -1380,6 +1392,12 @@ export class SignariAdmin {
     return this.call<PutInstancesInstanceIDClientMetadataRulesResponse>("PUT", `/admin/instances/${encodeURIComponent(instanceID)}/client-metadata-rules`, body, opts)
   }
 
+  // PUT /admin/instances/{instanceID}/credential-encryption-policy: Set the issuer's wallet
+  // encryption policy to optional, request or both. Needs organizations:write.
+  putInstancesInstanceIDCredentialEncryptionPolicy(instanceID: string, body: PutInstancesInstanceIDCredentialEncryptionPolicyRequest, opts: CallOptions = {}): Promise<Answer<PutInstancesInstanceIDCredentialEncryptionPolicyResponse>> {
+    return this.call<PutInstancesInstanceIDCredentialEncryptionPolicyResponse>("PUT", `/admin/instances/${encodeURIComponent(instanceID)}/credential-encryption-policy`, body, opts)
+  }
+
   // PUT /admin/instances/{instanceID}/federation: Make the instance a federation entity, or change
   // what it publishes. Needs organizations:write.
   putInstancesInstanceIDFederation(instanceID: string, body: PutInstancesInstanceIDFederationRequest, opts: CallOptions = {}): Promise<Answer<PutInstancesInstanceIDFederationResponse>> {
@@ -2138,6 +2156,7 @@ export interface GetClientsClientIDResponse {
   refresh_reuse_grace_s?: number
   refresh_token_ttl_s?: number
   registered_at?: string | null
+  registered_initiate_login_uri?: string | null
   require_pkce?: boolean
   require_pushed_authorization?: boolean
   require_signed_request_object?: boolean
@@ -2286,6 +2305,13 @@ export interface GetInstancesInstanceIDClientMetadataRulesResponseRulesItem {
   org_id: string
   scopes: string[]
   url_prefix: string
+}
+
+/** A JSON object of the Admin API. */
+export interface GetInstancesInstanceIDCredentialEncryptionPolicyResponse {
+  config_version: number
+  instance_id: string
+  mode: string
 }
 
 /** A JSON object of the Admin API. */
@@ -4714,12 +4740,14 @@ export interface PostOrganizationsOrgIDSCIMTargetsSlugAuthorizationCodeResponse 
 /** A JSON object of the Admin API. */
 export interface PostOrganizationsOrgIDSCIMTargetsSlugSyncRequest {
   apply?: boolean
+  force?: boolean
 }
 
 /** A JSON object of the Admin API. */
 export interface PostOrganizationsOrgIDSCIMTargetsSlugSyncResponse {
   applied: boolean
   config_version: number
+  confirmation_required?: boolean
   created: number
   deactivated: number
   deleted: number
@@ -4998,6 +5026,18 @@ export interface PutInstancesInstanceIDClientMetadataRulesResponse {
   config_version: number
   instance_id: string
   url_prefix: string
+}
+
+/** A JSON object of the Admin API. */
+export interface PutInstancesInstanceIDCredentialEncryptionPolicyRequest {
+  mode?: string
+}
+
+/** A JSON object of the Admin API. */
+export interface PutInstancesInstanceIDCredentialEncryptionPolicyResponse {
+  config_version: number
+  instance_id: string
+  mode: string
 }
 
 /** A JSON object of the Admin API. */

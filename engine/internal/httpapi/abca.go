@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"crypto"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -137,8 +139,11 @@ func (s *Server) authenticateWithAttestation(ctx context.Context, r *http.Reques
 		return &abca.ChallengeError{Reason: "this server offers a challenge endpoint, " +
 			"so §6.1 requires the client attestation PoP to carry a challenge"}
 	}
-	ok, err := store.ClaimAttestationChallenge(ctx, s.db, claimed.Challenge)
+	ok, err := s.claimClientChallenge(ctx, c, attestation, claimed.Challenge)
 	if err != nil {
+		if errors.Is(err, errInstanceGrantMismatch) {
+			return err
+		}
 		// Fail closed. Without the store the challenge cannot be shown to be one
 		// we issued, and accepting it would drop the protection precisely when
 		// the database is unhappy.
@@ -160,7 +165,7 @@ func (s *Server) authenticateWithAttestation(ctx context.Context, r *http.Reques
 	if !fresh {
 		return fmt.Errorf("this client attestation PoP has already been used")
 	}
-	return nil
+	return recordVerifiedInstance(ctx, attestation)
 }
 
 // exactlyOneHeader enforces the "precisely one" rules of §7.1 and §7.2.
@@ -196,6 +201,21 @@ func isAttestationFailure(c *clients.Client, err error) bool {
 	return c.TokenEndpointAuthMethod == abca.MethodPoP || errors.As(err, &ce)
 }
 
+// Each verified attestation proof spends a single-use challenge. Supply the
+// next one on the response (§6.2), particularly between PAR and /token.
+// A client can still fetch a challenge from the endpoint if storage fails.
+func (s *Server) offerAttestationChallenge(w http.ResponseWriter, r *http.Request, c *clients.Client) {
+	if c == nil || c.Type != "confidential" || c.TokenEndpointAuthMethod != abca.MethodPoP {
+		return
+	}
+	fresh, err := store.NewAttestationChallenge(r.Context(), s.db, c.OrgID)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "minting a replacement attestation challenge", "err", err)
+		return
+	}
+	w.Header().Set(abca.HeaderChallenge, fresh)
+}
+
 // writeAttestationError renders §7.4's error codes.
 //
 // A ChallengeError MUST carry a fresh challenge: §7.4 says
@@ -208,13 +228,7 @@ func (s *Server) writeAttestationError(w http.ResponseWriter, r *http.Request,
 
 	var ce *abca.ChallengeError
 	if errors.As(err, &ce) {
-		if c != nil {
-			if fresh, ferr := store.NewAttestationChallenge(r.Context(), s.db, c.OrgID); ferr == nil {
-				w.Header().Set(abca.HeaderChallenge, fresh)
-			} else {
-				s.log.ErrorContext(r.Context(), "minting a replacement attestation challenge", "err", ferr)
-			}
-		}
+		s.offerAttestationChallenge(w, r, c)
 		writeTokenError(w, &oauth.TokenError{Code: abca.ErrUseChallenge,
 			Description: ce.Reason, Status: http.StatusUnauthorized})
 		return
@@ -301,8 +315,11 @@ func (s *Server) authenticateWithCombinedDPoP(ctx context.Context, r *http.Reque
 			"so the DPoP proof used for combined attestation must carry the " +
 			"challenge in its `nonce` claim"}
 	}
-	ok, err := store.ClaimAttestationChallenge(ctx, s.db, proof.Nonce)
+	ok, err := s.claimClientChallenge(ctx, c, attestation, proof.Nonce)
 	if err != nil {
+		if errors.Is(err, errInstanceGrantMismatch) {
+			return err
+		}
 		return fmt.Errorf("attestation challenge verification is unavailable")
 	}
 	if !ok {
@@ -320,7 +337,56 @@ func (s *Server) authenticateWithCombinedDPoP(ctx context.Context, r *http.Reque
 	if !fresh {
 		return fmt.Errorf("this DPoP proof has already been used")
 	}
+	return recordVerifiedInstance(ctx, attestation)
+}
+
+// Only the token handler requests this result. Populate it after the
+// attestation, proof, challenge and replay checks have all succeeded.
+type instanceResultKey struct{}
+type verifiedInstance struct {
+	refreshHash []byte
+	jkt         string
+}
+
+var errInstanceGrantMismatch = errors.New("refresh token does not match this client instance")
+
+func (s *Server) claimClientChallenge(ctx context.Context, c *clients.Client, a *abca.Attestation, challenge string) (bool, error) {
+	out, _ := ctx.Value(instanceResultKey{}).(*verifiedInstance)
+	if out == nil || len(out.refreshHash) == 0 {
+		return store.ClaimAttestationChallenge(ctx, s.db, challenge)
+	}
+	sum, err := a.Key.Thumbprint(crypto.SHA256)
+	if err != nil {
+		return false, err
+	}
+	fresh, bound, err := store.ClaimRefreshChallenge(ctx, s.db, challenge, out.refreshHash, c.OrgID, c.ClientID, base64.RawURLEncoding.EncodeToString(sum))
+	if err != nil {
+		return false, err
+	}
+	if !bound {
+		return false, errInstanceGrantMismatch
+	}
+	return fresh, nil
+}
+
+func recordVerifiedInstance(ctx context.Context, a *abca.Attestation) error {
+	out, _ := ctx.Value(instanceResultKey{}).(*verifiedInstance)
+	if out == nil {
+		return nil
+	}
+	sum, err := a.Key.Thumbprint(crypto.SHA256)
+	if err != nil {
+		return err
+	}
+	out.jkt = base64.RawURLEncoding.EncodeToString(sum)
 	return nil
+}
+
+func verifiedInstanceJKT(ctx context.Context) string {
+	if v, ok := ctx.Value(instanceResultKey{}).(*verifiedInstance); ok {
+		return v.jkt
+	}
+	return ""
 }
 
 // trustedAttesters loads an organisation's registered attester keys.

@@ -41,6 +41,13 @@ class PublishedVisits(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify(self.page + '\n[Older](../tools/bench/results/2026-12-20.jsonl)', self.records)
 
+    def test_stage_claims_require_both_visits(self):
+        rows = copy.deepcopy(self.records)
+        row = next(x for x in rows if 'stages' in x and x['target'] == 'A')
+        row['stages']['token_verify']['p50_ms'] = 5.0
+        with self.assertRaisesRegex(ValueError, 'stage token_verify'):
+            verify(self.page, rows)
+
     def test_timeout_is_not_a_server_error(self):
         rows = copy.deepcopy(self.records)
         row = next(x for x in rows if x['errors'] > x['error_5xx'])

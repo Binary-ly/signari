@@ -117,6 +117,8 @@ rotation knows that context, so a new sealed value cannot be left out.
 
 | | |
 |---|---|
+| `SIGNARI_CREDENTIAL_SIGNING_CHAINS` | Optional JSON array of issuer addresses and paths to [public certificate chains](oid4vci.md#send-a-signing-certificate-to-wallets). Read at startup. Load a certificate for the next ES256 key before promoting it. |
+| `SIGNARI_WALLET_SESSION_REFRESH` | Set to `1` to let an [attested wallet renew access](oid4vci.md#let-a-wallet-renew-access-while-the-holder-is-signed-in) during the current session. Off by default. Restart to change it. |
 | `SIGNARI_KEY_ROTATION_PERIOD` | The age at which an active signing key is replaced, unattended, as a Go duration: `2160h` for ninety days. Unset, nothing rotates on its own and `signari keys rotate` and `keys retire` are the only way. At least 48h, twice the day a new key is published before it signs |
 
 With a period set, at startup and then once an hour, one node, whichever holds
@@ -548,7 +550,7 @@ See [EAP-TLS](eap-tls.md).
 | `SIGNARI_RADIUS_ORG_ID` | Required when the database holds more than one organisation |
 | `SIGNARI_EAP_TLS_CERT`, `SIGNARI_EAP_TLS_KEY` | The certificate supplicants verify |
 | `SIGNARI_EAP_CLIENT_CA` | Authorities issuing supplicant certificates. All three or none: a partial configuration is refused, unless `SIGNARI_EAP_TUNNELS` is set, when the certificate alone runs the tunnel and EAP-TLS stays off |
-| `SIGNARI_EAP_IDENTITY_FROM` | `cn`, `email` or `upn`. Use `upn` against Active Directory |
+| `SIGNARI_EAP_IDENTITY_FROM` | Which [certificate field](eap-tls.md#which-field-is-the-identity) identifies the account. Choose `cn` (default), `email` or `upn`. An unknown value stops EAP-TLS startup. |
 | `SIGNARI_EAP_TUNNELS` | `ttls`, `peap` or `ttls,peap`: EAP-TTLS with PAP inside, PEAP with EAP-GTC inside, with the certificate above. The person's password goes inside a TLS tunnel to this server and is checked as a PAP request's is. Off unless set. See [EAP-TTLS and PEAP](eap-tls.md#eap-ttls-and-peap-a-password-inside-the-tunnel) |
 
 ## Remote access (RDP, VNC, SSH in the browser)
@@ -874,12 +876,14 @@ them as undocumented and so nobody sets them in production expecting an effect.
 | | |
 |---|---|
 | `SIGNARI_TEST_DSN` | Database for the test suite |
+| `SIGNARI_TEST_SLAPD_DIR` | Parent directory for the temporary OpenLDAP server used in directory sync tests. By default the test uses the system temporary directory. Use a private directory where `slapd` can read its files and lock its database. |
 | `SIGNARI_DESTRUCTIVE_TEST_DSN` | A **disposable** database for tests that deliberately break the audit chain. See [testing the chain](audit-chain-fork.md#testing-the-chain) |
 | `SIGNARI_DNS_CHECK`, `SIGNARI_DNS_DOMAIN` | Gate the live DNS deliverability test |
 | `SIGNARI_SMS_TWILIO_BASE_URL` | Points the Twilio client at a local server |
 | `SIGNARI_TEST_PKCS11_MODULE` | The SoftHSM module for the tests built with `-tags pkcs11`, where it is not in one of the places SoftHSM installs it |
 | `SIGNARI_TEST_VAULT_ADDR`, `SIGNARI_TEST_VAULT_TOKEN` | A Vault or OpenBao server, and a token that may mount and unmount, for the transit tests. Each test mounts a transit engine of its own and removes it. Unset, they skip |
-| `SIGNARI_REQUIRE_INTEROP` | Set, a test that checks the engine against another implementation (the `jose` library through `interop/verify.mjs`, MIT Kerberos's KDC) fails when that implementation is missing, rather than skipping. CI sets it, having installed them, so the checks cannot stop running unnoticed |
+| `SIGNARI_REQUIRE_INTEROP` | CI sets this to `1` to require the external tools for checks such as `jose`, MIT Kerberos and nginx. A missing tool fails the corresponding check. |
+| `SIGNARI_REQUIRE_RELAYS` | Set to `1` to require Caddy, Traefik, Envoy and `SIGNARI_TEST_DSN` for the [forward authentication tests](forward-auth.md). CI sets it during the dedicated proxy check. |
 | `SIGNARI_DOCS_DIR` | A directory of another release's `docs/`, for the test that reads every configuration, flow and policy file the docs show. CI points it at the last release's docs, to check that this change reads every file that release documented |
 | `SIGNARI_ALLOW_SKIPPED_DB_TESTS` | Set to `1` to run the suite without a database. Most tests then skip, and the run proves little. The flag makes that an explicit choice rather than the result of an unset `SIGNARI_TEST_DSN` |
 | `SIGNARI_PAGE_PREVIEW_DIR` | Directory to write a rendered copy of every sign-in page into, for looking at. Four variants each (your system setting, light, dark, and one carrying brand colours), plus an `index.html` contact sheet per variant. `SIGNARI_PAGE_PREVIEW_DIR=/tmp/pages go test ./internal/pages/ -run Preview`. Use it when changing a page or writing a theme: validation proves the cross-site request forgery (CSRF) token survived, not that the button is still visible |

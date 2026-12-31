@@ -46,7 +46,7 @@ func (e *evaluation) note(ctx context.Context, req authzen.Request, resp authzen
 		detail["resource"] = authzen.Ref(req.Resource.Type, req.Resource.ID)
 	}
 	event := audit.Event{Type: "authz.decision", OrgID: e.orgID, CorrelationID: correlationID(ctx), Detail: detail}
-	who, err := e.subject(ctx, req.Subject.ID, sessionFromContext(req.Context))
+	who, err := e.subject(ctx, req.Subject, sessionFromContext(req.Context))
 	if err != nil {
 		e.s.log.ErrorContext(ctx, "recording an authorization decision", "err", err, "correlation_id", correlationID(ctx))
 		return

@@ -29,15 +29,16 @@ func NewAdminTokenResource() resource.Resource { return &adminTokenResource{} }
 type adminTokenResource struct{ data *providerData }
 
 type adminTokenModel struct {
-	ID         types.String `tfsdk:"id"`
-	Name       types.String `tfsdk:"name"`
-	Scopes     types.Set    `tfsdk:"scopes"`
-	OrgID      types.String `tfsdk:"org_id"`
-	ClientIDs  types.Set    `tfsdk:"client_ids"`
-	GroupIDs   types.Set    `tfsdk:"group_ids"`
-	ExpiresInS types.Int64  `tfsdk:"expires_in_s"`
-	Secret     types.String `tfsdk:"secret"`
-	ExpiresAt  types.String `tfsdk:"expires_at"`
+	ConfigVersion types.Int64  `tfsdk:"config_version"`
+	ID            types.String `tfsdk:"id"`
+	Name          types.String `tfsdk:"name"`
+	Scopes        types.Set    `tfsdk:"scopes"`
+	OrgID         types.String `tfsdk:"org_id"`
+	ClientIDs     types.Set    `tfsdk:"client_ids"`
+	GroupIDs      types.Set    `tfsdk:"group_ids"`
+	ExpiresInS    types.Int64  `tfsdk:"expires_in_s"`
+	Secret        types.String `tfsdk:"secret"`
+	ExpiresAt     types.String `tfsdk:"expires_at"`
 }
 
 func (r *adminTokenResource) Metadata(_ context.Context, req resource.MetadataRequest,
@@ -55,9 +56,10 @@ func (r *adminTokenResource) Schema(_ context.Context, _ resource.SchemaRequest,
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "An Admin API token for another automation. Destroying it revokes it.",
 		Attributes: map[string]schema.Attribute{
-			"id":     idAttribute("token"),
-			"name":   replacing("What it is for."),
-			"scopes": replacingSet("What it may do, no more than the provider's own token.", true),
+			"id":             idAttribute("token"),
+			"config_version": versionAttribute(),
+			"name":           replacing("What it is for."),
+			"scopes":         replacingSet("What it may do, no more than the provider's own token.", true),
 			"org_id": schema.StringAttribute{Optional: true,
 				MarkdownDescription: "The organisation it is limited to; left out, none. Changing it replaces the token.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()}},
@@ -102,12 +104,13 @@ func (r *adminTokenResource) Create(ctx context.Context, req resource.CreateRequ
 		Secret    string `json:"secret"`
 		ExpiresAt string `json:"expires_at"`
 	}
-	err := r.data.write(0, func(ifMatch int64) (int64, error) {
+	err := r.data.write(creating(), func(ifMatch int64) (int64, error) {
 		res, err := r.data.client.Do(ctx, "POST", "/admin/tokens", body, ifMatch)
 		if err != nil {
 			return 0, err
 		}
 		decodeInto(res.Body, &minted)
+		plan.ConfigVersion = types.Int64Value(res.Version)
 		return res.Version, nil
 	})
 	if err != nil {
@@ -132,16 +135,19 @@ type tokenView struct {
 }
 
 // held finds the token in the list, nil once it is revoked or gone.
-func (r *adminTokenResource) held(ctx context.Context, id string) (*tokenView, error) {
+func (r *adminTokenResource) held(ctx context.Context, id string) (*tokenView, int64, error) {
 	var found *tokenView
-	_, err := r.data.client.List(ctx, "/admin/tokens", "tokens", func(raw json.RawMessage) error {
+	version, err := r.data.client.List(ctx, "/admin/tokens", "tokens", func(raw json.RawMessage) error {
 		var t tokenView
-		if json.Unmarshal(raw, &t) == nil && t.ID == id && t.RevokedAt == nil {
+		if json.Unmarshal(raw, &t) != nil || t.ID == "" {
+			return errors.New("invalid entry in the Admin API token list")
+		}
+		if t.ID == id && t.RevokedAt == nil {
 			found = &t
 		}
 		return nil
 	})
-	return found, err
+	return found, version, err
 }
 
 // setOf is a list as a set attribute, null when empty, as the configuration
@@ -160,7 +166,7 @@ func (r *adminTokenResource) Read(ctx context.Context, req resource.ReadRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	t, err := r.held(ctx, state.ID.ValueString())
+	t, version, err := r.held(ctx, state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("reading the token", err.Error())
 		return
@@ -170,6 +176,7 @@ func (r *adminTokenResource) Read(ctx context.Context, req resource.ReadRequest,
 		resp.State.RemoveResource(ctx)
 		return
 	}
+	state.ConfigVersion = types.Int64Value(version)
 	state.Name, state.Scopes = types.StringValue(t.Name), setOf(ctx, t.Scopes)
 	state.ClientIDs, state.GroupIDs = setOf(ctx, t.ClientIDs), setOf(ctx, t.GroupIDs)
 	if t.OrgID != nil && *t.OrgID != "" {
@@ -199,7 +206,7 @@ func (r *adminTokenResource) Delete(ctx context.Context, req resource.DeleteRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.data.remove(ctx, "/admin/tokens/"+url.PathEscape(state.ID.ValueString()), 0); err != nil &&
+	if err := r.data.remove(ctx, "/admin/tokens/"+url.PathEscape(state.ID.ValueString()), state.ConfigVersion.ValueInt64()); err != nil &&
 		!errors.Is(err, signari.ErrNotFound) {
 		failed(&resp.Diagnostics, "revoking the token", err)
 	}

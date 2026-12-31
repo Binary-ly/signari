@@ -128,6 +128,11 @@ func (s *Server) beginUMAClaims(w http.ResponseWriter, r *http.Request) {
 			"The ticket was issued in a different organisation.")
 		return
 	}
+	if t.PendingRequest != "" {
+		s.renderClaimsError(w, r, "This request is waiting for a decision.",
+			"Return to the application to check the decision.")
+		return
+	}
 
 	// Now, and only now, the person. Parked AFTER the validation above so that a
 	// malformed or hostile link does not first send somebody to a sign-in form:
@@ -251,6 +256,13 @@ func (s *Server) finishUMAClaims(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.log.ErrorContext(ctx, "redeeming a permission ticket at the claims endpoint", "err", err)
 		s.renderClaimsError(w, r, "Something went wrong.", "Please try again.")
+		return
+	}
+
+	// An interaction begun on an earlier build must not turn a polling
+	// ticket into a new process without its owner decision.
+	if t.PendingRequest != "" {
+		s.renderClaimsError(w, r, "This request needs a decision.", "Return to the application.")
 		return
 	}
 
@@ -561,7 +573,7 @@ func (s *Server) requestingParty(ctx context.Context, r *http.Request,
 // need_info without a ticket is malformed -- §3.3.6 makes it REQUIRED -- and a
 // malformed 403 is worse for the client than a well-formed 400.
 func (s *Server) claimTokenNeedInfo(ctx context.Context, t *store.Ticket, why string) *uma.Error {
-	next, err := s.successorTicket(ctx, t, "", "", "")
+	next, err := s.successorTicket(ctx, t, "", "", "", 0)
 	if err != nil {
 		s.log.ErrorContext(ctx, "minting a need_info ticket for a claim token fault", "err", err)
 		return uma.InvalidGrant(why)
@@ -612,7 +624,7 @@ func (s *Server) refuseUMA(w http.ResponseWriter, r *http.Request, c *clients.Cl
 			writeUMAError(w, uma.Denied("this client may not "+what))
 			return
 		}
-		next, err := s.successorTicket(ctx, t, "", "", "")
+		next, err := s.successorTicket(ctx, t, "", "", "", 0)
 		if err != nil {
 			s.log.ErrorContext(ctx, "minting a need_info ticket", "err", err)
 			writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
@@ -627,6 +639,12 @@ func (s *Server) refuseUMA(w http.ResponseWriter, r *http.Request, c *clients.Cl
 		return
 	}
 
+	if t.PendingState == "approved" {
+		// The approved relation has expired or no longer suffices. A fresh
+		// request needs a fresh permission ticket from the resource server.
+		writeUMAError(w, uma.Denied("the requesting party may no longer "+what))
+		return
+	}
 	settings, err := store.LoadUMASettings(ctx, s.db, c.OrgID)
 	if err != nil {
 		s.log.ErrorContext(ctx, "reading UMA settings", "err", err)
@@ -638,18 +656,20 @@ func (s *Server) refuseUMA(w http.ResponseWriter, r *http.Request, c *clients.Cl
 		return
 	}
 
+	if t.PendingRequest != "" {
+		s.writeUMAPoll(w, r, c, t, party, t.PendingRequest, settings.PollInterval, what)
+		return
+	}
 	pending, err := store.SubmitRequest(ctx, s.db, store.PendingRequest{
 		OrgID: c.OrgID, ResourceServer: t.ResourceServer, ClientID: c.ClientID,
 		RequestingParty: party.userID, Permissions: t.Permissions,
 	}, PendingRequestLifetime)
-	if err != nil {
-		s.log.ErrorContext(ctx, "submitting a UMA request for owner intervention", "err", err)
-		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
+	if errors.Is(err, store.ErrUMARequestInProgress) {
+		writeUMAError(w, uma.Denied("another permission request is already waiting for a decision"))
 		return
 	}
-	next, err := s.successorTicket(ctx, t, party.userID, c.ClientID, pending.ID)
 	if err != nil {
-		s.log.ErrorContext(ctx, "minting a request_submitted ticket", "err", err)
+		s.log.ErrorContext(ctx, "submitting a UMA request for owner intervention", "err", err)
 		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
 		return
 	}
@@ -658,7 +678,18 @@ func (s *Server) refuseUMA(w http.ResponseWriter, r *http.Request, c *clients.Cl
 		ClientID: c.ClientID, CorrelationID: correlationID(ctx),
 		Detail: map[string]any{"resource_server": t.ResourceServer, "scope": what},
 	})
-	writeUMAError(w, uma.Submitted(next, int(settings.PollInterval.Seconds()),
+	s.writeUMAPoll(w, r, c, t, party, pending.ID, settings.PollInterval, what)
+}
+
+func (s *Server) writeUMAPoll(w http.ResponseWriter, r *http.Request, c *clients.Client, t *store.Ticket,
+	party requestingParty, requestID string, interval time.Duration, what string) {
+	next, err := s.successorTicket(r.Context(), t, party.userID, c.ClientID, requestID, interval)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "minting a request_submitted ticket", "err", err)
+		writeError(w, http.StatusInternalServerError, "server_error", "unavailable")
+		return
+	}
+	writeUMAError(w, uma.Submitted(next, int(interval.Seconds()),
 		"a resource owner has been asked to decide whether the requesting party "+
 			"may "+what))
 }
@@ -677,18 +708,25 @@ const PendingRequestLifetime = 7 * 24 * time.Hour
 // would let what is being asked for change between a refusal and the retry it
 // invites, so a client told "you need X" could return and receive Y.
 func (s *Server) successorTicket(ctx context.Context, t *store.Ticket,
-	party, boundClient, pending string) (string, error) {
+	party, boundClient, pending string, interval time.Duration) (string, error) {
 
 	next, err := uma.NewTicket()
 	if err != nil {
 		return "", err
+	}
+	// UMA §5.5. Leave a minute after a long advertised interval. Other
+	// tickets keep their normal two-minute lifetime. The owner request's
+	// own deadline is independently enforced at redemption.
+	lifetime := uma.TicketLifetime
+	if pending != "" {
+		lifetime = max(lifetime, interval+time.Minute)
 	}
 	if err := store.MintSuccessorTicket(ctx, s.db, store.HashToken(next),
 		store.TicketOrigin{
 			OrgID: t.OrgID, ResourceServer: t.ResourceServer,
 			Permissions: t.Permissions, RequestingParty: party,
 			BoundClient: boundClient, PendingRequest: pending, PersistClaims: t.PersistClaims,
-		}, uma.TicketLifetime); err != nil {
+		}, lifetime); err != nil {
 		return "", err
 	}
 	return next, nil

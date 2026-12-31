@@ -51,6 +51,7 @@ configuration moved since the version it names.
 | [instances / brand](#instances--brand) | 3 |
 | [instances / client-metadata-rules](#instances--client-metadata-rules) | 3 |
 | [instances / credential-encryption-key](#instances--credential-encryption-key) | 1 |
+| [instances / credential-encryption-policy](#instances--credential-encryption-policy) | 2 |
 | [instances / federation](#instances--federation) | 8 |
 | [instances / held-trust-marks](#instances--held-trust-marks) | 2 |
 | [instances / issuer-aliases](#instances--issuer-aliases) | 3 |
@@ -711,6 +712,7 @@ Answers:
 | `refresh_reuse_grace_s` | integer |  |
 | `refresh_token_ttl_s` | integer |  |
 | `registered_at` | string or null |  |
+| `registered_initiate_login_uri` | string or null |  |
 | `require_pkce` | boolean |  |
 | `require_pushed_authorization` | boolean |  |
 | `require_signed_request_object` | boolean |  |
@@ -2272,6 +2274,42 @@ Answers:
 | `config_version` | integer | always |
 | `instance_id` | string | always |
 | `kid` | string | always |
+
+## instances / credential-encryption-policy
+
+### `GET /admin/instances/{instanceID}/credential-encryption-policy`
+
+Read the issuer's wallet encryption policy. Needs config:read.
+
+Go `GetInstancesInstanceIDCredentialEncryptionPolicy`, TypeScript `getInstancesInstanceIDCredentialEncryptionPolicy`.
+
+Answers:
+
+| Field | Type | |
+|---|---|---|
+| `config_version` | integer | always |
+| `instance_id` | string | always |
+| `mode` | string | always |
+
+### `PUT /admin/instances/{instanceID}/credential-encryption-policy`
+
+Set the issuer's wallet encryption policy to optional, request or both. Needs organizations:write.
+
+Go `PutInstancesInstanceIDCredentialEncryptionPolicy`, TypeScript `putInstancesInstanceIDCredentialEncryptionPolicy`.
+
+Takes:
+
+| Field | Type | |
+|---|---|---|
+| `mode` | string |  |
+
+Answers:
+
+| Field | Type | |
+|---|---|---|
+| `config_version` | integer | always |
+| `instance_id` | string | always |
+| `mode` | string | always |
 
 ## instances / federation
 
@@ -4297,6 +4335,7 @@ Takes:
 | Field | Type | |
 |---|---|---|
 | `apply` | boolean |  |
+| `force` | boolean |  |
 
 Answers:
 
@@ -4304,6 +4343,7 @@ Answers:
 |---|---|---|
 | `applied` | boolean | always |
 | `config_version` | integer | always |
+| `confirmation_required` | boolean |  |
 | `created` | integer | always |
 | `deactivated` | integer | always |
 | `deleted` | integer | always |

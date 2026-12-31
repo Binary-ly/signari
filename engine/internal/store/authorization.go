@@ -202,19 +202,13 @@ func Explain(ctx context.Context, q Querier, orgID string, model *authzen.Model,
 		return e, false, nil
 	}
 	subjects := [][2]string{{subjectType, subjectID}}
-	userID, err := ResolveSubject(ctx, q, orgID, subjectID)
+	userID, facts, err := PrincipalFacts(ctx, q, orgID, subjectType, subjectID, "")
 	if err != nil {
 		return e, true, err
 	}
-	if userID != "" {
-		facts, err := SubjectFacts(ctx, q, orgID, userID, "")
-		if err != nil {
-			return e, true, err
-		}
-		e.Groups = facts.Groups
-		if userID != subjectID {
-			subjects = append(subjects, [2]string{subjectType, userID})
-		}
+	e.Groups = facts.Groups
+	if userID != "" && userID != subjectID {
+		subjects = append(subjects, [2]string{subjectType, userID})
 	}
 	for _, g := range e.Groups {
 		subjects = append(subjects, [2]string{"group", g})
@@ -362,8 +356,8 @@ func PageRelations(ctx context.Context, q Querier, orgID string, f RelationFilte
 
 // ObjectsWith returns the objects of a type on which the subject holds any of
 // these relations. For the resource-search endpoint.
-func ObjectsWith(ctx context.Context, q Querier, orgID, subjectType, subjectID string,
-	relations []string, objectType string, viaGroups []string, limit int,
+func ObjectsWith(ctx context.Context, q Querier, orgID string, subjects [][2]string,
+	relations []string, objectType string, limit int,
 	after string) ([]string, bool, error) {
 
 	if len(relations) == 0 {
@@ -372,12 +366,7 @@ func ObjectsWith(ctx context.Context, q Querier, orgID, subjectType, subjectID s
 	if limit <= 0 || limit > 1000 {
 		limit = 1000
 	}
-	types := []string{subjectType}
-	ids := []string{subjectID}
-	for _, g := range viaGroups {
-		types = append(types, "group")
-		ids = append(ids, g)
-	}
+	types, ids, _ := distinctSubjects(subjects)
 
 	// One MORE than asked for. That extra row is how we know whether a further
 	// page exists -- without it we would have to guess, and guessing wrong
@@ -402,30 +391,15 @@ func ObjectsWith(ctx context.Context, q Querier, orgID, subjectType, subjectID s
 	if err != nil {
 		return nil, false, err
 	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, false, err
-		}
-		out = append(out, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, false, err
-	}
-	if len(out) > limit {
-		return out[:limit], true, nil
-	}
-	return out, false, nil
+	return collectPage(rows, limit)
 }
 
 // SubjectsWith returns the subjects holding any of these relations on an
 // object. For the subject-search endpoint.
 //
-// Groups are expanded to their members, because "who can edit this document" is
-// asked about people. Answering `group:finance` would be true and useless.
-func SubjectsWith(ctx context.Context, q Querier, orgID string, relations []string,
+// Only a user search expands a directory group into people. Other types
+// (including groups themselves) are separate identifier namespaces.
+func SubjectsWith(ctx context.Context, q Querier, orgID, subjectType string, relations []string,
 	objectType, objectID string, limit int, after string) ([]string, bool, error) {
 
 	if len(relations) == 0 {
@@ -441,8 +415,8 @@ func SubjectsWith(ctx context.Context, q Querier, orgID string, relations []stri
 			   AND object_type = $3 AND object_id = $4
 			   AND (expires_at IS NULL OR expires_at > now())
 		)
-		SELECT DISTINCT sid FROM (
-			SELECT subject_id AS sid FROM direct WHERE subject_type = 'user'
+		SELECT sid FROM (
+			SELECT subject_id AS sid FROM direct WHERE subject_type = $7
 			UNION
 			-- Group grants expand to their members: the question is about
 			-- people, and answering "group:finance" is true and useless. Members
@@ -451,30 +425,15 @@ func SubjectsWith(ctx context.Context, q Querier, orgID string, relations []stri
 			  JOIN core.groups g ON g.name = d.subject_id AND g.org_id = $1::uuid
 			  CROSS JOIN LATERAL core.groups_below(g.id) b
 			  JOIN core.group_members m ON m.group_id = b.group_id
-			 WHERE d.subject_type = 'group'
+			 WHERE $7 = 'user' AND d.subject_type = 'group'
 		) all_subjects
 		 WHERE ($6 = '' OR sid > $6)
 		 ORDER BY sid LIMIT $5`,
-		orgID, relations, objectType, objectID, limit+1, after)
+		orgID, relations, objectType, objectID, limit+1, after, subjectType)
 	if err != nil {
 		return nil, false, err
 	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, false, err
-		}
-		out = append(out, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, false, err
-	}
-	if len(out) > limit {
-		return out[:limit], true, nil
-	}
-	return out, false, nil
+	return collectPage(rows, limit)
 }
 
 // SaveModel stores and compiles an organisation's authorization model.
@@ -543,6 +502,20 @@ func ModelSource(ctx context.Context, q Querier, orgID string) (string, error) {
 		return s, nil
 	}
 	return "", rows.Err()
+}
+
+// PrincipalFacts resolves directory and session facts only for the "user"
+// namespace. A service or group can have exactly the same ID as a person.
+func PrincipalFacts(ctx context.Context, q Querier, orgID, subjectType, subjectID, sid string) (string, authzen.Facts, error) {
+	if subjectType != "user" {
+		return "", authzen.Facts{}, nil
+	}
+	id, err := ResolveSubject(ctx, q, orgID, subjectID)
+	if err != nil || id == "" {
+		return "", authzen.Facts{}, err
+	}
+	facts, err := SubjectFacts(ctx, q, orgID, id, sid)
+	return id, facts, err
 }
 
 // SubjectFacts is what we know about a subject from OUR OWN records.

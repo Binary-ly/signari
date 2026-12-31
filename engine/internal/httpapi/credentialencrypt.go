@@ -11,6 +11,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 
 	"signari.dev/engine/internal/keys"
+	"signari.dev/engine/internal/store"
 	"signari.dev/engine/internal/tokens"
 )
 
@@ -24,13 +25,19 @@ import (
 // credentialRequestBody reads a Credential or Deferred Credential Request and opens it if
 // it came encrypted, §8.2's application/jwt. It answers for itself when it cannot.
 func (s *Server) credentialRequestBody(w http.ResponseWriter, r *http.Request, limit int64) (body []byte, encrypted, ok bool) {
+	// OpenID4VCI §§8.2, 9.1 and 10 specify the media type for both endpoints.
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || len(r.Header.Values("Content-Type")) != 1 || (media != "application/json" && media != "application/jwt") {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_credential_request", "use application/json or application/jwt")
+		return nil, false, false
+	}
 	ctx := r.Context()
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		writeCredentialError(w, http.StatusBadRequest, "invalid_credential_request", "the request is too large")
 		return nil, false, false
 	}
-	if media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media != "application/jwt" {
+	if media == "application/json" {
 		return raw, false, true
 	}
 	set, err := keys.LoadSetFor(ctx, s.db, s.instanceID, keys.PurposeEncryption, s.root)
@@ -55,11 +62,31 @@ type credentialSeal struct {
 	how  tokens.Encryption
 }
 
+// Check the live policy before a request consumes a nonce or an approval.
+func (s *Server) credentialReply(w http.ResponseWriter, r *http.Request, raw json.RawMessage, encrypted bool) (*credentialSeal, bool) {
+	seal, err := sealFor(raw, encrypted)
+	if err != nil {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_encryption_parameters", err.Error())
+		return nil, false
+	}
+	err = store.CheckCredentialPolicy(r.Context(), s.db, s.instanceID, encrypted, seal != nil)
+	if errors.Is(err, store.ErrCredentialEncryptionRequired) {
+		writeCredentialError(w, http.StatusBadRequest, "invalid_encryption_parameters", err.Error())
+		return nil, false
+	}
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "reading the credential encryption policy", "err", err)
+		writeCredentialError(w, http.StatusInternalServerError, "server_error", "unavailable")
+		return nil, false
+	}
+	return seal, true
+}
+
 // sealFor reads a request's credential_response_encryption, refusing what cannot be
 // honoured before anything is issued: a credential minted and then undeliverable has
 // spent a proof and a nonce for nothing.
 func sealFor(raw json.RawMessage, requestEncrypted bool) (*credentialSeal, error) {
-	if len(raw) == 0 || string(raw) == "null" {
+	if len(raw) == 0 {
 		return nil, nil
 	}
 	if !requestEncrypted {
@@ -96,48 +123,63 @@ func sealFor(raw json.RawMessage, requestEncrypted bool) (*credentialSeal, error
 	return &credentialSeal{keys: string(set), how: tokens.Encryption{Alg: key.Algorithm, Enc: asked.Enc}}, nil
 }
 
-// write answers with payload, sealed if the wallet asked. What cannot be sealed is not
-// sent in the clear, to a wallet that said it would not take it that way.
-func (s *Server) writeCredentialAnswer(w http.ResponseWriter, r *http.Request, seal *credentialSeal, status int, payload any) {
-	if seal == nil {
-		writeJSON(w, status, payload)
-		return
-	}
-	ctx := r.Context()
+// Prepare even an encrypted answer before committing a one-use issuance.
+func (seal *credentialSeal) encode(payload any) ([]byte, error) {
 	body, err := json.Marshal(payload)
-	if err != nil {
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "unavailable")
-		return
+	if err != nil || seal == nil {
+		return body, err
 	}
 	sealed, err := tokens.EncryptTo(body, false, seal.keys, seal.how)
 	if err != nil {
-		s.log.ErrorContext(ctx, "sealing a credential response", "err", err, "correlation_id", correlationID(ctx))
-		writeCredentialError(w, http.StatusInternalServerError, "server_error", "the response could not be encrypted")
+		return nil, err
+	}
+	return []byte(sealed), nil
+}
+
+func (s *Server) writeCredentialAnswer(w http.ResponseWriter, r *http.Request, seal *credentialSeal, status int, payload any) {
+	body, err := seal.encode(payload)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "encoding a credential response", "err", err, "correlation_id", correlationID(r.Context()))
+		writeCredentialError(w, http.StatusInternalServerError, "server_error", "the response could not be encoded")
 		return
 	}
-	w.Header().Set("Content-Type", "application/jwt")
+	s.sendCredentialAnswer(w, r, seal, status, body)
+}
+
+func (s *Server) sendCredentialAnswer(w http.ResponseWriter, r *http.Request, seal *credentialSeal, status int, body []byte) {
+	media := "application/json"
+	if seal != nil {
+		media = "application/jwt"
+	}
+	w.Header().Set("Content-Type", media)
 	w.WriteHeader(status)
-	if _, err := w.Write([]byte(sealed)); err != nil {
-		s.log.InfoContext(ctx, "writing a credential response", "err", err, "correlation_id", correlationID(ctx))
+	if _, err := w.Write(body); err != nil {
+		s.log.InfoContext(r.Context(), "writing a credential response", "err", err, "correlation_id", correlationID(r.Context()))
 	}
 }
 
 // credentialEncryptionMetadata is what §12.2.4 publishes, and nothing until there is a key.
-func (s *Server) credentialEncryptionMetadata(r *http.Request) map[string]any {
+func (s *Server) credentialEncryptionMetadata(r *http.Request) (map[string]any, error) {
 	ctx := r.Context()
+	mode, err := store.CredentialPolicy(ctx, s.db, s.instanceID)
+	if err != nil {
+		return nil, err
+	}
 	set, err := keys.LoadSetFor(ctx, s.db, s.instanceID, keys.PurposeEncryption, s.root)
 	if err != nil {
-		s.log.ErrorContext(ctx, "loading the encryption keys", "err", err, "correlation_id", correlationID(ctx))
-		return nil
+		return nil, err
 	}
 	published := set.PublicEncryptionJWKS()
 	if len(published.Keys) == 0 {
-		return nil
+		if mode != store.EncryptionOptional {
+			return nil, store.ErrCredentialEncryptionKey
+		}
+		return nil, nil
 	}
 	return map[string]any{
 		"credential_request_encryption": map[string]any{"jwks": published,
-			"enc_values_supported": tokens.ContentEncryptions, "encryption_required": false},
+			"enc_values_supported": tokens.ContentEncryptions, "encryption_required": mode != store.EncryptionOptional},
 		"credential_response_encryption": map[string]any{"alg_values_supported": tokens.EncryptionAlgorithms,
-			"enc_values_supported": tokens.ContentEncryptions, "encryption_required": false},
-	}
+			"enc_values_supported": tokens.ContentEncryptions, "encryption_required": mode == store.EncryptionBoth},
+	}, nil
 }

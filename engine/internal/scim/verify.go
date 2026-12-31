@@ -3,7 +3,6 @@ package scim
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"sort"
 )
 
@@ -13,6 +12,8 @@ type Severity int
 const (
 	// Critical: somebody who should have no access has it.
 	Critical Severity = iota
+	// Unknown: the target listed a linked account without its status.
+	Unknown
 	// Warning: somebody who should have access does not, or state disagrees in a
 	// way that is not a security problem.
 	Warning
@@ -24,6 +25,8 @@ func (s Severity) String() string {
 	switch s {
 	case Critical:
 		return "CRITICAL"
+	case Unknown:
+		return "UNKNOWN"
 	case Warning:
 		return "warning"
 	default:
@@ -57,6 +60,7 @@ type VerifyReport struct {
 	Target      string
 	Checked     int
 	RemoteTotal int
+	Unknown     int
 	Findings    []Finding
 	Unreachable bool
 	UnreachErr  string
@@ -79,8 +83,8 @@ func (r *VerifyReport) CriticalFindings() []Finding {
 // # Why this exists
 //
 // Everything else in provisioning records what we MEANT to happen. A row saying
-// `should_be_active = false` means an administrator pressed deactivate and the
-// request did not return an error. It does not mean the account is gone.
+// `should_be_active = false` records the intent before a request goes out.
+// It does not mean the account is gone.
 //
 // Between the two sit: a target that returned 200 and ignored the patch, a
 // queue entry that failed after its last retry and was parked, an account
@@ -89,24 +93,34 @@ func (r *VerifyReport) CriticalFindings() []Finding {
 // who has left, and none of them is visible from our own tables.
 //
 // So this asks the target.
-func Verify(ctx context.Context, c *Client, expected []Expected, hc *http.Client) (*VerifyReport, error) {
-	rep := &VerifyReport{Target: c.target.Slug}
-
+func (c *Client) Verify(ctx context.Context, expected []Expected) *VerifyReport {
 	remote, err := c.ListUsers(ctx, 100)
+	accounts := make(map[string]AccountState, len(remote))
+	for _, u := range remote {
+		accounts[u.ID] = AccountState{UserName: u.UserName, Active: u.Active, StatusUnknown: u.StatusUnknown}
+	}
+	return Compare(c.target.Slug, expected, accounts, err)
+}
+
+// AccountState is the part of a directory entry needed for verification.
+type AccountState struct {
+	UserName              string
+	Active, StatusUnknown bool
+}
+
+// Compare matches a complete directory listing by the provider's stable IDs.
+// Never infer account removal from a partial listing.
+func Compare(target string, expected []Expected, byID map[string]AccountState, err error) *VerifyReport {
+	rep := &VerifyReport{Target: target}
 	if err != nil {
 		// Reported rather than returned as a plain error: a target we cannot
 		// reach is itself a finding, and a verify that stops at the first
 		// unreachable target tells you nothing about the others.
 		rep.Unreachable = true
 		rep.UnreachErr = err.Error()
-		return rep, nil
+		return rep
 	}
-	rep.RemoteTotal = len(remote)
-
-	byID := make(map[string]User, len(remote))
-	for _, u := range remote {
-		byID[u.ID] = u
-	}
+	rep.RemoteTotal = len(byID)
 
 	seen := map[string]bool{}
 	for _, e := range expected {
@@ -114,7 +128,17 @@ func Verify(ctx context.Context, c *Client, expected []Expected, hc *http.Client
 		seen[e.RemoteID] = true
 
 		u, present := byID[e.RemoteID]
+		if u.UserName == "" {
+			u.UserName = e.UserName
+		}
 		switch {
+		case present && u.StatusUnknown:
+			rep.Unknown++
+			rep.Findings = append(rep.Findings, Finding{
+				Severity: Unknown, RemoteID: e.RemoteID, UserName: u.UserName,
+				Summary: "the target did not report whether this account is active",
+				Fix:     "check the account at the target and confirm that the integration can read its status",
+			})
 		case !present && !e.Active:
 			// Deactivated here, absent there. The desired end state.
 
@@ -122,7 +146,7 @@ func Verify(ctx context.Context, c *Client, expected []Expected, hc *http.Client
 			rep.Findings = append(rep.Findings, Finding{
 				Severity: Warning, RemoteID: e.RemoteID, UserName: e.UserName,
 				Summary: "should have access and the remote account does not exist",
-				Fix:     "re-run provisioning for this user; they cannot sign in to this application",
+				Fix:     "check the linked ID and whether the target deleted the account",
 			})
 
 		case present && !e.Active && u.Active:
@@ -130,16 +154,14 @@ func Verify(ctx context.Context, c *Client, expected []Expected, hc *http.Client
 			rep.Findings = append(rep.Findings, Finding{
 				Severity: Critical, RemoteID: e.RemoteID, UserName: u.UserName,
 				Summary: "was deactivated here and is STILL ACTIVE at the target",
-				Fix: "this person retains access they should not have. Deactivate them " +
-					"at the target now, then find out why the change did not arrive " +
-					"-- check the parked provisioning queue.",
+				Fix:     "suspend the account at the target now, then check the sync result and deactivation policy",
 			})
 
 		case present && e.Active && !u.Active:
 			rep.Findings = append(rep.Findings, Finding{
 				Severity: Warning, RemoteID: e.RemoteID, UserName: u.UserName,
 				Summary: "is active here and deactivated at the target",
-				Fix:     "somebody deactivated them at the target directly; re-provision or deactivate here too",
+				Fix:     "review the suspension at the target before restoring access",
 			})
 
 		case present && !e.Synced:
@@ -156,17 +178,28 @@ func Verify(ctx context.Context, c *Client, expected []Expected, hc *http.Client
 	// reported as information rather than treated as drift to correct. Deleting
 	// what we do not recognise is how a provisioning integration destroys
 	// somebody's service account.
-	var orphans []User
-	for _, u := range remote {
-		if !seen[u.ID] && u.Active {
-			orphans = append(orphans, u)
+	var orphans []string
+	for id, u := range byID {
+		if !seen[id] && (u.Active || u.StatusUnknown) {
+			orphans = append(orphans, id)
 		}
 	}
-	sort.Slice(orphans, func(i, j int) bool { return orphans[i].UserName < orphans[j].UserName })
-	for _, u := range orphans {
+	sort.Slice(orphans, func(i, j int) bool {
+		a, b := byID[orphans[i]].UserName, byID[orphans[j]].UserName
+		if a == b {
+			return orphans[i] < orphans[j]
+		}
+		return a < b
+	})
+	for _, id := range orphans {
+		u := byID[id]
+		summary := "active at the target and not provisioned by Signari"
+		if u.StatusUnknown {
+			summary = "not provisioned by Signari and the target omitted the account status"
+		}
 		rep.Findings = append(rep.Findings, Finding{
-			Severity: Info, RemoteID: u.ID, UserName: u.UserName,
-			Summary: "active at the target and not provisioned by Signari",
+			Severity: Info, RemoteID: id, UserName: u.UserName,
+			Summary: summary,
 			Fix: "left alone deliberately -- it may be a service account or predate " +
 				"this integration. Remove it at the target if it should not be there.",
 		})
@@ -176,7 +209,7 @@ func Verify(ctx context.Context, c *Client, expected []Expected, hc *http.Client
 	sort.SliceStable(rep.Findings, func(i, j int) bool {
 		return rep.Findings[i].Severity < rep.Findings[j].Severity
 	})
-	return rep, nil
+	return rep
 }
 
 // Summary is a one-line verdict.
@@ -188,6 +221,9 @@ func (r *VerifyReport) Summary() string {
 	if crit > 0 {
 		return fmt.Sprintf("%s: %d user(s) retain access they should not have",
 			r.Target, crit)
+	}
+	if r.Unknown > 0 {
+		return fmt.Sprintf("%s: %d linked account(s) with unknown status", r.Target, r.Unknown)
 	}
 	if len(r.Findings) > 0 {
 		return fmt.Sprintf("%s: %d checked, %d finding(s), none critical",

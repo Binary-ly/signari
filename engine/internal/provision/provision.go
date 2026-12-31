@@ -2,9 +2,9 @@
 //
 // # One interface, three implementations
 //
-// SCIM is the standard and covers most targets. Google Workspace and Microsoft
-// Entra ID do not accept SCIM as servers -- you provision into them through
-// their own APIs -- so each gets an implementation of the same interface, and
+// SCIM is the standard and covers most targets. The native Google Workspace and
+// Microsoft Entra ID targets use their directory APIs. Each implements the
+// same interface, and
 // everything above it (the plan, the dry run, the link table, the deactivation
 // policy) is shared.
 //
@@ -21,6 +21,7 @@ package provision
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -48,6 +49,9 @@ type User struct {
 	GivenName   string
 	FamilyName  string
 	Active      bool
+	// StatusUnknown is set when a remote list omitted the access flag.
+	// The ID still counts as present for missing-account recovery.
+	StatusUnknown bool
 }
 
 // Provisioner is what every target must be able to do.
@@ -68,6 +72,27 @@ type Provisioner interface {
 	FindByUserName(ctx context.Context, userName string) (*User, error)
 	// ListUsers reads the far end, for drift detection.
 	ListUsers(ctx context.Context, pageSize int) ([]User, error)
+}
+
+// Verify uses the same authenticated directory as sync, without changing accounts.
+func Verify(ctx context.Context, t scim.Target, hc *http.Client, expected []scim.Expected) *scim.VerifyReport {
+	client, err := ForTarget(t, hc)
+	if err != nil {
+		return scim.Compare(t.Slug, expected, nil, err)
+	}
+	if s, ok := client.(SCIM); ok {
+		return s.Client.Verify(ctx, expected)
+	}
+	users, err := client.ListUsers(ctx, listPageSize)
+	if err != nil {
+		// Native errors may include a response body or a paging token.
+		return scim.Compare(t.Slug, expected, nil, fmt.Errorf("could not read the complete %s user list, check credentials and directory access", t.Kind))
+	}
+	accounts := make(map[string]scim.AccountState, len(users))
+	for _, u := range users {
+		accounts[u.RemoteID] = scim.AccountState{UserName: u.UserName, Active: u.Active, StatusUnknown: u.StatusUnknown}
+	}
+	return scim.Compare(t.Slug, expected, accounts, nil)
 }
 
 // Drift is what a reconciliation found.
@@ -114,20 +139,17 @@ func (d Drift) Empty() bool {
 // outage, and it is deliberately not configurable to zero.
 const SafetyLimit = 0.25
 
-// CheckSafety refuses a drift that deactivates too much at once.
-func CheckSafety(d Drift, managed int) error {
-	if managed == 0 || len(d.ToDeactivate) == 0 {
+// ErrBulkRemoval means this target has not been written to.
+var ErrBulkRemoval = errors.New("bulk removal needs confirmation")
+
+// CheckSafety uses the same five-account minimum as missing-account
+// recovery. A routine departure in a small team must still revoke access.
+func CheckSafety(removals, managed int) error {
+	if removals < bulkFloor || float64(removals) <= SafetyLimit*float64(managed) {
 		return nil
 	}
-	share := float64(len(d.ToDeactivate)) / float64(managed)
-	if share <= SafetyLimit {
-		return nil
-	}
-	return fmt.Errorf("this would deactivate %d of %d managed accounts (%.0f%%), "+
-		"over the %.0f%% limit. That is what a filter matching nothing looks "+
-		"like, and it is indistinguishable from a company that has genuinely "+
-		"all left. Re-run with -force if it is really what you want",
-		len(d.ToDeactivate), managed, share*100, SafetyLimit*100)
+	return fmt.Errorf("%w for %d of %d managed accounts, over the %.0f%% limit",
+		ErrBulkRemoval, removals, managed, SafetyLimit*100)
 }
 
 // ForTarget returns the provisioner a target needs.

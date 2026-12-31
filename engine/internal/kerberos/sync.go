@@ -94,13 +94,14 @@ func (a Admin) Principals(ctx context.Context) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// -k -t: authenticate with the keytab rather than prompting, which is what
-	// makes this runnable from a scheduled job.
+	// Give MIT kadmin the command as arguments (script mode since 1.14).
+	// With -q an ACL refusal can exit successfully with no names on stdout.
+	// https://web.mit.edu/kerberos/krb5-1.22/doc/admin/admin_commands/kadmin_local.html
 	cmd := exec.CommandContext(ctx, a.binary(),
 		"-r", strings.ToUpper(a.Realm),
 		"-p", a.Principal,
 		"-k", "-t", a.KeytabPath,
-		"-q", "list_principals")
+		"list_principals")
 
 	out, err := cmd.Output()
 	if err != nil {
@@ -113,7 +114,7 @@ func (a Admin) Principals(ctx context.Context) ([]string, error) {
 		}
 		return nil, fmt.Errorf("kadmin failed: %s", stderr)
 	}
-	return ParsePrincipals(string(out), a.Realm), nil
+	return ParsePrincipals(string(out), a.Realm)
 }
 
 // ParsePrincipals extracts user principals from kadmin's output.
@@ -122,7 +123,7 @@ func (a Admin) Principals(ctx context.Context) ([]string, error) {
 // a header line and then one principal per line, and the header changes between
 // versions -- so anything that does not look like a principal in this realm is
 // skipped rather than parsed.
-func ParsePrincipals(out, realm string) []string {
+func ParsePrincipals(out, realm string) ([]string, error) {
 	var names []string
 	seen := map[string]bool{}
 	sc := bufio.NewScanner(strings.NewReader(out))
@@ -151,6 +152,11 @@ func ParsePrincipals(out, realm string) []string {
 		seen[name] = true
 		names = append(names, name)
 	}
+	// A scanner failure must not turn the prefix into an apparently complete
+	// directory. Both the preview and the writer need the same whole list.
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("reading kadmin principal list: %w", err)
+	}
 	sort.Strings(names)
-	return names
+	return names, nil
 }

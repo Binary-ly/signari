@@ -6,6 +6,279 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Custom sign-in pages](docs/headless-sign-in.md).** Check saved page
+  addresses before upgrading. Signari refuses user information and
+  malformed queries in the address. It reserves the `authz` parameter
+  for the sign-in request.
+
+- **Secret files.** The command line now requires a regular file for
+  configuration secrets and remote access credentials. It checks the open
+  file before reading it. If you use a pipe or device, switch to a private
+  file before upgrading.
+
+- **[Refresh tokens for attested applications](docs/attestation-based-client-auth.md#renewing-a-token).**
+  Signari checks the original instance key on renewal. Apply migration 313
+  and upgrade all issuers together. Older refresh tokens for attested
+  applications require a fresh sign-in.
+
+- **[Wallet credential signing](docs/oid4vci.md#send-a-signing-certificate-to-wallets).**
+  Issuers can include their certificate chain in SD-JWT credentials and
+  status lists and signed issuer metadata. Configure the active and next
+  signing keys before rotation. Discovery lists available credential scopes.
+  Attested wallets can optionally renew access during a live session.
+  The [wallet setting](docs/oid4vci.md#let-a-wallet-renew-access-while-the-holder-is-signed-in)
+  is off by default.
+
+- **[Third Party-Initiated Login](docs/dynamic-registration.md#let-someone-start-sign-in-from-another-site).**
+  Signari now saves and returns an application's HTTPS `initiate_login_uri`
+  and rejects HTTP addresses. The portal sends the issuer only when an
+  administrator has chosen the same address for the link. The Admin API
+  and SDKs show the application's choice in `registered_initiate_login_uri`.
+
+- **[Helm upgrades](deploy/helm/signari/README.md#check-the-secret-before-upgrading).**
+  Helm now rejects `extraEnv` overrides that conflict with the engine's
+  database, root key, issuer or chart-managed listeners. Check your saved
+  values before upgrading. The operator example uses the chart's default
+  Admin API port and Service name for release `signari`.
+
+- **[Sign-in prompts](docs/prompts.md#check-a-custom-sign-in-flow).**
+  `signari doctor` warns when a custom sign-in flow has a route that can
+  skip an enabled prompt. The warning leaves the flow unchanged.
+- **[Nested groups](docs/groups.md).** `signari plan` now catches loops
+  that involve groups already in the organisation. The database still
+  checks for loops when you apply a change.
+
+- **[YAML files](docs/upgrading.md#check-your-yaml-files).**
+  Signari now refuses a file with more than one document. Older versions
+  used only the first. Existing rules stay in effect. Run `signari doctor`
+  to find saved policies, flows and authorization models that need review.
+  Check your original configuration and prompt files separately.
+
+- **[Kerberos directory sync](docs/kerberos.md#directory-sync).**
+  A refused listing or a read error now stops the import. Use MIT
+  `kadmin` 1.14 or later. The keytab check matches the complete service
+  name and Kerberos realm. Registration rejects a conflicting realm
+  in the service name.
+
+- **[SAML request signatures](docs/saml.md#signing-requests-from-shibboleth).**
+  Signari's metadata now tells applications which SHA-256 methods to use.
+  Refresh the metadata in Shibboleth. For browserless sign-in with an RSA
+  key, set the signature and digest methods explicitly.
+
+- **[Linux directory accounts](docs/ldap.md#check-imported-numbers).**
+  If an imported user number matches a group number in the same
+  organisation, Signari withholds the person's POSIX account details.
+  Ordinary LDAP entries remain available. Run `signari doctor` to check
+  for overlaps. Review file ownership before renumbering, then refresh
+  the directory cache on each host.
+
+- **[LDAP](docs/ldap.md#read-more-than-500-entries).** A search now
+  respects the client's total entry limit across pages. Keep the same
+  connection and use each page cookie once. If access changes during a
+  search, discard any incomplete results. A failed bind clears the
+  previous identity. Reconnect applications that use [LDAP outposts](docs/outposts.md)
+  after upgrading the core so they receive proofs tied to the account ID.
+
+- **[UMA access requests](docs/uma.md#resource-owner-intervention).**
+  A denial now ends the request on the next poll. Expired requests
+  cannot be approved. Polling tickets last long enough for the configured
+  interval. Use the newest ticket on each poll and stop on
+  `request_denied`. A different set of permissions for the same person,
+  client and resource server must wait until the open request closes.
+
+- **[Forward authentication](docs/forward-auth.md#nginx).** If you copied
+  the nginx example, configure a trusted CA bundle and enable certificate
+  verification for requests to Signari. The Traefik, Caddy and Envoy
+  examples now copy all five identity headers from Signari, including
+  groups and the signed identity. Update your proxy configuration and
+  check it before reloading. An engine upgrade leaves those files alone.
+
+- **[API access](docs/resource-indicators.md).** A client can request an
+  authorization code with an API scope and a registered resource without
+  asking for an ID token. See the [MCP guide](docs/mcp-authorization.md).
+  Code exchange and refresh now honor a request for a subset of approved
+  resources. A resource outside that grant returns `invalid_target`.
+  Clients that used to send an unrelated resource must correct it or
+  start a new authorization.
+
+- **RADIUS.** Use [`signari radius add-client -secret-file`](docs/radius.md#register-a-device-and-start-the-listener)
+  to keep the network device's shared secret out of command arguments.
+  Existing registrations and the `-secret` option still work.
+
+- **Device benchmarks.** [Ordinary polling](tools/bench/README.md#repeating-a-device-measurement)
+  now reports the wait and request time separately. Rapid polling uses
+  fresh codes after warm-up and separates pending replies from slowdowns.
+  Device tests require verified HTTPS and both endpoints on the issuer's
+  origin. They omit response bodies from errors. Treat older device
+  benchmark logs as sensitive if a request failed.
+
+- **Active Directory.** Signari stops a sync when account flags or
+  identifiers are unreadable, an identifier repeats or a nested group
+  search returns a person outside the initial result. Check
+  [directory reader permissions](docs/ldap-source.md#check-an-active-directory-source)
+  before upgrading. LDAP connection tests now process at most five
+  entries even when the server returns more.
+
+- **Directory sync.** A returning user with a changed email now gets the
+  new address and access in one transaction. A changed address loses its
+  old verification. If the directory cannot change an administrator's
+  address, that account stays inactive until the addresses agree. Review
+  previously changed addresses separately. This update does not change
+  existing verification records retroactively.
+- **LDAP.** Use `signari dir add -ldap-password-file` to keep the bind
+  password out of command arguments. Signari checks custom LDAP filter
+  syntax when you register a source. See the [FreeIPA guide](docs/ldap-source.md#import-a-team-from-freeipa).
+
+- **Helm upgrade.** Earlier charts passed every key in the engine Secret
+  to the serving pod, including any migration and backup credentials.
+  The chart now selects keys for each workload. Before upgrading,
+  [list any extra settings](deploy/helm/signari/README.md#check-the-secret-before-upgrading)
+  you need from an existing Secret. Rotate privileged database passwords
+  that the previous pods received once those pods have stopped.
+
+- **Kubernetes operator.** The operator can save one-time credentials with
+  the permissions in the shipped manifest. It checks the output Secret
+  before applying the file and records any unconfirmed keys. Use the final
+  HTTPS address before you upgrade. The operator refuses redirects and
+  allows HTTP only for loopback tests without a CA. If a previous apply
+  lost a credential, [check the Secret and replace the credential](operator/README.md#if-the-operator-cannot-finish).
+
+- **Terraform provider.** You can trust a private Admin API certificate
+  with `SIGNARI_ADMIN_CA_FILE`. Set the final HTTPS address before you
+  upgrade. The provider refuses redirects and accepts HTTP only on loopback
+  without TLS settings. When someone changes an existing configuration
+  after you save a plan, the provider tells you to review a new plan.
+  [Try the provider with OpenTofu](terraform-provider-signari/README.md#try-the-provider).
+
+- **Configuration plans.** [Preview a group and apply it](docs/config-as-code.md#planning-and-applying).
+  One apply now advances the configuration version once, so a second
+  Terraform edit can proceed. Terraform and the Kubernetes operator reject
+  incomplete previews. If you manage admin tokens in Terraform, run a fresh
+  plan after upgrading to pick up their configuration version.
+
+- **Conditional Admin API writes.** The [Go and TypeScript clients](docs/sdk.md)
+  stop before sending a write if you pass an unusable version. To make an
+  unconditional write, omit the version option. The [Admin API](docs/admin-api.md#conditional-writes)
+  rejects blank or repeated `If-Match` headers and versions with a sign
+  or extra leading zeros.
+
+- **Wallet consent.** Wallets can [request credentials by scope](docs/oid4vci.md#request-a-credential-by-scope).
+  Signari now shows the approval page when a wallet sends `prompt=consent`
+  with authorization details alone. Removing a wallet's `openid_credential`
+  permission stops code redemption, refresh and collection for those grants.
+  Upgrade all serving nodes before using the new scopes.
+
+- **Wallet encryption policy.** Schema 0311 keeps encryption optional
+  for existing issuers. Upgrade all serving nodes before requiring
+  encryption. Older nodes ignore the setting. Publish a key, then
+  [choose when wallets must encrypt](docs/oid4vci.md#choose-when-wallets-must-encrypt)
+  using the CLI or Admin API. The policy also covers pending approvals.
+
+- **Wallet delivery.** A signing or encryption failure before commit
+  leaves the holder's challenge available for retry. Concurrent issuer
+  key rotations run in sequence. Wallets must send `application/json`
+  or `application/jwt` at both credential endpoints. Omit unused response
+  encryption settings instead of sending `null`. See
+  [encrypted credential delivery](docs/oid4vci.md#a-credential-only-the-wallet-can-read).
+
+- **Credential offers.** A failed token signature leaves the offer available
+  for retry. Used, expired or exhausted offers stop appearing at their links.
+  Before [inviting a holder to sign in](docs/oid4vci.md#invite-one-person-to-collect-a-credential),
+  allow the wallet to request `openid_credential`. Wallets that send
+  `issuer_state` must request only the credentials in that offer.
+
+- **Wallet consent.** Holders can see which credential fields are always
+  visible, which they can choose to reveal and which the wallet requires.
+  A wallet that asks for specific fields receives the fixed claims and
+  only the requested optional disclosures. After an upgrade, start a new
+  sign-in for older wallet grants that lack the approved settings.
+  [Set up a wallet and issue a staff badge](docs/oid4vci.md#a-wallet-that-asks-first).
+
+- **Wallet credentials.** Finish waiting requests before upgrading the
+  issuers together to schema 0310. Wallets must submit unfinished requests
+  again. Signari now checks the original credential settings and required
+  claims at collection. Concurrent requests leave one issuance record per
+  revocable credential. A signing or encryption failure leaves the approval
+  available for retry. See [deferred issuance](docs/oid4vci.md#a-credential-somebody-has-to-look-at-first).
+
+- **Authorization.** A service with the same ID as a person could inherit
+  that person's group and session facts. Signari now keeps the two
+  identities separate. Give services their own grants. [Searches](docs/authorization.md#paging-through-search-results)
+  respect the requested subject type, resource properties and page size.
+  Include the subject type in all three searches.
+
+- **Dynamic registration.** An initial access token now spends a use
+  only when Signari saves the application. Concurrent requests respect
+  the organisation's [registration limit](docs/dynamic-registration.md#the-limits).
+  Registration and updates now refuse a scope request if none of the
+  requested scopes are allowed. Reading the application also shows its
+  saved authentication, signing and sign-out settings.
+
+- **Device and backchannel sign-in.** When a poll waits for a database
+  lock, Signari now checks expiry and records the poll time after the
+  wait. A code that expired during the wait could previously appear
+  to be pending.
+
+- **Backchannel sign-in.** [Push clients](docs/ciba.md#set-up-a-callback)
+  now receive a refusal when the person declines. Successful responses
+  bind the signed ID token to the request and the tokens delivered with
+  it. A failed callback now retries with the original response. Check that
+  your application handles refusals and repeated messages.
+
+- **Provisioning checks.** `scim verify` now checks Google Workspace and
+  Microsoft Entra ID alongside SCIM. Missing account status makes the check
+  fail. Scripts should also check the exit status of `scim sync`, which
+  now reports a failure when a change fails or a group cannot be read.
+- Sync removes inactive and out-of-scope members from managed groups.
+  [Returning after suspension](docs/scim.md#when-someone-returns) requires
+  the original linked account to be active at the service. Signari leaves
+  the suspension in place for review.
+
+- **Outbound provisioning.** A [bulk removal](docs/provisioning.md#the-safety-limit)
+  now requires confirmation for at least five linked accounts and more
+  than 25% of managed accounts at a target. Previews distinguish suspensions
+  from deletions. Review the scope before confirming a run.
+- Signari now follows short SCIM pages to the end and refuses incomplete
+  account lists before recreating accounts. The Google and Entra targets
+  also check each page of group members.
+
+- **Cloud directory sync.** Signari now requests nested group IDs from
+  Microsoft Graph with the required query settings. It asks Google for
+  only the fields it uses. A failed or incomplete page stops the sync
+  before any accounts or groups change. Review the [permissions and
+  page limits](docs/directory-sync.md#a-failed-page-is-an-error) before upgrading.
+- **Network sign-in.** Signari now stops at startup if it cannot recognise
+  the [certificate field](docs/eap-tls.md#which-field-is-the-identity) you choose
+  for EAP-TLS. Leaving it unset still selects the common name. The `upn`
+  setting now reads long user principal names and refuses certificates
+  with blank or multiple principal names.
+- **Directory sync.** StartTLS now verifies each LDAP replica against the
+  hostname in its URL. Attribute names can use different capitalisation.
+  The [sync guide](docs/directory-sync.md#add-a-source-and-sync-it) and
+  the command explain how to take a new source out of preview mode.
+- Account updates, mapped attributes and group membership changes now
+  commit together. A refused group change rolls back the whole sync.
+  The removal limit also applies to fractions above the threshold.
+  A zero limit prevents all account deactivations and group removals.
+  Signari now adds and removes memberships in batches.
+- **SAML sign-in.** Signari now accepts a signed assertion when the provider
+  declares its XML namespace on the surrounding response. Previously, a
+  valid sign-in could fail with an undeclared namespace error. Signari
+  still checks both signatures when the provider signs both elements.
+- **Go console preview.** Updated [Laravel Go](https://github.com/laravel/go-framework/blob/v0.7.0/CHANGELOG.md)
+  from v0.4.0 to v0.7.0. The preview still uses Go 1.27.5 or newer.
+  Existing `TRUSTED_PROXIES` settings continue to work. PHP remains the default console.
+- **PHP console security updates.** The console now uses `nette/php-generator`
+  4.2.7, `nette/utils` 4.1.7 and `openspout/openspout` 4.33.3. If you run
+  the console from source, run `composer install` in `admin/` to install
+  the fixes from the updated lockfile.
+- On the [device sign-in page](docs/device-flow.md#rate-limiting), confirming
+  a code you already entered no longer uses a second code attempt. Older
+  themes still work. Device and backchannel sign-ins collect an approval in
+  fewer database calls and check that the session belongs to the approver.
+- When two tabs answer the same device request, the second tab can no longer
+  report a refusal after the first approved it. Signari also checks that the
+  code is still valid after waiting for the database.
 - When token issuance takes a second or longer, `expires_in` now reports the
   whole seconds left on the access token. The engine withholds the token if
   less than a second remains or the database fails to commit the exchange.

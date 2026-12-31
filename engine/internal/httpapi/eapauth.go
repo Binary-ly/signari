@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"crypto/x509"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -47,11 +48,17 @@ type EAPCertAuthenticator struct {
 //	email  an rfc822Name in the subject alternative name
 //	upn    the Microsoft userPrincipalName SAN, which is what AD-issued
 //	       certificates carry and what an AD-joined laptop presents
-func NewEAPCertAuthenticator(db *pgxpool.Pool, orgID, identityFrom string) *EAPCertAuthenticator {
-	if identityFrom == "" {
+func NewEAPCertAuthenticator(db *pgxpool.Pool, orgID, identityFrom string) (*EAPCertAuthenticator, error) {
+	// Only an omitted setting selects the default. A misspelt field must
+	// never cause a display name to be treated as a login identifier.
+	switch identityFrom {
+	case "":
 		identityFrom = "cn"
+	case "cn", "email", "upn":
+	default:
+		return nil, errors.New("the certificate identity field must be cn, email or upn")
 	}
-	return &EAPCertAuthenticator{db: db, orgID: orgID, identityFrom: identityFrom}
+	return &EAPCertAuthenticator{db: db, orgID: orgID, identityFrom: identityFrom}, nil
 }
 
 // AuthenticateCertificate returns the username a certificate represents.
@@ -143,82 +150,72 @@ func (a *EAPCertAuthenticator) identity(cert *x509.Certificate) (string, error) 
 	case "upn":
 		upn, ok := upnFromSAN(cert)
 		if !ok {
-			return "", fmt.Errorf("this certificate has no userPrincipalName, and " +
-				"this listener is configured to identify users by one")
+			return "", errors.New("the certificate needs exactly one usable userPrincipalName")
 		}
 		return upn, nil
 
-	default: // "cn"
+	case "cn":
 		cn := strings.TrimSpace(cert.Subject.CommonName)
 		if cn == "" {
 			return "", fmt.Errorf("this certificate has an empty subject common name")
 		}
 		return cn, nil
+	default:
+		return "", errors.New("unknown certificate identity field")
 	}
 }
 
-// upnFromSAN extracts the Microsoft userPrincipalName.
-//
-// Read from the raw extension because crypto/x509 does not surface otherName
-// entries. Everything AD issues puts the identity here and leaves the common
-// name as a display string, so a deployment that identifies by CN against
-// AD-issued certificates matches the wrong field or nothing at all.
+// crypto/x509 leaves otherName entries in the raw SAN extension. Follow
+// GeneralNames (RFC 5280 section 4.2.1.6) and Microsoft's MS-WCCE
+// szOID_NT_PRINCIPAL_NAME. A match must be one complete otherName.
 func upnFromSAN(cert *x509.Certificate) (string, bool) {
 	for _, ext := range cert.Extensions {
-		if !ext.Id.Equal([]int{2, 5, 29, 17}) { // subjectAltName
-			continue
-		}
-		if upn, ok := scanUPN(ext.Value); ok {
-			return upn, true
+		if ext.Id.Equal(asn1.ObjectIdentifier{2, 5, 29, 17}) {
+			return scanUPN(ext.Value)
 		}
 	}
 	return "", false
 }
 
-// scanUPN walks the SAN extension for an otherName with the UPN OID.
-//
-// A deliberately small hand-rolled scan rather than a full ASN.1 decoder: the
-// structure needed is one nested tag, and pulling in a parser to reach it would
-// add a dependency to the network authentication path for twenty lines of work.
 func scanUPN(der []byte) (string, bool) {
-	// The encoded UPN OID, as it appears inside the otherName.
-	oid := []byte{0x06, 0x0a, 0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x14, 0x02, 0x03}
-	idx := indexBytes(der, oid)
-	if idx < 0 {
+	var names []asn1.RawValue
+	if rest, err := asn1.Unmarshal(der, &names); err != nil || len(rest) != 0 {
 		return "", false
 	}
-	rest := der[idx+len(oid):]
-	// [0] EXPLICIT, then a UTF8String: skip the two wrappers and read the value.
-	if len(rest) < 4 || rest[0] != 0xa0 {
-		return "", false
-	}
-	// rest[1] is the length of the explicit wrapper; rest[2] should be a string
-	// tag (0x0c UTF8String, 0x16 IA5String) and rest[3] its length.
-	if rest[2] != 0x0c && rest[2] != 0x16 {
-		return "", false
-	}
-	n := int(rest[3])
-	if n <= 0 || 4+n > len(rest) {
-		return "", false
-	}
-	return strings.TrimSpace(string(rest[4 : 4+n])), true
-}
+	var upn string
+	for _, name := range names {
+		if name.Class != asn1.ClassContextSpecific || name.Tag != 0 {
+			continue
+		}
+		var id asn1.ObjectIdentifier
+		value, err := asn1.Unmarshal(name.Bytes, &id)
+		if err != nil || !name.IsCompound {
+			return "", false
+		}
+		if !id.Equal(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 311, 20, 2, 3}) {
+			continue
+		}
 
-func indexBytes(haystack, needle []byte) int {
-	if len(needle) == 0 || len(haystack) < len(needle) {
-		return -1
-	}
-	for i := 0; i+len(needle) <= len(haystack); i++ {
-		match := true
-		for j := range needle {
-			if haystack[i+j] != needle[j] {
-				match = false
-				break
-			}
+		// otherName.value is explicitly tagged [0]. Accept UTF8String and
+		// the IA5String form supported by existing installations. Never
+		// select between multiple principals by certificate order.
+		var wrapper asn1.RawValue
+		rest, err := asn1.Unmarshal(value, &wrapper)
+		if err != nil || len(rest) != 0 || upn != "" || !wrapper.IsCompound ||
+			wrapper.Class != asn1.ClassContextSpecific || wrapper.Tag != 0 {
+			return "", false
 		}
-		if match {
-			return i
+		b := wrapper.Bytes
+		if len(b) == 0 || (b[0] != asn1.TagUTF8String && b[0] != asn1.TagIA5String) {
+			return "", false
+		}
+		if rest, err := asn1.Unmarshal(b, &upn); err != nil || len(rest) != 0 {
+			return "", false
+		}
+		upn = strings.TrimSpace(upn)
+		if upn == "" {
+			return "", false
 		}
 	}
-	return -1
+	return upn, upn != ""
 }

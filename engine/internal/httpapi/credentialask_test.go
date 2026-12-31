@@ -30,6 +30,7 @@ type credentialFlow struct {
 func newCredentialFlow(t *testing.T) *credentialFlow {
 	t.Helper()
 	f := newSignInFixture(t)
+	bindWalletIssuer(t, f.srv, f.orgID)
 	ctx := context.Background()
 	if err := store.RegisterDetailType(ctx, f.pool, f.orgID, store.DetailType{Type: rar.CredentialType,
 		Fields: []string{rar.FieldLocations}, Required: []string{}}); err != nil {
@@ -363,8 +364,7 @@ func TestAPushedRichRequestEndsInACode(t *testing.T) {
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "OpenCredential") {
 		t.Fatalf("the pushed details were not shown: %d %q", page.Code, page.Header().Get("Location"))
 	}
-	body := c.redeem(t, c.b.post("/consent", page, url.Values{"decision": {"allow"}, "scope": {"openid"},
-		"authz": {withDetailsShown(handle.Encode())}}))
+	body := c.redeem(t, c.approve(handle, page))
 	if status, out := c.credential(t, body["access_token"].(string), `"credential_identifier":"OpenCredential"`); status != http.StatusOK {
 		t.Errorf("the credential was refused: %d %v", status, out)
 	}
@@ -428,6 +428,9 @@ func TestAClosedCredentialNeedsAnOfferToThisPerson(t *testing.T) {
 		defer cancel()
 		_, _ = c.f.pool.Exec(cleanup, `DELETE FROM core.clients WHERE client_id = $1`, otherWallet)
 	})
+	if err := store.AllowClientDetailType(ctx, c.f.pool, otherWallet, rar.CredentialType); err != nil {
+		t.Fatal(err)
+	}
 	refused(c.authorize(c.request(detailsFor("ClosedCredential"), mint(c.f.userID, otherWallet, "ClosedCredential"))),
 		"an offer through another client")
 
@@ -470,7 +473,7 @@ func TestAnIssuerStateIsNeverAPreAuthorizedCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := minted.Offer.Grants.AuthorizationCode.IssuerState
-	if _, err := store.LookupPreAuthorizedCode(ctx, c.f.pool, store.HashToken(state)); err != store.ErrPreAuthUnknown {
+	if _, err := store.LookupPreAuthorizedCode(ctx, c.f.pool, state); err != store.ErrPreAuthUnknown {
 		t.Errorf("a state was found as a pre-authorized code: %v", err)
 	}
 }

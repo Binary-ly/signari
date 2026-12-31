@@ -83,6 +83,9 @@ func (s *Set) PublicEncryptionJWKS() jose.JSONWebKeySet {
 // There is no dwell, as a signing key has. Nothing verifies against this key later on: a
 // wallet takes it from metadata, uses it once, and a refusal sends it back for the new one.
 func RotateEncryptionKey(ctx context.Context, tx pgx.Tx, instanceID string, root *RootKey, via string) (Key, error) {
+	if err := lockRotation(ctx, tx); err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE core.signing_keys SET state = 'retired', retire_after = now()
 		WHERE instance_id = $1 AND purpose = $2 AND state = 'passive'`, instanceID, PurposeEncryption); err != nil {
 		return nil, fmt.Errorf("retiring the old encryption key: %w", err)

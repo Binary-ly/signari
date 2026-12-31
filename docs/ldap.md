@@ -55,10 +55,9 @@ default, and takes two decisions to turn on. See [Writes](#writes) below.
 The listener works with `ldapsearch` and `ldapwhoami` from OpenLDAP, and with the
 `go-ldap` library.
 
-It is not a full directory. There is no replication, no directory information
-tree (DIT) structure rules, no aliases and no subordinate entries. The tree is
-flat, and holds `person` entries. Everything outside that is refused, not
-stubbed, so that no application comes to depend on a half-implemented feature.
+People appear directly under the base DN. Groups appear under
+`ou=groups`. The listener does not support replication, aliases or
+custom directory trees.
 
 ## Empty passwords are refused
 
@@ -84,7 +83,7 @@ With `ldapwhoami`, a bind with an empty password gets this answer:
 
 ```
 $ ldapwhoami -x -H ldaps://... -D "uid=alice,dc=signari,dc=test" -w ""
-ldap_bind: Invalid credentials (49)
+ldap_bind: Server is unwilling to perform (53)
     additional info: a bind with an empty password authenticates nobody
                      (RFC 4513 section 5.1.2)
 ```
@@ -150,9 +149,10 @@ Supplying `-tls-cert` makes the LDAP listener LDAPS. Without one, the engine
 refuses to start unless `SIGNARI_LDAP_INSECURE=1` asks for plaintext by name.
 That is the same rule as for the Admin API and the LDAP outpost.
 
-**A failed re-bind drops the identity.** A connection that stayed bound as its
-previous identity would let a client authenticate once. The client could then
-keep the session while claiming to be someone else.
+**Every new bind clears the previous identity.** If the new bind fails,
+the connection is anonymous. Reassigning a username or email address
+requires a fresh bind. Applications that reuse connections should start
+a new search after they bind again.
 
 **An unknown person and a wrong password are indistinguishable**, in both the
 message and the timing. The dummy verification runs even when no person was
@@ -205,13 +205,37 @@ one person among a hundred thousand is one query. Anything else is read a page a
 a time and checked here. That is slower, and gives the same result, because the
 database only narrows the candidates and this check decides.
 
-A search returns 500 entries at most. Past that, it answers
-`adminLimitExceeded`, or `sizeLimitExceeded` for a limit the client set, with the
-entries so far. It never answers success. To read more, use the RFC 2696 paged
-results control (`ldapsearch -E pr=500/noprompt`), which the root DSE advertises.
+### Read more than 500 entries
 
-A page carries on from its last entry, however far in that is. A cookie this
-directory did not issue is a `protocolError`.
+Without paging, Signari returns at most 500 entries. If more match, you
+receive those entries and `adminLimitExceeded` (11). A sync tool must
+treat that list as incomplete.
+
+To read all people with OpenLDAP, use a member of your search group.
+Replace the certificate path, server address, username and base DN with
+your own. The `-W` option prompts for the password:
+
+```sh
+LDAPTLS_CACERT=/path/to/ca.crt LDAPTLS_REQCERT=demand \
+ldapsearch -x -LLL -H ldaps://ldap.example.com:636 \
+  -D 'uid=reader,dc=example,dc=com' -W -b 'dc=example,dc=com' \
+  -E pr=500/noprompt '(objectClass=person)' uid
+```
+
+OpenLDAP asks for the next page automatically. To stop after seven people,
+add `-z 7` before the filter. The limit applies across all pages. If more
+people match, Signari returns seven entries and `sizeLimitExceeded` (4).
+
+If you write your own client, keep the same connection and search
+parameters. You can change the page size. Send only the latest cookie
+from Signari, once. An empty cookie ends the search. A stale cookie
+returns `protocolError` (2). A new bind clears unfinished searches.
+Each connection can hold 16 unfinished searches. To abandon one, send
+its latest cookie with a page size of zero.
+
+If the account loses permission to read the directory between pages,
+Signari stops the search with `insufficientAccessRights` (50). Discard
+the partial list and check the account's access before starting again.
 
 **The search base and scope are honoured.** Every person is a direct child of the
 base DN, so the scope works like this:
@@ -502,10 +526,68 @@ A restore from a backup restores the sequence too, so numbers given out after th
 backup can be given out again. A host that kept their files should be treated with
 the same care as the people it restored.
 
-A person's `gidNumber` is their own number, the group private to them. This
-directory publishes no such group, so `id` shows the number where a name would
-be. Groups they belong to come through `memberUid`, and show normally. A group
-with nobody in it is not published, here as anywhere in this directory.
+### Check imported numbers
+
+Signari uses each person's account number as their primary group number.
+If a group in the same organisation has that number, Linux can treat
+the person as a member even when the group lists someone else.
+
+The Admin API keeps both imported numbers. Until you resolve a conflict,
+the person keeps their ordinary LDAP entry but has no `posixAccount`
+or numeric account attributes. Other accounts remain available.
+Run [`signari doctor`](doctor.md) with the listener settings to check
+for overlaps. Check who owns existing files before changing a number.
+After correcting it, refresh the directory cache on each host.
+
+### Look up accounts and groups on Linux
+
+Use the [SSSD LDAP provider](https://manpages.ubuntu.com/manpages/noble/man5/sssd-ldap.5.html)
+to look up operating system accounts. Use a dedicated reader in the
+search group. Keep the configuration file readable and writable only
+by root. Replace the address, certificate path, directory names and
+password in this example:
+
+```ini
+[sssd]
+services = nss
+domains = signari
+
+[domain/signari]
+id_provider = ldap
+auth_provider = none
+access_provider = deny
+cache_credentials = false
+ldap_uri = ldaps://ldap.example.com:636
+ldap_tls_cacert = /path/to/ca.crt
+ldap_tls_reqcert = demand
+ldap_search_base = dc=example,dc=com
+ldap_schema = rfc2307
+auto_private_groups = hybrid
+ldap_default_bind_dn = uid=reader,dc=example,dc=com
+ldap_default_authtok = REPLACE_WITH_READER_PASSWORD
+```
+
+This example enables account lookups only. It gives nobody permission
+to sign in to Linux. Signari lists other groups through `memberUid`.
+The [hybrid setting](https://manpages.ubuntu.com/manpages/noble/man5/sssd.conf.5.html)
+lets SSSD supply the name for a person's private primary group.
+
+Check that the host uses `sss` for both `passwd` and `group` in
+`/etc/nsswitch.conf`. After starting SSSD, replace the sample username
+and group with your own:
+
+```sh
+getent passwd sgada
+getent group sgstaff
+id -gn sgada
+id -G sgada
+```
+
+The first command shows the account number, primary group number,
+home directory and shell. The second lists the group's members.
+The third should print `sgada`. The last lists all group numbers for
+that person. SSSD caches directory answers. Allow for the cache
+lifetime when checking a change to group membership or account status.
 
 ## Not implemented
 

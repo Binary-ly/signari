@@ -440,9 +440,18 @@ func (s *Server) lookupClientForToken(ctx context.Context, r *http.Request,
 	if needsFullTokenClientLookup(c) {
 		return s.lookupClientToAuthenticate(ctx, r, clientID)
 	}
-	ctx = context.WithValue(ctx, clientAuthBudgetKey{}, &clientAuthBudget{clientID: clientID, ip: ip, spent: spent})
-	c, err = s.servedClient(ctx, c)
-	return ctx, c, err
+	return s.clientWithBudget(ctx, c, ip, spent, nil)
+}
+
+// Keep the budget bound to the registered ID. The raw authentication
+// input is only a lookup key and need not travel with the request context.
+func (s *Server) clientWithBudget(ctx context.Context, c *clients.Client, ip string, spent []int, countErr error) (context.Context, *clients.Client, error) {
+	c, err := s.servedClient(ctx, c)
+	if err != nil {
+		return ctx, nil, err
+	}
+	budget := &clientAuthBudget{clientID: c.ClientID, ip: ip, spent: spent, err: countErr}
+	return context.WithValue(ctx, clientAuthBudgetKey{}, budget), c, nil
 }
 
 // lookupClientToAuthenticate is lookupClient for an endpoint about to authenticate the
@@ -467,22 +476,18 @@ func (s *Server) lookupClientToAuthenticate(ctx context.Context, r *http.Request
 		if err := s.db.SendBatch(ctx, &b).Close(); err != nil {
 			return ctx, nil, err
 		}
-		spent, cerr := counts()
-		ctx = context.WithValue(ctx, clientAuthBudgetKey{}, &clientAuthBudget{clientID: clientID, ip: ip, spent: spent, err: cerr})
 		c, err := client()
 		if err != nil {
 			return ctx, nil, err
 		}
-		c, err = s.servedClient(ctx, c)
-		return ctx, c, err
+		spent, cerr := counts()
+		return s.clientWithBudget(ctx, c, ip, spent, cerr)
 	}
 	c, spent, err := s.clientAuthReads.lookup(ctx, s.db, clientID, ip)
 	if err != nil {
 		return ctx, nil, err
 	}
-	ctx = context.WithValue(ctx, clientAuthBudgetKey{}, &clientAuthBudget{clientID: clientID, ip: ip, spent: spent})
-	c, err = s.servedClient(ctx, c)
-	return ctx, c, err
+	return s.clientWithBudget(ctx, c, ip, spent, nil)
 }
 
 // alsoInBatchKey carries a read that depends on the request alone, for the round trip that

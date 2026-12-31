@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"signari.dev/engine/internal/audit"
 	"signari.dev/engine/internal/keys"
@@ -117,7 +116,7 @@ type attributePlan struct {
 // planAttributes compares what the directory says of the people this source is
 // linked to with what is held. Somebody a plan would create has no link yet, so a
 // preview leaves them out, and a sync reads them once they exist.
-func planAttributes(ctx context.Context, pool *pgxpool.Pool, root *keys.RootKey, sourceID, orgID string,
+func planAttributes(ctx context.Context, pool syncDB, root *keys.RootKey, sourceID, orgID string,
 	feeds map[string]string, remote []RemoteUser) (*attributePlan, error) {
 
 	p := &attributePlan{remoteOf: map[string]string{}}
@@ -220,7 +219,7 @@ func attributeFits(a store.Attribute, value string) error {
 // feed claims, and whoever administers the directory is not thereby an
 // administrator here. Clears go first, so a person the directory listed twice ends
 // with what it said last.
-func applyAttributes(ctx context.Context, pool *pgxpool.Pool, root *keys.RootKey, sourceID, orgID string,
+func applyAttributes(ctx context.Context, pool syncDB, root *keys.RootKey, sourceID, orgID string,
 	p *attributePlan) error {
 
 	if len(p.sets)+len(p.clears) == 0 {

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"signari.dev/engine/internal/oid4vci"
+	"signari.dev/engine/internal/rar"
 )
 
 // What `signari credential` and the Admin API configure for OID4VCI issuance:
@@ -383,6 +384,17 @@ func MintCredentialOffer(ctx context.Context, q offerDB, orgID string, s OfferSp
 		}
 		return nil, refuseCredential("no credential configuration named %s; this issuer advertises %s",
 			strings.Join(unknown, ", "), strings.Join(known, ", "))
+	}
+
+	if s.AuthorizationCode {
+		types, err := AuthorizationDetailTypes(ctx, q, orgID, s.ClientID)
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := types[rar.CredentialType]; !ok {
+			return nil, refuseCredential("allow this wallet to request openid_credential before offering sign-in. " +
+				"Use signari rar register for the organisation and signari rar allow for the wallet")
+		}
 	}
 
 	code, codeHash, err := NewPreAuthCode()

@@ -25,15 +25,25 @@ listener on with environment variables when you start Signari.
 
 ## Register a device and start the listener
 
-To let a device ask, register it with the network it sends from and its shared
-secret. Then start the listener on port 1812:
+Use the source address that Signari sees when the device sends a request.
+For one controller at `10.0.0.20`, use `10.0.0.20/32`. Register a wider
+network only if all its devices share the same secret.
+
+Save the device's shared secret in a file readable only by the account
+running the command. Use permissions `0400` or `0600`. Put the secret
+on one line without quotes. Spaces count. Signari reads the file once
+when you register the device. It does not watch the file for changes.
+
+The older `-secret` option still works, but the value can appear in
+shell history and the process list. Choose one option. Then start the
+listener on port 1812:
 
 ```sh
 # Register the devices allowed to ask.
 signari radius add-client -org '<org-uuid>' \
   -name "office wifi controller" \
-  -network 10.0.0.0/24 \
-  -secret "<shared secret configured on the device>"
+  -network 10.0.0.20/32 \
+  -secret-file /etc/signari/office-wifi.secret
 
 signari radius list
 
@@ -276,5 +286,7 @@ lives in the node that issued it. So behind a balancer that does not keep a devi
 on one node, use the second form. Through a RADIUS outpost, only the second form
 works, and a password alone is an Access-Reject.
 
-The identity is discarded. An Access-Accept carries no attributes of the person here,
-because a network device did not ask for a directory and should not be handed one.
+After a password check, Signari returns [the network settings](#give-a-groups-members-network-settings)
+that the person's groups grant. It leaves out their directory profile.
+With [EAP-TLS](eap-tls.md), the reply also includes the name from the certificate
+and the session keys the access point needs.

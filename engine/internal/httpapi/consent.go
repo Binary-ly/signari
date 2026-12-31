@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -74,7 +77,7 @@ type detailRow struct{ Label, Value string }
 // can do is show every field it was given and let the person read it; a screen
 // that paraphrased a payment it did not understand would be worse than one that
 // did not try.
-func describeDetails(details []rar.Detail) []detailItem {
+func describeDetails(printer *i18n.Printer, details []rar.Detail) []detailItem {
 	out := make([]detailItem, 0, len(details))
 	for _, d := range details {
 		item := detailItem{Type: d.Type}
@@ -84,7 +87,12 @@ func describeDetails(details []rar.Detail) []detailItem {
 			}
 		}
 		if d.CredentialConfigurationID != "" {
-			item.Rows = append(item.Rows, detailRow{"Credential", d.CredentialConfigurationID})
+			add(string(printer.T("consent.credential")), []string{d.CredentialConfigurationID})
+			if fields := d.Disclosure; fields != nil {
+				add(string(printer.T("consent.fixed")), fields.Fixed)
+				add(string(printer.T("consent.selective")), fields.Selective)
+				add(string(printer.T("consent.required")), fields.Required)
+			}
 		}
 		add("Actions", d.Actions)
 		add("Resources", d.Locations)
@@ -102,7 +110,7 @@ func describeDetails(details []rar.Detail) []detailItem {
 func (s *Server) needsConsent(r *http.Request, c *clients.Client, userID string,
 	req oauth.AuthzRequest) (store.ConsentDecision, bool, error) {
 
-	requested := splitScopes(req.Scope)
+	requested, _ := oauth.SplitCredentialScopes(splitScopes(req.Scope), req.CredentialScopePrefix)
 
 	// prompt=consent is checked FIRST, before the first-party exemption: a client
 	// explicitly asking to re-confirm must get the screen even if it normally
@@ -120,7 +128,7 @@ func (s *Server) needsConsent(r *http.Request, c *clients.Client, userID string,
 				d.Missing = append(d.Missing, sc)
 			}
 		}
-		return d, len(d.Missing) > 0, nil
+		return d, len(d.Missing) > 0 || len(req.AuthorizationDetails) > 0, nil
 	}
 
 	// Rich authorization details ALWAYS prompt, and they are checked before the
@@ -137,7 +145,7 @@ func (s *Server) needsConsent(r *http.Request, c *clients.Client, userID string,
 	//
 	// So details are the one thing here that no prior decision can pre-approve:
 	// only the decision being carried out, on the request it was made on.
-	if len(req.AuthorizationDetails) > 0 && !detailsApprovedIn(r.Context()) {
+	if len(req.AuthorizationDetails) > 0 && !detailsApprovedIn(r.Context(), req.AuthorizationDetails) {
 		d, err := store.CheckConsent(r.Context(), s.db, userID, c.ClientID, requested)
 		if err != nil {
 			return d, false, err
@@ -204,13 +212,14 @@ func (s *Server) renderConsent(w http.ResponseWriter, r *http.Request,
 	w.Header().Set("X-Frame-Options", "DENY")
 
 	if len(details) > 0 {
-		authzQuery = withDetailsShown(authzQuery)
+		authzQuery = withDetailsShown(authzQuery, details)
 	}
 	s.renderPage(w, r, "consent", map[string]any{
 		// In the reader's language when the client has a name in it.
 		"Client": s.clientNameFor(r.Context(), r, c.ClientID, c.DisplayName), "ClientID": c.ClientID,
-		"Scopes": items, "Details": describeDetails(details), "Authz": authzQuery,
-		"CSRF": csrf, "CSRFField": csrfFormField,
+		"Scopes": items, "Details": describeDetails(printer, details), "Authz": authzQuery,
+		"WalletSessionRefresh": len(details) == 1 && details[0].SessionRefresh,
+		"CSRF":                 csrf, "CSRFField": csrfFormField,
 	})
 }
 
@@ -274,8 +283,8 @@ func (s *Server) handleConsentPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Details are something to approve with no scope beside them.
-	scopes := r.PostForm["scope"]
-	if len(scopes) == 0 && !detailsShown {
+	scopes, _ := oauth.SplitCredentialScopes(r.PostForm["scope"], s.credentialScopePrefix())
+	if len(scopes) == 0 && detailsShown == "" {
 		s.denyToClient(w, r, authzQuery)
 		return
 	}
@@ -319,8 +328,8 @@ func (s *Server) handleConsentPost(w http.ResponseWriter, r *http.Request) {
 	// Found by the conformance suite (oidcc-refresh-token, which sends
 	// prompt=consent), and the same defect that made prompt=login loop.
 	resume := s.answerPrompts(ctx, authzQuery, oauth.PromptConsent)
-	if detailsShown {
-		s.resumeApproved(w, r, resume)
+	if detailsShown != "" {
+		s.resumeApproved(w, r, resume, detailsShown)
 		return
 	}
 	http.Redirect(w, r, oidc.PathAuthorize+"?"+resume, http.StatusSeeOther)
@@ -333,27 +342,40 @@ func (s *Server) handleConsentPost(w http.ResponseWriter, r *http.Request) {
 // that carries a CSRF token, and that form is about this request.
 const detailsShownParam = "details_shown"
 
-func withDetailsShown(authzQuery string) string {
+// The mark detects a change between showing the form and resuming the
+// request. It is never an approval on its own. Only a checked consent POST
+// sets the request context, even when the original URL was a PAR handle.
+func detailVersion(details []rar.Detail) string {
+	raw, err := json.Marshal(details)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func withDetailsShown(authzQuery string, details []rar.Detail) string {
 	q := parseQuery(authzQuery)
-	q.Set(detailsShownParam, "1")
+	q.Set(detailsShownParam, detailVersion(details))
 	return q.Encode()
 }
 
 // takeDetailsShown takes the mark off a parked request, which goes on without it.
-func takeDetailsShown(authzQuery string) (string, bool) {
+func takeDetailsShown(authzQuery string) (string, string) {
 	q := parseQuery(authzQuery)
-	if q.Get(detailsShownParam) == "" {
-		return authzQuery, false
+	shown := q.Get(detailsShownParam)
+	if shown == "" {
+		return authzQuery, ""
 	}
 	q.Del(detailsShownParam)
-	return q.Encode(), true
+	return q.Encode(), shown
 }
 
 type detailsApprovedKey struct{}
 
-func detailsApprovedIn(ctx context.Context) bool {
-	approved, _ := ctx.Value(detailsApprovedKey{}).(bool)
-	return approved
+func detailsApprovedIn(ctx context.Context, details []rar.Detail) bool {
+	approved, _ := ctx.Value(detailsApprovedKey{}).(string)
+	return approved != "" && approved == detailVersion(details)
 }
 
 // resumeApproved carries on with a request whose details were just approved.
@@ -364,8 +386,8 @@ func detailsApprovedIn(ctx context.Context) bool {
 // rich authorization request could not end in a code in a browser. Anything that
 // could say so in a URL, a client could write there. Everything else the endpoint
 // checks it checks again, this time with the answer in the context.
-func (s *Server) resumeApproved(w http.ResponseWriter, r *http.Request, query string) {
-	resume := r.Clone(context.WithValue(r.Context(), detailsApprovedKey{}, true))
+func (s *Server) resumeApproved(w http.ResponseWriter, r *http.Request, query, shown string) {
+	resume := r.Clone(context.WithValue(r.Context(), detailsApprovedKey{}, shown))
 	resume.Method = http.MethodGet
 	resume.URL.Path = oidc.PathAuthorize
 	resume.URL.RawQuery = query

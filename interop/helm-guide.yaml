@@ -1,0 +1,3 @@
+secret:
+  existingSecret: signari-secrets
+  extraKeys: [SIGNARI_SMTP_PASSWORD]

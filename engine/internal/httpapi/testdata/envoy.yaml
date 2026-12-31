@@ -1,0 +1,43 @@
+- name: envoy.filters.network.http_connection_manager
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+    stat_prefix: app
+    normalize_path: true
+    merge_slashes: true
+    route_config:
+      name: protected
+      virtual_hosts:
+      - name: n8n
+        domains: [n8n.example.com]
+        routes:
+        - match: {prefix: "/"}
+          route: {cluster: n8n}
+    http_filters:
+    - name: envoy.filters.http.ext_authz
+      typed_config:
+        "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+        failure_mode_allow: false
+        allowed_headers:
+          patterns: [{exact: cookie}, {exact: accept}, {exact: authorization}]
+        http_service:
+          server_uri: {uri: "https://auth.example.com", cluster: signari, timeout: 3s}
+          path_prefix: /proxy/verify/redirect
+          authorization_request:
+            headers_to_add:
+            - {key: X-Forwarded-Host, value: "%REQ(:authority)%"}
+            - {key: X-Forwarded-Uri, value: "%REQ(:path)%"}
+            - {key: X-Forwarded-Method, value: "%REQ(:method)%"}
+            - {key: X-Forwarded-Proto, value: "https"}
+          authorization_response:
+            allowed_upstream_headers:
+              patterns:
+                - {exact: x-forwarded-user}
+                - {exact: x-forwarded-email}
+                - {exact: x-forwarded-sub}
+                - {exact: x-forwarded-groups}
+                - {exact: x-forwarded-jwt}
+            allowed_client_headers:
+              patterns: [{exact: location}, {exact: www-authenticate}]
+    - name: envoy.filters.http.router
+      typed_config:
+        "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router

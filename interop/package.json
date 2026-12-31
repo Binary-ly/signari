@@ -4,7 +4,9 @@
   "type": "module",
   "description": "Cross-language conformance checks: verify tokens minted by the Go engine with an independent JOSE implementation.",
   "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
     "jose": "^6.2.18",
+    "scimmy": "1.3.5",
     "ws": "^8.23.0"
   }
 }

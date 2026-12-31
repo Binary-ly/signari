@@ -60,3 +60,45 @@ test("a group through the generated client, against a real Admin API", { skip: !
   }
   await assert.rejects(c.getGroupsGroupID(made.body.id), (e: unknown) => e instanceof SignariAdminError && e.status === 404)
 })
+
+test("a conditional write requires a single usable version from the read", async () => {
+  for (const [tags, want] of [
+    [[], 0], [['"0"'], 0], [['W/"17"'], 0], [['17'], 0], [['"17x"'], 0], [['"017"'], 0],
+    [['"-17"'], 0], [['"17", "18"'], 0], [['"17"', '"18"'], 0], [['"9007199254740993"'], 0],
+    [['"17"'], 17], [['"9007199254740991"'], Number.MAX_SAFE_INTEGER],
+  ] as const) {
+    const writes: (string | null)[] = []
+    const fake = (async (_url: string, init: RequestInit) => {
+      const headers = new Headers()
+      if (init.method === "GET") {
+        for (const tag of tags) headers.append("ETag", tag)
+      } else {
+        writes.push(new Headers(init.headers).get("If-Match"))
+      }
+      return new Response('{"id":"g"}', { headers })
+    }) as typeof fetch
+    const c = new SignariAdmin("https://admin.test", "t", fake)
+    const { version } = await c.getGroupsGroupID("g")
+    const patch = c.patchGroupsGroupID("g", { display_name: "Platform" }, { ifMatch: version })
+    if (want === 0) await assert.rejects(patch, /ifMatch/)
+    else await patch
+    assert.equal(version, want)
+    assert.deepEqual(writes, want === 0 ? [] : [tags[0]])
+  }
+})
+
+test("only omitting ifMatch allows an unconditional write", async () => {
+  let sent = 0
+  const fake = (async (_url: string, init: RequestInit) => {
+    sent++
+    assert.equal(new Headers(init.headers).get("If-Match"), null)
+    return new Response(null, { status: 204 })
+  }) as typeof fetch
+  const c = new SignariAdmin("https://admin.test", "t", fake)
+  for (const ifMatch of [0, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1, undefined]) {
+    await assert.rejects(c.deleteGroupsGroupID("g", { ifMatch }), /ifMatch/)
+  }
+  assert.equal(sent, 0)
+  await c.deleteGroupsGroupID("g")
+  assert.equal(sent, 1)
+})

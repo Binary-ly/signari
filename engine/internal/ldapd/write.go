@@ -108,6 +108,11 @@ func (s *Server) currentIdentity(ctx context.Context, sess *session) (*Identity,
 	if err != nil || id == nil || !id.Active {
 		return nil, err
 	}
+	// Logins can move between accounts. A pooled connection stays with
+	// the account that authenticated. Outposts enforce this in the core.
+	if sess.identity.UserID != "" && sess.identity.UserID != id.UserID {
+		return nil, nil
+	}
 	return id, nil
 }
 

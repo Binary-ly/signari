@@ -6,7 +6,7 @@ Sometimes a person must do something on the way in. They may need to accept new
 terms, fill in a field the directory did not supply, or see a notice. A "prompt" is a page that
 asks for it during sign-in.
 
-Signari shows a prompt after the person has proved who they are, and before it
+The built-in sign-in flow shows a prompt after the person has proved who they are, and before it
 gives them a session. Every answer is kept, with the version of the prompt it
 answered. The steps that come before a prompt are set by a
 [sign-in flow](flows.md).
@@ -69,13 +69,17 @@ correct password → Terms of service
 Establishing the session first and prompting afterwards would make the prompt
 advisory, because a signed-in person can navigate elsewhere.
 
-## Every sign-in route is covered
+## Check a custom sign-in flow
 
-The check lives inside the single function every route funnels through:
-password, passkey, multi-factor authentication (MFA), Duo, Kerberos and every
-federated provider. There are eight call sites, and one check.
+The built-in flow checks for pending prompts on every sign-in route. If you
+use a [custom flow](flows.md), a route without a `prompt` stage can create
+a session without asking the person to accept the terms.
 
-So a prompt cannot be shown on some routes and missed on others.
+To require a reply, put `- {stage: prompt, when: prompts_pending}` after
+the identity checks and before `- session`. In your flow tests, include a
+case with `prompts_pending: true` and expect `prompt` before `session`.
+Run [`signari doctor`](doctor.md) after applying the flow. It warns if it
+finds a route that can skip an enabled prompt.
 
 An answer is written, and what is still outstanding is checked again, in one
 database **transaction**. The check reads through that transaction, not through
@@ -146,12 +150,12 @@ behalf. `prompt list` counts the people who have answered the current version.
 
 ## An answer can be an attribute
 
-A field with `attribute:` writes its answer to that attribute of the person, in
-the same transaction as the answer. A [claim mapper](admin-api.md#claim-mappers)
-then releases it to applications from the next token on:
+To save the person's team on their profile, first declare `department` as
+a string [attribute](admin-api.md#attributes-of-people). In `terms.yaml`,
+keep the notice and the acceptance checkbox. Replace only the last field,
+starting at `- name: department`, with this entry under `fields`:
 
 ```yaml
-fields:
   - name: team
     type: select
     label: Which team are you in?
@@ -159,6 +163,11 @@ fields:
     required: true
     attribute: department
 ```
+
+Run `signari prompt set` again. The fields changed, so the next sign-in
+asks for the new version. Signari saves the answer and the attribute
+together. A [claim mapper](admin-api.md#claim-mappers) can then include
+the department in the next token.
 
 `prompt set` refuses the field unless the organisation has declared the
 attribute. It also refuses the field unless every answer it can give fits the
@@ -181,9 +190,8 @@ their values.
 Sign-up refuses an account without a `required` attribute the person may write.
 But some accounts were made before the attribute was required, and never met
 that check. They were made by an administrator, by an import or by a directory.
-So
-the prompt stage asks for those attributes too, after the administrator's own
-prompts and before any session.
+The `prompt` stage asks for those attributes too, after the administrator's
+own prompts.
 
 It is a page of its own, in the reader's language. It has one field for each
 required, `user_writable` attribute the person holds no value for. A yes-or-no
@@ -199,11 +207,12 @@ prompt of the administrator's may take it.
 
 ## `once`
 
-`once: true` asks until answered, then never again, as for terms acceptance.
-`once: false` asks on every sign-in, as for a notice.
+`once: true` asks until the person answers the current version.
+`once: false` asks each time the sign-in flow reaches the prompt stage.
 
-Getting it backwards either asks people on every sign-in or stops asking for
-acceptance too soon. So it is an explicit field, with no default to infer.
+Set `once` explicitly. If you leave it out, `signari prompt set` and the
+Admin API's prompt endpoint use `true`. The `prompts` section of an
+organisation's [configuration file](config-as-code.md) uses `false`.
 
 A prompt containing only notices is refused when it is defined. It collects
 nothing, so it can never be answered, and it would be shown on every sign-in.

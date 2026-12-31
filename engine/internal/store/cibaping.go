@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"signari.dev/engine/internal/keys"
 )
 
@@ -96,15 +94,14 @@ func openCIBACredentials(root *keys.RootKey, sealed []byte, token, authReqID *st
 //
 // Writing it onto the request row instead would undo that: a long-lived row would
 // carry a usable credential in plaintext for the whole lifetime of the request.
-// Parking it in the outbox keeps the exposure to the delivery attempt — the row
-// is deleted when the notification succeeds, and expires with the request when it
-// does not — and confines it to ping clients, who are the only ones for whom the
+// Parking it in the outbox keeps the exposure to the delivery attempt — the worker
+// marks the notification delivered on success — and confines it to ping clients, who are the only ones for whom the
 // value has to survive at all. It is sealed there too (SealContextCIBACredentials),
 // because a backup of the queue outlives the row.
 //
 // `next_attempt_at = 'infinity'` is what parks it: the drain claims rows with
 // `next_attempt_at <= now()`, so nothing is sent until ReleaseCIBAPing moves it.
-func QueueCIBAPing(ctx context.Context, db *pgxpool.Pool, root *keys.RootKey, requestID,
+func QueueCIBAPing(ctx context.Context, db Execer, root *keys.RootKey, requestID,
 	clientID, endpoint, notificationToken, authReqID string) error {
 
 	if endpoint == "" || notificationToken == "" {
@@ -137,10 +134,11 @@ func QueueCIBAPing(ctx context.Context, db *pgxpool.Pool, root *keys.RootKey, re
 //
 // Returns whether a row was released, so a caller can distinguish "poll client,
 // nothing parked" from "released".
-func ReleaseCIBAPing(ctx context.Context, db *pgxpool.Pool, requestID string) (bool, error) {
+func ReleaseCIBAPing(ctx context.Context, db Execer, requestID string) (bool, error) {
 	tag, err := db.Exec(ctx, `
 		UPDATE core.outbox SET next_attempt_at = now()
-		WHERE topic = 'ciba_ping' AND subject_key = $1 AND delivered_at IS NULL`,
+		WHERE topic = 'ciba_ping' AND subject_key = $1 AND delivered_at IS NULL
+		  AND next_attempt_at = 'infinity'`,
 		requestID)
 	if err != nil {
 		return false, fmt.Errorf("releasing a CIBA ping: %w", err)

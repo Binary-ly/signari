@@ -1,27 +1,7 @@
 // Package signari is the Admin API client the Terraform provider uses.
 //
-// # Why this provider is different from every other one in this field
-//
-// Terraform's read-modify-write cycle has a hole in it that everybody lives
-// with. `plan` reads the world, a human reads the plan, `apply` writes it -- and
-// between the read and the write, anything may have changed. Another apply from
-// a colleague, a CI pipeline, somebody in the console. Terraform detects nothing:
-// it sends the update, the server takes it, and the other change is gone.
-//
-// The usual mitigations are all outside the API: state locking (protects the
-// STATE file, not the server), `-refresh=true` (narrows the window, never closes
-// it), and telling people not to touch the console.
-//
-// This provider closes it, because the API it talks to supports RFC 7232
-// preconditions. Every read records the configuration version; every write sends
-// it back as If-Match. If anything moved in between, the server refuses with 412
-// and Terraform reports a conflict instead of silently winning.
-//
-// That is only possible because the server offers it. Surveyed on 25 August 2026
-// against current upstream source, the comparable admin APIs in this field are
-// last-write-wins: no If-Match handling, and no precondition field on any write
-// message. A provider for one of those cannot offer this no matter how it is
-// written.
+// Updates and deletions carry the version the provider read. A refused
+// precondition tells the operator to review a new plan.
 package signari
 
 import (
@@ -67,11 +47,9 @@ type ErrConflict struct {
 }
 
 func (e *ErrConflict) Error() string {
-	return fmt.Sprintf("the Signari configuration changed while this apply was "+
-		"planned: it was at version %d when read, and is now at %d. Something else "+
-		"has written since -- another apply, a pipeline, or somebody in the console. "+
-		"Nothing was changed. Re-run `terraform plan` to see the current state",
-		e.Expected, e.Actual)
+	return fmt.Sprintf("The plan expected version %d and Signari reported version %d. "+
+		"This edit was stopped. Earlier writes may have succeeded. "+
+		"Run `terraform plan` or `tofu plan` again and review the changes.", e.Expected, e.Actual)
 }
 
 // ErrNotFound is a 404, which Terraform turns into "removed outside Terraform".
@@ -188,6 +166,8 @@ func (c *Client) once(ctx context.Context, method, path string, blob []byte, has
 		}
 		_ = json.Unmarshal(out, &pf)
 		return nil, 0, &ErrConflict{Expected: pf.Expected, Actual: pf.Current}
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		return nil, 0, &APIError{Status: resp.StatusCode, Code: "unexpected_redirect", Detail: "Configure the final Admin API endpoint directly"}
 	case resp.StatusCode >= 400:
 		var e struct {
 			Error  string `json:"error"`
@@ -204,7 +184,11 @@ func (c *Client) once(ctx context.Context, method, path string, blob []byte, has
 		return nil, wait, &APIError{Status: resp.StatusCode, Code: e.Error, Detail: e.Detail}
 	}
 
-	return &Result{Body: out, Version: parseETag(resp.Header.Get("ETag"))}, 0, nil
+	var version int64
+	if tags := resp.Header.Values("ETag"); len(tags) == 1 {
+		version = parseETag(tags[0])
+	}
+	return &Result{Body: out, Version: version}, 0, nil
 }
 
 // retryAfter reads a Retry-After of seconds, between one and thirty.
@@ -216,20 +200,16 @@ func retryAfter(v string) time.Duration {
 	return time.Duration(min(s, 30)) * time.Second
 }
 
-// parseETag reads the version out of a strong entity tag.
-//
-// A missing or unparseable tag yields 0, which means "not conditional". Failing
-// closed here would be wrong in a specific way: it would make this provider
-// unusable against a server that simply does not send the header, when the
-// correct behaviour is the one every other provider in the world has.
+// Only a single canonical strong tag can become a write precondition.
+// Zero signals an unusable version to the provider.
 func parseETag(tag string) int64 {
-	tag = strings.TrimSpace(tag)
-	tag = strings.TrimPrefix(tag, "W/")
-	if len(tag) < 2 || tag[0] != '"' || tag[len(tag)-1] != '"' {
+	tag = strings.Trim(tag, " \t")
+	if len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' {
 		return 0
 	}
-	var v int64
-	if _, err := fmt.Sscanf(tag[1:len(tag)-1], "%d", &v); err != nil {
+	digits := tag[1 : len(tag)-1]
+	v, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || v <= 0 || strconv.FormatInt(v, 10) != digits {
 		return 0
 	}
 	return v

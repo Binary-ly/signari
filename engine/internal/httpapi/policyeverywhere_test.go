@@ -128,6 +128,14 @@ func TestADenyRuleOnAnEntityIDRefusesSAML(t *testing.T) {
 
 func (f *signInFixture) formPost(t *testing.T, cookie, page, path string, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
+	r := f.signedInForm(t, cookie, page, path, form)
+	out := httptest.NewRecorder()
+	f.srv.Routes().ServeHTTP(out, r)
+	return out
+}
+
+func (f *signInFixture) signedInForm(t *testing.T, cookie, page, path string, form url.Values) *http.Request {
+	t.Helper()
 	rec := accountGET(f, cookie, page)
 	m := csrfValue.FindStringSubmatch(rec.Body.String())
 	if m == nil {
@@ -145,9 +153,7 @@ func (f *signInFixture) formPost(t *testing.T, cookie, page, path string, form u
 	r.AddCookie(&http.Cookie{Name: SessionCookieName, Value: cookie})
 	r.AddCookie(&http.Cookie{Name: CSRFCookieName, Value: csrfCookie})
 	r.RemoteAddr = testClientIP(t) + ":5555"
-	out := httptest.NewRecorder()
-	f.srv.Routes().ServeHTTP(out, r)
-	return out
+	return r
 }
 
 func (f *signInFixture) requestStatus(t *testing.T, id string) string {

@@ -28,7 +28,7 @@ func TestE2EAConfigurationFileIsPlannedAppliedAndKeptInPlace(t *testing.T) {
 		t.Skip("SIGNARI_E2E_ENDPOINT, SIGNARI_E2E_TOKEN and SIGNARI_E2E_ORG_ID not set")
 	}
 	ctx := context.Background()
-	api := &signari.Client{Endpoint: endpoint, Token: token}
+	api := fixtureClient(t, endpoint, token)
 	apply := func() *providerData { return &providerData{client: api, conditional: true} }
 	n := time.Now().UnixNano()
 	must := func(step string, d diag.Diagnostics) {
@@ -66,7 +66,8 @@ func TestE2EAConfigurationFileIsPlannedAppliedAndKeptInPlace(t *testing.T) {
 	}
 
 	// Planned, then applied.
-	h := newHarness[configurationModel](t, &configurationResource{}, apply())
+	initial := apply()
+	h := newHarness[configurationModel](t, &configurationResource{}, initial)
 	p, d := h.planned(h.null(), config(doc("Configured")))
 	must("planning", d)
 	var planned configurationModel
@@ -78,6 +79,10 @@ func TestE2EAConfigurationFileIsPlannedAppliedAndKeptInPlace(t *testing.T) {
 	}
 	st, d := h.createFrom(p)
 	must("applying", d)
+	base := planned.PlannedAt.ValueInt64()
+	if v := h.model(st).ConfigVersion.ValueInt64(); v != base+1 {
+		t.Errorf("one configuration apply moved version %d to %d, want %d", base, v, base+1)
+	}
 	if display, ok := groupHeld(); !ok || display != "Configured" {
 		t.Fatalf("after the apply the group is %q, held %v", display, ok)
 	}
@@ -96,6 +101,12 @@ func TestE2EAConfigurationFileIsPlannedAppliedAndKeptInPlace(t *testing.T) {
 		return nil
 	})
 	t.Cleanup(func() { _, _ = api.Write(context.Background(), http.MethodDelete, groupPath(gid), nil, 0) })
+	// A second write from the same plan can use the version the
+	// configuration write just produced, even on a multi-object file.
+	if v, err := initial.change(ctx, http.MethodPatch, groupPath(gid),
+		map[string]string{"description": "From the same plan"}, observed(base)); err != nil || v != base+2 {
+		t.Fatalf("second write from the same plan: version %d, error %v", v, err)
+	}
 	if _, err := api.Write(ctx, http.MethodPatch, groupPath(gid), map[string]string{"display_name": "Drifted"}, 0); err != nil {
 		t.Fatal(err)
 	}

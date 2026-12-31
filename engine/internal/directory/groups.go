@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"signari.dev/engine/internal/audit"
 )
 
@@ -82,7 +80,7 @@ type GroupMapping struct {
 }
 
 // LoadGroupMappings reads what a source is allowed to grant.
-func LoadGroupMappings(ctx context.Context, db *pgxpool.Pool, sourceID string) ([]GroupMapping, error) {
+func LoadGroupMappings(ctx context.Context, db syncDB, sourceID string) ([]GroupMapping, error) {
 	rows, err := db.Query(ctx, `
 		SELECT m.remote_group, m.group_id::text, g.name
 		FROM core.directory_group_map m
@@ -187,21 +185,17 @@ func BuildGroupPlan(mappings []GroupMapping, remoteGroups map[string][]string,
 // checkRemovalCeiling refuses a plan that strips too much access at once.
 func (p *GroupPlan) checkRemovalCeiling(maxPercent int) {
 	_, leave := p.Counts()
-	if leave == 0 || p.MembershipsBefore == 0 || maxPercent <= 0 {
-		return
-	}
-	share := leave * 100 / p.MembershipsBefore
-	if share <= maxPercent {
+	if !exceedsRemovalLimit(leave, p.MembershipsBefore, maxPercent) {
 		return
 	}
 	p.Refused = fmt.Sprintf(
-		"this sync would remove %d of %d memberships (%d%%), over the %d%% ceiling. "+
+		"this sync would remove %d of %d memberships, over the %d%% ceiling. "+
 			"Nothing has been applied. Group membership decides which applications "+
 			"people reach, so a cliff like this takes access away from everybody at "+
 			"once -- and it is almost always a bad fetch rather than a real "+
 			"reorganisation. Check the plan, and raise the ceiling deliberately if "+
 			"it is genuinely correct",
-		leave, p.MembershipsBefore, share, maxPercent)
+		leave, p.MembershipsBefore, maxPercent)
 }
 
 // Describe renders the plan for an operator to read before applying it.
@@ -223,7 +217,7 @@ func (p *GroupPlan) Describe() string {
 // keyed by user id. RESTRICTED to governed groups on purpose: a membership in a
 // group this source does not map is none of its business, and returning it
 // would let a sync propose removing something a person was added to by hand.
-func LoadGroupState(ctx context.Context, db *pgxpool.Pool, sourceID, orgID string) (map[string][]string, error) {
+func LoadGroupState(ctx context.Context, db syncDB, sourceID, orgID string) (map[string][]string, error) {
 	rows, err := db.Query(ctx, `
 		SELECT gm.user_id::text, gm.group_id::text
 		FROM core.group_members gm
@@ -253,7 +247,7 @@ func LoadGroupState(ctx context.Context, db *pgxpool.Pool, sourceID, orgID strin
 // the groups their directory says they should be in. The audit event names the
 // counts rather than every membership: a sync of ten thousand people would
 // otherwise write ten thousand rows into an append-only table on every run.
-func ApplyGroupPlan(ctx context.Context, db *pgxpool.Pool, sourceID, orgID string, p *GroupPlan) error {
+func ApplyGroupPlan(ctx context.Context, db syncDB, sourceID, orgID string, p *GroupPlan) error {
 	if !p.Safe() {
 		return fmt.Errorf("refusing to apply an unsafe plan: %s", p.Refused)
 	}
@@ -268,22 +262,36 @@ func ApplyGroupPlan(ctx context.Context, db *pgxpool.Pool, sourceID, orgID strin
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	join, leave := p.Counts()
+	// Preserve each (user, group) pair. Two independent ANY lists would
+	// also match memberships that nobody asked to change.
+	addUsers, addGroups := make([]string, 0, join), make([]string, 0, join)
+	dropUsers, dropGroups := make([]string, 0, leave), make([]string, 0, leave)
 	for _, a := range p.Actions {
 		switch a.Kind {
 		case "join":
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO core.group_members (group_id, user_id, org_id)
-				VALUES ($1::uuid, $2::uuid, $3::uuid)
-				ON CONFLICT DO NOTHING`, a.GroupID, a.UserID, orgID); err != nil {
-				return fmt.Errorf("adding %s to group %s: %w", a.UserID, a.GroupID, err)
-			}
+			addUsers = append(addUsers, a.UserID)
+			addGroups = append(addGroups, a.GroupID)
 		case "leave":
-			if _, err := tx.Exec(ctx, `
-				DELETE FROM core.group_members
-				WHERE group_id = $1::uuid AND user_id = $2::uuid AND org_id = $3::uuid`,
-				a.GroupID, a.UserID, orgID); err != nil {
-				return fmt.Errorf("removing %s from group %s: %w", a.UserID, a.GroupID, err)
-			}
+			dropUsers = append(dropUsers, a.UserID)
+			dropGroups = append(dropGroups, a.GroupID)
+		}
+	}
+	if join != 0 {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO core.group_members (org_id, user_id, group_id)
+			SELECT $1::uuid, m.user_id, m.group_id
+			FROM unnest($2::uuid[], $3::uuid[]) AS m(user_id, group_id)
+			ON CONFLICT DO NOTHING`, orgID, addUsers, addGroups); err != nil {
+			return fmt.Errorf("adding directory memberships: %w", err)
+		}
+	}
+	if leave != 0 {
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM core.group_members AS gm
+			USING unnest($2::uuid[], $3::uuid[]) AS m(user_id, group_id)
+			WHERE gm.org_id=$1::uuid AND gm.user_id=m.user_id AND gm.group_id=m.group_id`,
+			orgID, dropUsers, dropGroups); err != nil {
+			return fmt.Errorf("removing directory memberships: %w", err)
 		}
 	}
 

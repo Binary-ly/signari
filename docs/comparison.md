@@ -21,7 +21,9 @@ Compare Signari with Keycloak and authentik with ZITADEL. Each pair ran on a dif
 | **New connection** | 114.47 | 131.07 | 5.29 | 5.71 | External |
 | p99 in ms | 164.95 | 138.19 | 2,820.27 | 2,875.82 | — |
 
-On reused connections, authentik returned two server errors across both runs.
+Keycloak completed more sign-ins per second in both runs with each provider's own password settings.
+On reused connections, Signari had longer median times for the sign-in form, token exchange and checks, and profile request.
+On those connections, authentik returned two server errors across both runs.
 
 ### Service requests
 
@@ -40,6 +42,7 @@ On reused connections, authentik returned two server errors across both runs.
 | **Tokens, 32 workers** | 2,373.70 | 1,981.40 | 39.13 | 501.31 | 0.24 |
 | p99 in ms | 26.59 | 37.73 | 2,145.79 | 88.01 | 160.21 |
 
+Keycloak issued more tokens per second on average with 4, 8 and 12 workers. The ranges overlapped at 12. Signari led at 32.
 Signari refused 129,804 public key requests at its rate limit.
 With 12 workers, authentik returned one server error.
 With 32 workers, Ory Hydra completed 22 token requests. Another 119 timed out and nine returned server errors.
@@ -88,7 +91,7 @@ After eight seconds of warm-up, we measured discovery and public keys for 25 sec
 We used the client credentials grant and checked each signature.
 
 **Limits.** We raised Signari's sign-in and token limits for the test. We kept its limit of 5,000 public key requests per second.
-Each provider used its own password settings. [Check the results](../tools/bench/README.md#check-the-published-measurements).
+[Check the results](../tools/bench/README.md#check-the-published-measurements) or see [why device polling is a separate test](performance.md#what-a-device-poll-measures).
 
 ### Discovery addresses
 

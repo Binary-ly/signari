@@ -2,6 +2,8 @@ package ldapd
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -67,9 +69,9 @@ type Identity struct {
 	// empty, having no boundary to prove anything across.
 	BindProof string
 
-	// UserID and AMR are who authenticated and how, from a successful
-	// Authenticate, for a caller that issues something of its own on the
-	// strength of it (SAML ECP). Never published as attributes.
+	// UserID is the stable account identifier for a local bind and lookup.
+	// AMR describes a successful authentication (also used by SAML ECP).
+	// Neither is published as an LDAP attribute.
 	UserID string
 	AMR    []string
 
@@ -200,6 +202,18 @@ type session struct {
 	bound    bool
 	identity *Identity
 	dn       string
+	pages    map[string]searchPage
+}
+
+// RFC 2696 §3 allows concurrent searches and a limit on unfinished ones.
+// The connection loop handles requests serially. Keep only the position,
+// the count and a digest of the SearchRequest, never entries or access rights.
+const maxPagedSearches = 16
+
+type searchPage struct {
+	request  [sha256.Size]byte
+	after    string
+	returned int
 }
 
 // ErrBusy is returned by an Authenticator that refused a bind without judging
@@ -315,6 +329,11 @@ func (s *Server) handle(ctx context.Context, c net.Conn) {
 			return
 		}
 		op := packet.Children[1]
+		// RFC 4513 §4. A bind immediately resets the session, even when a
+		// critical control or a malformed request prevents authentication.
+		if op.Tag == appBindRequest {
+			*sess = session{}
+		}
 
 		// RFC 4511 §4.1.11 (specs/rfc4511.txt:766-771): a critical control the
 		// server does not apply means it "MUST NOT perform the operation" and
@@ -507,12 +526,6 @@ func (s *Server) handleBind(ctx context.Context, c net.Conn, sess *session, mess
 			resultProtocolError, "", "malformed bind request")))
 	}
 
-	// Every bind RESETS the connection's identity, including a failed one. A
-	// connection that stays bound as its previous identity after a failed
-	// re-bind lets a client authenticate once and then keep the session while
-	// pretending to be somebody else.
-	sess.bound, sess.identity, sess.dn = false, nil, ""
-
 	if req.Version != 3 {
 		return s.write(c, newMessage(messageID, newResult(appBindResponse,
 			resultProtocolError, "", "only LDAPv3 is supported")))
@@ -635,6 +648,24 @@ func (s *Server) handleSearch(ctx context.Context, c net.Conn, sess *session, me
 		return s.write(c, newMessage(messageID, newResult(appSearchResultDone,
 			resultProtocolError, "", "malformed paged results control")))
 	}
+	var page searchPage
+	if paged != nil {
+		// The message ID and the page size are outside the SearchRequest.
+		// A client can vary either while keeping the same search.
+		page.request = sha256.Sum256(op.Data.Bytes())
+		if paged.cookie != "" {
+			saved, ok := sess.pages[paged.cookie]
+			if !ok || saved.request != page.request {
+				return s.write(c, newMessage(messageID, newResult(appSearchResultDone,
+					resultProtocolError, "", "invalid cookie for this search")))
+			}
+			delete(sess.pages, paged.cookie)
+			page = saved
+		}
+		if paged.size == 0 {
+			return s.write(c, pagedDone(messageID, resultSuccess, ""))
+		}
+	}
 
 	// The root DSE probe: base "", scope base. Clients send it before binding to
 	// discover what the server supports, and answering it discloses nothing.
@@ -658,17 +689,14 @@ func (s *Server) handleSearch(ctx context.Context, c net.Conn, sess *session, me
 			resultNoSuchObject, s.cfg.BaseDN, "no such object")))
 	}
 
-	// Size zero with a cookie is a client giving up on a paged search; it has
-	// nothing left to be told. (go-ldap's SearchWithPaging ends one that way.)
-	if paged != nil && paged.size == 0 && paged.cookie != "" {
-		return s.write(c, pagedDone(messageID, resultSuccess, ""))
-	}
+	// The client's limit covers the entire result set. MaxResults and
+	// the requested page size limit only this response.
 	limit := s.cfg.MaxResults
-	if req.SizeLimit > 0 && req.SizeLimit < limit {
-		limit = req.SizeLimit
+	if req.SizeLimit > 0 {
+		limit = min(limit, req.SizeLimit-page.returned)
 	}
-	if paged != nil && paged.size > 0 && paged.size < limit {
-		limit = paged.size
+	if paged != nil {
+		limit = min(limit, paged.size)
 	}
 
 	// §4.5.1.5's client-requested time limit. Zero means none, and the server's
@@ -686,13 +714,16 @@ func (s *Server) handleSearch(ctx context.Context, c net.Conn, sess *session, me
 	var entries []*entry
 	var position string
 	var more bool
-	if s.maySearchDirectory(ctx, sess) {
-		after := ""
-		if paged != nil {
-			after = paged.cookie
-		}
-		entries, position, more, err = s.entriesFor(ctx, req, after, limit)
-	} else {
+	directory, err := s.maySearchDirectory(ctx, sess)
+	switch {
+	case err != nil:
+		// Return the lookup failure below. Never report an incomplete list as complete.
+	case directory:
+		entries, position, more, err = s.entriesFor(ctx, req, page.after, limit)
+	case paged != nil && paged.cookie != "":
+		return s.write(c, newMessage(messageID, newResult(appSearchResultDone,
+			resultInsufficientAccess, "", "directory access changed during this search")))
+	default:
 		entries, err = s.ownEntry(ctx, sess, req)
 	}
 	if errors.Is(err, ErrBadPosition) {
@@ -723,6 +754,11 @@ func (s *Server) handleSearch(ctx context.Context, c net.Conn, sess *session, me
 			resultOther, "", "search failed")))
 	}
 
+	atLimit := req.SizeLimit > 0 && page.returned+len(entries) == req.SizeLimit
+	if paged != nil && more && !atLimit && len(sess.pages) >= maxPagedSearches {
+		return s.write(c, newMessage(messageID, newResult(appSearchResultDone,
+			resultUnwillingToPerform, "", "finish or abandon an open paged search first")))
+	}
 	for _, e := range entries {
 		if !s.write(c, newMessage(messageID, newSearchEntry(e, req.Attrs, req.TypesOnly))) {
 			return false
@@ -732,8 +768,17 @@ func (s *Server) handleSearch(ctx context.Context, c net.Conn, sess *session, me
 	// A list cut short says so. Success said a directory of 501 had 500 people
 	// in it, which an application reads as the person after them not existing.
 	switch {
+	case paged != nil && more && atLimit:
+		return s.write(c, pagedDone(messageID, resultSizeLimitExceeded, ""))
 	case paged != nil && more:
-		return s.write(c, pagedDone(messageID, resultSuccess, position))
+		if sess.pages == nil {
+			sess.pages = make(map[string]searchPage)
+		}
+		cookie := rand.Text()
+		page.after = position
+		page.returned += len(entries)
+		sess.pages[cookie] = page
+		return s.write(c, pagedDone(messageID, resultSuccess, cookie))
 	case paged != nil:
 		return s.write(c, pagedDone(messageID, resultSuccess, ""))
 	case more && req.SizeLimit > 0 && req.SizeLimit <= s.cfg.MaxResults:
@@ -751,15 +796,15 @@ func (s *Server) handleSearch(ctx context.Context, c net.Conn, sess *session, me
 // maySearchDirectory reports whether this connection may see entries other
 // than its own, as the bound identity's groups stand now. See
 // Config.SearchGroup and currentIdentity.
-func (s *Server) maySearchDirectory(ctx context.Context, sess *session) bool {
+func (s *Server) maySearchDirectory(ctx context.Context, sess *session) (bool, error) {
 	if s.cfg.AllowAnonymousSearch {
-		return true
+		return true, nil
 	}
 	if s.cfg.SearchGroup == "" && !s.writesConfigured() {
-		return false
+		return false, nil
 	}
-	id, _ := s.currentIdentity(ctx, sess)
-	return inGroup(id, s.cfg.SearchGroup) || (s.writesConfigured() && inGroup(id, s.cfg.WriteGroup))
+	id, err := s.currentIdentity(ctx, sess)
+	return inGroup(id, s.cfg.SearchGroup) || (s.writesConfigured() && inGroup(id, s.cfg.WriteGroup)), err
 }
 
 // ownEntry answers a search for a connection that may see only itself: the

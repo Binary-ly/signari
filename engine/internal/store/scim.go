@@ -103,6 +103,9 @@ type SCIMDesiredUser struct {
 	// RemoteID is empty when this user has never been provisioned to the target.
 	RemoteID string
 	Synced   bool
+	// PreviousIntent is what the last sync asked for. A failed suspension
+	// is retried without counting it as another new removal on each pass.
+	PreviousIntent bool
 }
 
 // SCIMDesiredState lists what a target should hold, from our side.
@@ -140,7 +143,8 @@ func SCIMDesiredState(ctx context.Context, conn Querier, target scim.Target) ([]
 		           SELECT 1 FROM core.groups_of(u.id) gm
 		           WHERE gm.group_id = ANY($3::uuid[]))),
 		       COALESCE(l.remote_id,''),
-		       l.last_synced_at IS NOT NULL
+		       l.last_synced_at IS NOT NULL,
+               COALESCE(l.should_be_active, false)
 		FROM core.users u
 		LEFT JOIN core.scim_links l
 		       ON l.user_id = u.id AND l.target_id = $1::uuid
@@ -171,7 +175,7 @@ func SCIMDesiredState(ctx context.Context, conn Querier, target scim.Target) ([]
 	for rows.Next() {
 		var d SCIMDesiredUser
 		if err := rows.Scan(&d.UserID, &d.UserName, &d.Email, &d.Active,
-			&d.RemoteID, &d.Synced); err != nil {
+			&d.RemoteID, &d.Synced, &d.PreviousIntent); err != nil {
 			return nil, err
 		}
 		d.DisplayName = d.UserName
@@ -205,6 +209,62 @@ func MarkSCIMIntent(ctx context.Context, conn Execer, targetID, userID string, a
 		UPDATE core.scim_links SET should_be_active = $3
 		WHERE target_id = $1::uuid AND user_id = $2::uuid`, targetID, userID, active)
 	return err
+}
+
+// scimLinkEligible rechecks the user and the current target scope after
+// network calls. The query must join the link sl to its user u.
+const scimLinkEligible = `
+	u.status = 'active' AND (
+		NOT EXISTS (SELECT 1 FROM core.scim_target_scope_groups s WHERE s.target_id = sl.target_id)
+		OR EXISTS (SELECT 1 FROM core.groups_of(u.id) m
+			JOIN core.scim_target_scope_groups s ON s.group_id = m.group_id
+			WHERE s.target_id = sl.target_id))`
+
+// SCIMGroupMembers is everybody in the group at the target, through the groups inside
+// it too, as people: a target is sent who is in the group, not a group inside
+// another, which not every target can hold.
+func SCIMGroupMembers(ctx context.Context, db Querier, targetID, groupID string, previewReturns map[string]bool) (map[string]bool, error) {
+	rows, err := db.Query(ctx, `
+		SELECT DISTINCT sl.remote_id, sl.should_be_active
+		FROM core.groups_below($2::uuid) b
+		JOIN core.group_members gm ON gm.group_id = b.group_id
+		JOIN core.scim_links sl ON sl.user_id = gm.user_id AND sl.target_id = $1::uuid
+		JOIN core.users u ON u.id = sl.user_id AND u.org_id = sl.org_id
+		WHERE `+scimLinkEligible, targetID, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	want := map[string]bool{}
+	for rows.Next() {
+		var rid string
+		var enabled bool
+		if err := rows.Scan(&rid, &enabled); err != nil {
+			return nil, err
+		}
+		if enabled || previewReturns[rid] {
+			want[rid] = true
+		}
+	}
+	return want, rows.Err()
+}
+
+// ConfirmSCIMReturn records an observed restoration only for the same link.
+func ConfirmSCIMReturn(ctx context.Context, conn Execer, targetID, userID, remoteID string) error {
+	tag, err := conn.Exec(ctx, `
+		UPDATE core.scim_links sl SET should_be_active = true, last_synced_at = now()
+		FROM core.users u
+		WHERE sl.target_id = $1::uuid AND sl.user_id = $2::uuid AND sl.remote_id = $3
+		  AND NOT sl.should_be_active
+		  AND EXISTS (SELECT 1 FROM core.scim_targets t WHERE t.id = sl.target_id AND t.enabled AND NOT t.dry_run)
+		  AND u.id = sl.user_id AND u.org_id = sl.org_id AND `+scimLinkEligible, targetID, userID, remoteID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("the account link or access changed during verification, run sync again")
+	}
+	return nil
 }
 
 // ConfirmSCIMSync records that the target now agrees.

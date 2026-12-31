@@ -11,7 +11,7 @@ Signari writes accounts into three kinds of target: any System for Cross-domain
 Identity Management ([SCIM](glossary.md#scim)) 2.0 server, Google Workspace, and
 Microsoft Entra ID. SCIM is a standard for creating and removing accounts in
 other applications. Every change is planned first, and nothing is
-sent until you say so.
+written until you approve the changes.
 
 You register a Google Workspace or Entra target with `signari provision add`, or
 through the [Admin API](admin-api.md).
@@ -55,58 +55,82 @@ The Admin API registers these targets too, at
 `"entra"`, and the file's contents as `credentials`. See
 [the Admin API](admin-api.md).
 
-## Why Google and Entra are not SCIM
+## Which API Signari uses
 
-Neither Google nor Entra accepts SCIM as a server.
+The Google Workspace target uses Google's [Directory API](https://developers.google.com/workspace/admin/directory/reference/rest/v1/users/list).
+The Entra target uses Microsoft Graph. Microsoft also offers a separate
+[Entra SCIM API](https://learn.microsoft.com/en-us/entra/identity/app-provisioning/entra-id-scim-api-reference).
+You do not need to enable it for Signari's native Entra target.
 
-Entra is a SCIM client: it pushes accounts out to other systems, and does not
-accept pushes in. Google has no SCIM surface at all. Signari writes to both
-through their own APIs: Google's Directory API and Microsoft Graph.
+## Preview changes
 
-What sits above them is shared: one `Provisioner` interface with five methods,
-one reconciliation, one deactivation policy and one dry run. So "deactivate" means
-the same for Google and Entra as for every other target.
+Run `signari scim sync -org '<uuid>' -slug workspace` to see what would
+change at the Google target above. Replace `workspace` with `entra` for
+the Microsoft target. A preview may read remote accounts and groups.
+It leaves them unchanged. Look at the `deactivate` and `delete` counts
+separately before you apply the changes.
 
-## It is a dry run until you say otherwise
-
-Without `-apply`, a sync prints what it would do and sends nothing:
-
-```
-gw: would create 3, deactivate 0, delete 0, failed 0
-
-Nothing was sent. Re-run with -apply to make these changes.
-```
-
-## Suspend, not delete
-
-Deleting a Workspace account destroys the mailbox, the Drive files it owns, and
-the calendar. Deleting an Entra account recycles it for thirty days, and then
-does the same.
-
-`-on-deactivate deactivate` is the default, and means suspend. Deletion is
-available, but you have to choose it.
+By default, Signari suspends an account when the person loses access.
+Use `-on-deactivate delete` only if you want to remove the account and
+have checked how the service handles its data.
 
 ## The safety limit
 
-A run that would deactivate more than 25% of managed accounts is refused:
+Signari asks for confirmation when **at least five linked accounts** would
+lose access and they represent **more than 25%** of the accounts it manages
+at that target. Both conditions must hold.
 
-```
-this would deactivate 60 of 100 managed accounts (60%), over the 25% limit.
-That is what a filter matching nothing looks like, and it is indistinguishable
-from a company that has genuinely all left. Re-run with -force if it is really
-what you want
-```
+| Accounts losing access | Share | Needs confirmation |
+|---|---|---|
+| 4 of 4 | 100% | No |
+| 5 of 20 | 25% | No |
+| 6 of 20 | 30% | Yes |
 
-A filter that accidentally matches nothing produces a plan to deprovision
-everybody. Nothing in the data distinguishes that plan from a correct plan for a
-company whose people have all left, so the limit refuses both unless you pass
-`-force`.
+For suspensions, Signari counts linked accounts it previously intended to
+keep active. It retries earlier suspensions without counting them as new
+departures. For deletion, it counts all linked accounts, including suspended
+ones. Unlinked accounts never count toward the limit.
 
-## Accounts Signari did not create are never touched
+If the limit stops a sync, check which groups the target includes.
+An empty group could leave everyone outside the target's scope.
+Correct the scope if necessary and run another preview. No accounts or
+groups at that target change until the check passes or you confirm the run.
 
-A directory always contains accounts that Signari did not create, such as
-service accounts, contractors and the founder's original account. They are
-reported as `unmanaged` and left alone.
+To confirm an intentional change, add `-apply -force` to the preview command
+for **one organisation and one target**. Both `-org` and `-slug` are required.
+Confirmation applies to the current run. It cannot turn off a target's
+dry-run setting or override a failed account listing.
+
+Through the [Admin API](admin-api.md), a preview reports
+`confirmation_required` when the limit applies. An unconfirmed write
+returns `409 bulk_removal_refused`. To confirm, send
+`{"apply":true,"force":true}` to the same target's sync endpoint.
+
+## Check who has access
+
+Run these checks after a sync. Each command reads the accounts at one
+service and checks the status of each linked account.
+
+| Service | Command |
+|---|---|
+| Google Workspace | `signari scim verify -org '<uuid>' -slug workspace` |
+| Microsoft Entra ID | `signari scim verify -org '<uuid>' -slug entra` |
+
+Google reports suspended and archived accounts separately. Both count
+as inactive. Microsoft Graph reports whether the account is enabled.
+If a service omits a linked account's status, verification reports
+`UNKNOWN` and exits with an error.
+
+See [what each result means](scim.md#check-the-target-with-scim-verify)
+and [how to restore group access](scim.md#when-someone-returns).
+
+## Missing accounts
+
+With [account recreation](scim.md#an-account-that-vanished-at-the-target) enabled,
+Signari needs a complete list of remote accounts. It follows each service's
+paging rules. A short page may have more results after it. If Signari
+cannot finish the list, it reports a failure and skips recreation.
+A person already linked to an account can still lose access when they leave.
 
 ## Passwords at creation
 
@@ -116,14 +140,11 @@ through Signari, so no person needs that password. A fixed placeholder password
 would be the same across a whole "tenant", the provider's word for an
 organisation's whole directory.
 
-## What is tested, and what is not
+## What the tests cover
 
-The API shapes are tested against fake Google and Graph servers. The tests cover
-the verbs and fields each provider requires: `PUT` with `suspended` for
-Google, and `PATCH` with `accountEnabled` for Graph. They also cover paging
-across multiple pages, and check that a provider's error message reaches
-Signari's own error.
-
-Nothing has run against a real Google or Entra organisation, because that would
-need real administrator credentials in a test suite. It is listed in the
-open-decisions list.
+The [target tests](../engine/internal/provision/paging_test.go) use simulated
+Google and Microsoft services. The [verification tests](../engine/cmd/signari/cli_provision_verify_test.go)
+check both services with test accounts and simulated replies. The [SCIM tests](../engine/internal/adminapi/scimrecreate_test.go)
+use a test service and PostgreSQL. They cover short pages, failed reads,
+dry runs, suspension and deletion. Testing with live Google Workspace
+and Entra organisations remains open.

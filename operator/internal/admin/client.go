@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -73,8 +74,14 @@ type Client interface {
 // certificate when it is not one the system trusts.
 func New(endpoint, token string, caPEM []byte) (Client, error) {
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, fmt.Errorf("the Admin API endpoint %q is not an http or https URL", endpoint)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, errors.New("expected an Admin API base URL without credentials, query or fragment")
+	}
+	if u.Scheme != "https" {
+		local := u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
+		if u.Scheme != "http" || !local || len(caPEM) != 0 {
+			return nil, errors.New("use HTTPS for the Admin API. HTTP is only for a loopback test without a CA")
+		}
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if len(caPEM) > 0 {
@@ -85,7 +92,9 @@ func New(endpoint, token string, caPEM []byte) (Client, error) {
 		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
 	return &client{base: strings.TrimRight(endpoint, "/"), token: token,
-		http: &http.Client{Transport: transport, Timeout: 30 * time.Second}}, nil
+		http: &http.Client{Transport: transport, Timeout: 30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}}, nil
 }
 
 type client struct {
@@ -101,6 +110,9 @@ func (c *client) Plan(ctx context.Context, org, document string, prune bool) (*R
 // so an apply over a deployment that moved since is refused rather than applying a
 // plan nobody saw (RFC 7232; the Terraform provider sends it the same way).
 func (c *client) Apply(ctx context.Context, org, document string, prune bool, planned int64) (*Result, error) {
+	if planned <= 0 {
+		return nil, errors.New("apply requires a positive version from a successful plan")
+	}
 	return c.post(ctx, org, document, prune, false, planned)
 }
 
@@ -138,11 +150,48 @@ func (c *client) post(ctx context.Context, org, document string, prune, dryRun b
 			Detail string `json:"detail"`
 		}
 		_ = json.Unmarshal(raw, &e)
+		// The error can become a public Kubernetes condition.
+		if c.token != "" {
+			e.Error = strings.ReplaceAll(e.Error, c.token, "[redacted]")
+			e.Detail = strings.ReplaceAll(e.Detail, c.token, "[redacted]")
+		}
 		return nil, &Error{Status: resp.StatusCode, Code: e.Error, Description: e.Detail}
 	}
-	var r Result
-	if err := json.Unmarshal(raw, &r); err != nil {
+	// An absent dry_run must not look like an apply. In particular, an
+	// empty JSON object must never make a resource Ready.
+	var reply struct {
+		Result
+		Mode *bool `json:"dry_run"`
+	}
+	if err := json.Unmarshal(raw, &reply); err != nil {
 		return nil, fmt.Errorf("reading the Admin API's answer: %w", err)
 	}
-	return &r, nil
+	r := &reply.Result
+	tags := resp.Header.Values("ETag")
+	if reply.Mode == nil || *reply.Mode != dryRun || r.ConfigVersion <= 0 || len(tags) != 1 ||
+		tags[0] != fmt.Sprintf(`"%d"`, r.ConfigVersion) || !r.complete() || (dryRun && len(r.Minted) != 0) {
+		return nil, errors.New("incomplete configuration response or mismatched version")
+	}
+	r.DryRun = dryRun
+	return r, nil
+}
+
+func (r *Result) complete() bool {
+	if r.Changes == nil {
+		return false
+	}
+	var creates, updates, deletes int
+	for _, change := range r.Changes {
+		switch change.Action {
+		case "create":
+			creates++
+		case "update":
+			updates++
+		case "delete":
+			deletes++
+		default:
+			return false
+		}
+	}
+	return creates == r.Create && updates == r.Update && deletes == r.Delete
 }

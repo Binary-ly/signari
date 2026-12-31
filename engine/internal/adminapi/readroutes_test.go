@@ -55,6 +55,9 @@ func allReadRoutes() []readRoute {
 		{"GET /admin/instances/{instanceID}/keys", func(t *testing.T, s *Server) string {
 			return "/admin/instances/" + newDriftKeyedInstance(t, s) + "/keys"
 		}},
+		{"GET /admin/instances/{instanceID}/credential-encryption-policy", func(t *testing.T, s *Server) string {
+			return "/admin/instances/" + newDriftKeyedInstance(t, s) + "/credential-encryption-policy"
+		}},
 		{"GET /admin/instances/{instanceID}/federation", func(t *testing.T, s *Server) string {
 			return "/admin/instances/" + newDriftFederatedInstance(t, s) + "/federation"
 		}},

@@ -61,9 +61,19 @@
       "claim": "SAML, LDAP, RADIUS and SCIM work with the software people run",
       "proof": "An interoperability table in which every cell is a recorded run against a named product and version",
       "evidence": [
-        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"}
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Record external LDAP and RADIUS clients against the protocol listeners"},
+        {"kind": "document", "path": "release/evidence/g2.2-shibboleth-2026-12-29.md", "sha256": "bc033ac3568f8e022b35e718f31c7b11442706222b87b35a6824144a3b1f825b"},
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Read the Signari directory over LDAPS with OpenLDAP"},
+        {"kind": "document", "path": "release/evidence/g2.2-ldaps-2026-12-29.md", "sha256": "f099f426fe780975e8dfd8cb6ecb86957d30be1ef03c44a107dff3d5560af75b"},
+        {"kind": "document", "path": "release/evidence/g2.2-sssd-2026-12-29.md", "sha256": "bbcd146465384f7905eb31d192ddd13062da82f67f75eded48d14ee74614cf59"},
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP"},
+        {"kind": "document", "path": "release/evidence/g2.2-freeipa-2026-12-29.md", "sha256": "27763bbe4686b09b8fb8bf57e9b31bcd15a80bec2f6014194b1e1657133946ca"},
+        {"kind": "document", "path": "release/evidence/g2.2-samba-ad-2026-12-29.md", "sha256": "81a2f25dacd73a49ee2c752dc80346b32dc46082af583c4037bc00c57583a770"},
+        {"kind": "document", "path": "release/evidence/g2.2-hostapd-2026-12-29.md", "sha256": "c4970ed435f661cbb615907fad6b6300a53934ad65419123175fcaaf95f15029"},
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify network sign-in with the independent EAP client"},
+        {"kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify outbound provisioning with SCIMMY"}
       ],
-      "needs": ["finish the interoperability table with versioned deployment records for every cell, including live directories and a network device"]
+      "needs": ["finish the interoperability table with versioned deployment records for every cell, including live directories, a Windows client and a physical network device"]
     },
     {
       "id": "G2.3",
@@ -85,6 +95,21 @@
       "evidence": [
         { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Test (first run)" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Apply the prompt, group and scope guides" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Run the Go, TypeScript and curl Admin API examples" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Check both forward authentication examples with nginx" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify UMA owner approval and denial over HTTPS" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Read the Signari directory over LDAPS with OpenLDAP" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify forward authentication through Caddy, Traefik and Envoy" },
+        { "kind": "document", "path": "release/evidence/g2.4-forward-auth-2026-12-29.md", "sha256": "425660e41a2c175bc0aa98dc5eaef91fd5098e67842040724dbf55c5ca64f4f3" },
+        { "kind": "document", "path": "release/evidence/g2.4-nginx-2026-12-29.md", "sha256": "2f0660fe4dace1d8a18bf1e30aee0436a6a9b374122f0fad6067e5df56e60606" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "provider", "step": "Verify OpenTofu and Kubernetes reconciliation against the Admin API" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "provider", "step": "Check the operator and Helm guides together" },
+        { "kind": "workflow", "workflow": "helm.yml", "job": "kind", "step": "Check operator rollout and Secret cleanup" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync against OpenLDAP" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify directory sync with MIT Kerberos" },
+        { "kind": "document", "path": "release/evidence/g2.4-kerberos-2026-12-29.md", "sha256": "bc513d84a8feeaa120bdd8b0ed9c7b76a3c908e867818e3de43b856c13832b8d" },
+        { "kind": "workflow", "workflow": "ci.yml", "job": "engine", "step": "Verify network sign-in with the independent EAP client" },
         { "kind": "workflow", "workflow": "ci.yml", "job": "console-go", "step": "Require a second factor in the real console sign-in" }
       ],
       "needs": ["execute the remaining documented examples in CI, including those needing external services"]
@@ -175,7 +200,7 @@
       "proof": "One row per capability against each rival, each Signari cell linked to the test that shows it and each rival cell to their docs or code at a pinned version",
       "evidence": [
         {"kind": "workflow", "workflow": "ci.yml", "job": "api-contract", "step": "Check examples and execute the documented flow and policy tests"},
-        {"kind": "document", "path": "docs/comparison.md", "sha256": "675d54998d963c22e85b815e5b1c60f6ff15679327b42fb3a428f8626f8f8ab6"}
+        {"kind": "document", "path": "docs/comparison.md", "sha256": "303945e5df82d991dafde7af102a5bc2729305bc88922acfe34af393498144d0"}
       ]
     },
     {
@@ -185,8 +210,9 @@
       "proof": "tools/bench runs against each rival's latest release on the same machine, five rounds with intervals, scripts published",
       "evidence": [
         {"kind": "workflow", "workflow": "ci.yml", "job": "v1check", "step": "Check benchmark measurements and repeated rounds"},
-        {"kind": "document", "path": "tools/bench/results/2026-12-20.jsonl", "sha256": "d30067c654f5cbb2428f6a917d96fc57edc2ef4db75d7d4a80d814ad5794cbed"}
-      ]
+        {"kind": "document", "path": "tools/bench/results/2026-12-28.jsonl", "sha256": "aa18a0587f1218a37b16d472bd6022609abee7e6e25c5236832c1f540155b387"}
+      ],
+      "needs": ["publish five rotating rounds with intervals against current releases and reproducible scripts for all measured workloads"]
     },
     {
       "id": "G5.3",
@@ -200,7 +226,10 @@
       "gate": "Ahead",
       "claim": "The tables stay true",
       "proof": "A scheduled job re-runs both tables against each rival's newest release every quarter and opens an issue for any row that flips",
-      "needs": ["the scheduled job"]
+      "evidence": [
+        {"kind": "workflow", "workflow": "ci.yml", "job": "v1check", "step": "Check benchmark measurements and repeated rounds"}
+      ],
+      "needs": ["verify a scheduled two-study lab run on current builds and delivery of a review issue for a changed result or feature"]
     },
     {
       "id": "G6.1",

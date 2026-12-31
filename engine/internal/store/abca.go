@@ -86,6 +86,25 @@ func ClaimAttestationChallenge(ctx context.Context, db *pgxpool.Pool, challenge 
 	return tag.RowsAffected() == 1, nil
 }
 
+// ClaimRefreshChallenge checks the client's original grant binding in the
+// same round trip as spending the proof's challenge. A new challenge cannot
+// repair a grant held by a different instance. This check never authorizes
+// a refresh. The refresh transaction still checks the binding and liveness.
+func ClaimRefreshChallenge(ctx context.Context, db *pgxpool.Pool, challenge string, tokenHash []byte, orgID, clientID, jkt string) (fresh, bound bool, err error) {
+	err = db.QueryRow(ctx, `
+		WITH used AS (
+			UPDATE core.attestation_challenges SET used_at=now()
+			WHERE challenge_hash=$1 AND used_at IS NULL AND expires_at>now()
+			RETURNING 1
+		)
+		SELECT EXISTS (SELECT 1 FROM used), EXISTS (
+			SELECT 1 FROM core.refresh_tokens t
+			JOIN core.refresh_token_families f ON f.id=t.family_id
+			WHERE t.token_hash=$2 AND f.org_id=$3::uuid AND f.client_id=$4 AND f.client_instance_jkt=$5
+		)`, HashToken(challenge), tokenHash, orgID, clientID, jkt).Scan(&fresh, &bound)
+	return
+}
+
 // PurgeExpiredAttestationChallenges is the janitor's share of this table.
 func PurgeExpiredAttestationChallenges(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
 	tag, err := tx.Exec(ctx, `DELETE FROM core.attestation_challenges WHERE ctid = ANY(ARRAY(

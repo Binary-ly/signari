@@ -9,6 +9,30 @@ It is generated from the migrations the binary embeds, by `engine/internal/migra
 `TestTheSchemaVersionNotesAreCurrent`; do not edit it by hand. How to upgrade, and what
 "compatible" lets you do during one, is in [Upgrading](upgrading.md).
 
+## 0313 refresh_client_instance
+
+Not compatible with the release before: stop it before migrating.
+
+Client attestation §9.3. A wallet instance key can differ from the DPoP key used for an individual access token. Require a fresh sign-in for old attested families with no verified instance key. Never infer it from DPoP.
+
+## 0312 registered_login_uri
+
+Compatible with the release before: its binary may still serve this schema.
+
+An application can register an HTTPS address for starting sign-in. Its choice stays separate from the link an administrator approves for the portal. Update all servers before using this registration field.
+
+## 0311 credential_encryption_policy
+
+Compatible with the release before: its binary may still serve this schema.
+
+Issuers can require encrypted wallet requests or both requests and responses. Existing issuers keep optional encryption. Upgrade every serving node before enabling a requirement. Older nodes ignore it.
+
+## 0310 deferred_credential_terms
+
+Compatible with the release before: its binary may still serve this schema.
+
+A wallet request that waits for approval keeps the credential settings its key proof was checked against. Finish outstanding requests before upgrading all issuers together. Requests made by older issuers lack these settings and must be submitted again on the new version.
+
 ## 0309 standard_claims
 
 Compatible with the release before: its binary may still serve this schema.

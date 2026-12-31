@@ -71,8 +71,10 @@ func TestEveryOrganisationATestMakesIsRemoved(t *testing.T) {
 
 // leftOnPurpose is a fixture that stays, and why.
 var leftOnPurpose = map[string]string{
-	"cmd/signari/fips_test.go TestServeRefusesWhatFIPSOnlyCannotRun": "a database of its own, dropped with the test",
-	"cmd/signari/cli_serve_test.go serveDeployment":                  "a database of its own (serveScratch), dropped with the test",
+	"internal/doctor/posix_db_test.go TestDoctorChecksPrimaryGroupsWithinTheServedDirectory": "inspectScratch drops the entire database on cleanup",
+	"internal/doctor/yaml_db_test.go TestDoctorReportsIgnoredYAMLInStoredDocuments":          "inspectScratch drops the entire database on cleanup",
+	"cmd/signari/fips_test.go TestServeRefusesWhatFIPSOnlyCannotRun":                         "a database of its own, dropped with the test",
+	"cmd/signari/cli_serve_test.go serveDeployment":                                          "a database of its own (serveScratch), dropped with the test",
 	"internal/doctor/inspect_db_test.go TestDoctorNamesEachFaultInADeploymentAndNothingInAHealthyOne": "a " +
 		"database of its own (inspectScratch), dropped with the test",
 	"internal/adminapi/precondition_test.go anyOrgID": "the one organisation an empty database needs, kept " +

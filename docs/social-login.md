@@ -281,15 +281,29 @@ the provider handed over at sign-in, which is normally thrown away. To keep it:
 signari idp store-tokens -slug github
 ```
 
-Then declare a scope named `broker.<slug>`, in a
-[configuration file](config-as-code.md) or with
-`PUT /admin/organizations/{orgID}/scopes`:
+Declare a scope named `broker.<slug>` in a
+[configuration file](config-as-code.md). For a provider whose slug is
+`github`, save this in `signari.yaml`:
 
 ```yaml
+version: 1
 scopes:
   - name: broker.github
     display_name: Use your GitHub account
+    advertise: false
 ```
+
+To make the same change through the [Admin API](admin-api.md), send
+this JSON to `PUT /admin/organizations/{orgID}/scopes`:
+
+```json
+{"name":"broker.github","display_name":"Use your GitHub account","advertise":false}
+```
+
+Both versions leave the scope out of the public discovery document.
+Declaring a scope does not give an application permission to use it.
+Add `broker.github` to the application's allowed scopes only if it needs
+to call this provider's API on the person's behalf.
 
 From each person's next sign-in, what the provider hands over is kept, sealed
 under the [root key](glossary.md#root-key). There is one row for each person at

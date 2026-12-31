@@ -555,8 +555,7 @@ func (s *Server) writeCredentialFailure(w http.ResponseWriter, err error, orgID 
 	case errors.Is(err, store.ErrCredentialInvalid):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_credential", "detail": err.Error()})
 	case errors.Is(err, store.ErrOfferClientCannotRedeem):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "client_cannot_redeem", "detail": err.Error() +
-			"; register it for " + oid4vci.GrantType})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "client_cannot_redeem", "detail": err.Error()})
 	case errors.Is(err, store.ErrInvalidProofRoot):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_root", "detail": err.Error()})
 	case errors.Is(err, store.ErrProofRootUnknown):

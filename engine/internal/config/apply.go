@@ -279,6 +279,11 @@ func BuildPlanWith(ctx context.Context, tx pgx.Tx, orgID string, f *File, prune 
 	}
 	p := &Plan{opts: opts}
 
+	// read has already loaded all the organisation's groups and parents.
+	// Check the proposed graph against that same snapshot, without a query
+	// per group. The database still checks each write against concurrent edits.
+	declared := keyBy(f.Groups, func(g Group) string { return g.Name })
+	checkNesting := false
 	for _, g := range f.Groups {
 		have, ok := cur.groups[g.Name]
 		// What it is to be inside, when the file says: each the organisation's or
@@ -286,17 +291,23 @@ func BuildPlanWith(ctx context.Context, tx pgx.Tx, orgID string, f *File, prune 
 		var nests bool
 		var inside []string
 		if want := g.memberOf(); g.MemberOf != nil {
-			missing, err := missingGroups(ctx, tx, orgID, f, prune, want)
-			if err != nil {
-				return nil, err
+			var missing []string
+			for _, name := range want {
+				_, inFile := declared[name]
+				_, exists := cur.groups[name]
+				if !inFile && (prune || !exists) {
+					missing = append(missing, name)
+				}
 			}
 			if len(missing) > 0 {
+				sort.Strings(missing)
 				return nil, refuse("group %s: member_of names %s, which the organisation does not have; "+
 					"declare it in groups", g.Name, strings.Join(missing, ", "))
 			}
 			nests = !sameSet(have.memberOf(), want)
 			if nests && len(want) > 0 {
-				inside = insideThroughFile(f.Groups, g.Name)
+				checkNesting = true
+				inside = insideThroughFile(declared, g.Name)
 			}
 		}
 		switch {
@@ -312,6 +323,12 @@ func BuildPlanWith(ctx context.Context, tx pgx.Tx, orgID string, f *File, prune 
 			p.Add(Change{Action: "update", Kind: "group", Name: g.Name,
 				Detail: "the groups it is inside: " + strings.Join(sortedCopy(g.memberOf()), ", "), Inside: inside})
 		}
+	}
+
+	if checkNesting && nestingLoop(f.Groups, declared, cur.groups) != nil {
+		// An error may reach a caller before the plan's scope checks. Do
+		// not list groups learned from the deployment in this message.
+		return nil, refuse("groups: member_of would make a loop with an existing nesting. Check the groups already inside each other")
 	}
 
 	for _, c := range f.Clients {
@@ -670,12 +687,33 @@ func resolutionText(services []ArtifactResolutionService) []string {
 // and fails somewhere in the middle, which is the hardest state to diagnose and
 // the easiest to avoid.
 func Apply(ctx context.Context, tx pgx.Tx, orgID string, f *File, plan *Plan) error {
-	// Before the first write, as every writer that moves the version does
-	// (store.LockConfigVersion): recordApply audits and then bumps, which
-	// for a caller outside the CLI is the order that deadlocks with it.
+	// The CLI trigger (0255) advances the version on the first write.
+	// A standalone caller may have no trigger. Check the locked value so
+	// both paths advance it once, without relying on a session setting.
 	if err := store.LockConfigVersion(ctx, tx); err != nil {
 		return err
 	}
+	before, err := store.CurrentConfigVersion(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("reading the locked configuration version: %w", err)
+	}
+	if err := ApplyInMutation(ctx, tx, orgID, f, plan); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE core.config_version
+		SET version = version + 1, bumped_at = now()
+		WHERE id = true AND version = $1`, before); err != nil {
+		return fmt.Errorf("bumping the configuration version: %w", err)
+	}
+	return nil
+}
+
+// ApplyInMutation writes the changes and their individual audit events.
+// Use this only inside a mutation that has already locked core.config_version
+// and advances it once for the entire transaction, such as an API batch.
+// Standalone callers must use Apply.
+func ApplyInMutation(ctx context.Context, tx pgx.Tx, orgID string, f *File, plan *Plan) error {
 	planned := plan.planned
 
 	// What the built-in kinds are checked against comes first: a client's
@@ -988,26 +1026,7 @@ func Apply(ctx context.Context, tx pgx.Tx, orgID string, f *File, plan *Plan) er
 	return recordApply(ctx, tx, orgID, plan)
 }
 
-// recordApply leaves the two records every other write path leaves.
-//
-// # What was missing
-//
-// This path wrote clients, groups, SAML providers and RADIUS clients straight
-// into the transaction and committed. It bumped no configuration version and
-// wrote no audit event, so two of the three invariants this project states as
-// non-negotiable did not hold on its own declarative path:
-//
-//   - ADR-008 requires every configuration mutation to bump `core.config_version`
-//     in the SAME transaction as the write. Without it, a caller holding an
-//     If-Match precondition from a read taken before an apply is told nothing
-//     changed, and overwrites it. That is precisely the lost update the
-//     precondition exists to refuse, reachable from the product's own CLI.
-//   - Every mutation through the admin API writes an audit event. A change made
-//     with `signari apply` left no record at all, so "who changed this client"
-//     had no answer for the path most likely to be used in production.
-//
-// Both go in this function rather than at the CLI call site, because a second
-// caller of Apply would otherwise inherit neither.
+// recordApply records each change in the same transaction as its write.
 func recordApply(ctx context.Context, tx pgx.Tx, orgID string, plan *Plan) error {
 	// One event per change, matching the granularity the admin API produces for
 	// the same edits made individually. A single "config applied" row would make
@@ -1035,14 +1054,5 @@ func recordApply(ctx context.Context, tx pgx.Tx, orgID string, plan *Plan) error
 		}
 	}
 
-	// The bump, in the same transaction as the writes, exactly as
-	// internal/adminapi/server.go does it. A write that commits without this is
-	// durable and invisible.
-	if _, err := tx.Exec(ctx, `
-		UPDATE core.config_version
-		SET version = version + 1, bumped_at = now()
-		WHERE id = true`); err != nil {
-		return fmt.Errorf("bumping the configuration version: %w", err)
-	}
 	return nil
 }

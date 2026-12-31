@@ -138,7 +138,7 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 	if _, err := r.data.change(ctx, http.MethodPatch, groupPath(state.ID.ValueString()), map[string]string{
 		"display_name": plan.DisplayName.ValueString(), "description": plan.Description.ValueString(),
-	}, state.ConfigVersion.ValueInt64()); err != nil {
+	}, observed(state.ConfigVersion.ValueInt64())); err != nil {
 		failed(&resp.Diagnostics, "updating the group", err)
 		return
 	}

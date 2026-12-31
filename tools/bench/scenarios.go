@@ -60,6 +60,10 @@ func newEnv(ctx context.Context, c *config, needsDiscovery bool) (*env, error) {
 	if !needsDiscovery {
 		return e, nil
 	}
+	if c.service != nil {
+		e.md = c.service.md
+		return e, nil
+	}
 	if c.Issuer == "" {
 		return nil, fmt.Errorf("give -issuer")
 	}
@@ -75,7 +79,7 @@ func newEnv(ctx context.Context, c *config, needsDiscovery bool) (*env, error) {
 			return nil, err
 		}
 	}
-	if c.LocalComparison {
+	if c.comparisonPort != "" {
 		if err := checkOrigin(c.Issuer, e.md); err != nil {
 			return nil, err
 		}
@@ -89,6 +93,9 @@ var scenarios = map[string]scenario{
 		worker: func(_ context.Context, e *env) (func(context.Context) error, error) {
 			hc := httpClient(e.cfg)
 			return func(ctx context.Context) error {
+				if e.cfg.service != nil {
+					return e.cfg.service.operation(ctx, hc, e.cfg, "discovery")
+				}
 				_, err := get(ctx, hc, discoveryURL(e.cfg.Issuer), "")
 				return err
 			}, nil
@@ -99,6 +106,9 @@ var scenarios = map[string]scenario{
 		worker: func(_ context.Context, e *env) (func(context.Context) error, error) {
 			hc := httpClient(e.cfg)
 			return func(ctx context.Context) error {
+				if e.cfg.service != nil {
+					return e.cfg.service.operation(ctx, hc, e.cfg, "jwks")
+				}
 				_, err := get(ctx, hc, e.md.JWKSURI, "")
 				return err
 			}, nil
@@ -109,6 +119,9 @@ var scenarios = map[string]scenario{
 		worker: func(_ context.Context, e *env) (func(context.Context) error, error) {
 			hc := httpClient(e.cfg)
 			return func(ctx context.Context) error {
+				if e.cfg.service != nil {
+					return e.cfg.service.operation(ctx, hc, e.cfg, "client-credentials")
+				}
 				_, err := clientCredentials(ctx, hc, e)
 				return err
 			}, nil
@@ -201,51 +214,12 @@ var scenarios = map[string]scenario{
 		},
 	},
 	"device-start": {
-		help: "start a device authorization (RFC 8628), which nobody approves", needsDiscovery: true,
-		worker: func(_ context.Context, e *env) (func(context.Context) error, error) {
-			if e.md.DeviceEndpoint == "" {
-				return nil, fmt.Errorf("the provider advertises no device authorization endpoint")
-			}
-			hc := httpClient(e.cfg)
-			return func(ctx context.Context) error {
-				_, err := startDevice(ctx, hc, e)
-				return err
-			}, nil
-		},
+		help:   "start a device authorization (RFC 8628), which nobody approves",
+		worker: deviceStartWorker,
 	},
 	"device-poll": {
-		help: "poll one pending code per worker at full speed, counting slow_down separately", needsDiscovery: true,
-		worker: func(ctx context.Context, e *env) (func(context.Context) error, error) {
-			if e.md.DeviceEndpoint == "" {
-				return nil, fmt.Errorf("the provider advertises no device authorization endpoint")
-			}
-			hc := httpClient(e.cfg)
-			code, err := startDevice(ctx, hc, e)
-			if err != nil {
-				return nil, err
-			}
-			return func(ctx context.Context) error {
-				status, body, err := postFormStatus(ctx, hc, e.md.TokenEndpoint, e.cfg, url.Values{
-					"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "device_code": {code},
-				})
-				if err != nil {
-					return err
-				}
-				var out struct {
-					Error string `json:"error"`
-				}
-				// RFC 8628 §3.5: waiting is an error response, and these are the two
-				// a client polling an unapproved code is meant to get.
-				if json.Unmarshal(body, &out) != nil || status != http.StatusBadRequest ||
-					(out.Error != "authorization_pending" && out.Error != "slow_down") {
-					return fmt.Errorf("the poll answered %d: %s", status, trim(body))
-				}
-				if out.Error == "slow_down" {
-					e.slowDown.Add(1)
-				}
-				return nil
-			}, nil
-		},
+		help:   "poll one pending code per worker at full speed, counting slow_down separately",
+		worker: devicePollWorker,
 	},
 	"ciba-start": {
 		help: "ask for a person's approval over the back channel (CIBA), taking turns through -people", needsDiscovery: true,
@@ -827,24 +801,6 @@ func clientCredentials(ctx context.Context, hc *http.Client, e *env) (tokenRespo
 // nextWorker numbers them where each needs a person of its own.
 var nextPerson, nextWorker atomic.Int64
 
-// startDevice starts a device authorization and answers its device code.
-func startDevice(ctx context.Context, hc *http.Client, e *env) (string, error) {
-	// client_id is sent even when the client authenticates, which RFC 8628 §3.1 allows and
-	// most device clients do; one provider refuses a start without it.
-	body, err := postForm(ctx, hc, e.md.DeviceEndpoint, e.cfg, url.Values{"scope": {"openid"},
-		"client_id": {e.cfg.ClientID}})
-	if err != nil {
-		return "", err
-	}
-	var out struct {
-		DeviceCode string `json:"device_code"`
-	}
-	if err := json.Unmarshal(body, &out); err != nil || out.DeviceCode == "" {
-		return "", fmt.Errorf("no device_code came back: %s", trim(body))
-	}
-	return out.DeviceCode, nil
-}
-
 // postForm posts to an OAuth endpoint with the client's credentials: HTTP
 // Basic when it has a secret, client_id in the body when it is public.
 func postForm(ctx context.Context, hc *http.Client, endpoint string, c *config, form url.Values) ([]byte, error) {
@@ -853,16 +809,6 @@ func postForm(ctx context.Context, hc *http.Client, endpoint string, c *config, 
 		return nil, err
 	}
 	return do(hc, req)
-}
-
-// postFormStatus is postForm for a scenario whose success is not a 200: waiting on a
-// device is a 400, by RFC 8628.
-func postFormStatus(ctx context.Context, hc *http.Client, endpoint string, c *config, form url.Values) (int, []byte, error) {
-	req, err := formRequest(ctx, endpoint, c, form)
-	if err != nil {
-		return 0, nil, err
-	}
-	return doStatus(hc, req)
 }
 
 func formRequest(ctx context.Context, endpoint string, c *config, form url.Values) (*http.Request, error) {
@@ -896,24 +842,6 @@ func get(ctx context.Context, hc *http.Client, u, bearer string) ([]byte, error)
 
 // do sends the request and returns the body of a 200, or an error naming the
 // status and the start of the body.
-// doStatus answers a response whatever its status, but for a 429, which is load shed
-// in every scenario.
-func doStatus(hc *http.Client, req *http.Request) (int, []byte, error) {
-	resp, err := hc.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return 0, nil, err
-	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return 0, nil, shedError{fmt.Sprintf("%s answered 429: %s", req.URL.Path, trim(body))}
-	}
-	return resp.StatusCode, body, nil
-}
-
 func do(hc *http.Client, req *http.Request) ([]byte, error) {
 	resp, err := hc.Do(req)
 	if err != nil {

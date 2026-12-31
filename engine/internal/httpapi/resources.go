@@ -21,12 +21,35 @@ import (
 // RFC 8707 resource indicators become the access token's audience, so each one
 // must be a resource server the client's organisation registered (0157). Asked
 // where a resource is accepted -- authorize, PAR, device authorization -- and
-// again in mintSet, which every grant goes through, so a resource removed after
+// again before minting, so a resource removed after
 // a code or refresh token was issued stops new tokens for it.
 
 // errUnregisteredResource is a requested resource nobody registered. Its
 // message names no value: the resource is the caller's input.
 var errUnregisteredResource = errors.New("a requested resource is not a resource server this organisation registered")
+
+var errUnapprovedTarget = errors.New("request only resources approved for this grant")
+
+// RFC 8707 section 2.2. Only the access token takes the requested
+// subset. A refresh token stays bound to the approved resource list.
+func accessTargets(granted, requested []string) ([]string, error) {
+	if len(requested) == 0 {
+		return granted, nil
+	}
+	if oauth.ValidateResources(requested) != nil {
+		return nil, errUnapprovedTarget
+	}
+	selected := make([]string, 0, len(requested))
+	for _, target := range requested {
+		if !slices.Contains(granted, target) {
+			return nil, errUnapprovedTarget
+		}
+		if !slices.Contains(selected, target) {
+			selected = append(selected, target)
+		}
+	}
+	return selected, nil
+}
 
 // The Admin API's audience (tokens.AdminAudience, 6.01) is no organisation's
 // resource server: a client the deployment designated (clients.admin_api) may
@@ -41,7 +64,7 @@ var (
 // the client's `invalid_target`, rather than the server's fault.
 func refusedTarget(err error) bool {
 	return errors.Is(err, errUnregisteredResource) || errors.Is(err, errAdminAudienceRefused) ||
-		errors.Is(err, errAdminAudienceAlone)
+		errors.Is(err, errAdminAudienceAlone) || errors.Is(err, errUnapprovedTarget)
 }
 
 func (s *Server) checkResources(ctx context.Context, q interface {
@@ -117,6 +140,14 @@ func (s *Server) recordChallengeReuseResult(ctx context.Context, tx pgx.Tx, orgI
 // writeMintError answers a failed mint: a resource refused is the client's
 // `invalid_target`, anything else the server's fault.
 func writeMintError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errWalletGrantEnded) {
+		writeTokenError(w, &oauth.TokenError{Code: "invalid_grant", Description: err.Error(), Status: http.StatusBadRequest})
+		return
+	}
+	if errors.Is(err, errEmptyCredentialGrant) {
+		writeTokenError(w, &oauth.TokenError{Code: "invalid_scope", Description: err.Error(), Status: http.StatusBadRequest})
+		return
+	}
 	if refusedTarget(err) {
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_target",
 			Description: err.Error(), Status: http.StatusBadRequest})

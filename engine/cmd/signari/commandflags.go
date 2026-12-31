@@ -65,6 +65,13 @@ func exitCode(err error) int {
 	return 1
 }
 
+// flagGiven distinguishes an omitted option from an explicitly empty one.
+func flagGiven(fs *flag.FlagSet, name string) bool {
+	var given bool
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == name })
+	return given
+}
+
 // commandFlagSet is cmd's own FlagSet over the registry's values.
 func commandFlagSet(registry *flag.FlagSet, cmd string) (*flag.FlagSet, error) {
 	names, ok := commandFlags[cmd]

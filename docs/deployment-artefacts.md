@@ -111,10 +111,11 @@ guide](../operator/README.md)). It is a Kubernetes operator. A `SignariConfig`
 resource holds the file that `signari apply` reads. The operator plans it
 through the Admin API, and applies it with the planned version as `If-Match`.
 
-Every `resyncSeconds` it plans again, so a change made from the console or the
-command-line interface (CLI) is put back. What an apply mints goes into a Secret
-the resource owns. Every refusal comes back from the engine, named, in the
-resource's `Ready` condition.
+The Kubernetes operator checks the file every `resyncSeconds`. It can undo
+edits you make in the console or the command-line interface (CLI). Before
+requesting a one-time credential, it checks whether Kubernetes would accept
+the Secret that will hold it. If saving the credential fails,
+[check the pending keys](../operator/README.md#if-the-operator-cannot-finish).
 
 That is the only reconciliation it does. A Deployment cannot express it, and a
 CronJob of `signari apply` would apply on a schedule rather than on a change, with

@@ -70,7 +70,7 @@ func TestEntraReportsEveryGroupAPersonIsInWhenAsked(t *testing.T) {
 		t.Errorf("groups reported: %v and %v; want both pages for u1 and an empty list for u2", got[0].Groups, got[1].Groups)
 	}
 	src.Filter = "denied"
-	if _, err := src.Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "GroupMember.Read.All") {
+	if _, err := src.Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "User.Read.All") {
 		t.Errorf("a refused group read gave %v; want an error naming the permission, never a short list", err)
 	}
 }
@@ -82,7 +82,7 @@ func TestGoogleReportsEveryGroupAPersonIsInWhenAsked(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "fake-token", "expires_in": 3600})
 		case r.URL.Path == "/admin/directory/v1/users":
 			_ = json.NewEncoder(w).Encode(map[string]any{"users": []map[string]any{
-				{"id": "1", "primaryEmail": "a@example.test"}, {"id": "2", "primaryEmail": "b@example.test"},
+				user("1", "a@example.test", false, false), user("2", "b@example.test", false, false),
 			}})
 		case r.URL.Path == "/admin/directory/v1/groups":
 			if r.URL.Query().Get("userKey") == "1" && r.URL.Query().Get("pageToken") == "" {
@@ -94,7 +94,7 @@ func TestGoogleReportsEveryGroupAPersonIsInWhenAsked(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"groups": []map[string]any{{"email": "all@example.test"}}})
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{})
+			_ = json.NewEncoder(w).Encode(map[string]any{"kind": "directory#groups"})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -173,5 +173,35 @@ func TestActiveDirectoryResolvesNestedMembershipOfAMappedGroup(t *testing.T) {
 	}
 	if last := f.filters[len(f.filters)-1]; !strings.Contains(last, "(objectCategory=person)") {
 		t.Errorf("the in-chain search %q is not limited to people", last)
+	}
+}
+
+// A member that cannot be matched to the initial read is not evidence
+// that the people we already know have left their groups.
+func TestADRejectsInconsistentMembershipReads(t *testing.T) {
+	const group = "CN=Staff,DC=example,DC=test"
+	const guid = "0123456789abcdef"
+	user := entry("cn=a,dc=example,dc=test", map[string][]string{
+		"objectGUID": {guid}, "mail": {"a@example.test"}, "userAccountControl": {"512"},
+	})
+	for _, tc := range []struct {
+		name   string
+		users  []*ldap.Entry
+		member *ldap.Entry
+	}{
+		{"repeated account", []*ldap.Entry{user, user}, user},
+		{"missing identifier", []*ldap.Entry{user}, entry("cn=a,dc=example,dc=test", nil)},
+		{"unseen member", []*ldap.Entry{user}, entry("cn=b,dc=example,dc=test", map[string][]string{"objectGUID": {"fedcba9876543210"}})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &nestedLDAP{fakeLDAP: fakeLDAP{entries: tc.users}, members: map[string][]*ldap.Entry{group: {tc.member}}}
+			s := sourceWith(&f.fakeLDAP, FlavourAD)
+			s.Dial = func(context.Context, string) (ldapConn, error) { return f, nil }
+			s.GroupAttribute = "memberOf"
+			s.NestedGroups = []string{group}
+			if got, err := s.Fetch(t.Context()); err == nil || got != nil {
+				t.Fatalf("expected the full read to fail, got %d entries, %v", len(got), err)
+			}
+		})
 	}
 }

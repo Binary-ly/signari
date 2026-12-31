@@ -33,7 +33,11 @@ func e2eClient(t *testing.T) (*Client, string) {
 	if endpoint == "" || token == "" || clientID == "" {
 		t.Skip("SIGNARI_E2E_ENDPOINT, SIGNARI_E2E_TOKEN and SIGNARI_E2E_CLIENT_ID not set")
 	}
-	return &Client{Endpoint: endpoint, Token: token}, clientID
+	client, err := NewClient(endpoint, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client, clientID
 }
 
 // The real server puts an ETag on a READ.

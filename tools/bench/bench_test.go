@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/md5"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -144,7 +147,7 @@ func fakeProvider(t *testing.T) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{
-			"authorization_endpoint": srv.URL + "/authorize", "token_endpoint": srv.URL + "/token",
+			"issuer": srv.URL, "authorization_endpoint": srv.URL + "/authorize", "token_endpoint": srv.URL + "/token",
 			"introspection_endpoint": srv.URL + "/introspect", "jwks_uri": srv.URL + "/jwks",
 			"userinfo_endpoint": srv.URL + "/userinfo", "revocation_endpoint": srv.URL + "/revoke",
 			"pushed_authorization_request_endpoint": srv.URL + "/par",
@@ -222,7 +225,7 @@ func fakeProvider(t *testing.T) *httptest.Server {
 			}
 			_, _ = w.Write([]byte(`{"access_token":"at","refresh_token":"rt0","id_token":"it"}`))
 		case "urn:ietf:params:oauth:grant-type:device_code":
-			http.Error(w, `{"error":"authorization_pending"}`, http.StatusBadRequest)
+			deviceReply(400, `{"error":"authorization_pending"}`)(w, r)
 		case "refresh_token":
 			n := refreshes.Add(1)
 			_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "at", "refresh_token": "rt" + string(rune('0'+n%10))})
@@ -236,7 +239,7 @@ func fakeProvider(t *testing.T) *httptest.Server {
 		}
 	})
 	mux.HandleFunc("POST /device", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"device_code":"d1","user_code":"U1"}`))
+		deviceReply(200, deviceFixture)(w, r)
 	})
 	mux.HandleFunc("POST /introspect", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"active":true}`))
@@ -268,7 +271,7 @@ func fakeProvider(t *testing.T) *httptest.Server {
 		_, _ = w.Write([]byte(`{"users":[]}`))
 	})
 	// Remember the authorization request's state for the consent redirect.
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/authorize" {
 			http.SetCookie(w, &http.Cookie{Name: "state", Value: r.URL.Query().Get("state"), Path: "/"})
 		}
@@ -291,15 +294,19 @@ func TestSetupIsKeptOutOfTheLatency(t *testing.T) {
 		time.Sleep(time.Millisecond)
 		return nil
 	}
-	got := run(context.Background(), []func(context.Context) error{op}, 200*time.Millisecond)
-	if len(got.lat) == 0 {
-		t.Fatal("nothing was measured")
-	}
-	for _, d := range got.lat {
-		if d >= 30*time.Millisecond {
-			t.Errorf("an operation of a millisecond measured %s with its setup in it", d)
+	// A loaded test host can delay a real timer by more than the setup
+	// itself. Virtual time lets us check both accounting rules exactly.
+	synctest.Test(t, func(t *testing.T) {
+		got := run(t.Context(), []func(context.Context) error{op}, 200*time.Millisecond)
+		if len(got.lat) != 5 || got.took != 205*time.Millisecond {
+			t.Fatalf("throughput must include setup and the final request: %d operations in %s", len(got.lat), got.took)
 		}
-	}
+		for _, d := range got.lat {
+			if d != time.Millisecond {
+				t.Errorf("latency including only the operation = %s, want 1ms", d)
+			}
+		}
+	})
 }
 
 // A provider that serves introspection apart from discovery, to a client other than
@@ -321,7 +328,7 @@ func TestIntrospectionCanBeAskedElsewhereAsAnotherClient(t *testing.T) {
 		_, _ = w.Write([]byte(`{"active":true}`))
 	}))
 	t.Cleanup(api.Close)
-	c := &config{Issuer: srv.URL, ClientID: "bench", ClientSecret: "s+1", Concurrency: 1,
+	c := &config{Issuer: srv.URL, httpRoots: providerRoots(srv), ClientID: "bench", ClientSecret: "s+1", Concurrency: 1,
 		Duration: 100 * time.Millisecond, IntrospectURL: api.URL + "/admin/introspect",
 		IntrospectClientID: "api", IntrospectClientSecret: "api+secret"}
 	res, err := measure(context.Background(), c, "introspect", scenarios["introspect"])
@@ -343,7 +350,7 @@ func TestIntrospectionCanBeAskedElsewhereAsAnotherClient(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	t.Cleanup(bare.Close)
-	none := &config{Issuer: bare.URL, ClientID: "bench", ClientSecret: "s+1", Concurrency: 1, Duration: 50 * time.Millisecond}
+	none := &config{Issuer: bare.URL, httpRoots: providerRoots(srv), ClientID: "bench", ClientSecret: "s+1", Concurrency: 1, Duration: 50 * time.Millisecond}
 	if res, err := measure(context.Background(), none, "introspect", scenarios["introspect"]); err == nil &&
 		!strings.Contains(res.FirstError, "-introspect-url") {
 		t.Errorf("a provider with no introspection endpoint measured %+v", res)
@@ -358,7 +365,7 @@ var signedIn sync.Map
 func TestSignInTakesTurnsThroughSeededPeople(t *testing.T) {
 	srv := fakeProvider(t)
 	signedIn.Clear()
-	c := &config{Issuer: srv.URL, ClientID: "bench", ClientSecret: "s+1",
+	c := &config{Issuer: srv.URL, httpRoots: providerRoots(srv), ClientID: "bench", ClientSecret: "s+1",
 		RedirectURI: "https://bench.invalid/cb", Scope: "openid offline_access",
 		Username: "alice", Password: "pw", Concurrency: 2, Duration: 150 * time.Millisecond, SignInPeople: 3}
 	res, err := measure(context.Background(), c, "signin", scenarios["signin"])
@@ -399,7 +406,7 @@ func TestSignInTakesTurnsThroughSeededPeople(t *testing.T) {
 // reports what it measured.
 func TestTheHTTPScenariosMeasureAProvider(t *testing.T) {
 	srv := fakeProvider(t)
-	c := &config{Issuer: srv.URL, ClientID: "bench", ClientSecret: "s+1",
+	c := &config{Issuer: srv.URL, httpRoots: providerRoots(srv), ClientID: "bench", ClientSecret: "s+1",
 		RedirectURI: "https://bench.invalid/cb", Scope: "openid offline_access",
 		Username: "alice", Password: "pw", Concurrency: 2, Duration: 150 * time.Millisecond,
 		AdminURL: srv.URL, AdminToken: "sgnadm", People: 3}
@@ -441,25 +448,32 @@ func TestTheHTTPScenariosMeasureAProvider(t *testing.T) {
 	}
 }
 
+func providerRoots(srv *httptest.Server) *x509.CertPool {
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	return roots
+}
+
 func TestDevicePollReportsEachRoundWithoutWarmup(t *testing.T) {
 	var starts atomic.Int64
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-		issuer := "http://" + r.Host
-		_ = json.NewEncoder(w).Encode(map[string]string{"token_endpoint": issuer + "/token", "device_authorization_endpoint": issuer + "/device"})
+	srv := deviceServer(t, func(w http.ResponseWriter, r *http.Request) {
+		code := fmt.Sprintf("code-%d", starts.Add(1))
+		deviceReply(200, strings.Replace(deviceFixture, "private-example", code, 1))(w, r)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		// The first two clients in each round only warm up. Fail if
+		// those workers or their pending replies carry into measurement.
+		switch r.FormValue("device_code") {
+		case "code-1", "code-2", "code-5", "code-6":
+			deviceReply(400, `{"error":"authorization_pending"}`)(w, r)
+		case "code-3", "code-4", "code-7", "code-8":
+			deviceReply(400, `{"error":"slow_down"}`)(w, r)
+		default:
+			t.Error("unexpected device code")
+		}
 	})
-	mux.HandleFunc("POST /device", func(w http.ResponseWriter, r *http.Request) {
-		starts.Add(1)
-		_, _ = w.Write([]byte(`{"device_code":"one"}`))
-	})
-	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, `{"error":"slow_down"}`, http.StatusBadRequest)
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	issuer := srv.URL
+	issuer, ca := srv.URL, deviceCA(t, srv)
 	var output bytes.Buffer
-	if err := runBench([]string{"-issuer", issuer, "-client-id", "bench", "-repeat", "2", "-warmup", "50ms", "-d", "100ms", "-c", "2", "device-poll"}, &output); err != nil {
+	if err := runBench([]string{"-ca", ca, "-issuer", issuer, "-client-id", "bench", "-repeat", "2", "-warmup", "50ms", "-d", "100ms", "-c", "2", "device-poll"}, &output); err != nil {
 		t.Fatal(err)
 	}
 	dec := json.NewDecoder(&output)
@@ -468,12 +482,12 @@ func TestDevicePollReportsEachRoundWithoutWarmup(t *testing.T) {
 		if err := dec.Decode(&v); err != nil {
 			t.Fatal(err)
 		}
-		if v.Round != i || v.Ops == 0 || v.Device == nil || v.Device.SlowDown != v.Ops || v.Device.Pending != 0 || v.Errors != 0 {
+		if v.Round != i || v.Ops == 0 || v.Device == nil || v.Device.SlowDown != v.Ops || v.Device.Pending != 0 || v.Device.PendingRate != 0 || v.Device.SlowDownRate != v.PerSecond || v.Errors != 0 {
 			t.Fatalf("round %d: %+v, answers %+v", i, v, v.Device)
 		}
 	}
-	if starts.Load() != 4 {
-		t.Fatalf("expected two workers per round, got %d starts", starts.Load())
+	if starts.Load() != 8 {
+		t.Fatalf("expected separate starts for warm-up and measurement for two workers per round, got %d starts", starts.Load())
 	}
 	if err := dec.Decode(new(result)); err != io.EOF {
 		t.Fatalf("expected the stream to end after two results, got %v", err)

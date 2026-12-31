@@ -95,6 +95,9 @@ func TestG02NarrowLookupsPolicyParityFAPI2AndStockCombinerConcurrency(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	if fullC.ClientID != f.clientID || acC.ClientID != f.clientID || ccC.ClientID != f.clientID {
+		t.Fatal("all three lookups must return the registered client ID")
+	}
 	if a1 != f1 || a2 != f2 || c1 != f1 || c2 != f2 {
 		t.Fatalf("rate counts diverged: full=(%d,%d) ac=(%d,%d) cc=(%d,%d)", f1, f2, a1, a2, c1, c2)
 	}

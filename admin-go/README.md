@@ -4,7 +4,8 @@ This module is the administration console being rebuilt on [Laravel Go](https://
 Go framework, to replace the PHP console in `admin/`. It is a preview, separate from the release. The PHP
 console stays the one that ships until this one does everything it does, test for test.
 
-The console requires Go 1.27.5 or newer. The engine keeps its own Go version.
+The console uses [Laravel Go v0.7.0](https://github.com/laravel/go-framework/tree/v0.7.0)
+and requires Go 1.27.5 or newer. The engine keeps its own Go version.
 
 ## Where it is
 
@@ -153,6 +154,24 @@ go -C admin-go test ./...
 
 With either variable unset, a database test fails rather than skips: a suite that passes having run nothing
 proves nothing.
+
+### Compare the two consoles
+
+Install the locked PHP dependencies in `admin/`. You need PHP 8.4 with
+`pdo_pgsql`, Go and the PostgreSQL server tools, including `pg_config`.
+Run these scripts from the repository root as an ordinary user.
+
+```sh
+bash admin-go/scripts/parity-commands.sh
+bash admin-go/scripts/parity-screens.sh
+```
+
+Each script creates a temporary PostgreSQL cluster with a private Unix
+socket and a separate copy of the PHP console. The first compares commands
+and both migration orders. The second checks the list views with two
+organisations. Both scripts remove their temporary files on exit. To keep
+the reports, set `PARITY_OUT` to a directory. Each run creates a new
+subdirectory there.
 
 ## What it keeps from the PHP console
 

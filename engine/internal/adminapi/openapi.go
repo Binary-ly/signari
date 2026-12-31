@@ -195,7 +195,9 @@ var summaries = map[string]string{
 	"POST /admin/instances/{instanceID}/keys/retire": "Retire the passive keys whose dwell is over.",
 
 	// What a wallet encrypts to.
-	"POST /admin/instances/{instanceID}/credential-encryption-key": "Make a new key for wallets to encrypt to.",
+	"POST /admin/instances/{instanceID}/credential-encryption-key":   "Make a new key for wallets to encrypt to.",
+	"GET /admin/instances/{instanceID}/credential-encryption-policy": "Read the issuer's wallet encryption policy.",
+	"PUT /admin/instances/{instanceID}/credential-encryption-policy": "Set the issuer's wallet encryption policy to optional, request or both.",
 
 	// Which authorization servers a client may have an ID-JAG for.
 	"GET /admin/clients/{clientID}/id-jag-audiences":    "The authorization servers a client may have a grant for.",

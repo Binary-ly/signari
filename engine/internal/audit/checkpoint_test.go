@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"signari.dev/engine/internal/store/storetest"
 )
 
 // Checkpoints, and the two things they must not do: repair the past, or hide
@@ -36,7 +38,16 @@ func checkpointPool(t *testing.T) *pgxpool.Pool {
 		t.Skip("SIGNARI_DESTRUCTIVE_TEST_DSN not set: these tests break the audit " +
 			"chain of whatever database they run against, permanently")
 	}
-	pool, err := pgxpool.New(context.Background(), dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("invalid SIGNARI_DESTRUCTIVE_TEST_DSN")
+	}
+	if ordinary := os.Getenv("SIGNARI_TEST_DSN"); ordinary != "" {
+		if err := separateCheckpointDatabase(ordinary, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,13 +55,52 @@ func checkpointPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+func separateCheckpointDatabase(ordinary string, scratch *pgxpool.Config) error {
+	// Require distinct database names even when an alias, a different role
+	// or a Unix socket points at the same server.
+	cfg, err := pgxpool.ParseConfig(ordinary)
+	if err != nil {
+		return fmt.Errorf("invalid SIGNARI_TEST_DSN")
+	}
+	if cfg.ConnConfig.Database == scratch.ConnConfig.Database {
+		return fmt.Errorf("use a different database name for SIGNARI_DESTRUCTIVE_TEST_DSN")
+	}
+	return nil
+}
+
+func TestCheckpointDatabaseMustBeSeparate(t *testing.T) {
+	scratch, err := pgxpool.ParseConfig("postgres://postgres@localhost/scratch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dsn := range []string{"postgres://other@127.0.0.1/scratch", "dbname=scratch", "invalid"} {
+		if separateCheckpointDatabase(dsn, scratch) == nil {
+			t.Error("accepted an ambiguous or shared database")
+		}
+	}
+	if err := separateCheckpointDatabase("dbname=normal", scratch); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func orgFor(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
+	// CI migrates the disposable database without setting up an instance.
+	// Give each test its own tenant so an empty database exercises the same
+	// checkpoint rules as a populated one.
 	var id string
-	if err := pool.QueryRow(context.Background(),
-		`SELECT id::text FROM core.organizations ORDER BY created_at, id LIMIT 1`).Scan(&id); err != nil {
-		t.Skipf("no organisation: %v", err)
+	if err := pool.QueryRow(t.Context(), `
+		WITH instance AS (
+			INSERT INTO core.instances (issuer, display_name)
+			VALUES ('https://audit-' || gen_random_uuid() || '.test', 'Checkpoint test')
+			RETURNING id
+		)
+		INSERT INTO core.organizations (instance_id, slug, display_name)
+		SELECT id, 'checkpoint', 'Checkpoint test' FROM instance
+		RETURNING id::text`).Scan(&id); err != nil {
+		t.Fatalf("creating a checkpoint test organisation: %v", err)
 	}
+	storetest.Forget(t, pool, id)
 	return id
 }
 

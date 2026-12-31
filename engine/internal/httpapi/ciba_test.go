@@ -50,7 +50,7 @@ type cibaFixture struct {
 	otherUserID string
 }
 
-func newCIBAFixture(t *testing.T) *cibaFixture {
+func newCIBAFixture(t testing.TB) *cibaFixture {
 	t.Helper()
 	dsn := os.Getenv("SIGNARI_TEST_DSN")
 	if dsn == "" {
@@ -128,6 +128,13 @@ func newCIBAFixture(t *testing.T) *cibaFixture {
 	t.Cleanup(func() {
 		c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		// A parked or released callback has no foreign key to the request.
+		// Do not leave it for a later worker to try delivering.
+		if _, err := pool.Exec(c, `DELETE FROM core.outbox o USING core.device_authorizations d
+			WHERE o.topic IN ('ciba_ping','ciba_push') AND o.subject_key = d.id::text
+			  AND d.org_id = $1::uuid AND d.flow = 'ciba'`, f.orgID); err != nil {
+			t.Errorf("cleaning up the test callbacks: %v", err)
+		}
 		_, _ = pool.Exec(c, `DELETE FROM core.device_authorizations WHERE org_id = $1::uuid`, f.orgID)
 		_, _ = pool.Exec(c, `DELETE FROM core.sessions WHERE org_id = $1::uuid`, f.orgID)
 		_, _ = pool.Exec(c, `DELETE FROM core.clients WHERE client_id = ANY($1)`,
@@ -137,7 +144,7 @@ func newCIBAFixture(t *testing.T) *cibaFixture {
 }
 
 // registerClient makes a confidential client, optionally with the CIBA grant.
-func (f *cibaFixture) registerClient(t *testing.T, id string, withCIBA bool) (string, string) {
+func (f *cibaFixture) registerClient(t testing.TB, id string, withCIBA bool) (string, string) {
 	t.Helper()
 	secret := "s-" + id + "-" + strings.Repeat("x", 24)
 	hash, ok := clients.HashSecret(secret)
@@ -238,7 +245,7 @@ func (f *cibaFixture) approve(t *testing.T, authReqID, asUser string) error {
 }
 
 // sessionFor gives a user a live session and returns its sid.
-func (f *cibaFixture) sessionFor(t *testing.T, userID string) string {
+func (f *cibaFixture) sessionFor(t testing.TB, userID string) string {
 	t.Helper()
 	sid := "ciba-sid-" + strings.ReplaceAll(time.Now().Format("150405.000000000"), ".", "")
 	if _, err := f.pool.Exec(context.Background(), `

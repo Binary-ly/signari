@@ -124,6 +124,40 @@ func TestAFlowSaysWhichSignInProofsItAdmits(t *testing.T) {
 	}
 }
 
+func TestAnEnabledPromptCanBeSkippedOnlyOnASessionPath(t *testing.T) {
+	builtin, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fl, ok := builtin.For(Authentication); !ok || fl.UnpromptedProof() != "" {
+		t.Fatal("the built-in sign-in asks when prompts are pending")
+	}
+	for _, tc := range []struct {
+		stages, expect string
+		want           StageName
+	}{
+		{"password, session", "password, session", StagePassword},
+		{"passkey, deny", "passkey, deny", ""},
+		{"passkey, done", "passkey, done", ""},
+		{"federated, prompt, session", "federated, prompt, session", ""},
+		{"password, {stage: prompt, when: prompts_pending}, session", "password, session", ""},
+		{"password, {stage: prompt, when: not prompts_pending}, session", "password, prompt, session", StagePassword},
+		{"password, {stage: prompt, when: proved_by_password}, session", "password, session", ""},
+		{"{one_of: [{stage: passkey, when: proved_by_passkey}, {stage: password}]}, {stage: prompt, when: proved_by_password}, session", "password, session", StagePasskey},
+		{"kerberos, {one_of: [{stage: prompt, when: prompts_pending}, {stage: mfa}]}, session", "kerberos, mfa, session", ""},
+	} {
+		doc := fmt.Sprintf("version: 1\nflows:\n- name: visit\n  on: authentication\n  stages: [%s]\n  tests: [{name: visit, given: {}, expect: [%s]}]\n", tc.stages, tc.expect)
+		file, err := Parse([]byte(doc))
+		if err != nil {
+			t.Errorf("%s: %v", tc.stages, err)
+			continue
+		}
+		if got := file.Flows[0].UnpromptedProof(); got != tc.want {
+			t.Errorf("%s: unprompted proof %q, want %q", tc.stages, got, tc.want)
+		}
+	}
+}
+
 // Every stage a journey runs is accepted there, and nothing walks an
 // unenrolment flow, so its stages are not judged.
 func TestAStageTheJourneyRunsIsAccepted(t *testing.T) {

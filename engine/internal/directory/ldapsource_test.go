@@ -143,7 +143,7 @@ func TestActiveDirectoryDisabledBit(t *testing.T) {
 	}
 	for uac, wantDisabled := range cases {
 		e := &ldap.Entry{Attributes: []*ldap.EntryAttribute{
-			{Name: "objectGUID", Values: []string{"x"}, ByteValues: [][]byte{{0x01}}},
+			{Name: "objectGUID", ByteValues: [][]byte{[]byte("0123456789abcdef")}},
 			{Name: "sAMAccountName", Values: []string{"u"}, ByteValues: [][]byte{[]byte("u")}},
 			{Name: "userAccountControl", Values: []string{uac}, ByteValues: [][]byte{[]byte(uac)}},
 		}}
@@ -306,5 +306,119 @@ func TestBindDNWithoutPasswordIsRefused(t *testing.T) {
 	}
 	if f.boundAs != "" {
 		t.Fatalf("bound as %q; it should not have reached the wire", f.boundAs)
+	}
+}
+
+func TestDirectoryAttributeNamesIgnoreCase(t *testing.T) {
+	for _, tc := range []struct {
+		flavour  LDAPFlavour
+		attrs    map[string][]string
+		id       string
+		disabled bool
+	}{
+		{FlavourOpenLDAP, map[string][]string{"ENTRYuuid": {"one"}, "UID": {"first"}}, "one", false},
+		{FlavourFreeIPA, map[string][]string{"IPAUNIQUEID": {"two"}, "UID": {"first"}, "NSACCOUNTLOCK": {"TRUE"}}, "two", true},
+		{FlavourAD, map[string][]string{"OBJECTguid": {"1234567890123456"}, "samaccountname": {"first"}, "useraccountcontrol": {"514"}}, "31323334353637383930313233343536", true},
+	} {
+		t.Run(string(tc.flavour), func(t *testing.T) {
+			tc.attrs["memberOf"] = []string{"cn=accounts", "cn=staff"}
+			s := sourceWith(&fakeLDAP{entries: []*ldap.Entry{entry("uid=first,dc=example", tc.attrs)}}, tc.flavour)
+			s.GroupAttribute = "MEMBEROF"
+			got, err := s.Fetch(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0].ID != tc.id || got[0].Email != "first" || got[0].Suspended != tc.disabled || strings.Join(got[0].Groups, ";") != "cn=accounts;cn=staff" {
+				t.Errorf("wrong account or membership after attribute casing changed: %+v", got)
+			}
+		})
+	}
+}
+
+// A missing status used to read as enabled and could restore a suspended
+// person. Both the initial test and a full import must stop on that record.
+func TestADRefusesIncompleteAccounts(t *testing.T) {
+	const guid = "0123456789abcdef"
+	for _, tc := range []struct {
+		name, bad string
+		values    []string
+	}{
+		{"missing flags", "userAccountControl", nil},
+		{"empty flags", "userAccountControl", []string{""}},
+		{"unreadable flags", "userAccountControl", []string{"redacted-value"}},
+		{"trailing garbage", "userAccountControl", []string{"512x"}},
+		{"multiple flags", "userAccountControl", []string{"512", "514"}},
+		{"out of range", "userAccountControl", []string{"4294967296"}},
+		{"short identifier", "objectGUID", []string{"short"}},
+		{"multiple identifiers", "objectGUID", []string{guid, guid}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attrs := map[string][]string{"objectGUID": {guid}, "userAccountControl": {"512"}, "mail": {"ada@example.test"}}
+			attrs[tc.bad] = tc.values
+			f := &fakeLDAP{entries: []*ldap.Entry{
+				entry("cn=valid,dc=x", map[string][]string{"objectGUID": {"fedcba9876543210"}, "userAccountControl": {"512"}}),
+				entry("cn=ada,dc=x", attrs),
+			}}
+			s := sourceWith(f, FlavourAD)
+			got, err := s.Fetch(t.Context())
+			if err == nil || got != nil {
+				p := BuildPlan(got, []LocalUser{local("one", hex.EncodeToString([]byte(guid)), "ada@example.test", false)}, "report", 20)
+				_, _, _, reactivations := p.Counts()
+				t.Fatalf("incomplete result returned %d people and proposed %d reactivations", len(got), reactivations)
+			}
+			if !strings.Contains(err.Error(), tc.bad) || strings.Contains(err.Error(), "redacted-value") {
+				t.Errorf("diagnostic should identify only the attribute: %v", err)
+			}
+			r := s.Test(t.Context())
+			if r.OK || !strings.Contains(r.Detail, tc.bad) || strings.Contains(r.Detail, "redacted-value") {
+				t.Errorf("connection test should explain the unreadable field: %+v", r)
+			}
+		})
+	}
+}
+
+// A partial directory response cannot authorize reactivation, even when
+// another entry in the response is valid and would normally be imported.
+func TestADUnreadableStatusPreservesSuspension(t *testing.T) {
+	ctx := t.Context()
+	pool := testDB(t)
+	org, source := fixture(t, pool)
+	const guid = "0123456789abcdef"
+	person := RemoteUser{ID: hex.EncodeToString([]byte(guid)), Email: "returning@example.test"}
+	for _, suspended := range []bool{false, true} {
+		person.Suspended = suspended
+		local, err := LoadLocal(ctx, pool, source, org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Apply(ctx, pool, source, org, BuildPlan([]RemoteUser{person}, local, "report", 100)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := entry("cn=other,dc=x", map[string][]string{
+		"objectGUID": {"fedcba9876543210"}, "mail": {"other@example.test"}, "userAccountControl": {"512"},
+	})
+	missing := entry("cn=returning,dc=x", map[string][]string{"objectGUID": {guid}, "mail": {person.Email}})
+	s := sourceWith(&fakeLDAP{entries: []*ldap.Entry{other, missing}}, FlavourAD)
+	src := &loadedSource{id: source, kind: "ldap", onMissing: "report", maxPct: 20}
+	for _, apply := range []bool{false, true} {
+		var report SyncReport
+		err := syncFrom(ctx, pool, attributeRoot(t), src, org, s, apply, &report)
+		if err == nil || !strings.Contains(err.Error(), "userAccountControl") || report.Applied || report.Plan != "" {
+			t.Fatalf("apply=%v: incomplete response returned a plan or succeeded: %v", apply, err)
+		}
+		local, err := LoadLocal(ctx, pool, source, org)
+		if err != nil || len(local) != 1 || local[0].Active || local[0].RemoteID != person.ID {
+			t.Fatalf("apply=%v: expected only the suspended account: %v", apply, err)
+		}
+	}
+	missing.Attributes = append(missing.Attributes, &ldap.EntryAttribute{Name: "userAccountControl", Values: []string{"512"}})
+	var report SyncReport
+	if err := syncFrom(ctx, pool, attributeRoot(t), src, org, s, true, &report); err != nil || !report.Applied {
+		t.Fatalf("complete retry: %v", err)
+	}
+	local, err := LoadLocal(ctx, pool, source, org)
+	if err != nil || len(local) != 2 || !local[0].Active || !local[1].Active {
+		t.Fatalf("expected both accounts active after a complete retry: %v", err)
 	}
 }

@@ -15,8 +15,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	"signari.dev/engine/internal/safedial"
 )
 
 // Google Workspace, through the Admin SDK Directory API.
@@ -90,15 +88,24 @@ func (g *GoogleSource) baseURL() string {
 	return "https://admin.googleapis.com"
 }
 
-// client is the SSRF-safe one. The API host is a constant, but the token
-// request goes to the token_uri in the stored key file, which is data: a key
-// file naming an internal address had the engine post a signed assertion
-// there, through a client that would dial anything.
-func (g *GoogleSource) client() *http.Client {
-	if g.Client != nil {
-		return g.Client
+// GoogleCollection accepts an empty response with just its resource kind. An
+// unrecognised object must not be taken to mean the collection is empty.
+func GoogleCollection(kind, collection string, populated bool) bool {
+	if kind == "" {
+		return populated
 	}
-	return safedial.Client(30 * time.Second)
+	return kind == "directory#"+collection || kind == "admin#directory#"+collection
+}
+
+// GoogleList can be omitted for an empty array. If the field is present, it must
+// actually be an array. A null field is an incomplete response.
+type GoogleList[T any] []T
+
+func (list *GoogleList[T]) UnmarshalJSON(data []byte) error {
+	if len(data) == 0 || data[0] != '[' {
+		return fmt.Errorf("expected a Google Directory list")
+	}
+	return json.Unmarshal(data, (*[]T)(list))
 }
 
 // Fetch returns every user the credential can see.
@@ -121,16 +128,13 @@ func (g *GoogleSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 
 	var out []RemoteUser
 	pageToken := ""
-	for page := 0; ; page++ {
-		if page > 500 {
-			// A pagination loop that never terminates would otherwise consume
-			// memory until the process dies. 500 pages is 250,000 users at
-			// Google's maximum page size.
-			return nil, fmt.Errorf("the user list did not terminate after %d pages; "+
-				"refusing to continue rather than growing without bound", page)
+	pages := pageHistory{}
+	for {
+		if err := pages.visit(pageToken, 500); err != nil {
+			return nil, err
 		}
-
 		q := url.Values{}
+		q.Set("fields", "kind,nextPageToken,users(id,primaryEmail,name/fullName,suspended,archived)")
 		q.Set("maxResults", "500")
 		if g.Domain != "" {
 			q.Set("domain", g.Domain)
@@ -151,51 +155,36 @@ func (g *GoogleSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 
-		resp, derr := g.client().Do(req)
-		if derr != nil {
-			return nil, fmt.Errorf("reading the Google directory: %w", derr)
-		}
-
 		var body struct {
-			Users []struct {
+			Kind  string `json:"kind"`
+			Users GoogleList[struct {
 				ID           string `json:"id"`
 				PrimaryEmail string `json:"primaryEmail"`
 				Name         struct {
 					FullName string `json:"fullName"`
 				} `json:"name"`
-				Suspended bool `json:"suspended"`
-				Archived  bool `json:"archived"`
-			} `json:"users"`
+				Suspended *bool `json:"suspended"`
+				Archived  bool  `json:"archived"`
+			}] `json:"users"`
 			NextPageToken string `json:"nextPageToken"`
-			Error         struct {
-				Code    int    `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
 		}
-		decErr := json.NewDecoder(resp.Body).Decode(&body)
-		_ = resp.Body.Close()
-
-		if resp.StatusCode != http.StatusOK {
-			msg := body.Error.Message
-			if resp.StatusCode == http.StatusForbidden {
-				msg += " -- this usually means domain-wide delegation is not granted " +
-					"for this service account, or the impersonated administrator " +
-					"lacks the directory scope"
-			}
-			return nil, fmt.Errorf("the Google Directory API answered %d: %s", resp.StatusCode, msg)
+		if err := readCloud(CloudClient(g.Client), req, &body, "reading Google Directory users", "check domain-wide delegation, the administrator and the directory scope"); err != nil {
+			return nil, err
 		}
-		if decErr != nil {
-			return nil, fmt.Errorf("the Google Directory API answer did not parse: %w", decErr)
+		if !GoogleCollection(body.Kind, "users", body.Users != nil) {
+			return nil, fmt.Errorf("unrecognised Google Directory user page")
 		}
-
 		for _, u := range body.Users {
+			if u.Suspended == nil && !u.Archived {
+				return nil, fmt.Errorf("missing account suspension status in Google Directory")
+			}
 			out = append(out, RemoteUser{
 				ID:    u.ID,
 				Email: u.PrimaryEmail,
 				Name:  u.Name.FullName,
 				// Archived users are gone in every sense that matters here, and
 				// Google reports them separately from suspended.
-				Suspended: u.Suspended || u.Archived,
+				Suspended: u.Archived || *u.Suspended,
 			})
 		}
 
@@ -203,6 +192,9 @@ func (g *GoogleSource) Fetch(ctx context.Context) ([]RemoteUser, error) {
 		if pageToken == "" {
 			break
 		}
+	}
+	if err := validatePeople(out); err != nil {
+		return nil, err
 	}
 	if g.Groups {
 		groupToken, err := g.tokenForScope(ctx, ScopeGroupRead)
@@ -227,11 +219,13 @@ const ScopeGroupRead = "https://www.googleapis.com/auth/admin.directory.group.re
 func (g *GoogleSource) groupEmails(ctx context.Context, token, userKey string) ([]string, error) {
 	emails := []string{}
 	pageToken := ""
-	for page := 0; ; page++ {
-		if page > 100 {
-			return nil, fmt.Errorf("the groups of %s did not terminate after %d pages", userKey, page)
+	pages := pageHistory{}
+	for {
+		if err := pages.visit(pageToken, 100); err != nil {
+			return nil, err
 		}
 		q := url.Values{}
+		q.Set("fields", "kind,nextPageToken,groups(email)")
 		q.Set("userKey", userKey)
 		q.Set("maxResults", "200")
 		if pageToken != "" {
@@ -243,32 +237,23 @@ func (g *GoogleSource) groupEmails(ctx context.Context, token, userKey string) (
 			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
-		resp, err := g.client().Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("reading the groups of %s: %w", userKey, err)
-		}
 		var body struct {
-			Groups []struct {
+			Kind   string `json:"kind"`
+			Groups GoogleList[struct {
 				Email string `json:"email"`
-			} `json:"groups"`
+			}] `json:"groups"`
 			NextPageToken string `json:"nextPageToken"`
-			Error         struct {
-				Message string `json:"message"`
-			} `json:"error"`
 		}
-		decErr := json.NewDecoder(resp.Body).Decode(&body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			msg := body.Error.Message
-			if resp.StatusCode == http.StatusForbidden {
-				msg += " -- group sync needs " + ScopeGroupRead + " granted to the service account"
-			}
-			return nil, fmt.Errorf("the Google Directory API answered %d for the groups of %s: %s", resp.StatusCode, userKey, msg)
+		if err := readCloud(CloudClient(g.Client), req, &body, "reading Google Directory groups", "check domain-wide delegation for "+ScopeGroupRead); err != nil {
+			return nil, err
 		}
-		if decErr != nil {
-			return nil, fmt.Errorf("the Google Directory API group answer did not parse: %w", decErr)
+		if !GoogleCollection(body.Kind, "groups", body.Groups != nil) {
+			return nil, fmt.Errorf("unrecognised Google Directory group page")
 		}
 		for _, gr := range body.Groups {
+			if strings.TrimSpace(gr.Email) == "" {
+				return nil, fmt.Errorf("missing group address in Google Directory")
+			}
 			emails = append(emails, gr.Email)
 		}
 		pageToken = body.NextPageToken
@@ -339,23 +324,14 @@ func (g *GoogleSource) tokenForScope(ctx context.Context, scope string) (string,
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	resp, err := g.client().Do(req)
-	if err != nil {
-		return "", fmt.Errorf("exchanging the service account assertion: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
 	var body struct {
-		AccessToken      string `json:"access_token"`
-		Error            string `json:"error"`
-		ErrorDescription string `json:"error_description"`
+		AccessToken string `json:"access_token"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return "", fmt.Errorf("the token response did not parse: %w", err)
+	if err := readCloud(CloudClient(g.Client), req, &body, "exchanging the Google service account assertion", ""); err != nil {
+		return "", err
 	}
 	if body.AccessToken == "" {
-		return "", fmt.Errorf("the Google token endpoint refused the service account assertion: %s %s",
-			body.Error, body.ErrorDescription)
+		return "", fmt.Errorf("missing Google service account access token")
 	}
 	return body.AccessToken, nil
 }

@@ -104,6 +104,25 @@ func TestAnArtifactResolveIsReadAndItsSignatureChecked(t *testing.T) {
 		t.Error("a provider with no certificate was taken at its word")
 	}
 
+	// A SOAP sender can declare the protocol namespace on the envelope.
+	// The nested request must still verify with the registered certificate.
+	decl := ` xmlns:samlp="` + nsProtocol + `"`
+	inner := strings.Replace(body, decl, "", 1)
+	if inner == body {
+		t.Fatal("fixture did not declare the protocol prefix")
+	}
+	wrapped := strings.Replace(inner, "<soap11:Envelope", "<soap11:Envelope"+decl, 1)
+	inherited, err := ReadArtifactResolve([]byte(wrapped))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := inherited.VerifySignature(certPEM(spCert)); err != nil {
+		t.Errorf("inherited protocol namespace: %v", err)
+	}
+	if err := inherited.VerifySignature(certPEM(otherCert)); err == nil {
+		t.Error("inherited protocol namespace accepted a different provider's certificate")
+	}
+
 	// The artifact asked for is the one signed.
 	other, _, _ := NewArtifact("https://auth.example.com/saml")
 	swapped := strings.Replace(body, artifact, other, 1)

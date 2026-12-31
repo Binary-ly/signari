@@ -376,7 +376,7 @@ func TestEveryConfigConsumerThatCachesIsDeclared(t *testing.T) {
 // That test read one struct. ldapd's and radius's Servers answer binds and
 // access requests, adminapi's answers the console and Terraform, and a cache
 // added to any of them passed unseen. So the structs are found from what
-// cmd/signari constructs: every engine constructor it calls (a function named
+// cmd/signari and the provisioning worker construct: each constructor (a function named
 // New…) whose result is a struct declared beside it. Each field that holds a
 // time, or is named or typed for a cache, is declared here with what it holds.
 var componentTimeHeld = map[string]string{
@@ -404,37 +404,41 @@ func TestEveryComponentTheEntrypointBuildsDeclaresWhatItHolds(t *testing.T) {
 	type component struct{ dir, name string }
 	var components []component
 	seenComponent := map[component]bool{}
-	cmd := filepath.Join(w.engine, "cmd", "signari")
-	for _, file := range w.load(cmd) {
-		ast.Inspect(file, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || !strings.HasPrefix(sel.Sel.Name, "New") {
-				return true
-			}
-			alias, ok := sel.X.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			dir := w.dirOf(file, alias.Name)
-			if dir == "" {
-				return true
-			}
-			if name := constructedStruct(w, dir, sel.Sel.Name); name != "" {
-				c := component{dir, name}
-				if !seenComponent[c] {
-					seenComponent[c] = true
-					components = append(components, c)
+	// The provisioning worker now constructs the SCIM client for each pass.
+	entrypoints := []string{filepath.Join(w.engine, "cmd", "signari"), filepath.Join(w.engine, "internal", "provision")}
+	for _, entrypoint := range entrypoints {
+		for _, file := range w.load(entrypoint) {
+			ast.Inspect(file, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
 				}
-			}
-			return true
-		})
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || !strings.HasPrefix(sel.Sel.Name, "New") {
+					return true
+				}
+				alias, ok := sel.X.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				dir := w.dirOf(file, alias.Name)
+				if dir == "" {
+					return true
+				}
+				if name := constructedStruct(w, dir, sel.Sel.Name); name != "" {
+					c := component{dir, name}
+					if !seenComponent[c] {
+						seenComponent[c] = true
+						components = append(components, c)
+					}
+				}
+				return true
+			})
+		}
 	}
 	httpapi := filepath.Join(w.engine, "internal", "httpapi")
 	for _, want := range []component{{httpapi, "Server"},
+		{filepath.Join(w.engine, "internal", "scim"), "Client"},
 		{filepath.Join(w.engine, "internal", "ldapd"), "Server"},
 		{filepath.Join(w.engine, "internal", "radius"), "Server"},
 		{filepath.Join(w.engine, "internal", "adminapi"), "Server"}} {
@@ -566,7 +570,7 @@ func TestEveryReloadLoopInTheEntrypointIsAccountedFor(t *testing.T) {
 // Nor any page or comment (AD-33). The ADR was rewritten, and the Admin API's
 // package comment, its drift test's message and a published page went on
 // saying engine nodes polled the version to reload. Scanned: every tracked page
-// under docs/ and every Go file in the engine, this package's own excepted,
+// under docs/ and adr/ and every Go file in the engine, this package's own excepted,
 // since it names the claim to refuse it.
 func TestNoPageOrCommentSaysTheVersionIsPolled(t *testing.T) {
 	root := repoRoot(t)
@@ -581,7 +585,7 @@ func TestNoPageOrCommentSaysTheVersionIsPolled(t *testing.T) {
 			}
 		}
 	}
-	out, err := exec.Command("git", "-C", root, "ls-files", "docs").Output()
+	out, err := exec.Command("git", "-C", root, "ls-files", "docs", "adr").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,22 +630,19 @@ func TestNoPageOrCommentSaysTheVersionIsPolled(t *testing.T) {
 	}
 }
 
-// The ADR must not describe the bus as though it exists.
-//
-// Skipped rather than failed when the file is absent: the decision records are
-// not published, so they are not in a clone, and a committed test that required
-// them would pass on the maintainer's machine and fail for everyone else.
+// The published decision is a separate file. The old combined notes
+// are private and never present in the clean checkout used by CI.
 func TestTheConfigBusIsNotDescribedAsBuilt(t *testing.T) {
 	root := repoRoot(t)
-	path := filepath.Join(root, "docs", "adr", "README.md")
+	path := filepath.Join(root, "adr", "0008-configuration-version.md")
 	src, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		t.Skip("docs/adr/README.md is local-only and absent from this checkout")
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := string(src)
+	body := strings.Join(strings.Fields(string(src)), " ")
+	if !strings.Contains(body, "core.config_version") || !strings.Contains(body, "If-Match") {
+		t.Error("ADR-008 must explain what the Admin API checks against the configuration version")
+	}
 
 	// The engine must not have grown the mechanism without the ADR being
 	// rewritten again -- checked from the code side, so the two cannot drift
@@ -651,7 +652,7 @@ func TestTheConfigBusIsNotDescribedAsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	built := strings.Contains(string(engineSrc), "pg_notify")
+	built := strings.Contains(strings.ToLower(string(engineSrc)), "pg_notify")
 
 	claims := strings.Contains(body, "fires `pg_notify`") ||
 		strings.Contains(body, "Engine nodes `LISTEN`")
@@ -660,8 +661,7 @@ func TestTheConfigBusIsNotDescribedAsBuilt(t *testing.T) {
 			"pg_notify anywhere in the engine. Either the ADR is wrong again, " +
 			"or the bus was built and this test needs updating.")
 	}
-	if built && !claims {
-		t.Error("the engine now uses pg_notify but ADR-008 no longer claims a " +
-			"bus. If it has been built, the ADR should say so.")
+	if built || !strings.Contains(body, "There is no `LISTEN`/`NOTIFY` bus") {
+		t.Error("the configuration notification mechanism or its description changed, review ADR-008 and the polling guard together")
 	}
 }

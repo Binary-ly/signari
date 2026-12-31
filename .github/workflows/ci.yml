@@ -55,7 +55,7 @@ jobs:
         with:
           node-version: "24"
       # Each is another implementation the engine's output is checked against:
-      # xmlsec1 and xmllint for SAML, OpenLDAP's clients for the LDAP server, and
+      # xmlsec1 and xmllint for SAML, OpenLDAP's clients and server for LDAP, and
       # MIT Kerberos's KDC for the test that takes a ticket from a real one. The
       # KDC's packages would start its services, which policy-rc.d stops.
       - name: Tools the tests call
@@ -63,8 +63,16 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update -q
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod +x /usr/sbin/policy-rc.d
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils freeradius-utils krb5-kdc krb5-admin-server
+          # Ubuntu confines slapd to its database directory for MDB locks.
+          # Create only a new empty parent, never change an existing installation.
+          if [ ! -d /var/lib/ldap ]; then sudo mkdir -m 0711 /var/lib/ldap; fi
+          echo 'slapd slapd/no_configuration boolean true' | sudo debconf-set-selections
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -yq xmlsec1 libxml2-utils ldap-utils slapd freeradius-utils eapoltest krb5-kdc krb5-admin-server krb5-user nginx
           sudo rm /usr/sbin/policy-rc.d
+          ldap_dir=$(sudo mktemp -d /var/lib/ldap/signari.XXXXXXXX)
+          sudo chown "$(id -u):$(id -g)" "$ldap_dir"
+          test -w "$ldap_dir"
+          echo "SIGNARI_TEST_SLAPD_DIR=$ldap_dir" >> "$GITHUB_ENV"
       - name: Record external LDAP and RADIUS clients against the protocol listeners
         env:
           REQUIRE_RADCLIENT: "1"
@@ -81,6 +89,12 @@ jobs:
       # test skips without it, and until this step it always did here.
       - name: The independent JOSE implementation
         run: npm ci --prefix ../interop
+      - name: Run the Go, TypeScript and curl Admin API examples
+        working-directory: .
+        run: |
+          go -C sdk/go test -race -count=1 -skip '^TestE2E' ./...
+          node --test --test-skip-pattern='against a real Admin API' sdk/typescript/test/client.test.ts
+          python3 -B interop/sdk-examples.py
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: Build and vet
@@ -106,10 +120,87 @@ jobs:
             go run ./cmd/signari instance create -issuer https://ci.signari.test
           PGOPTIONS='-c role=signari_maintenance' psql -q -h localhost -U postgres signari_ci -c \
             "INSERT INTO core.organizations (instance_id, slug, display_name) SELECT id, 'ci', 'CI' FROM core.instances LIMIT 1"
+      - name: Check both forward authentication examples with nginx
+        run: |
+          nginx -v
+          go test -count=1 -v -run '^Test(Nginx|ForwardAuthIdentityHeaders)' ./internal/httpapi ./internal/docsync
+      - name: Cache the three Linux proxy downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/proxy-downloads
+          key: proxy-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('interop/proxy-releases.sh') }}
+      - name: Verify forward authentication through Caddy, Traefik and Envoy
+        timeout-minutes: 12
+        env:
+          SIGNARI_REQUIRE_RELAYS: "1"
+        run: |
+          set -euo pipefail
+          bash ../interop/proxy-releases.sh "$RUNNER_TEMP/proxy-downloads" "$RUNNER_TEMP/proxy-bin"
+          export PATH="$RUNNER_TEMP/proxy-bin:$PATH"
+          caddy version
+          traefik version
+          envoy --version
+          log="$RUNNER_TEMP/proxy-tests.log"
+          go test -count=1 -v -run '^TestForwardAuth(RelayRecipes|Relays|IdentityHeaders)$' ./internal/httpapi ./internal/docsync | tee "$log"
+          grep -q '^--- PASS: TestForwardAuthRelayRecipes ' "$log"
+          for server in caddy traefik envoy; do
+            for check in trusted wrong_name untrusted; do
+              grep -Fq -- "--- PASS: TestForwardAuthRelays/$server/$check " "$log"
+            done
+          done
+      - name: Verify UMA owner approval and denial over HTTPS
+        run: |
+          set -o pipefail
+          go test -count=1 -v -run '^TestUMAOwnerDecisionsOverHTTPS$' ./cmd/signari | tee "$RUNNER_TEMP/uma-owner.log"
+          grep -q '^--- PASS: TestUMAOwnerDecisionsOverHTTPS ' "$RUNNER_TEMP/uma-owner.log"
+      - name: Read the Signari directory over LDAPS with OpenLDAP
+        run: |
+          set -euo pipefail
+          ldapsearch -VV
+          go test -count=1 -v -run '^TestOpenLDAPReadsSignariOverTLS$' ./internal/httpapi | tee "$RUNNER_TEMP/ldap-reader.log"
+          grep -q '^--- PASS: TestOpenLDAPReadsSignariOverTLS ' "$RUNNER_TEMP/ldap-reader.log"
+      - name: Verify directory sync against OpenLDAP
+        run: |
+          set -o pipefail
+          command -v slapd
+          dpkg-query -W slapd
+          go test -count=1 -v -run '^TestOpenLDAPDirectorySync$' ./cmd/signari | tee "$RUNNER_TEMP/ldap-source.log"
+          grep -q '^--- PASS: TestOpenLDAPDirectorySync ' "$RUNNER_TEMP/ldap-source.log"
+      - name: Verify directory sync with MIT Kerberos
+        run: |
+          set -euo pipefail
+          dpkg-query -W krb5-kdc krb5-admin-server krb5-user
+          log="$RUNNER_TEMP/kerberos-sync.log"
+          go test -count=1 -v -run '^TestKerberos(DirectorySyncWithMIT|GuideMatchesTheDirectoryCheck)$' ./cmd/signari ./internal/docsync | tee "$log"
+          grep -q '^--- PASS: TestKerberosDirectorySyncWithMIT ' "$log"
+          grep -q '^--- PASS: TestKerberosGuideMatchesTheDirectoryCheck ' "$log"
+      - name: Verify network sign-in with the independent EAP client
+        run: |
+          set -o pipefail
+          command -v eapol_test
+          dpkg-query -W eapoltest
+          go test -count=1 -v -run '^TestRADIUSWithEAPOLTest$' ./cmd/signari | tee "$RUNNER_TEMP/eapol.log"
+          grep -q '^--- PASS: TestRADIUSWithEAPOLTest ' "$RUNNER_TEMP/eapol.log"
+      - name: Verify outbound provisioning with SCIMMY
+        run: |
+          set -o pipefail
+          node --version
+          npm ls --prefix ../interop scimmy --depth=0
+          go test -count=1 -v -run '^TestSCIMWithSCIMMY$' ./cmd/signari | tee "$RUNNER_TEMP/scimmy.log"
+          grep -q '^--- PASS: TestSCIMWithSCIMMY ' "$RUNNER_TEMP/scimmy.log"
       # A fresh organisation does not isolate deployment-wide state such as
       # config_version. Seed once, then give each package its own copy.
       - name: Isolate PostgreSQL fixtures by Go package
         run: ../scripts/ci-package-db.sh --prepare
+      - name: Apply the prompt, group and scope guides
+        run: |
+          set -euo pipefail
+          go test -exec "$GITHUB_WORKSPACE/scripts/ci-package-db.sh" -count=1 -v \
+            -run '^Test(PromptGuideInstallsThePublishedFields|NestedGroupGuideChangesEffectiveMembership|BrokerScopeGuideDeclaresOnePrivateScope|BrokerScopeGuideWorksThroughTheAPI)$' \
+            ./cmd/signari ./internal/adminapi | tee "$RUNNER_TEMP/guide-writes.log"
+          for check in PromptGuideInstallsThePublishedFields NestedGroupGuideChangesEffectiveMembership BrokerScopeGuideDeclaresOnePrivateScope BrokerScopeGuideWorksThroughTheAPI; do
+            grep -q "^--- PASS: Test$check " "$RUNNER_TEMP/guide-writes.log"
+          done
       # Twice, back to back: shared-test-state failures show up on the second
       # run, and they have reached main before. Thirty minutes, not go test's
       # default ten: httpapi alone takes eleven on a four-core machine.
@@ -145,6 +236,12 @@ jobs:
       # own fixtures.
       - name: Test (race detector)
         run: go test -exec "$GITHUB_WORKSPACE/scripts/ci-package-db.sh" -race -timeout 30m -count=1 ./internal/store/... ./internal/safedial/ ./internal/federation/ ./internal/rac/ ./internal/ratelimit/ ./internal/directory/
+      - name: Remove the empty OpenLDAP fixture directory
+        if: always()
+        run: |
+          if [[ "${SIGNARI_TEST_SLAPD_DIR:-}" =~ ^/var/lib/ldap/signari\.[[:alnum:]]{8}$ ]]; then
+            sudo rmdir -- "$SIGNARI_TEST_SLAPD_DIR"
+          fi
 
   coverage:
     needs: [engine, console]
@@ -202,6 +299,16 @@ jobs:
 
   provider:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     defaults:
       run:
         working-directory: terraform-provider-signari
@@ -210,10 +317,55 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: terraform-provider-signari/go.mod
-          cache-dependency-path: terraform-provider-signari/go.sum
+          cache-dependency-path: |
+            terraform-provider-signari/go.sum
+            operator/go.sum
+            engine/go.sum
       - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go build ./... && go vet ./...
       - run: go test ./...
+      - name: Check reconciliation with a fake Kubernetes cluster
+        working-directory: operator
+        run: go test -count=1 ./...
+      - name: Check the operator and Helm guides together
+        working-directory: .
+        run: |
+          set -euo pipefail
+          helm version --short
+          go -C operator test -count=1 -v -run '^TestOperatorGuideMatchesTheHelmService$' . | tee "$RUNNER_TEMP/operator-helm.log"
+          grep -q '^--- PASS: TestOperatorGuideMatchesTheHelmService ' "$RUNNER_TEMP/operator-helm.log"
+          go -C engine test -count=1 -v -run '^TestTheHelmChart' ./internal/docsync | tee "$RUNNER_TEMP/chart.log"
+          grep -q '^--- PASS: TestTheHelmChartScopesSecretKeys ' "$RUNNER_TEMP/chart.log"
+          grep -q '^--- PASS: TestTheHelmChartRejectsConflictingEngineSettings ' "$RUNNER_TEMP/chart.log"
+          if grep -q -- '--- SKIP:' "$RUNNER_TEMP/chart.log"; then exit 1; fi
+      - name: Verify the OpenTofu CLI archive
+        working-directory: .
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive=tofu_1.13.14_linux_amd64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 60 \
+            "https://github.com/opentofu/opentofu/releases/download/v1.13.14/$archive" -o "$archive"
+          # Pin taken from the release's signed SHA256SUMS.
+          echo "0d0db2d476be176904cb4f3052560ee9ca2c85cf6c8d707186988ffd4ef18bea  $archive" | sha256sum --check -
+          unzip -q "$archive" tofu
+      - name: Verify the Kubernetes test control plane archive
+        working-directory: .
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive=envtest-v1.37.0-linux-amd64.tar.gz
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 90 \
+            "https://github.com/kubernetes-sigs/controller-tools/releases/download/envtest-v1.37.0/$archive" -o "$archive"
+          # SHA-512 from kubernetes-sigs/controller-tools/envtest-releases.yaml.
+          echo "1d1c453633b72c161a5d5a886cde7ac850be1a2ac796a9e1d4ffacacc64868295bdd2d57aa66cd0c158f5ce510f5dfe3fbc61ac21bd3dcfb875bd70658aa663a  $archive" | sha512sum --check -
+          tar -xzf "$archive" controller-tools/envtest
+      - name: Verify OpenTofu and Kubernetes reconciliation against the Admin API
+        working-directory: .
+        timeout-minutes: 12
+        run: bash interop/config-clients.sh
 
   console:
     outputs:
@@ -418,8 +570,12 @@ jobs:
       - name: Check examples and execute the documented flow and policy tests
         working-directory: engine
         run: |
+          set -euo pipefail
           go build -o "$RUNNER_TEMP/signari-examples" ./cmd/signari
-          go test -count=1 -v -run '^Test(DocumentedExamples|FirstApplicationRunsWhatReadersSee|TheDocsFollowTheHouseStyle|EveryDocumentLinkResolvesForAReader|EveryEnvVarIsDocumented|NoCompetitorIsNamedInAPublishedFile|Comparison.*)$' ./internal/docsync -args -example-binary="$RUNNER_TEMP/signari-examples"
+          go test -count=1 -v -run '^Test(DocumentedExamples|DocumentedPolicyDecisions|DocumentedFlowDecisions|FirstApplicationRunsWhatReadersSee|TheDocsFollowTheHouseStyle|EveryDocumentLinkResolvesForAReader|EveryEnvVarIsDocumented|NoCompetitorIsNamedInAPublishedFile|Comparison.*)$' ./internal/docsync -args -example-binary="$RUNNER_TEMP/signari-examples" | tee "$RUNNER_TEMP/examples.log"
+          for check in DocumentedExamples DocumentedPolicyDecisions DocumentedFlowDecisions FirstApplicationRunsWhatReadersSee; do
+            grep -q "^--- PASS: Test$check " "$RUNNER_TEMP/examples.log"
+          done
       # The configuration, flow and policy files the last release's docs show, each read
       # by this change as signari plan, flow test and policy test read them.
       - name: Files the last release documented are read

@@ -18,6 +18,7 @@ import (
 	"os"
 	"runtime"
 	"signari.dev/engine/internal/kerberos"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +38,7 @@ import (
 	"signari.dev/engine/internal/mail"
 	"signari.dev/engine/internal/metrics"
 	"signari.dev/engine/internal/oauth"
+	"signari.dev/engine/internal/oid4vci"
 	"signari.dev/engine/internal/oidc"
 	"signari.dev/engine/internal/oidfed"
 	"signari.dev/engine/internal/pages"
@@ -56,9 +58,11 @@ type Server struct {
 	// fetchFederation stands in for how a Trust Chain is fetched, in a test.
 	fetchFederation func() *oidfed.Fetcher
 
-	cfg  oidc.Config
-	log  *slog.Logger
-	jwks *ratelimit.Bucket
+	cfg                  oidc.Config
+	credentialChains     *oid4vci.SigningChains
+	walletSessionRefresh bool
+	log                  *slog.Logger
+	jwks                 *ratelimit.Bucket
 	// ssfKeys caches transmitters' signing keys.
 	ssfKeys *ssf.KeyFetcher
 	// assertionKeys caches trusted issuers' signing keys for the RFC 7523
@@ -612,7 +616,7 @@ func (s *Server) mux() *http.ServeMux {
 	mux.HandleFunc("GET /account/mfa/sms", s.handleSMSOTPEnrol)
 	mux.HandleFunc("POST /account/mfa/sms", s.handleSMSOTPEnrol)
 	mux.HandleFunc("GET /device", s.handleDeviceVerification)
-	mux.HandleFunc("POST /device", s.handleDeviceVerification)
+	mux.HandleFunc("POST /device", formCapped(s.handleDeviceVerification))
 	mux.HandleFunc("GET "+oidc.PathUserinfo, s.handleUserinfo)
 	mux.HandleFunc("POST "+oidc.PathUserinfo, s.handleUserinfo)
 	// Both methods. GET is what a relying party redirects to; POST is what the
@@ -1528,6 +1532,26 @@ func (s *Server) buildDiscovery(ctx context.Context) (*oidc.Metadata, error) {
 	// standard set on any error.
 	if orgID := s.firstOrgID(ctx); orgID != "" {
 		md.ScopesSupported = store.AdvertisedScopes(ctx, s.db, orgID)
+	}
+	// Advertise the same usable, instance-scoped identifiers as the
+	// credential issuer. Stable ordering keeps discovery ETags reproducible.
+	ids, err := store.CredentialScopeIDs(ctx, s.db, s.instanceID)
+	if err != nil {
+		return nil, fmt.Errorf("loading credential scopes: %w", err)
+	}
+	if len(ids) != 0 {
+		seen := make(map[string]bool, len(md.ScopesSupported))
+		for _, sc := range md.ScopesSupported {
+			seen[sc] = true
+		}
+		var walletScopes []string
+		for id := range ids {
+			if sc := s.credentialScope(id); !seen[sc] {
+				walletScopes = append(walletScopes, sc)
+			}
+		}
+		slices.Sort(walletScopes)
+		md.ScopesSupported = append(md.ScopesSupported, walletScopes...)
 	}
 
 	// RFC 9396 §10: advertise the registered authorization details types, and

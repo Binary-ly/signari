@@ -49,7 +49,7 @@ func (s SCIM) ListUsers(ctx context.Context, pageSize int) ([]User, error) {
 	for _, u := range us {
 		out = append(out, User{
 			RemoteID: u.ID, ExternalID: u.ExternalID, UserName: u.UserName,
-			DisplayName: u.DisplayName, Active: u.Active, Email: firstEmail(&u),
+			DisplayName: u.DisplayName, Active: u.Active, StatusUnknown: u.StatusUnknown, Email: firstEmail(&u),
 		})
 	}
 	return out, nil

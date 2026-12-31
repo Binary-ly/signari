@@ -63,6 +63,22 @@ flows:
 		}
 	}
 
+	// A valid password-only flow can still leave an enabled prompt unused.
+	for _, enabled := range []bool{true, false} {
+		if _, err := tx.Exec(ctx, `INSERT INTO core.prompts (org_id,slug,title,body,fields,once,enabled)
+			VALUES ($1,'terms','Terms','Read these terms','[]'::jsonb,true,$2)
+			ON CONFLICT (org_id,slug) DO UPDATE SET enabled=EXCLUDED.enabled`, orgID, enabled); err != nil {
+			t.Fatal(err)
+		}
+		report := &Report{}
+		if err := checkSignInFlows(ctx, tx, report); err != nil {
+			t.Fatal(err)
+		}
+		if got := inspectSaid(report, Warning, "flows", "flows-probe can reach a session by password without answering"); got != enabled {
+			t.Errorf("prompt warning with enabled=%v: %+v", enabled, report.Findings)
+		}
+	}
+
 	// It loads, and it refuses a way in the organisation uses: only a
 	// password is admitted, and a provider is enabled.
 	if _, err := tx.Exec(ctx, `INSERT INTO core.identity_providers (org_id, slug, display_name, kind, client_id)

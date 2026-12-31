@@ -148,7 +148,7 @@ func (r *organizationResource) Create(ctx context.Context, req resource.CreateRe
 	// Made active; suspended from birth is a second write.
 	if plan.Status.ValueString() == "suspended" {
 		if _, err := r.data.change(ctx, http.MethodPatch, organizationPath(id),
-			map[string]string{"status": "suspended"}, version); err != nil {
+			map[string]string{"status": "suspended"}, observed(version)); err != nil {
 			failed(&resp.Diagnostics, "suspending the new organisation", err)
 		}
 	}
@@ -179,7 +179,7 @@ func (r *organizationResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 	if plan.Status.ValueString() != state.Status.ValueString() {
 		if _, err := r.data.change(ctx, http.MethodPatch, organizationPath(state.ID.ValueString()),
-			map[string]string{"status": plan.Status.ValueString()}, state.ConfigVersion.ValueInt64()); err != nil {
+			map[string]string{"status": plan.Status.ValueString()}, observed(state.ConfigVersion.ValueInt64())); err != nil {
 			failed(&resp.Diagnostics, "changing the organisation's status", err)
 			return
 		}

@@ -31,10 +31,9 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"signari.dev/engine/internal/authzen"
 	"signari.dev/engine/internal/oauth"
+	"signari.dev/engine/internal/yamlfile"
 )
 
 // File is a parsed policy document.
@@ -250,13 +249,21 @@ type Decision struct {
 // does not parse. Anything else makes them documentation, and documentation
 // drifts.
 func Parse(data []byte) (*File, error) {
+	return parse(data, yamlfile.Decode)
+}
+
+// ParseStored runs the same validation and tests on the document an older
+// release actually used. Only for reading an existing database row.
+func ParseStored(data []byte) (*File, error) {
+	return parse(data, yamlfile.DecodeStored)
+}
+
+func parse(data []byte, decode func([]byte, any) error) (*File, error) {
 	var f File
-	dec := yaml.NewDecoder(strings.NewReader(string(data)))
 	// Unknown fields are an ERROR, not a warning. A misspelled `any_group` would
 	// otherwise be silently ignored, and the rule would quietly demand nothing --
 	// a policy that appears to restrict and does not.
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil {
+	if err := decode(data, &f); err != nil {
 		return nil, fmt.Errorf("the policy file did not parse: %w", err)
 	}
 

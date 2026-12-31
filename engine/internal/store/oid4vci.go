@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -123,7 +124,15 @@ type PreAuthorized struct {
 // guesses once has denied the holder their credential. So the sequence is read,
 // check the transaction code, then claim -- and a wrong guess costs an attempt
 // rather than the whole offer.
-func LookupPreAuthorizedCode(ctx context.Context, db rowQuerier, codeHash []byte) (*PreAuthorized, error) {
+func LookupPreAuthorizedCode(ctx context.Context, db rowQuerier, code string) (*PreAuthorized, error) {
+	// Accept only the encoding NewPreAuthCode issues. Issuer states have
+	// their own namespace in the same table and always require sign-in.
+	if len(code) != base64.RawURLEncoding.EncodedLen(32) {
+		return nil, ErrPreAuthUnknown
+	}
+	if raw, err := base64.RawURLEncoding.Strict().DecodeString(code); err != nil || len(raw) != 32 {
+		return nil, ErrPreAuthUnknown
+	}
 	var p PreAuthorized
 	var redeemed *time.Time
 	err := db.QueryRow(ctx, `
@@ -131,7 +140,7 @@ func LookupPreAuthorizedCode(ctx context.Context, db rowQuerier, codeHash []byte
 		       configuration_ids,
 		       tx_code_hash, tx_attempts, expires_at, redeemed_at
 		FROM core.preauthorized_codes
-		WHERE code_hash = $1`, codeHash).
+		WHERE code_hash = $1`, HashToken(code)).
 		Scan(&p.ID, &p.OrgID, &p.UserID, &p.ClientID, &p.ConfigurationIDs,
 			&p.txHash, &p.Attempts, &p.ExpiresAt, &redeemed)
 	if err != nil {
@@ -160,7 +169,7 @@ func (p *PreAuthorized) CheckTxCode(presentedHash []byte) bool {
 func RecordTxCodeFailure(ctx context.Context, db Execer, id string) error {
 	_, err := db.Exec(ctx, `
 		UPDATE core.preauthorized_codes SET tx_attempts = tx_attempts + 1
-		WHERE id = $1::uuid`, id)
+		WHERE id = $1::uuid AND redeemed_at IS NULL AND tx_attempts < $2 AND expires_at > clock_timestamp()`, id, oid4vci.MaxTxCodeAttempts)
 	return err
 }
 
@@ -195,20 +204,35 @@ func IssuableConfigurations(ctx context.Context, db rowQuerier, jti, userID stri
 	return ids, err
 }
 
-// ClaimPreAuthorizedCode marks the code redeemed, single use.
-//
-// The claim and the check are one statement, so two concurrent redemptions
-// cannot both succeed -- the same reason the authorization code path uses
-// `UPDATE ... WHERE consumed_at IS NULL RETURNING`.
-func ClaimPreAuthorizedCode(ctx context.Context, db Execer, id string) error {
-	tag, err := db.Exec(ctx, `
-		UPDATE core.preauthorized_codes SET redeemed_at = now()
-		WHERE id = $1::uuid AND redeemed_at IS NULL AND expires_at > now()`, id)
+// ClaimPreAuthorizedCode locks the offer in the token transaction. A failed
+// signing or token write must leave the holder free to try again.
+func ClaimPreAuthorizedCode(ctx context.Context, tx pgx.Tx, id string) error {
+	if _, err := tx.Exec(ctx, `SELECT id FROM core.preauthorized_codes WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
+		return err
+	}
+	return spendLockedOffer(ctx, tx, id, oid4vci.GrantType)
+}
+
+// Recheck the deadline, holder and wallet after the lock wait. now() would
+// still be the time the transaction began.
+func spendLockedOffer(ctx context.Context, tx pgx.Tx, id, grant string) error {
+	tag, err := tx.Exec(ctx, `
+		UPDATE core.preauthorized_codes p SET redeemed_at = clock_timestamp()
+		FROM core.users u, core.clients c, core.organizations o
+		WHERE p.id = $1::uuid AND p.redeemed_at IS NULL AND p.expires_at > clock_timestamp()
+		  AND p.tx_attempts < $2 AND o.id = p.org_id AND o.status = 'active'
+		  AND u.id = p.user_id AND u.org_id = p.org_id AND u.status = 'active'
+		  AND c.client_id = p.client_id AND c.org_id = p.org_id AND c.enabled
+		  AND $3 = ANY(c.grant_types)
+		  AND ($3 <> 'authorization_code' OR EXISTS (
+		      SELECT 1 FROM core.client_authorization_detail_types d
+		      WHERE d.org_id = p.org_id AND d.client_id = p.client_id AND d.type = 'openid_credential'
+		  ))`, id, oid4vci.MaxTxCodeAttempts, grant)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("this pre-authorized code has already been used")
+	if tag.RowsAffected() != 1 {
+		return ErrPreAuthUnknown
 	}
 	return nil
 }

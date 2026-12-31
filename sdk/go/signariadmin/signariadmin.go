@@ -36,14 +36,15 @@ type Client struct {
 type Option func(*callConfig)
 
 type callConfig struct {
-	ifMatch int64
+	ifMatch *int64
 	query   url.Values
 	body    *[]byte
 }
 
 // IfMatch makes a write conditional on the configuration version it names,
-// as a read answered it.
-func IfMatch(version int64) Option { return func(c *callConfig) { c.ifMatch = version } }
+// as a read answered it. A zero or negative version stops the call before
+// sending a request. Omit the option for an unconditional write.
+func IfMatch(version int64) Option { return func(c *callConfig) { c.ifMatch = &version } }
 
 // Body keeps a successful answer's body in *dst as the server wrote it, and
 // the method answers an empty value: for a document to pass on whole, such
@@ -105,6 +106,9 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 	for _, o := range opts {
 		o(&cfg)
 	}
+	if cfg.ifMatch != nil && *cfg.ifMatch <= 0 {
+		return 0, errors.New("signari admin API: IfMatch needs a positive version from a strong ETag")
+	}
 	target := strings.TrimSuffix(c.Endpoint, "/") + path
 	if len(cfg.query) > 0 {
 		target += "?" + cfg.query.Encode()
@@ -134,8 +138,8 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		if cfg.ifMatch > 0 {
-			req.Header.Set("If-Match", strconv.Quote(strconv.FormatInt(cfg.ifMatch, 10)))
+		if cfg.ifMatch != nil {
+			req.Header.Set("If-Match", strconv.Quote(strconv.FormatInt(*cfg.ifMatch, 10)))
 		}
 		resp, err := hc.Do(req)
 		if err != nil {
@@ -155,7 +159,7 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 			}
 			continue
 		}
-		version := etag(resp.Header.Get("ETag"))
+		version := etag(resp.Header)
 		if resp.StatusCode >= 400 {
 			var e struct {
 				Error    string `json:"error"`
@@ -183,11 +187,20 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, o
 	}
 }
 
-// etag reads the version out of a strong entity tag; 0 for none.
-func etag(tag string) int64 {
-	tag = strings.TrimPrefix(strings.TrimSpace(tag), "W/")
-	v, err := strconv.ParseInt(strings.Trim(tag, "\""), 10, 64)
-	if err != nil {
+// Only accept a single strong tag the API could have issued. Converting
+// a weak tag or a partial number to an integer changes the precondition.
+func etag(h http.Header) int64 {
+	tags := h.Values("ETag")
+	if len(tags) != 1 {
+		return 0
+	}
+	tag := strings.Trim(tags[0], " \t")
+	if len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' {
+		return 0
+	}
+	digits := tag[1 : len(tag)-1]
+	v, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || v <= 0 || strconv.FormatInt(v, 10) != digits {
 		return 0
 	}
 	return v
@@ -674,6 +687,7 @@ type GetClientsClientIDResponse struct {
 	RefreshReuseGraceS                    int64          `json:"refresh_reuse_grace_s,omitempty"`
 	RefreshTokenTTLS                      int64          `json:"refresh_token_ttl_s,omitempty"`
 	RegisteredAt                          *string        `json:"registered_at,omitempty"`
+	RegisteredInitiateLoginURI            *string        `json:"registered_initiate_login_uri,omitempty"`
 	RequirePkce                           bool           `json:"require_pkce,omitempty"`
 	RequirePushedAuthorization            bool           `json:"require_pushed_authorization,omitempty"`
 	RequireSignedRequestObject            bool           `json:"require_signed_request_object,omitempty"`
@@ -822,6 +836,13 @@ type GetInstancesInstanceIDClientMetadataRulesResponseRulesItem struct {
 	OrgID     string   `json:"org_id"`
 	Scopes    []string `json:"scopes"`
 	URLPrefix string   `json:"url_prefix"`
+}
+
+// GetInstancesInstanceIDCredentialEncryptionPolicyResponse is a JSON object of the Admin API.
+type GetInstancesInstanceIDCredentialEncryptionPolicyResponse struct {
+	ConfigVersion int64  `json:"config_version"`
+	InstanceID    string `json:"instance_id"`
+	Mode          string `json:"mode"`
 }
 
 // GetInstancesInstanceIDFederationResponse is a JSON object of the Admin API.
@@ -3250,22 +3271,24 @@ type PostOrganizationsOrgIDSCIMTargetsSlugAuthorizationCodeResponse struct {
 // PostOrganizationsOrgIDSCIMTargetsSlugSyncRequest is a JSON object of the Admin API.
 type PostOrganizationsOrgIDSCIMTargetsSlugSyncRequest struct {
 	Apply *bool `json:"apply,omitempty"`
+	Force *bool `json:"force,omitempty"`
 }
 
 // PostOrganizationsOrgIDSCIMTargetsSlugSyncResponse is a JSON object of the Admin API.
 type PostOrganizationsOrgIDSCIMTargetsSlugSyncResponse struct {
-	Applied       bool                                                          `json:"applied"`
-	ConfigVersion int64                                                         `json:"config_version"`
-	Created       int64                                                         `json:"created"`
-	Deactivated   int64                                                         `json:"deactivated"`
-	Deleted       int64                                                         `json:"deleted"`
-	Error         string                                                        `json:"error,omitempty"`
-	ErrorDetail   string                                                        `json:"error_detail,omitempty"`
-	Failed        int64                                                         `json:"failed"`
-	Failures      []string                                                      `json:"failures"`
-	Groups        []PostOrganizationsOrgIDSCIMTargetsSlugSyncResponseGroupsItem `json:"groups"`
-	Recreated     int64                                                         `json:"recreated"`
-	Slug          string                                                        `json:"slug"`
+	Applied              bool                                                          `json:"applied"`
+	ConfigVersion        int64                                                         `json:"config_version"`
+	ConfirmationRequired bool                                                          `json:"confirmation_required,omitempty"`
+	Created              int64                                                         `json:"created"`
+	Deactivated          int64                                                         `json:"deactivated"`
+	Deleted              int64                                                         `json:"deleted"`
+	Error                string                                                        `json:"error,omitempty"`
+	ErrorDetail          string                                                        `json:"error_detail,omitempty"`
+	Failed               int64                                                         `json:"failed"`
+	Failures             []string                                                      `json:"failures"`
+	Groups               []PostOrganizationsOrgIDSCIMTargetsSlugSyncResponseGroupsItem `json:"groups"`
+	Recreated            int64                                                         `json:"recreated"`
+	Slug                 string                                                        `json:"slug"`
 }
 
 // PostOrganizationsOrgIDSCIMTargetsSlugSyncResponseGroupsItem is a JSON object of the Admin API.
@@ -3534,6 +3557,18 @@ type PutInstancesInstanceIDClientMetadataRulesResponse struct {
 	ConfigVersion int64  `json:"config_version"`
 	InstanceID    string `json:"instance_id"`
 	URLPrefix     string `json:"url_prefix"`
+}
+
+// PutInstancesInstanceIDCredentialEncryptionPolicyRequest is a JSON object of the Admin API.
+type PutInstancesInstanceIDCredentialEncryptionPolicyRequest struct {
+	Mode *string `json:"mode,omitempty"`
+}
+
+// PutInstancesInstanceIDCredentialEncryptionPolicyResponse is a JSON object of the Admin API.
+type PutInstancesInstanceIDCredentialEncryptionPolicyResponse struct {
+	ConfigVersion int64  `json:"config_version"`
+	InstanceID    string `json:"instance_id"`
+	Mode          string `json:"mode"`
 }
 
 // PutInstancesInstanceIDFederationRequest is a JSON object of the Admin API.
@@ -5045,6 +5080,18 @@ func (c *Client) GetInstancesInstanceIDBrand(ctx context.Context, instanceID str
 func (c *Client) GetInstancesInstanceIDClientMetadataRules(ctx context.Context, instanceID string, opts ...Option) (*GetInstancesInstanceIDClientMetadataRulesResponse, int64, error) {
 	var out GetInstancesInstanceIDClientMetadataRulesResponse
 	v, err := c.call(ctx, "GET", "/admin/instances/"+url.PathEscape(instanceID)+"/client-metadata-rules", nil, &out, opts)
+	if err != nil {
+		return nil, v, err
+	}
+	return &out, v, nil
+}
+
+// GetInstancesInstanceIDCredentialEncryptionPolicy is GET
+// /admin/instances/{instanceID}/credential-encryption-policy: Read the issuer's wallet encryption
+// policy. Needs config:read.
+func (c *Client) GetInstancesInstanceIDCredentialEncryptionPolicy(ctx context.Context, instanceID string, opts ...Option) (*GetInstancesInstanceIDCredentialEncryptionPolicyResponse, int64, error) {
+	var out GetInstancesInstanceIDCredentialEncryptionPolicyResponse
+	v, err := c.call(ctx, "GET", "/admin/instances/"+url.PathEscape(instanceID)+"/credential-encryption-policy", nil, &out, opts)
 	if err != nil {
 		return nil, v, err
 	}
@@ -6726,6 +6773,18 @@ func (c *Client) PutInstancesInstanceIDBrand(ctx context.Context, instanceID str
 func (c *Client) PutInstancesInstanceIDClientMetadataRules(ctx context.Context, instanceID string, body PutInstancesInstanceIDClientMetadataRulesRequest, opts ...Option) (*PutInstancesInstanceIDClientMetadataRulesResponse, int64, error) {
 	var out PutInstancesInstanceIDClientMetadataRulesResponse
 	v, err := c.call(ctx, "PUT", "/admin/instances/"+url.PathEscape(instanceID)+"/client-metadata-rules", body, &out, opts)
+	if err != nil {
+		return nil, v, err
+	}
+	return &out, v, nil
+}
+
+// PutInstancesInstanceIDCredentialEncryptionPolicy is PUT
+// /admin/instances/{instanceID}/credential-encryption-policy: Set the issuer's wallet encryption
+// policy to optional, request or both. Needs organizations:write.
+func (c *Client) PutInstancesInstanceIDCredentialEncryptionPolicy(ctx context.Context, instanceID string, body PutInstancesInstanceIDCredentialEncryptionPolicyRequest, opts ...Option) (*PutInstancesInstanceIDCredentialEncryptionPolicyResponse, int64, error) {
+	var out PutInstancesInstanceIDCredentialEncryptionPolicyResponse
+	v, err := c.call(ctx, "PUT", "/admin/instances/"+url.PathEscape(instanceID)+"/credential-encryption-policy", body, &out, opts)
 	if err != nil {
 		return nil, v, err
 	}

@@ -47,6 +47,9 @@ func TestPolicyAndFlowDocumentsAreAppliedThroughTheAPI(t *testing.T) {
 	good := "version: 1\ndefault: deny\npolicies: []\ntests:\n  - name: closed\n" +
 		"    given: {client: anything}\n    expect: deny\n"
 	put("/access-policy", good, http.StatusOK)
+	if got := put("/access-policy", good+"---\ndefault: allow\n", http.StatusBadRequest); got["error"] != "invalid_policy" {
+		t.Errorf("accepted two policy documents: %v", got)
+	}
 	if got, _ := store.AccessPolicyOf(ctx, s.db, org); got.Document != good {
 		t.Errorf("the stored policy is %q", got.Document)
 	}
@@ -60,6 +63,9 @@ func TestPolicyAndFlowDocumentsAreAppliedThroughTheAPI(t *testing.T) {
 	out := put("/sign-in-flow", string(flow.DefaultDocument()), http.StatusOK)
 	if out["summary"] == "" {
 		t.Errorf("applying the built-in flows answered %v", out)
+	}
+	if got := put("/sign-in-flow", string(flow.DefaultDocument())+"\n---\nflows: []\n", http.StatusBadRequest); got["error"] != "invalid_flow" {
+		t.Errorf("accepted two flow documents: %v", got)
 	}
 	read := call(t, s, http.MethodGet, base+"/sign-in-flow", testToken, nil)
 	var view struct {

@@ -23,7 +23,8 @@ import (
 func (f *tokenFixture) mintBoundIssuanceToken(t *testing.T, jkt string) string {
 	t.Helper()
 	ctx := context.Background()
-	_, hash, err := store.NewPreAuthCode()
+	f.allowPreAuthGrant(t)
+	code, hash, err := store.NewPreAuthCode()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,11 +32,8 @@ func (f *tokenFixture) mintBoundIssuanceToken(t *testing.T, jkt string) string {
 		hash, []string{"IdentityCredential"}, nil, nil, 10*time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	stored, err := store.LookupPreAuthorizedCode(ctx, f.pool, hash)
+	stored, err := store.LookupPreAuthorizedCode(ctx, f.pool, code)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.ClaimPreAuthorizedCode(ctx, f.pool, stored.ID); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := f.pool.Begin(ctx)
@@ -43,6 +41,9 @@ func (f *tokenFixture) mintBoundIssuanceToken(t *testing.T, jkt string) string {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := store.ClaimPreAuthorizedCode(ctx, tx, stored.ID); err != nil {
+		t.Fatal(err)
+	}
 	c, err := f.srv.lookupClient(ctx, f.clientID)
 	if err != nil {
 		t.Fatal(err)

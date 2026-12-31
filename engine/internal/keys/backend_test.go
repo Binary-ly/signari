@@ -14,7 +14,11 @@ import (
 // read.
 func TestAModuleIsConfiguredCompletelyOrRefused(t *testing.T) {
 	loose := filepath.Join(t.TempDir(), "pin")
-	if err := os.WriteFile(loose, []byte("1234"), 0o644); err != nil {
+	if err := os.WriteFile(loose, []byte("1234"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A restrictive umask would silently make this fake PIN file private.
+	if err := os.Chmod(loose, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	base := map[string]string{

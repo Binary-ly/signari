@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"signari.dev/engine/internal/audit"
-	"signari.dev/engine/internal/clients"
 	"signari.dev/engine/internal/oauth"
 	"signari.dev/engine/internal/store"
 )
@@ -29,28 +28,12 @@ const (
 	// devicePollInterval is the starting value. It grows on slow_down.
 	devicePollInterval = 5
 
-	// deviceAttemptsPerWindow bounds guesses from one address.
-	//
-	// A user code is 8 characters from a 21-letter alphabet: about 35 bits, or
-	// 3.8e10 possibilities. At 20 attempts per 10 minutes one address needs
-	// roughly 36,000 years of continuous guessing to cover a single percent of
-	// the space, and codes live for ten minutes. Generous enough that a person
-	// mistyping a code off a television never meets it.
+	// The address limit covers both code entries and decisions.
 	deviceAttemptsPerWindow = 20
 
-	// deviceAttemptsPerUser is RFC 8628 §5.1's budget, applied where it bites.
-	//
-	// 21^8 / 2^32 = 8.8, so EIGHT attempts per code lifetime is the largest
-	// budget that keeps a single account at or below the 2^-32 probability §5.1
-	// works towards. See the comment at the limiter for why the per-address
-	// bucket cannot carry this property on its own.
-	//
-	// Ten was written here first, on the reasoning that 2^-31.8 is "2^-32 to
-	// within a rounding". The test that pins this does the sum and disagreed, and
-	// the test is right: a budget chosen for tidiness is exactly the kind of
-	// number that drifts, and the specification names a threshold rather than a
-	// neighbourhood. Eight is still far more than a person approving a television
-	// ever needs -- nobody mistypes an eight-character code eight times.
+	// An account may submit eight code attempts in a fixed window.
+	// A separate counter with the same limit covers verified confirmations.
+	// A code can live across a window boundary.
 	deviceAttemptsPerUser = 8
 
 	deviceAttemptWindow = 10 * time.Minute
@@ -250,6 +233,15 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 			data["Confirm"] = true
 			data["ClientName"] = s.clientDisplayName(ctx, r, d.ClientID)
 			data["Scopes"] = strings.Fields(d.Scope)
+			if s.cfg.Root != nil {
+				receipt, err := s.deviceReceipt(d, userCode, sid, userID)
+				if err != nil {
+					s.log.ErrorContext(ctx, "preparing the device confirmation", "err", err)
+					http.Error(w, "Could not prepare confirmation. Try again.", http.StatusInternalServerError)
+					return
+				}
+				data["DeviceReceipt"] = receipt
+			}
 		}
 		s.renderPage(w, r, "device", data)
 	}
@@ -259,20 +251,8 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// RFC 8628 §5.1: rate limit the user interaction endpoint. A user code is
-	// short enough to type and therefore short enough to guess; this is what
-	// makes guessing expensive, since a wrong guess names no record to charge.
-	//
-	// Limited per ADDRESS, not globally. This was one shared bucket of 3/s with
-	// a burst of 10 for the entire deployment, which made the defence into an
-	// attack: anybody sending four requests a second held it empty, and every
-	// legitimate person in every organisation was refused with "too many
-	// attempts" while trying to sign in a television. An unauthenticated denial
-	// of service on the whole device flow, costing the attacker nothing.
-	//
-	// Per-address is also strictly better at the job the limit exists for.
-	// Guessing comes from somewhere, so charging the source both slows the
-	// guesser and leaves everybody else unaffected.
+	// Charge every submission to the address before reading the form.
+	// A wrong code names no request that we could charge instead.
 	if res, err := store.AllowRate(ctx, s.db, "device:ip:"+budgetIP(clientIP(r)),
 		deviceAttemptsPerWindow, deviceAttemptWindow); err != nil {
 		// Fail CLOSED. This endpoint's whole protection against guessing an
@@ -287,30 +267,26 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// And per ACCOUNT, which is the bucket the specification's arithmetic
-	// actually describes.
-	//
-	// §5.1 works the sum out: an 8-character base-20 code has ~34.5 bits, and
-	// "the rate-limiting interval and validity period would need to only allow 5
-	// attempts in order to get the same 2^-32 probability of success by random
-	// guessing". Ours is 8 characters from a 21-letter alphabet -- 21^8, or
-	// 2^35.14 -- so the equivalent budget is 21^8 / 2^32, which is 8.8.
-	//
-	// The per-address limit does not bound that sum, because an address is not a
-	// scarce resource. One attacker behind a thousand proxies had 20 guesses
-	// each, capped only by the global backstop at 200/s -- around 120,000 guesses
-	// per ten-minute code lifetime, which is 2^-18 against this code space rather
-	// than 2^-32.
-	//
-	// An ACCOUNT is scarce, because this page requires a signed-in session: §5.1's
-	// attack is "approve the authorization grant with their own credentials", so
-	// the guesser necessarily has one. Charging the account is what turns the
-	// specification's arithmetic into something the code enforces.
-	//
-	// Eight, which is floor(21^8 / 2^32) and therefore the largest budget that
-	// satisfies the section. A person approving a television mistypes once or
-	// twice, never eight times.
-	if res, err := store.AllowRate(ctx, s.db, "device:user:"+userID,
+	// The account limit on short code attempts (RFC 8628 §5.1) applies
+	// across source addresses and across all instances.
+	// Both posts count against the address limit. For the account,
+	// distinguish an already checked code from a new attempt. A decision
+	// by itself proves nothing. Old themes that omit the receipt still
+	// take the full code check and spend a code attempt as before.
+	parseErr := r.ParseForm()
+	// A theme may omit the receipt. It must still send one unambiguous
+	// code and at most one decision, even if both buttons were submitted.
+	validForm := parseErr == nil && checkCSRF(r) && len(r.PostForm[csrfFormField]) == 1 &&
+		len(r.PostForm["user_code"]) == 1 && len(r.PostForm["decision"]) <= 1
+	bucket := "device:user:" + userID
+	var checked *deviceReceipt
+	if validForm && r.PostForm.Has("device_receipt") {
+		checked = s.readDeviceReceipt(r.PostForm, sid, userID, orgID)
+		if checked != nil {
+			bucket = "device:confirm:" + userID
+		}
+	}
+	if res, err := store.AllowRate(ctx, s.db, bucket,
 		deviceAttemptsPerUser, deviceAttemptWindow); err != nil {
 		s.log.ErrorContext(ctx, "device per-user rate limit unavailable", "err", err)
 		render("", "Try again in a moment.", nil)
@@ -326,19 +302,18 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 		render("", "Too many attempts just now. Wait a moment and try again.", nil)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if parseErr != nil {
 		render("", "That form could not be read.", nil)
 		return
 	}
-	if !checkCSRF(r) {
+	if !validForm || (r.PostForm.Has("device_receipt") && checked == nil) {
 		render("", "That form expired. Try again.", nil)
 		return
 	}
 
 	typed := oauth.NormalizeUserCode(r.PostForm.Get("user_code"))
 	if !oauth.ValidUserCodeShape(typed) {
-		// Not a failed attempt against any record: this string cannot match one,
-		// so counting it would let an attacker exhaust somebody else's budget.
+		// The form counts against the caller's limit. Skip the lookup.
 		render(r.PostForm.Get("user_code"),
 			"That code does not look right. Check it and try again.", nil)
 		return
@@ -350,12 +325,27 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 			"That code is not valid, or it has expired. Codes last ten minutes.", nil)
 		return
 	}
-	if d.OrgID != orgID {
+	if d.OrgID != orgID || (checked != nil && (d.ID != checked.Request || d.ClientID != checked.Client || d.ExpiresAt.UnixMicro() != checked.Expires)) {
 		// Cross-tenant approval. Answered exactly like an unknown code so the
 		// screen cannot be used to discover which codes exist elsewhere.
 		render(r.PostForm.Get("user_code"),
 			"That code is not valid, or it has expired. Codes last ten minutes.", nil)
 		return
+	}
+
+	// Only report a decision that this request actually recorded. A
+	// refusal in a second tab cannot undo an earlier approval.
+	decided := func(err error) bool {
+		switch {
+		case err == nil:
+			return true
+		case errors.Is(err, store.ErrDeviceCodeUnknown):
+			render("", "That request is no longer waiting. Check the device before starting again.", nil)
+		default:
+			s.log.ErrorContext(ctx, "recording a device decision", "err", err)
+			render("", "We could not confirm your choice. Check the device and try again.", nil)
+		}
+		return false
 	}
 
 	switch r.PostForm.Get("decision") {
@@ -373,13 +363,15 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 			})
 			// Refused as a denial, so the waiting device is told access_denied
 			// rather than left polling until the code expires.
-			s.refuseDeviceAuthorization(ctx, d)
-			render("", pd.Message, nil)
+			if decided(store.DenyDeviceAuthorization(ctx, s.db, d.ID)) {
+				render("", pd.Message, nil)
+			}
 			return
 		}
 		if s.clientAccessRefused(ctx, orgID, d.ClientID, userID) {
-			s.refuseDeviceAuthorization(ctx, d)
-			render("", clientAccessRefusal, nil)
+			if decided(store.DenyDeviceAuthorization(ctx, s.db, d.ID)) {
+				render("", clientAccessRefusal, nil)
+			}
 			return
 		}
 		// The client's floor (clientacr.go). Not a denial: the device keeps
@@ -393,47 +385,21 @@ func (s *Server) handleDeviceVerification(w http.ResponseWriter, r *http.Request
 			render("", floorRefusal(floor)+" Sign out, sign in again with it, then enter the code again.", nil)
 			return
 		}
-		if err := store.ApproveDeviceAuthorization(ctx, s.db, d.ID, userID, sid); err != nil {
-			render("", "That request is no longer waiting. Start again on the device.", nil)
+		if !decided(store.ApproveDeviceAuthorization(ctx, s.db, d.ID, userID, sid)) {
 			return
 		}
 		s.log.InfoContext(ctx, "device authorization approved", "client_id", d.ClientID,
 			"user_id", userID, "correlation_id", correlationID(ctx))
-		s.releaseCIBAPing(ctx, d.ID)
-		s.releaseCIBAPush(ctx, d)
 		s.renderPage(w, r, "device", map[string]any{"Done": true})
 	case "deny":
-		s.refuseDeviceAuthorization(ctx, d)
-		s.renderPage(w, r, "device", map[string]any{"Denied": true})
+		if decided(store.DenyDeviceAuthorization(ctx, s.db, d.ID)) {
+			s.renderPage(w, r, "device", map[string]any{"Denied": true})
+		}
 	default:
 		// First POST: the code was right, so show what is being authorised and
 		// ask. The confirmation step is the only place a phished user is told
 		// what they are actually approving.
 		render(oauth.FormatUserCode(typed), "", d)
-	}
-}
-
-// refuseDeviceAuthorization denies a waiting request and tells whoever waits.
-// Shared by a person pressing deny and the access policy refusing an approval,
-// so both end the wait the same way.
-func (s *Server) refuseDeviceAuthorization(ctx context.Context, d *store.DeviceAuthorization) {
-	if err := store.DenyDeviceAuthorization(ctx, s.db, d.ID); err != nil {
-		s.log.ErrorContext(ctx, "denying a device authorization", "err", err)
-	}
-	s.announceDenial(ctx, d.ID)
-}
-
-// announceDenial tells a waiting CIBA client that the answer was no.
-func (s *Server) announceDenial(ctx context.Context, requestID string) {
-	// §10 notifies on the RESULT, not on approval. A ping client left
-	// polling after a refusal is exactly the wait this mode removes.
-	s.releaseCIBAPing(ctx, requestID)
-	// A denial has no tokens to push. §10.3 defines the push callback as a
-	// token delivery, so the parked row is dropped rather than delivered
-	// empty. A ping client is told about a refusal because it would otherwise
-	// poll forever; a push client is not waiting on anything it can stop.
-	if err := store.DiscardCIBAPush(ctx, s.db, requestID); err != nil {
-		s.log.ErrorContext(ctx, "discarding a denied CIBA push", "err", err, "request_id", requestID)
 	}
 }
 
@@ -520,7 +486,7 @@ func (s *Server) clientDisplayName(ctx context.Context, r *http.Request, clientI
 
 // issueDeviceTokens mints the token set for an approved device.
 //
-// Goes through mintSet like every other grant, so a device token is subject to
+// Uses the shared token issuer so a device token is subject to
 // the same DPoP binding, resource indicators, group claims and audit trail. A
 // second minting path would be a second place for those to be forgotten.
 func (s *Server) issueDeviceTokens(w http.ResponseWriter, r *http.Request,
@@ -578,104 +544,4 @@ func (s *Server) issueDeviceTokens(w http.ResponseWriter, r *http.Request,
 	s.log.InfoContext(ctx, "device grant redeemed", "client_id", d.ClientID, "user_id", d.UserID,
 		"correlation_id", correlationID(ctx))
 	writeJSON(w, http.StatusOK, resp)
-}
-
-// releaseCIBAPing makes a parked ping notification eligible for delivery.
-//
-// Logged and not surfaced: the person approving has finished, and a failure to
-// release is our problem to fix rather than theirs to see. A poll client has
-// nothing parked, so `released` is false for most requests and that is not an
-// error.
-func (s *Server) releaseCIBAPing(ctx context.Context, requestID string) {
-	released, err := store.ReleaseCIBAPing(ctx, s.db, requestID)
-	if err != nil {
-		s.log.ErrorContext(ctx, "releasing a CIBA ping", "err", err, "request_id", requestID)
-		return
-	}
-	if released {
-		s.log.InfoContext(ctx, "CIBA ping released for delivery", "request_id", requestID)
-	}
-}
-
-// releaseCIBAPush mints the tokens a push client is owed and seals them into its
-// parked delivery.
-//
-// # Why the tokens are minted HERE and only once
-//
-// Delivery is retried, and minting per attempt would issue a different token set
-// each time -- so a client that received the third attempt would hold tokens
-// while the first two sets were live, valid, and reachable by nobody. Minting
-// once at the decision and keeping the result is the only version of retry that
-// does not leak working credentials into the void.
-//
-// Nothing is surfaced to the person approving: they have finished, and a failure
-// to mint is ours to fix rather than theirs to read. The row stays parked, which
-// is the safe direction -- a push client that receives nothing retries its
-// authentication request, where a client that received a half-built payload
-// would not.
-func (s *Server) releaseCIBAPush(ctx context.Context, d *store.DeviceAuthorization) {
-	c, err := s.lookupClient(ctx, d.ClientID)
-	if errors.Is(err, clients.ErrDisabled) || errors.Is(err, clients.ErrOrgSuspended) {
-		// Refused since it asked: nothing is pushed, and lookupClient said so.
-		return
-	}
-	if err != nil || c == nil {
-		s.log.ErrorContext(ctx, "looking up a client for a CIBA push", "err", err,
-			"client_id", d.ClientID)
-		return
-	}
-	if c.BackchannelTokenDeliveryMode != oauth.DeliveryPush {
-		// Poll and ping clients have nothing parked on this topic. Not an error:
-		// this is called for every decision.
-		return
-	}
-
-	scopes := splitScopes(d.Scope)
-	if len(scopes) == 0 {
-		scopes = c.Scopes
-	}
-	// No response to write: the client is told nothing by a refusal here, and
-	// the delivery stays parked, as it does when the mint fails.
-	hookReq := store.TokenHookRequest{Subject: d.UserID, ClientID: c.ClientID, Scopes: scopes,
-		Grant: oauth.GrantTypeCIBA, OrgID: d.OrgID}
-	hook, herr := store.ConsultTokenProvider(ctx, s.db, s.root, s.outboundClient, s.log, d.OrgID, hookReq)
-	if herr != nil {
-		s.log.ErrorContext(ctx, "consulting the token provider for a CIBA push", "err", herr, "request_id", d.ID)
-		return
-	}
-	if hook.Vetoed {
-		s.recordVeto(ctx, hookReq, hook.Reason)
-		return
-	}
-	ctx = withHookClaims(ctx, hook.Claims)
-
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		s.log.ErrorContext(ctx, "beginning a CIBA push mint", "err", err, "request_id", d.ID)
-		return
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	resp, _, err := s.mintSet(ctx, tx, c, d.OrgID, d.UserID, d.SID, "", scopes,
-		d.Resource, nil, "")
-	if err != nil {
-		s.log.ErrorContext(ctx, "minting tokens for a CIBA push", "err", err, "request_id", d.ID)
-		return
-	}
-	if err := tx.Commit(ctx); err != nil {
-		s.log.ErrorContext(ctx, "committing a CIBA push mint", "err", err, "request_id", d.ID)
-		return
-	}
-
-	released, err := store.ReleaseCIBAPush(ctx, s.db, s.cfg.Root, d.ID, resp)
-	if err != nil {
-		s.log.ErrorContext(ctx, "releasing a CIBA push", "err", err, "request_id", d.ID)
-		return
-	}
-	if !released {
-		s.log.WarnContext(ctx, "a CIBA push had nothing parked to release", "request_id", d.ID,
-			"client_id", d.ClientID)
-		return
-	}
-	s.log.InfoContext(ctx, "CIBA push released", "client_id", d.ClientID, "request_id", d.ID)
 }

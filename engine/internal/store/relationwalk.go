@@ -485,24 +485,27 @@ func ObjectsOfType(ctx context.Context, q Querier, orgID, objectType string, lim
 	return collectPage(rows, limit)
 }
 
-// PeopleInRelations lists everybody a relation in the organisation names, directly or
-// through a group, for a search that cannot start from the object.
-func PeopleInRelations(ctx context.Context, q Querier, orgID string, limit int, after string) ([]string, bool, error) {
+// SubjectsInRelations lists candidates of the requested type when permissions
+// can come through another object. Only users inherit directory group grants.
+func SubjectsInRelations(ctx context.Context, q Querier, orgID, subjectType string, limit int, after string) ([]string, bool, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 1000
 	}
 	rows, err := q.Query(ctx, `
-		SELECT DISTINCT sid FROM (
-			SELECT subject_id AS sid FROM core.relations WHERE org_id = $1::uuid AND subject_type = 'user'
+		SELECT sid FROM (
+			SELECT subject_id AS sid FROM core.relations
+			 WHERE org_id = $1::uuid AND subject_type = $4 AND subject_id NOT LIKE '%#%'
+			   AND (expires_at IS NULL OR expires_at > now())
 			UNION
 			SELECT m.user_id::text FROM core.relations r
 			  JOIN core.groups g ON g.name = split_part(r.subject_id, '#', 1) AND g.org_id = $1::uuid
 			  CROSS JOIN LATERAL core.groups_below(g.id) b
 			  JOIN core.group_members m ON m.group_id = b.group_id
-			 WHERE r.org_id = $1::uuid AND r.subject_type = 'group'
-		) people
+			 WHERE $4 = 'user' AND r.org_id = $1::uuid AND r.subject_type = 'group'
+			   AND (r.expires_at IS NULL OR r.expires_at > now())
+		) candidates
 		 WHERE ($3 = '' OR sid > $3)
-		 ORDER BY sid LIMIT $2`, orgID, limit+1, after)
+		 ORDER BY sid LIMIT $2`, orgID, limit+1, after, subjectType)
 	if err != nil {
 		return nil, false, err
 	}

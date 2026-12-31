@@ -525,6 +525,31 @@ is configured for that provider.
 An unknown entity ID gets the default document, not an error. Failing would make
 the endpoint a way to enumerate which applications are registered.
 
+### Signing requests from Shibboleth
+
+If a request fails before you reach the sign-in page, check the signature
+method in Signari's log. Signari refuses SHA-1. Refresh the application's
+copy of [Signari's metadata](#metadata) first. It lists SHA-256 as the
+digest and supports RSA or a P-256 key for signing requests.
+
+In our [Shibboleth SP 3.4.1 check](interoperability.md#runs-with-other-software),
+the application used these preferences for browser sign-in by
+[artifact](#the-artifact-binding). Its [browserless sign-in](#ecp-signing-in-without-a-browser)
+still used SHA-1 until we set the methods explicitly.
+
+If your Shibboleth application has an RSA signing key, set these attributes
+on its existing `ApplicationDefaults` element in `shibboleth2.xml`:
+
+```text
+signing="true"
+signingAlg="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"
+digestAlg="http://www.w3.org/2001/04/xmlenc#sha256"
+```
+
+Check which other applications share those defaults before changing them.
+Register the matching signing certificate with Signari. After reloading
+the configuration, open a protected page and check that you can sign in.
+
 ## Single Logout on both bindings
 
 `GET /saml/slo` takes the HTTP-Redirect binding, and `POST /saml/slo` the

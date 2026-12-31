@@ -53,7 +53,9 @@ cd tools/bench && go build .
 For discovery comparisons, supply `-discovery-version` with an exact release or commit
 and `-repeat 5`. This mode requires verified HTTPS and a warm-up. It checks the
 issuer and endpoint addresses before each round. The recording includes the
-version, warm-up and requested duration. Use a local test issuer. Verify the five rounds before comparing them.
+version, warm-up and requested duration. Use a local test issuer. If it uses a
+private certificate authority, pass `-ca lab.pem` to trust that authority
+for this command. Verify the five rounds before comparing them.
 
 ```sh
 go run . run -issuer "$TEST_ISSUER" -discovery-version "$TEST_VERSION" \
@@ -73,10 +75,31 @@ for.
 
 ## Repeating a device measurement
 
-Use a dedicated test deployment with a public client registered for device
-authorization. Build the tool as above. Record both revisions, hardware,
-network latency and rate limits with the output. This example runs five
-rounds with a fresh code per worker in each round.
+Use a test deployment with a public client called `bench` registered for
+device authorization. Set `TEST_ISSUER` to its HTTPS issuer. Both endpoints
+must share the issuer's origin. For a private test authority, add
+`-ca path/to/ca.crt`. Device tests reject `-insecure`. Keep the software
+revisions, hardware, network latency and rate limits with the results.
+Leave every code unapproved.
+
+**How long does a normal poll take?** This command starts five independent
+rounds. Each round waits for two `authorization_pending` replies.
+
+```sh
+./bench device -issuer "$TEST_ISSUER" -client-id bench -repeat 5 -polls 2 > paced.jsonl
+```
+
+Read `wait_ms` and `request_ms` separately. The first is time spent waiting
+to send a request. The second is the round trip. The device waits the
+advertised interval, or five seconds when omitted. A `slow_down` adds
+five seconds to every later wait. A request timeout doubles the wait.
+Both appear in the record. Neither counts toward the two pending replies.
+Expiry, a terminal error, HTTP 429 or the round deadline (default
+`-timeout 2m`) stops the run with `complete: false` and a nonzero exit.
+
+**How does the endpoint handle rapid requests?** The next command
+intentionally polls at full speed. Each worker gets a fresh code after
+warm-up. Allow for both starts when sizing the test.
 
 ```sh
 ./bench run -issuer "$TEST_ISSUER" -client-id bench -repeat 5 -c 8 -warmup 5s -d 20s device-poll > polls.jsonl
@@ -84,10 +107,11 @@ rounds with a fresh code per worker in each round.
 
 Each line contains one measured window. For repeated runs, `round` starts
 at one. Compare the median and range across all rounds. Inspect `errors`
-and `shed` before comparing rates. The two counts in `device_answers`
-add up to `ops` and exclude warm-up traffic. A high rate dominated by
-`slow_down` measures how quickly requests are refused. This workload
-does not measure how quickly an approved device signs in.
+and `shed` before comparing rates. In `device_answers`, the counts for
+`authorization_pending` and `slow_down` add up to `ops`. Compare
+`pending_per_second` and `slow_down_per_second` separately. The overall
+rate includes requests the provider asked the device to delay. Neither
+test measures [time from approval to tokens](../../docs/performance.md#what-a-device-poll-measures).
 
 ## A directory of realistic size
 
@@ -157,9 +181,9 @@ bench at init: which fields its forms take, how it allows consent, how it finds 
 upstream provider's link, and, where its pages are a front end to an API or its passkeys
 are registered somewhere other than an account page, the hooks that do those (`driver`
 in `signin.go`). Each walks the product's own pages as a browser would, and a run that
-did not do the thing fails rather than reports a number. `BENCH_TRACE=1` prints every
-hop of a sign-in and every search the directory is sent, which is how a driver is
-written.
+did not do the thing fails rather than reports a number. `BENCH_TRACE=1` shows
+the method, status, redirect and form indicators, and field count at each
+sign-in step. It also traces directory searches. Use synthetic test data only.
 
 What differs between products is given as flags rather than assumed:
 
@@ -223,12 +247,124 @@ differences may come from the test order or other load on the host.
 The public tables show the mean of the two rates and the mean of the two
 p99 values. The setup below describes a separate five-round check.
 
+## Review the comparison
+
+Use a full Git checkout and sign in to GitHub CLI with read access. From
+this directory, run `python3 -B review.py --report review.md`. The review
+checks the published numbers, then compares the cited lines with the
+current Signari checkout and the other providers' latest release tags.
+Read each flagged source in context. A line can move without changing
+what a provider supports.
+
+If you have fresh results from an isolated lab, add
+`--candidate /path/to/visits.jsonl`. Use the same workloads, columns,
+machine groups and orders as the download, with the new version in each
+record. The review reports a change in the leader only for comparable
+groups. A clear lead requires separate ranges and no refusals or errors
+for that provider. The review also flags new or resolved failures.
+
+For either five-round study, save the versions and exact commits
+before setting up the lab. Use a new filename for each study. A report
+with changes returns 10, even when it saved all five pins.
+
+```sh
+python3 -B review.py --save-pins pins.json --report setup.md
+```
+
+Use columns A through E in that file to choose the five builds. After
+[measuring the six service rows](#repeat-all-six-service-rows) with
+[resource counters](#measure-cpu-and-memory-on-linux), run the review
+again from the same checkout.
+
+```sh
+python3 -B review.py --service-study services.jsonl --pins pins.json --report review.md
+```
+
+The review checks the releases again. A different commit, changed
+resource limits, missing windows or a failed warm-up invalidate the
+study. A change in which provider leads is a reason to investigate.
+The review keeps the five new rounds separate from the two published
+orders. It draws no conclusion about password sign-in from service data.
+
+Exit code 10 means there are findings to review. Exit code 0 means the
+checks found no changes. Other codes indicate a failed check.
+
+## Run the quarterly review
+
+The [quarterly workflow](../../.github/workflows/comparison.yml) runs on
+the second day of January, April, July and October at 08:23 UTC.
+It checks the published tables and looks for a reviewed copy of both
+studies in `tools/bench/results/quarterly.json`. A missing or invalid file
+is a finding. The scheduled job can open one issue per quarter. Manual
+runs only write a summary. Neither job starts machines or edits the page.
+
+Run the measurements on an isolated Linux host. Keep the GitHub token
+and production data off that machine.
+
+1. [Save the current pins](#review-the-comparison) in a full checkout.
+   Build those revisions and check the running versions. A later change
+   outside `engine` leaves the Signari pin intact.
+2. Build the driver with `go build -o ./bench .` in this directory.
+   Put the files below together in a private directory outside the
+   checkout. Set `LAB` to that path and `RUN` to a new output directory
+   outside the checkout. Use the same deployments for both studies.
+3. Run the command below on the first day of the quarter in UTC. For
+   recurring checks, use a timer on the isolated host with a new set of
+   reviewed inputs and a new output directory each quarter.
+
+| File in the lab | What to supply |
+| --- | --- |
+| `pins.json` | The five versions and commits from the review |
+| `services.json` | [Five service clients](#five-local-providers) in column order, mode 0600 |
+| `signins.json` | [Four sign-in clients](#compare-four-password-providers-on-one-machine) in the same order, mode 0600 |
+| `groups` | [Five application and database mappings](#measure-cpu-and-memory-on-linux), one per line |
+| `lab.pem` | Test CA certificate for the loopback TLS listener on port 8443 |
+
+```sh
+python3 -B quarterly.py --run --lab "$LAB" --output "$RUN"
+```
+
+The driver checks both setups before timing any requests. It uses two
+Go processors and runs the 150 service windows followed by 40 sign-in
+visits. Allow at least 4 hours, 35 minutes and 50 seconds. The commands
+have a combined timeout of six hours. Arrange host shutdown separately.
+Keep partial files private when a run stops.
+
+For example, on a lab host set to UTC, this optional user crontab entry
+starts the driver at 01:00 on the first day of each quarter. It expects
+the checkout in `$HOME/signari` and the approved files in a private
+directory such as `$HOME/studies/2027-01`. Create that directory for
+each planned run. The command stops if it is missing or `run` exists.
+
+```cron
+0 1 1 1,4,7,10 * umask 077 && lab="$HOME/studies/$(date -u +\%Y-\%m)" && python3 -B "$HOME/signari/tools/bench/quarterly.py" --run --lab "$lab" --output "$lab/run" >> "$lab/review.log" 2>&1
+```
+
+Inspect `$RUN/quarterly.json` and the host and build records. Only the
+aggregate file is needed for review. Take it to a full checkout with
+GitHub read access and run the following command from this directory.
+
+```sh
+python3 -B review.py --quarterly "$RUN/quarterly.json" --report review.md
+```
+
+Both schedules must fit in the current UTC quarter, start less than
+90 days ago and match the latest pins. The application and database
+limits must stay the same across both studies. The review checks whether
+the highest rate or lowest p99 now belongs to a different provider in
+each original group. It also flags changes in errors and refusals.
+The file alone cannot prove which binaries ran or identify the host.
+Review those records before approving any aggregate file for the default
+branch. Keep the fixtures, group paths and lab logs private.
+
 ## Five local providers
 
 The `compare` command reads an array of five deployments from standard input.
 Use a private file with mode 0600 outside your checkout. Give each entry
 a release number in `version`, its exact `issuer`, a confidential `client`
 and `secret`, and an optional `scope` for the client credentials grant.
+For a development build of Signari, use the first 12 lowercase hexadecimal
+digits of the tested commit as the version of fixture A.
 This is the shape of one entry:
 
 ```json
@@ -237,12 +373,22 @@ This is the shape of one entry:
 
 Use `a.test` through `e.test` in order with the issuer paths in the
 [comparison guide](../../docs/comparison.md). Run a TLS proxy on loopback
-port 443 and trust its test certificate. The client always dials 127.0.0.1,
+port 443 and trust its test certificate. To use an unprivileged port and
+a private lab certificate, add `-port 8443 -ca lab.pem` to both the check
+and the measurement. Keep the issuer addresses unchanged. The client
+always dials 127.0.0.1,
 ignores HTTP proxies and refuses endpoints outside the issuer's origin.
-Each server must issue signed RS256 access tokens with a 2048-bit key
-and publish its matching public key. The sample check verifies the
-signature and expiry to identify the workload. It does not implement
-access control for an application.
+Each server must issue RS256 bearer access tokens with a 2048-bit key
+and publish the matching public key.
+
+The runner saves the discovery document and public keys in memory.
+During warm-up and measurement it checks each full HTTP 200 response
+against the setup. Key order can change. A missing key or changed
+endpoint invalidates the result. Each token must have a valid signature,
+the expected issuer and a current lifetime. If the token identifies
+the client, it must match the fixture. These checks take place on the
+test client and count toward elapsed time. A lab check cannot replace
+an application's audience and permission checks.
 
 From this directory, build once and check all five setups before measuring:
 
@@ -267,3 +413,231 @@ A rate with throttling describes the configured limit. Do not rank
 unrestricted capacity from that rate. The evidence excludes client
 details and response bodies. Keep failed records for diagnosis and
 repeat the whole run after changing any setting.
+
+## Repeat all six service rows
+
+Use `-services` to measure discovery, public keys and token issuance at
+4, 8, 12 and 32 workers. Preview either schedule without setting up a
+server. The preview reads no credentials and sends no requests.
+
+```sh
+./bench compare -plan
+./bench compare -services -plan
+```
+
+Each of the five providers runs once in each position for every workload.
+Every window starts with eight seconds of warm-up. The measurement lasts
+25 seconds for discovery and public keys, or 30 seconds for tokens.
+The 150 windows take at least 90 minutes and 50 seconds in total.
+Allow extra time for fixture checks and for requests to finish.
+
+Use the five local fixtures above. After the fixture check passes, record
+the measurements and check them with the same version labels.
+
+```sh
+./bench compare -services -check < "$FIXTURES"
+./bench compare -services < "$FIXTURES" > services.jsonl
+python3 check_comparison.py --services services.jsonl "$A" "$B" "$C" "$D" "$E"
+```
+
+Each new record carries `checks.method` set to `each-response-v1`.
+Warm-up successes, errors and HTTP 429 refusals have their own counts
+under `checks`. Only measured successes contribute to the reported rate.
+The checker still reads the original short archive. Those records came
+from a different method and cannot stand in for the six service rows.
+
+The checker keeps each worker count separate and reports the observed
+range and median rate, the median p95 and p99 times, and refusals.
+The range describes only these five rounds. This schedule covers service
+requests. The published password tests used separate machines and two
+orders. Keep those results separate.
+
+## Compare short and sustained password sign-ins
+
+Use `bench signins` for the first two columns of the comparison. It drives
+the normal HTML password form with a new cookie jar on every sign-in.
+It checks the authorization code flow with PKCE, validates the ID token
+and checks that UserInfo identifies the same person. This is an HTTP
+test. It does not measure how long a browser takes to draw a page.
+
+Start by printing the schedule. This command needs no server or credentials.
+
+```sh
+./bench signins -plan
+```
+
+The 12 workers run each setup in both provider orders. Each warm-up
+length is paired with **both** measurement lengths. This lets you hold
+one length constant while changing the other.
+
+| Connection policy | Warm-up in seconds | Measurement in seconds |
+| --- | --- | --- |
+| Reuse a connection per worker | 6 or 120 | 28 or 360 |
+| Open one connection per sign-in | 5 or 10 | 25 or 65 |
+| Open separate browser and application connections per sign-in | 5 or 10 | 25 or 65 |
+
+The last two cases require exactly one and two full TLS handshakes per
+successful sign-in respectively. The first requires observable reuse.
+The runner uses HTTP/1.1 throughout. It discards the warm-up connections
+before timing, while the servers stay running. A short warm-up on an
+already running server cannot tell you its cold start time.
+
+### Set up the pair
+
+Use an isolated lab. Serve `a.test` and `b.test` through the same TLS
+listener on `127.0.0.1:8443`. The issuer URLs use normal HTTPS without
+a port. The runner dials only that loopback socket. It ignores proxy
+settings and checks each certificate and each redirect. Use `-ca` with
+the lab's public certificate bundle to trust it for this command alone.
+
+1. Give the two providers the same resources and record the versions,
+   database settings and native password costs. Keep the test client on
+   separate cores. Set up 2,400 synthetic accounts per provider named
+   `bench-1@bench.invalid` through `bench-2400@bench.invalid`. Use
+   a random, test-only password per provider.
+2. Register a confidential application with the exact callback
+   `https://app.test/callback`, the authorization code grant, S256 PKCE,
+   `client_secret_basic`, scopes `openid profile`, and RS256 ID tokens
+   signed with a 2,048-bit lab key. The callback is handled in memory.
+   Use equivalent consent settings. Record limits and refusals.
+3. Create a private JSON array in a file outside the checkout with mode
+   0600. Set `PAIR` to its path. Give the two entries in column order the
+   fields `version`, `issuer`, `client`, `secret` and `password`. Use
+   the same version rules as for the service tests. Never use real users.
+
+Check both fixtures before allocating time for the study. A successful
+check completes four sign-ins per fixture and exits with status zero.
+
+```sh
+./bench signins -check -ca lab.pem < "$PAIR"
+```
+
+The 48 visits take at least 96 minutes and 32 seconds. The command
+stops after 110 minutes. This limit does not terminate rented machines.
+Set a separate provider deadline before running on rented hardware.
+Use the two pinned versions in `A` and `B` to validate the result.
+
+```sh
+./bench signins -run -ca lab.pem < "$PAIR" > signins.jsonl
+python3 check_signins.py signins.jsonl "$A" "$B"
+```
+
+Each line separates warm-up from measurement. It includes completed
+sign-ins per minute, full TLS handshakes, and p50, p95 and p99 for the
+whole trip and its three steps. The last bin includes the final partial
+minute and requests finishing after the window. The overall rate uses
+the full elapsed time. Never add step percentiles. If a refusal, an
+error or an unexpected connection count stops the run, retain the
+partial output for diagnosis. The checker requires all 48 visits.
+
+## Compare four password providers on one machine
+
+Use `./bench signins -four -plan` to see the 40 visits. This study uses
+the first four columns of the comparison. Column E sends users to an
+external login service, so it only takes part in the service tests.
+
+1. [Save the release pins](#review-the-comparison). Use versions A through D
+   from that file for the four applications and the shell variables below.
+2. Follow [the setup for the pair](#set-up-the-pair) for all four columns.
+   Add `c.test` and `d.test` to the same TLS listener. Set `FOUR` to the
+   private file containing all four entries. Use `-port` if the loopback
+   listener uses a different port between 1024 and 65535.
+3. Use C's JSON identification and password flow, with consent if required.
+   Use D's built-in two-page HTML login for the name and password. Record
+   the policies and password costs. If the flow requests another factor
+   or enrollment, stop and report the mismatch. Keep protections in place.
+4. Set `FOUR_GROUPS` to the [Linux group mapping](#measure-cpu-and-memory-on-linux)
+   with four lines in A through D order. The timed run requires these
+   counters for both warm-up and measurement.
+
+Check the local setup first. This completes four sign-ins per provider.
+It prints no timing results.
+
+```sh
+./bench signins -four -check -ca lab.pem -cgroups "$FOUR_GROUPS" < "$FOUR"
+```
+
+Each round uses 12 workers. Workers reuse a connection for a 120-second
+warm-up and then measure for 360 seconds with a new pool. They also test
+one full TLS handshake per sign-in for 65 seconds after a 10-second warm-up.
+Each provider takes each position once in the first four rounds. Round five
+reverses the first order. Allow at least 185 minutes plus setup and time for
+pending requests to finish. The runner stops at 235 minutes. Use a separate
+shutdown deadline for rented machines.
+
+```sh
+./bench signins -four -run -ca lab.pem -cgroups "$FOUR_GROUPS" < "$FOUR" > four.jsonl
+python3 -B check_signins.py --four four.jsonl "$A" "$B" "$C" "$D"
+python3 -B review.py --sign-in-study four.jsonl --pins pins.json --report sign-in-review.md
+```
+
+The checker reports five rates per provider and connection policy, their
+median and observed range, and the median of each latency percentile.
+It rejects missing visits, different resource limits, errors and refusals.
+Keep partial logs for diagnosis. The review compares changes in the lead
+only within the original pairs A and B, and C and D. The published pairs
+ran on separate machines.
+
+## Measure CPU and memory on Linux
+
+Use this option to answer two questions about a sign-in or service request.
+How much CPU time did one successful operation cost? Did the application
+or its database reach a CPU limit? You need a Linux host with
+[cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html).
+A cgroup is a set of processes that Linux measures together.
+
+1. Give each provider a dedicated application group and a separate
+   database group. Include the provider's background workers. Keep the
+   proxy and the benchmark client outside those groups. Give all applications
+   the same CPU quota, period, effective processors and memory limit. Match
+   the databases to each other in the same way. Set finite CPU and memory
+   limits. Check parent limits, swap settings, storage and competing work
+   on the host separately.
+2. On the host, read `/proc/PID/cgroup` for a process in each group.
+   If the line reads `0::/lab/a-app`, copy `lab/a-app`. In a private file
+   outside the checkout, write one line per provider in column order.
+   Put the application before the database. Use paths relative to
+   `/sys/fs/cgroup`. No two groups may overlap.
+
+   ```text
+   A lab/a-app lab/a-db
+   B lab/b-app lab/b-db
+   ```
+
+3. Set `PAIR_GROUPS` to that file's path. For the five service fixtures,
+   put all five lines, A through E, in a second file and set `SERVICE_GROUPS`
+   to its path. Keep the fixture credentials in their original files.
+
+Check the groups before running the study. Use the same test accounts
+and certificates as above.
+
+```sh
+./bench signins -check -ca lab.pem -cgroups "$PAIR_GROUPS" < "$PAIR"
+./bench compare -services -check -cgroups "$SERVICE_GROUPS" < "$FIXTURES"
+```
+
+Run each study separately. The commands below run the full schedules.
+
+```sh
+./bench signins -run -ca lab.pem -cgroups "$PAIR_GROUPS" < "$PAIR" > signins.jsonl
+python3 check_signins.py --resources signins.jsonl "$A" "$B"
+./bench compare -services -cgroups "$SERVICE_GROUPS" < "$FIXTURES" > services.jsonl
+python3 check_comparison.py --services --resources services.jsonl "$A" "$B" "$C" "$D" "$E"
+```
+
+The service results keep all five rounds. The sign-in results separate
+warm-up from measurement for each order. Read the application and database
+figures separately.
+
+| Field | How to read it |
+| --- | --- |
+| `cpu_us_per_success` | Microseconds of CPU time divided by successful operations. Work spent on refusals still counts. Read the HTTP 429 count alongside it. |
+| `throttled_periods`, `throttled_us` | How often Linux enforced the group's CPU budget and how much throttled time it recorded. These counters do not measure a user's wait. |
+| `sampled_max_bytes` | Highest `memory.current` reading at either endpoint or a one-second sample. This includes charged file cache and can miss short spikes. |
+
+The runner reads counters without resetting them. It stops if a group
+disappears, a checked limit changes, a counter goes backwards or the kernel
+reports an out-of-memory event during a window. The checker rejects mixed
+or incomplete records. Keep the original files for diagnosis and repeat
+the study after correcting the setup. A successful check alone cannot tell
+you whether the operator assigned the right processes to each group.

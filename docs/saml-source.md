@@ -77,8 +77,30 @@ all.
 
 ## No email matching, at any setting
 
-An external identity is matched on `(provider, subject)`: the upstream it came
-from, and the person's identifier there. Never on email.
+Signari identifies someone by the provider and the identifier it sends for
+that person, called the **NameID**. A matching email address alone never
+links two accounts.
+
+### Link an existing account
+
+If only people you have linked should be able to sign in, add
+`-allow-signup=false -allow-linking=false` when you register the provider.
+That stops people from creating an account or linking one themselves.
+
+Suppose Ada already has the Signari account `ada@example.com`. Confirm
+which NameID the provider sends for Ada to this application. If it sends
+`ada@corp.example`, an administrator can run
+`signari idp link -slug corp -subject ada@corp.example -email ada@example.com`.
+
+Here `-subject` is the exact NameID and `-email` selects the local account.
+If the provider reassigns email addresses, ask it for a persistent identifier
+instead. Register the provider with `-nameid-format persistent` and use that
+identifier as the subject.
+
+To check the link, open your application in a private browser window,
+choose the provider and sign in as Ada. The application should welcome
+Ada back to her existing account. In a new session, try an unlinked test
+account. With both settings above, Signari should refuse it.
 
 ## Signature wrapping
 
@@ -162,10 +184,9 @@ stated their address, which is the reason to federate to it.
 Left off, a newly registered source would refuse every sign-in, with a message
 about a claim the protocol cannot make.
 
-This is safe to default on **only because** the address is never used to find or
-match an account. It is recorded, displayed and used for notifications. The
-attack that makes trusting an email address dangerous is prevented separately, by
-[never matching on email](#no-email-matching-at-any-setting).
+Signari records the address, displays it and uses it for notifications.
+It can detect that another account has the same address and explain why
+sign-in failed. It [never links the accounts on that basis](#no-email-matching-at-any-setting).
 
 ## This deployment's keys toward an upstream
 

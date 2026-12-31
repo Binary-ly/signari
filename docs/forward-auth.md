@@ -130,9 +130,25 @@ Signari cannot remove headers from the client's request. The proxy must read the
 identity headers from the auth response, which is what `auth_request_set` does in
 the nginx recipe below.
 
+Keep all five names in the proxy configuration even if the application
+uses only one. A list of headers to copy from Signari can leave other
+headers from the browser untouched. Check the headers that reach your
+application on a public path and after sign-in.
+
 ## nginx
 
-This recipe is for nginx 1.31.
+Use nginx with the [auth request module](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html).
+Run `nginx -V` and look for `--with-http_auth_request_module` and
+`--with-http_ssl_module`.
+
+The application and Signari each have a certificate. The browser checks
+the application's certificate. nginx must also
+[check Signari's certificate](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ssl_verify)
+before sending a cookie or access token. nginx leaves this check off by default.
+Use your system's CA bundle for a public certificate. For a private issuer,
+put the trusted certificate authority (CA) certificates in a PEM file.
+Set `proxy_ssl_trusted_certificate` below to that file or bundle. The name
+in `proxy_pass` must match Signari's certificate.
 
 Here is the nginx `server` block for one protected application, n8n at
 `n8n.example.com`:
@@ -144,6 +160,12 @@ server {
 
     ssl_certificate     /etc/nginx/tls.crt;
     ssl_certificate_key /etc/nginx/tls.key;
+
+    # Verify Signari on both the access check and the optional sign-in route.
+    proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 3;
+    proxy_ssl_trusted_certificate /etc/nginx/signari-ca.pem;
 
     # The subrequest nginx makes before serving anything. `internal` keeps it
     # unreachable from outside -- without it, a client could call this path
@@ -204,15 +226,18 @@ person behind them sees an error page and is never sent to sign in.
 accepting `text/html`) with `302` to sign in. It keeps the `401` for everything
 else, so an API client is not handed a redirect to a page it cannot use.
 
-The recipes below are for Traefik 3.1 and Caddy 2.8.
+The examples use Traefik 3.8 and Caddy 2.11. Keep certificate verification
+enabled on the connection to Signari. For a private issuer, configure
+the proxy to trust the certificate authority that signed its certificate.
 
 Check yours with `signari proxy check`. Its browser probe fails a set-up that
 strands a browser on the `401`.
 
 ### Traefik
 
-In Traefik, Signari is a `forwardAuth` middleware, which you attach to every
-router:
+In Traefik, attach the [`forwardAuth` middleware](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/forwardauth/)
+to every router for the application. This example assumes the router
+uses an HTTPS entry point and you have defined the `n8n` service:
 
 ```yaml
 http:
@@ -224,18 +249,19 @@ http:
         # Traefik keeps a client-supplied X-Forwarded-Host, and Signari
         # authorises whichever host that names.
         trustForwardHeader: false
-        # Only these are copied from the auth response onto the upstream
-        # request. Anything not listed here is NOT forwarded, which is the
-        # behaviour you want -- it is an allow-list.
+        # Replace all five identity fields with Signari's answers.
         authResponseHeaders:
           - X-Forwarded-User
           - X-Forwarded-Email
           - X-Forwarded-Sub
+          - X-Forwarded-Groups
+          - X-Forwarded-Jwt
   routers:
     n8n:
       rule: Host(`n8n.example.com`)
       middlewares: [signari]   # attach to EVERY router, not just this one
       service: n8n
+      tls: {}
 ```
 
 ### Caddy
@@ -249,7 +275,7 @@ n8n.example.com {
     # plain HTTP on port 80, carrying the proxy cookie in the clear.
     forward_auth https://auth.example.com {
         uri /proxy/verify/redirect
-        copy_headers X-Forwarded-User X-Forwarded-Email X-Forwarded-Sub
+        copy_headers X-Forwarded-User X-Forwarded-Email X-Forwarded-Sub X-Forwarded-Groups X-Forwarded-Jwt
     }
     reverse_proxy n8n:5678
 }
@@ -260,13 +286,13 @@ n8n.example.com {
 Envoy uses its `ext_authz` filter, over HTTP. It relays a refusal to the browser as
 Traefik and Caddy do, so it too points at `/proxy/verify/redirect`.
 
-Envoy 1.31 differs from them in two ways. It adds the request's own path and query
+Envoy 1.40 differs from them in two ways. It adds the request's own path and query
 to that path, asking at `/proxy/verify/redirect/dashboard?tab=1`. It also asks with
 the request's own method.
 
-Signari answers anything below the path, by any method. It reads what is asked
-about from the `X-Forwarded-*` headers. Envoy sets none of its own, so the
-configuration tells it to set them:
+Use this filter chain on the HTTPS listener. Define an `n8n` cluster for
+the application and a `signari` cluster for the issuer. Signari reads
+the original address and method from the headers in `headers_to_add`:
 
 ```yaml
 - name: envoy.filters.network.http_connection_manager
@@ -277,7 +303,14 @@ configuration tells it to set them:
     # so a rule for one path can be asked about another.
     normalize_path: true
     merge_slashes: true
-    route_config: { ... }   # the application's routes
+    route_config:
+      name: protected
+      virtual_hosts:
+      - name: n8n
+        domains: [n8n.example.com]
+        routes:
+        - match: {prefix: "/"}
+          route: {cluster: n8n}
     http_filters:
     - name: envoy.filters.http.ext_authz
       typed_config:
@@ -297,7 +330,12 @@ configuration tells it to set them:
           authorization_response:
             # Copied onto the request to the app, replacing any the client sent.
             allowed_upstream_headers:
-              patterns: [{exact: x-forwarded-user}, {exact: x-forwarded-email}, {exact: x-forwarded-sub}]
+              patterns:
+                - {exact: x-forwarded-user}
+                - {exact: x-forwarded-email}
+                - {exact: x-forwarded-sub}
+                - {exact: x-forwarded-groups}
+                - {exact: x-forwarded-jwt}
             # What a refusal gives the browser: where to sign in.
             allowed_client_headers:
               patterns: [{exact: location}, {exact: www-authenticate}]
@@ -306,10 +344,14 @@ configuration tells it to set them:
         "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
 ```
 
-In this example, `signari` is a cluster for Signari's address, with an
-`UpstreamTlsContext` whose `sni` is its host name. `allowed_headers` belongs on
-`ExtAuthz` itself. Envoy 1.31 still takes it inside `authorization_request`, and
-warns that this is going.
+In the `signari` cluster's
+[`UpstreamTlsContext`](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/security/ssl),
+set `sni` to `auth.example.com`. Set `trusted_ca` in the validation context
+and use `match_typed_subject_alt_names` to require that DNS name on the
+certificate. A trusted certificate for another host must fail the check.
+
+Keep `allowed_headers` on the
+[`ExtAuthz` filter](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/ext_authz/v3/ext_authz.proto).
 
 ## Prove it works
 
@@ -393,7 +435,6 @@ unchanged. On nginx, add this alongside the `location` blocks above:
 ```nginx
 location /.signari/ {
     proxy_pass              https://auth.example.com;
-    proxy_ssl_server_name   on;
     # Without it, nginx rewrites the issuer's address in Signari's redirect to this
     # application's, and the browser goes round between here and /proxy/start.
     proxy_redirect          off;
@@ -402,7 +443,8 @@ location /.signari/ {
 }
 ```
 
-This block is for nginx 1.31.8.
+Keep the certificate checks in the same `server` block. Both locations
+inherit them. Run `nginx -t` before reloading nginx.
 
 Without `proxy_redirect off`, no browser can sign in through this block. The
 default in nginx rewrites `Location: https://auth.example.com/proxy/start?…` to

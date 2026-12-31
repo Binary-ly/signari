@@ -49,8 +49,13 @@ def counts(*numbers):
     return all(type(x) is int and x >= 0 for x in numbers)
 
 
+def positive(*numbers):
+    return all(type(x) in (int, float) and 0 < x < math.inf for x in numbers)
+
+
 def latency(row):
-    return 0 < row['p50_ms'] <= row['p95_ms'] <= row['p99_ms'] < math.inf
+    return (positive(row['p50_ms'], row['p95_ms'], row['p99_ms']) and
+            row['p50_ms'] <= row['p95_ms'] <= row['p99_ms'])
 
 
 def validate(records, versions):
@@ -67,15 +72,12 @@ def validate(records, versions):
         ok, elapsed, rate = row['ops'], row['seconds'], row['per_second']
         require(counts(ok, row['errors'], row['error_5xx'], row['shed'], row['overdue']) and ok > 0, label)
         # Time is recorded to milliseconds and throughput to hundredths. Include drain time.
-        require(elapsed >= row['duration_s'] - .001 and math.isfinite(elapsed) and latency(row), label)
+        require(positive(elapsed, rate) and elapsed >= row['duration_s'] - .001 and latency(row), label)
         require(ok / (elapsed + .0005) - .005 <= rate <= ok / (elapsed - .0005) + .005, label + ' throughput')
-        # Only the 32-worker runs for E had timeouts. In all other visits
-        # every error was an HTTP 5xx. HTTP 429 has a separate count.
-        timeouts = row['errors'] - row['error_5xx']
-        if (case, target) == ('cc_stress_32w', 'E'):
-            require(timeouts == {'ABCDE': 57, 'EDCBA': 62}[row['order']], label + ' timeouts')
-        else:
-            require(timeouts == 0, label + ' outcomes')
+        require(row['error_5xx'] <= row['errors'], label + ' outcomes')
+        if row['rate']:
+            require(ok + row['errors'] + row['shed'] == row['rate'] * row['duration_s'],
+                    label + ' offered load')
         require(not row['overdue'], label + ' late starts')
         extra = set()
         if case == PASSWORD:
@@ -84,14 +86,16 @@ def validate(records, versions):
             require(len(row['minutes']) == row['duration_s'] // 60 and counts(*row['minutes']) and sum(row['minutes']) == ok, label)
             require(set(row['stages']) == {'auth_form', 'token_verify', 'userinfo'}, label)
             for s in row['stages'].values():
-                require(set(s) == {'p50_ms', 'p99_ms'} and 0 < s['p50_ms'] <= s['p99_ms'] < math.inf, label)
+                require(set(s) == {'p50_ms', 'p99_ms'} and positive(s['p50_ms'], s['p99_ms'])
+                        and s['p50_ms'] <= s['p99_ms'], label)
         if case.startswith('mixed_interactive'):
             extra = {'lanes'}
             require(set(row['lanes']) == set(LANES) and ok == 65 * row['rate'], label)
             for lane, units in LANES.items():
                 s = row['lanes'][lane]
                 require(set(s) == {'ops', 'errors', 'shed', 'p50_ms', 'p95_ms', 'p99_ms'} and latency(s), label)
-                require(s['ops'] == units * ok // 29 and s['errors'] == s['shed'] == 0, label)
+                require(counts(s['ops'], s['errors'], s['shed']) and
+                        s['ops'] == units * ok // 29 and s['errors'] == s['shed'] == 0, label)
         if case == CONDITIONAL:
             extra = {'conditional'}
             c = row['conditional']
@@ -148,6 +152,12 @@ def verify(page, records):
     # Keep the public caveats tied to the right provider and workload.
     affected = {}
     for row in records:
+        # The fixed historical timeout counts are specific to this publication.
+        # A new lab run can have different outcomes and must report them.
+        expected = 0
+        if (row['case'], row['target']) == ('cc_stress_32w', 'E'):
+            expected = {'ABCDE': 57, 'EDCBA': 62}[row['order']]
+        require(row['errors'] - row['error_5xx'] == expected, 'unexpected timeouts')
         if row['shed'] or row['errors']:
             key = (row['target'], row['case'])
             counts_by_kind = affected.setdefault(key, [0, 0, 0])
@@ -161,6 +171,21 @@ def verify(page, records):
     }, 'unexpected refusals or errors')
     require(sum(r['ops'] for r in records if r['case'] == 'cc_stress_32w' and r['target'] == 'E') == 22,
             'unexpected success count under load')
+    # Recheck the prose too. A mean can conceal a reversal between visits.
+    def rates(case, target):
+        return [r['per_second'] for r in records if r['case'] == case and r['target'] == target]
+    for case in (PASSWORD, FRESH):
+        require(max(rates(case, 'A')) < min(rates(case, 'B')), 'sign-in lead')
+    for stage in ('auth_form', 'token_verify', 'userinfo'):
+        def medians(target):
+            return [r['stages'][stage]['p50_ms'] for r in records
+                    if r['case'] == PASSWORD and r['target'] == target]
+        require(min(medians('A')) > max(medians('B')), 'sign-in stage ' + stage)
+    for case in ('cc_saturation_4w', 'cc_stress_8w', 'cc_stress_12w'):
+        require(mean(rates(case, 'A')) < mean(rates(case, 'B')), 'token rate')
+    a, b = rates('cc_stress_12w', 'A'), rates('cc_stress_12w', 'B')
+    require(max(min(a), min(b)) <= min(max(a), max(b)), '12-worker overlap')
+    require(min(rates('cc_stress_32w', 'A')) > max(rates('cc_stress_32w', 'B')), '32-worker lead')
 
 
 if __name__ == '__main__':

@@ -133,14 +133,16 @@ responses. The default response is still JSON.
 ### Let a wallet renew access while the holder is signed in
 
 By default, a wallet that asks for one credential receives no refresh
-token. Set `SIGNARI_WALLET_SESSION_REFRESH=1` and restart the server to
+token. Set `SIGNARI_WALLET_SESSION_REFRESH=1` and restart Signari to
 offer renewal during the current session. This setting applies to all
 issuers on that server. The consent page explains the renewal before
 the holder approves it.
 
-The wallet must request just one published credential scope. Register
-it as a confidential client with attestation, require PAR, PKCE and
-DPoP, and enable the authorization code and refresh token grants.
+The wallet must request exactly one published credential scope. Register
+it as a confidential client with attestation. Enable the authorization
+code and refresh token grants. Require [Pushed Authorization Requests (PAR)](glossary.md#par),
+[Proof Key for Code Exchange (PKCE)](glossary.md#pkce) and
+[Demonstrating Proof of Possession (DPoP)](glossary.md#dpop).
 The wallet must use the same DPoP key to refresh. Signing out or
 revoking the wallet's permission stops renewal. This setting grants
 no `offline_access`.

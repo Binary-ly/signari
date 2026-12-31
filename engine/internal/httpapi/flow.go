@@ -1591,8 +1591,8 @@ type tokenResponse struct {
 	family string
 }
 
-// mintSet issues the access token, ID token, and -- when offline_access was
-// granted -- a refresh token, all from one authenticated subject.
+// mintSet issues tokens for one authenticated subject. A refresh token needs
+// offline_access or an explicitly approved session-bound wallet grant.
 //
 // familyID is empty for a first issuance (an authorization code) and set when
 // rotating, so a rotated token stays in its original lineage. Starting a new
@@ -1720,11 +1720,19 @@ func (s *Server) mintForTargets(ctx context.Context, tx pgx.Tx, c *clients.Clien
 	// Under a managed grant there is always one, refresh token or none, because a
 	// lineage is what revoking the grant reaches an access token through.
 	managed := clientGrantFrom(ctx)
+	refreshAllowed := containsScope(scopes, "offline_access")
+	if len(details) == 1 && details[0].SessionRefresh {
+		if !s.walletMayRefresh(c, details, scopes) || sid == "" || jkt == "" ||
+			managed != "" || len(idTokenClaimsFrom(ctx)) != 0 || act != nil {
+			return nil, nil, errWalletGrantEnded
+		}
+		refreshAllowed = true
+	}
 	var (
 		preIssuedRT     string
 		preIssuedRTHash []byte
 	)
-	if familyID == "" && (containsScope(scopes, "offline_access") || managed != "") {
+	if familyID == "" && (refreshAllowed || managed != "") {
 		// Details go on the FAMILY, not the token: they belong to the
 		// authorization, and every rotation in the lineage inherits the same
 		// grant. Storing them per-token would let two live tokens from one
@@ -1734,7 +1742,7 @@ func (s *Server) mintForTargets(ctx context.Context, tx pgx.Tx, c *clients.Clien
 			return nil, nil, derr
 		}
 		_, rotating := replacingFrom(ctx)
-		if containsScope(scopes, "offline_access") && managed == "" &&
+		if refreshAllowed && managed == "" &&
 			len(idTokenClaimsFrom(ctx)) == 0 && !refreshKeptFrom(ctx) && !rotating {
 			rt, rerr := newSID()
 			if rerr != nil {
@@ -1976,7 +1984,7 @@ func (s *Server) mintForTargets(ctx context.Context, tx pgx.Tx, c *clients.Clien
 		}
 	}
 
-	if !containsScope(scopes, "offline_access") || refreshKeptFrom(ctx) {
+	if !refreshAllowed || refreshKeptFrom(ctx) {
 		return resp, nil, nil
 	}
 	if preIssuedRT != "" {
@@ -2055,6 +2063,10 @@ func (s *Server) mintFromGrant(ctx context.Context, tx pgx.Tx, c *clients.Client
 	granted, derr := store.UnmarshalDetails(g.Details)
 	if derr != nil {
 		return nil, nil, derr
+	}
+	if len(granted) == 1 && granted[0].SessionRefresh &&
+		(g.DPoPJKT == "" || g.DPoPJKT != dpopThumbprintFrom(ctx)) {
+		return nil, nil, errWalletGrantEnded
 	}
 	if len(scopes) == 0 {
 		scopes = g.Scopes

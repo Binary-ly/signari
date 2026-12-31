@@ -55,8 +55,25 @@ func TestPARAttestationSurvivesADPoPNonceRetry(t *testing.T) {
 // An attested wallet requests the scope from the issuer's metadata. The client
 // instance, DPoP sender and credential holder have three different keys.
 func TestAttestedWalletCollectsACertificateBackedCredential(t *testing.T) {
+	attestedCredentialFlow(t, false)
+}
+
+func TestWalletSessionRefresh(t *testing.T) {
+	attestedCredentialFlow(t, true)
+}
+
+func attestedCredentialFlow(t *testing.T, online bool) {
+	t.Helper()
 	c := newCredentialFlow(t)
 	f := c.f
+	if _, err := f.pool.Exec(t.Context(), `UPDATE core.clients SET grant_types=ARRAY['authorization_code','refresh_token'],
+		dpop_bound_access_tokens=true, require_pkce=true, require_pushed_authorization=true WHERE client_id=$1`, f.clientID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `UPDATE core.organizations SET offline_lifetime_s=3600 WHERE id=$1`, f.orgID); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.SetWalletSessionRefresh(online)
 	wallet := useAttestedClient(t, &tokenFixture{srv: f.srv, pool: f.pool, orgID: f.orgID, clientID: f.clientID, userID: f.userID})
 	issuer := f.srv.cfg.Issuer
 	key, err := f.srv.cfg.Keys.Active(keys.ES256)
@@ -99,7 +116,11 @@ func TestAttestedWalletCollectsACertificateBackedCredential(t *testing.T) {
 	q.Set("resource", issuer)
 	par := post("/oauth2/par", q, http.StatusCreated)
 	handle := url.Values{"client_id": {f.clientID}, "request_uri": {par["request_uri"].(string)}}
-	code := redirected(t, c.approve(handle, c.scopePage(t, handle))).Get("code")
+	page := c.scopePage(t, handle)
+	if strings.Contains(page.Body.String(), "This wallet can renew access") != online {
+		t.Fatal("consent did not describe the requested session lifetime")
+	}
+	code := redirected(t, c.approve(handle, page)).Get("code")
 	// The hosted wallet identifies itself in the attestation alone at /token.
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code},
 		"redirect_uri": {q.Get("redirect_uri")}, "code_verifier": {"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"}}
@@ -140,4 +161,47 @@ func TestAttestedWalletCollectsACertificateBackedCredential(t *testing.T) {
 	if collect(sender, http.StatusBadRequest)["error"] != "invalid_nonce" {
 		t.Fatal("expected a single-use nonce")
 	}
+	rt, _ := granted["refresh_token"].(string)
+	if !online {
+		if rt != "" {
+			t.Fatal("issued a refresh token without explicit session policy")
+		}
+		return
+	}
+	wire, err := json.Marshal(granted["authorization_details"])
+	if err != nil || rt == "" || strings.Contains(string(wire), "signari_session_refresh") {
+		t.Fatal("missing refresh token or private grant fields exposed")
+	}
+	var sid string
+	err = f.pool.QueryRow(t.Context(), `SELECT sid FROM core.refresh_token_families WHERE client_id=$1 AND offline_not_after IS NULL`, f.clientID).Scan(&sid)
+	if err != nil || sid == "" {
+		t.Fatal("wallet grant can outlive the session")
+	}
+	refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {rt}}
+	denied := func() {
+		t.Helper()
+		if post(oidc.PathToken, refresh, 400)["error"] != "invalid_grant" {
+			t.Fatal("wanted invalid_grant")
+		}
+	}
+	f.srv.SetWalletSessionRefresh(false)
+	denied()
+	f.srv.SetWalletSessionRefresh(true)
+	c.removePermission(t)
+	denied()
+	c.restorePermission(t)
+	firstKey := sender
+	sender = newProofKey(t)
+	denied()
+	sender = firstKey
+	next := post(oidc.PathToken, refresh, 200)
+	checkScopeDetails(t, next, "OpenCredential")
+	if next["scope"] != q.Get("scope") || next["refresh_token"] == rt || next["refresh_token"] == nil {
+		t.Fatal("rotation changed permission or retained the old token")
+	}
+	refresh.Set("refresh_token", next["refresh_token"].(string))
+	if _, err = f.pool.Exec(t.Context(), `UPDATE core.sessions SET revoked_at=now(), revocation_reason='logout' WHERE sid=$1`, sid); err != nil {
+		t.Fatal(err)
+	}
+	denied()
 }

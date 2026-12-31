@@ -218,7 +218,8 @@ func (s *Server) renderConsent(w http.ResponseWriter, r *http.Request,
 		// In the reader's language when the client has a name in it.
 		"Client": s.clientNameFor(r.Context(), r, c.ClientID, c.DisplayName), "ClientID": c.ClientID,
 		"Scopes": items, "Details": describeDetails(printer, details), "Authz": authzQuery,
-		"CSRF": csrf, "CSRFField": csrfFormField,
+		"WalletSessionRefresh": len(details) == 1 && details[0].SessionRefresh,
+		"CSRF":                 csrf, "CSRFField": csrfFormField,
 	})
 }
 

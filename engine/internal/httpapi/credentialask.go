@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"signari.dev/engine/internal/abca"
 	"signari.dev/engine/internal/clients"
 	"signari.dev/engine/internal/oauth"
 	"signari.dev/engine/internal/oid4vci"
@@ -23,6 +24,23 @@ import (
 
 var errEmptyCredentialGrant = errors.New("a refresh must retain an approved credential")
 var errWalletGrantEnded = errors.New("this wallet may no longer request credentials")
+
+// SetWalletSessionRefresh is a startup option. It never grants offline access.
+func (s *Server) SetWalletSessionRefresh(on bool) {
+	s.walletSessionRefresh = on
+}
+
+// An attested wallet requesting exactly one credential can renew that same
+// grant during the holder's session. Require the same policy at redemption
+// and rotation. A change in policy cannot upgrade a previously issued code.
+func (s *Server) walletMayRefresh(c *clients.Client, details []rar.Detail, scopes []string) bool {
+	return s.walletSessionRefresh && len(details) == 1 && len(scopes) == 1 &&
+		details[0].Type == rar.CredentialType && details[0].CredentialScope != "" &&
+		details[0].CredentialScope == scopes[0] && scopes[0] == s.credentialScope(details[0].CredentialConfigurationID) &&
+		c.Type == "confidential" && c.TokenEndpointAuthMethod == abca.MethodPoP &&
+		c.DPoPBoundAccessTokens && c.RequirePKCE && c.RequirePAR &&
+		c.AllowsGrantType("authorization_code") && c.AllowsGrantType("refresh_token")
+}
 
 func (s *Server) checkWalletGrant(ctx context.Context, tx pgx.Tx, c *clients.Client, granted []rar.Detail, targets []string) error {
 	if len(granted) == 0 || granted[0].Type != rar.CredentialType {

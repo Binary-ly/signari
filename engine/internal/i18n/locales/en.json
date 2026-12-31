@@ -228,6 +228,7 @@
   "consent.heading": "<strong>{Client}</strong> wants access to your account",
   "consent.asking": "It is asking to:",
   "consent.operation": "And to perform this specific operation:",
+  "consent.wallet_session_refresh": "This wallet can renew access to this credential while you are signed in. Signing out ends that access.",
   "consent.credential": "Credential",
   "consent.fixed": "Always visible",
   "consent.selective": "Holder chooses",

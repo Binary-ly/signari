@@ -373,7 +373,7 @@ func LookupAuthorizationCodeWithTwoRates(ctx context.Context, q Querier, clientI
 	err := q.QueryRow(ctx, lookupAuthorizationCodeWithTwoRatesStatement,
 		clientID, key1, win1Sec, key2, win2Sec).Scan(
 		&c.OrgID, &c.Type, &secret, &c.Enabled,
-		&c.GrantTypes, &c.RequirePKCE,
+		&c.GrantTypes, &c.RequirePKCE, &c.RequirePAR,
 		&c.IDTokenAlg, &c.AccessAlg, &c.RolesClaim,
 		&c.AccessFormat, &c.SubjectType, &c.Sector,
 		&c.SecurityProfile, &c.RefreshTTL, &alias,
@@ -461,7 +461,7 @@ const lookupAuthorizationCodeWithTwoRatesStatement = `
 		       c.client_secret_hash,
 		       c.enabled,
 		       c.grant_types,
-		       c.require_pkce,
+		       c.require_pkce, c.require_pushed_authorization,
 		       c.id_token_signed_alg,
 		       COALESCE(c.access_token_signed_alg, ''),
 		       COALESCE(c.roles_claim, ''),

@@ -8,7 +8,11 @@ and its entry says how.
 
 - **[Wallet credential signing](docs/oid4vci.md#send-a-signing-certificate-to-wallets).**
   Issuers can include their certificate chain in SD-JWT credentials and
-  status lists. Configure the active and next signing keys before rotation.
+  status lists and signed issuer metadata. Configure the active and next
+  signing keys before rotation. Discovery lists available credential scopes.
+  Attested wallets can optionally renew access during a live session.
+  The [wallet setting](docs/oid4vci.md#let-a-wallet-renew-access-while-the-holder-is-signed-in)
+  is off by default.
 
 - **[Third Party-Initiated Login](docs/dynamic-registration.md#let-someone-start-sign-in-from-another-site).**
   Signari now saves and returns an application's HTTPS `initiate_login_uri`

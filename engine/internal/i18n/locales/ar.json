@@ -244,6 +244,7 @@
   "consent.heading": "يطلب <strong>{Client}</strong> الوصول إلى حسابك",
   "consent.asking": "وهو يطلب:",
   "consent.operation": "وتنفيذ هذه العملية تحديدًا:",
+  "consent.wallet_session_refresh": "يمكن لهذه المحفظة تجديد الوصول إلى بيانات الاعتماد هذه ما دمت مسجّل الدخول. ينتهي هذا الوصول عند تسجيل الخروج.",
   "consent.credential": "بيانات الاعتماد",
   "consent.fixed": "ظاهرة دائمًا",
   "consent.selective": "تختار ما تشاركه",

@@ -106,7 +106,7 @@ private key in Signari or its hardware module.
    Replace the example address and file path with your own. Restart Signari.
 
 Signari includes the signing certificate and any intermediates in the
-protected `x5c` header of SD-JWT credentials and status list tokens.
+protected `x5c` header of SD-JWT credentials, status lists and signed issuer metadata.
 Wallets need their own trusted copy of the root. Signari leaves it out
 of the header. Other issuers keep their settings. Ordinary sign-in tokens
 and W3C JWT credentials keep their existing headers.
@@ -117,7 +117,33 @@ the key. With automatic rotation, do this during the publication
 period described in [Rotating the signing keys](configuration.md#rotating-the-signing-keys).
 If a certificate expires or a new key has no matching certificate,
 the issuer fails its readiness check and stops signing these credentials
-and lists. Install a valid chain and restart Signari.
+and lists. Requests for signed metadata also fail. Install a valid
+chain and restart Signari.
+
+### Ask for signed metadata
+
+To check who provided the issuer settings, a wallet can send
+`Accept: application/jwt` to `/.well-known/openid-credential-issuer`.
+With a signing chain configured, Signari returns a signed document
+valid for five minutes. Check the signature against a root you already
+trust. Check that `sub` and `credential_issuer` both match the issuer
+you requested. Wallets that require a signature must reject unsigned
+responses. The default response is still JSON.
+
+### Let a wallet renew access while the holder is signed in
+
+By default, a wallet that asks for one credential receives no refresh
+token. Set `SIGNARI_WALLET_SESSION_REFRESH=1` and restart the server to
+offer renewal during the current session. This setting applies to all
+issuers on that server. The consent page explains the renewal before
+the holder approves it.
+
+The wallet must request just one published credential scope. Register
+it as a confidential client with attestation, require PAR, PKCE and
+DPoP, and enable the authorization code and refresh token grants.
+The wallet must use the same DPoP key to refresh. Signing out or
+revoking the wallet's permission stops renewal. This setting grants
+no `offline_access`.
 
 ## The two roles, and which Signari plays
 

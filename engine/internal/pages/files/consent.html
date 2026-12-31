@@ -20,6 +20,7 @@
 {{range .Rows}}<div class="drow"><span class="dlabel">{{.Label}}</span><span class="dval">{{.Value}}</span></div>{{end}}
 </div>{{end}}
 {{end}}
+{{if .WalletSessionRefresh}}<p>{{T "consent.wallet_session_refresh"}}</p>{{end}}
 <form method="POST" action="/consent">
 <input type="hidden" name="authz" value="{{.Authz}}">
 <input type="hidden" name="client_id" value="{{.ClientID}}">

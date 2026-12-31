@@ -688,7 +688,6 @@ func (s *Server) handleCredentialIssuerMetadata(w http.ResponseWriter, r *http.R
 		supported[id] = entry
 	}
 
-	w.Header().Set("Cache-Control", "public, max-age=300")
 	document := map[string]any{
 		// §12.2.3 makes this the mix-up defence: a wallet compares it against the
 		// identifier it inserted the well-known path into, and refuses the
@@ -730,6 +729,12 @@ func (s *Server) handleCredentialIssuerMetadata(w http.ResponseWriter, r *http.R
 	for name, value := range encryption {
 		document[name] = value
 	}
+	w.Header().Add("Vary", "Accept")
+	if s.credentialChains != nil && wantsSignedMetadata(r.Header.Values("Accept")) {
+		s.writeSignedCredentialMetadata(w, r, document)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
 	writeJSON(w, http.StatusOK, document)
 }
 

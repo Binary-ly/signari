@@ -92,6 +92,8 @@ type Detail struct {
 	// CredentialScope records a scope-only grant for refresh narrowing.
 	// Like CredentialVersion, this is never read from a wallet's request.
 	CredentialScope string `json:"signari_credential_scope,omitempty"`
+	// Issuer-only, covered by the consent digest. Never decode it from client input.
+	SessionRefresh bool `json:"signari_session_refresh,omitempty"`
 	// Only used when displaying the live consent screen.
 	Disclosure *Disclosure `json:"-"`
 }
@@ -135,6 +137,7 @@ func WithCredentialIdentifiers(details []Detail) []Detail {
 			out[i].CredentialIdentifiers = []string{out[i].CredentialConfigurationID}
 			out[i].CredentialVersion = ""
 			out[i].CredentialScope = ""
+			out[i].SessionRefresh = false
 			out[i].Disclosure = nil
 		}
 	}

@@ -126,6 +126,9 @@ func (s *Server) resolveAuthorizationDetails(ctx context.Context, c *clients.Cli
 		}
 		req.Resources = nil
 	}
+	if s.walletMayRefresh(c, details, strings.Fields(req.Scope)) {
+		details[0].SessionRefresh = true
+	}
 	req.AuthorizationDetails = details
 	return nil
 }

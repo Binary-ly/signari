@@ -144,7 +144,9 @@ func NewRefreshFamilyWithToken(ctx context.Context, tx pgx.Tx, orgID, clientID, 
 			                                         authorization_details, dpop_jkt,
 			                                         cert_thumbprint, offline_not_after)
 			SELECT o.id, $2, $3, s.sid, $5, NULLIF($6,''), NULLIF($7,''),
-			       CASE WHEN o.offline_lifetime_s > 0 AND s.impersonator_id IS NULL
+			       -- An online wallet grant must stop with the session, even
+			       -- when the organization allows other grants to outlive it.
+			       CASE WHEN 'offline_access'=ANY($9::text[]) AND o.offline_lifetime_s > 0 AND s.impersonator_id IS NULL
 			            THEN now() + make_interval(secs => o.offline_lifetime_s) END
 			  FROM core.organizations o, core.sessions s
 			 WHERE o.id = $1::uuid AND s.sid = $4

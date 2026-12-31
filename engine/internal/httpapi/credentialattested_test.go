@@ -190,10 +190,26 @@ func attestedCredentialFlow(t *testing.T, online bool) {
 	c.removePermission(t)
 	denied()
 	c.restorePermission(t)
-	firstKey := sender
-	sender = newProofKey(t)
+	firstInstance := wallet.instance
+	wallet.instance = newABCAKey(t)
+	att = wallet.attestation(t)
 	denied()
-	sender = firstKey
+	wallet.instance = firstInstance
+	att = wallet.attestation(t)
+	// A pre-upgrade family cannot be claimed by presenting the first proof.
+	var binding string
+	if err := f.pool.QueryRow(t.Context(), `SELECT client_instance_jkt FROM core.refresh_token_families WHERE client_id=$1`, f.clientID).Scan(&binding); err != nil || binding == "" {
+		t.Fatal("missing verified wallet binding")
+	}
+	if _, err := f.pool.Exec(t.Context(), `UPDATE core.refresh_token_families SET client_instance_jkt=NULL WHERE client_id=$1`, f.clientID); err != nil {
+		t.Fatal(err)
+	}
+	denied()
+	if _, err := f.pool.Exec(t.Context(), `UPDATE core.refresh_token_families SET client_instance_jkt=$2 WHERE client_id=$1`, f.clientID, binding); err != nil {
+		t.Fatal(err)
+	}
+	// A new sender key is legitimate. The wallet's attested key is unchanged.
+	sender = newProofKey(t)
 	next := post(oidc.PathToken, refresh, 200)
 	checkScopeDetails(t, next, "OpenCredential")
 	if next["scope"] != q.Get("scope") || next["refresh_token"] == rt || next["refresh_token"] == nil {

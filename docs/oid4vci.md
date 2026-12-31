@@ -143,8 +143,9 @@ it as a confidential client with attestation. Enable the authorization
 code and refresh token grants. Require [Pushed Authorization Requests (PAR)](glossary.md#par),
 [Proof Key for Code Exchange (PKCE)](glossary.md#pkce) and
 [Demonstrating Proof of Possession (DPoP)](glossary.md#dpop).
-The wallet must use the same DPoP key to refresh. Signing out or
-revoking the wallet's permission stops renewal. This setting grants
+The wallet must prove it holds the same attested instance key when
+it refreshes. It may choose a new DPoP key for the new access token.
+Signing out or revoking the wallet's permission stops renewal. This setting grants
 no `offline_access`.
 
 ## The two roles, and which Signari plays

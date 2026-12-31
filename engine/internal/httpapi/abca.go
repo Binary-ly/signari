@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"crypto"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -160,7 +162,7 @@ func (s *Server) authenticateWithAttestation(ctx context.Context, r *http.Reques
 	if !fresh {
 		return fmt.Errorf("this client attestation PoP has already been used")
 	}
-	return nil
+	return recordVerifiedInstance(ctx, attestation)
 }
 
 // exactlyOneHeader enforces the "precisely one" rules of §7.1 and §7.2.
@@ -329,7 +331,32 @@ func (s *Server) authenticateWithCombinedDPoP(ctx context.Context, r *http.Reque
 	if !fresh {
 		return fmt.Errorf("this DPoP proof has already been used")
 	}
+	return recordVerifiedInstance(ctx, attestation)
+}
+
+// Only the token handler requests this result. Populate it after the
+// attestation, proof, challenge and replay checks have all succeeded.
+type instanceResultKey struct{}
+type verifiedInstance struct{ jkt string }
+
+func recordVerifiedInstance(ctx context.Context, a *abca.Attestation) error {
+	out, _ := ctx.Value(instanceResultKey{}).(*verifiedInstance)
+	if out == nil {
+		return nil
+	}
+	sum, err := a.Key.Thumbprint(crypto.SHA256)
+	if err != nil {
+		return err
+	}
+	out.jkt = base64.RawURLEncoding.EncodeToString(sum)
 	return nil
+}
+
+func verifiedInstanceJKT(ctx context.Context) string {
+	if v, ok := ctx.Value(instanceResultKey{}).(*verifiedInstance); ok {
+		return v.jkt
+	}
+	return ""
 }
 
 // trustedAttesters loads an organisation's registered attester keys.

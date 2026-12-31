@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"signari.dev/engine/internal/abca"
 	"signari.dev/engine/internal/audit"
 	"signari.dev/engine/internal/clientauth"
 	"signari.dev/engine/internal/clients"
@@ -1020,6 +1021,9 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			Description: "unknown client", Status: http.StatusUnauthorized})
 		return
 	}
+	if c.TokenEndpointAuthMethod == abca.MethodPoP {
+		ctx = context.WithValue(ctx, instanceResultKey{}, &verifiedInstance{})
+	}
 	r = r.WithContext(ctx)
 	if aerr := oauth.RequireClientAuth(c, req); aerr != nil {
 		writeTokenError(w, aerr)
@@ -1773,6 +1777,11 @@ func (s *Server) mintForTargets(ctx context.Context, tx pgx.Tx, c *clients.Clien
 				}
 			}
 		}
+		if refreshAllowed && c.TokenEndpointAuthMethod == abca.MethodPoP {
+			if err := store.BindClientInstance(ctx, tx, familyID, verifiedInstanceJKT(ctx)); err != nil {
+				return nil, nil, err
+			}
+		}
 	}
 
 	// §9: the RS is the party that has to ENFORCE these, and it never sees the
@@ -2063,10 +2072,6 @@ func (s *Server) mintFromGrant(ctx context.Context, tx pgx.Tx, c *clients.Client
 	granted, derr := store.UnmarshalDetails(g.Details)
 	if derr != nil {
 		return nil, nil, derr
-	}
-	if len(granted) == 1 && granted[0].SessionRefresh &&
-		(g.DPoPJKT == "" || g.DPoPJKT != dpopThumbprintFrom(ctx)) {
-		return nil, nil, errWalletGrantEnded
 	}
 	if len(scopes) == 0 {
 		scopes = g.Scopes
@@ -2460,6 +2465,14 @@ func (s *Server) handleRefreshGrant(w http.ResponseWriter, r *http.Request,
 		writeTokenError(w, &oauth.TokenError{Code: "invalid_grant",
 			Description: "refresh token was not issued to this client", Status: http.StatusBadRequest})
 		return
+	}
+	// Client attestation §9.3 binds refresh to the verified cnf key.
+	// The independent DPoP key can rotate for each access token (RFC 9449 §5).
+	if grant.ClientInstanceJKT != "" || c.TokenEndpointAuthMethod == abca.MethodPoP {
+		if jkt := verifiedInstanceJKT(ctx); jkt == "" || grant.ClientInstanceJKT != jkt {
+			writeTokenError(w, &oauth.TokenError{Code: "invalid_grant", Description: "refresh token does not match this client instance", Status: http.StatusBadRequest})
+			return
+		}
 	}
 
 	// An application refreshing is a use of the session it holds the token

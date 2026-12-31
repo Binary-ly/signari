@@ -35,6 +35,8 @@ type RefreshGrant struct {
 	// family was established without a DPoP proof. RFC 9449 §5 requires the
 	// binding to be VALIDATED at every rotation, not merely recorded at issuance.
 	DPoPJKT string
+	// Thumbprint of the attested instance, independent of the access-token key.
+	ClientInstanceJKT string
 	// CertThumbprint is the RFC 8705 §4 equivalent: the client certificate this
 	// lineage is bound to, empty when it was not established over one.
 	CertThumbprint string
@@ -50,6 +52,23 @@ func SetFamilyIDTokenClaims(ctx context.Context, tx pgx.Tx, familyID string, cla
 	if _, err := tx.Exec(ctx, `UPDATE core.refresh_token_families SET id_token_claims = $2
 		WHERE id = $1::uuid`, familyID, claims); err != nil {
 		return fmt.Errorf("recording the ID token claims a refresh family was asked for: %w", err)
+	}
+	return nil
+}
+
+// BindClientInstance runs in the transaction that creates an attested family.
+// An existing binding cannot be replaced by a later request.
+func BindClientInstance(ctx context.Context, tx pgx.Tx, familyID, jkt string) error {
+	if jkt == "" {
+		return fmt.Errorf("missing verified client instance key")
+	}
+	tag, err := tx.Exec(ctx, `UPDATE core.refresh_token_families SET client_instance_jkt=$2
+		WHERE id=$1 AND client_instance_jkt IS NULL`, familyID, jkt)
+	if err != nil {
+		return fmt.Errorf("binding refresh family to client instance: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("expected one unbound refresh family")
 	}
 	return nil
 }
@@ -191,10 +210,10 @@ func RotateRefreshToken(ctx context.Context, tx pgx.Tx, hash []byte) (*RefreshGr
 		  AND (f.offline_not_after > now() OR (s.revoked_at IS NULL AND s.not_after > now()))
 		RETURNING f.id::text, f.client_id, f.user_id::text,
 		          COALESCE(f.sid, ''), f.org_id::text, rt.scopes, rt.resources,
-		          f.authorization_details, COALESCE(f.dpop_jkt, ''),
+		          f.authorization_details, COALESCE(f.dpop_jkt, ''), COALESCE(f.client_instance_jkt, ''),
 		          COALESCE(f.cert_thumbprint, ''), f.id_token_claims`, hash).
 		Scan(&g.FamilyID, &g.ClientID, &g.UserID, &g.SessionID, &g.OrgID, &g.Scopes,
-			&g.Resources, &g.Details, &g.DPoPJKT, &g.CertThumbprint, &g.IDTokenClaims)
+			&g.Resources, &g.Details, &g.DPoPJKT, &g.ClientInstanceJKT, &g.CertThumbprint, &g.IDTokenClaims)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Distinguish "already rotated" from every other failure. Only reuse
@@ -222,7 +241,7 @@ func ReadRefreshGrant(ctx context.Context, tx pgx.Tx, hash []byte) (*RefreshGran
 	err := tx.QueryRow(ctx, `
 		SELECT f.id::text, f.client_id, f.user_id::text,
 		       COALESCE(f.sid, ''), f.org_id::text, rt.scopes, rt.resources,
-		       f.authorization_details, COALESCE(f.dpop_jkt, ''),
+		       f.authorization_details, COALESCE(f.dpop_jkt, ''), COALESCE(f.client_instance_jkt, ''),
 		       COALESCE(f.cert_thumbprint, ''), f.id_token_claims
 		FROM core.refresh_tokens rt
 		JOIN core.refresh_token_families f ON f.id = rt.family_id
@@ -236,7 +255,7 @@ func ReadRefreshGrant(ctx context.Context, tx pgx.Tx, hash []byte) (*RefreshGran
 		  AND `+OrgInService("f.org_id")+`
 		  AND (f.offline_not_after > now() OR (s.revoked_at IS NULL AND s.not_after > now()))`, hash).
 		Scan(&g.FamilyID, &g.ClientID, &g.UserID, &g.SessionID, &g.OrgID, &g.Scopes,
-			&g.Resources, &g.Details, &g.DPoPJKT, &g.CertThumbprint, &g.IDTokenClaims)
+			&g.Resources, &g.Details, &g.DPoPJKT, &g.ClientInstanceJKT, &g.CertThumbprint, &g.IDTokenClaims)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var consumed bool
 		e := tx.QueryRow(ctx,
@@ -328,10 +347,10 @@ func RefreshRetry(ctx context.Context, tx pgx.Tx, hash []byte, grace time.Durati
 		                   WHERE used.token_hash = rt.successor_hash AND used.consumed_at IS NOT NULL)
 		RETURNING f.id::text, f.client_id, f.user_id::text,
 		          COALESCE(f.sid, ''), f.org_id::text, rt.scopes, rt.resources,
-		          f.authorization_details, COALESCE(f.dpop_jkt, ''),
+		          f.authorization_details, COALESCE(f.dpop_jkt, ''), COALESCE(f.client_instance_jkt, ''),
 		          COALESCE(f.cert_thumbprint, ''), f.id_token_claims, held.successor_sealed`, hash, grace.Seconds()).
 		Scan(&g.FamilyID, &g.ClientID, &g.UserID, &g.SessionID, &g.OrgID, &g.Scopes,
-			&g.Resources, &g.Details, &g.DPoPJKT, &g.CertThumbprint, &g.IDTokenClaims, &sealed)
+			&g.Resources, &g.Details, &g.DPoPJKT, &g.ClientInstanceJKT, &g.CertThumbprint, &g.IDTokenClaims, &sealed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, ErrRefreshReused
 	}

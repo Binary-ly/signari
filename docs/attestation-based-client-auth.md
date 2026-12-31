@@ -107,6 +107,18 @@ attester with a badly wrong clock produces one by accident. Up to 30 seconds of
 clock skew is tolerated, so an attester whose clock is slightly fast can still
 attest.
 
+## Renewing a token
+
+When Signari grants a refresh token to an attested application, it
+records the instance key from the verified attestation. To renew, the
+application must prove it holds that same key. A new DPoP key can
+protect the next access token. A different instance of the same
+application cannot use the refresh token.
+
+After upgrading to database migration 313, users of attested applications
+need to sign in again if their refresh tokens predate the upgrade.
+Those tokens have no recorded instance key.
+
 ## Testing
 
 Every rule of §7.1 and §7.2 has a test that makes exactly one thing wrong, so a

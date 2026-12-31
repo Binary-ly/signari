@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Refresh tokens for attested applications](docs/attestation-based-client-auth.md#renewing-a-token).**
+  Signari checks the original instance key on renewal. Apply migration 313
+  and upgrade all issuers together. Older refresh tokens for attested
+  applications require a fresh sign-in.
+
 - **[Wallet credential signing](docs/oid4vci.md#send-a-signing-certificate-to-wallets).**
   Issuers can include their certificate chain in SD-JWT credentials and
   status lists and signed issuer metadata. Configure the active and next

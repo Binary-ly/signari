@@ -257,8 +257,10 @@ and its entry says how.
 - **Go console preview.** Updated [Laravel Go](https://github.com/laravel/go-framework/blob/v0.7.0/CHANGELOG.md)
   from v0.4.0 to v0.7.0. The preview still uses Go 1.27.5 or newer.
   Existing `TRUSTED_PROXIES` settings continue to work. PHP remains the default console.
-- The PHP console updates `nette/php-generator` to 4.2.6 and `nette/utils`
-  to 4.1.7 to address two upstream security advisories.
+- **PHP console security updates.** The console now uses `nette/php-generator`
+  4.2.7, `nette/utils` 4.1.7 and `openspout/openspout` 4.33.3. If you run
+  the console from source, run `composer install` in `admin/` to install
+  the fixes from the updated lockfile.
 - On the [device sign-in page](docs/device-flow.md#rate-limiting), confirming
   a code you already entered no longer uses a second code attempt. Older
   themes still work. Device and backchannel sign-ins collect an approval in

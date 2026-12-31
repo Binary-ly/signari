@@ -178,6 +178,19 @@ func attestedCredentialFlow(t *testing.T, online bool) {
 		t.Fatal("wallet grant can outlive the session")
 	}
 	refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {rt}}
+	// An incomplete request cannot spend the challenge needed on the next
+	// complete request. The proof ID changes on each request.
+	incomplete := httptest.NewRequest(http.MethodPost, oidc.PathToken, strings.NewReader(refresh.Encode()))
+	incomplete.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	incomplete.Header.Set(abca.HeaderAttestation, att)
+	incomplete.Header.Set(abca.HeaderPoP, wallet.pop(t, challenge, keys.NewKID()))
+	missing := httptest.NewRecorder()
+	f.srv.Routes().ServeHTTP(missing, incomplete)
+	if missing.Code != http.StatusBadRequest || !strings.Contains(missing.Body.String(), "invalid_dpop_proof") ||
+		missing.Header().Get(abca.HeaderChallenge) != "" {
+		t.Fatal("missing DPoP did not leave the wallet challenge intact")
+	}
+	checkScopeDetails(t, post(oidc.PathToken, refresh, 200), "OpenCredential")
 	denied := func() {
 		t.Helper()
 		if post(oidc.PathToken, refresh, 400)["error"] != "invalid_grant" {

@@ -1029,6 +1029,12 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		writeTokenError(w, aerr)
 		return
 	}
+	// A missing mandatory DPoP proof makes this attested request incomplete.
+	// Reject it before consuming the wallet's independent, single-use
+	// challenge, just as we do for an invalid DPoP proof above.
+	if req.AuthMethod == abca.MethodPoP && s.refuseUnboundTokenRequest(w, ctx, c) {
+		return
+	}
 	if c.Type == "confidential" {
 		if err := s.authenticateConfidentialClient(ctx, r, c, req.ClientSecret); err != nil {
 			s.log.InfoContext(ctx, "client authentication failed", "client_id", c.ClientID, "err", err,

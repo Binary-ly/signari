@@ -2,8 +2,8 @@
 
 | Engine | PHP console |
 | --- | --- |
-| 81.0% | 85.0% |
+| 81.7% | 85.0% |
 
-[Test run](https://github.com/Binary-ly/signari/actions/runs/52351692613/attempts/1) for [5d90d945](https://github.com/Binary-ly/signari/commit/5d90d945108698fe95f670197256ad8c844566b2)
+[Test run](https://github.com/Binary-ly/signari/actions/runs/53019623886/attempts/1) for [6d082af6](https://github.com/Binary-ly/signari/commit/6d082af69deba85b06b612c014f15989492e370f)
 
 These figures measure the statements reached by each suite. They do not measure branch coverage.

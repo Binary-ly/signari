@@ -38,12 +38,13 @@ func TestAttestedWalletCollectsACertificateBackedCredential(t *testing.T) {
 	}
 	sender := newProofKey(t)
 	att := wallet.attestation(t)
+	challenge := wallet.fetchChallenge(t)
 	post := func(endpoint string, form url.Values, status int) map[string]any {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Header.Set(abca.HeaderAttestation, att)
-		req.Header.Set(abca.HeaderPoP, wallet.pop(t, wallet.fetchChallenge(t), keys.NewKID()))
+		req.Header.Set(abca.HeaderPoP, wallet.pop(t, challenge, keys.NewKID()))
 		req.Header.Set("DPoP", sender.postProofFor(t, jose.ES256, keys.NewKID(), issuer+endpoint))
 		rec := httptest.NewRecorder()
 		f.srv.Routes().ServeHTTP(rec, req)
@@ -51,6 +52,11 @@ func TestAttestedWalletCollectsACertificateBackedCredential(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil || rec.Code != status {
 			t.Fatalf("%s HTTP %d, error %v", endpoint, rec.Code, response["error"])
 		}
+		next := rec.Header().Get(abca.HeaderChallenge)
+		if next == "" || next == challenge {
+			t.Fatalf("%s did not supply a new attestation challenge", endpoint)
+		}
+		challenge = next
 		return response
 	}
 	q := c.byScope("OpenCredential")

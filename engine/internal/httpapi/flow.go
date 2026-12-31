@@ -1044,6 +1044,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	s.offerAttestationChallenge(w, r, c)
 	if s.refuseUnboundTokenRequest(w, ctx, c) || s.refuseOutOfProfile(w, r, c) {
 		return
 	}

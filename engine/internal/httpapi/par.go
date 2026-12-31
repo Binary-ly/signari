@@ -156,6 +156,10 @@ func (s *Server) handlePAR(w http.ResponseWriter, r *http.Request) {
 		if err := s.authenticateConfidentialClient(ctx, r, c, creds.ClientSecret); err != nil {
 			s.log.InfoContext(ctx, "PAR client authentication failed", "client_id", clientID, "err", err,
 				"correlation_id", correlationID(ctx))
+			if isAttestationFailure(c, err) {
+				s.writeAttestationError(w, r, c, err)
+				return
+			}
 			writeTokenError(w, &oauth.TokenError{Code: "invalid_client",
 				Description: "client authentication failed", Status: http.StatusUnauthorized})
 			return
@@ -306,6 +310,7 @@ func (s *Server) handlePAR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.offerAttestationChallenge(w, r, c)
 	// writeJSON, which names the type before the status. This wrote the status and
 	// then set Content-Type, which a header written already ignores, so every pushed
 	// request was answered text/plain (13.01, the FAPI 2.0 plan's EnsureContentTypeJson).

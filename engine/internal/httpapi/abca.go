@@ -196,6 +196,21 @@ func isAttestationFailure(c *clients.Client, err error) bool {
 	return c.TokenEndpointAuthMethod == abca.MethodPoP || errors.As(err, &ce)
 }
 
+// Each verified attestation proof spends a single-use challenge. Supply the
+// next one on the response (§6.2), particularly between PAR and /token.
+// A client can still fetch a challenge from the endpoint if storage fails.
+func (s *Server) offerAttestationChallenge(w http.ResponseWriter, r *http.Request, c *clients.Client) {
+	if c == nil || c.Type != "confidential" || c.TokenEndpointAuthMethod != abca.MethodPoP {
+		return
+	}
+	fresh, err := store.NewAttestationChallenge(r.Context(), s.db, c.OrgID)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "minting a replacement attestation challenge", "err", err)
+		return
+	}
+	w.Header().Set(abca.HeaderChallenge, fresh)
+}
+
 // writeAttestationError renders §7.4's error codes.
 //
 // A ChallengeError MUST carry a fresh challenge: §7.4 says
@@ -208,13 +223,7 @@ func (s *Server) writeAttestationError(w http.ResponseWriter, r *http.Request,
 
 	var ce *abca.ChallengeError
 	if errors.As(err, &ce) {
-		if c != nil {
-			if fresh, ferr := store.NewAttestationChallenge(r.Context(), s.db, c.OrgID); ferr == nil {
-				w.Header().Set(abca.HeaderChallenge, fresh)
-			} else {
-				s.log.ErrorContext(r.Context(), "minting a replacement attestation challenge", "err", ferr)
-			}
-		}
+		s.offerAttestationChallenge(w, r, c)
 		writeTokenError(w, &oauth.TokenError{Code: abca.ErrUseChallenge,
 			Description: ce.Reason, Status: http.StatusUnauthorized})
 		return

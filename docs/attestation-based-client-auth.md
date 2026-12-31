@@ -21,6 +21,13 @@ When the wallet exchanges an authorization code, it can leave
 both values, they must match. Signari checks the attester's signature
 and the wallet's proof before issuing a token.
 
+Each challenge works once. After you push an authorization request,
+use the new `OAuth-Client-Attestation-Challenge` response header
+for the next proof. Signari also sends a fresh challenge after it
+authenticates the wallet at the token endpoint. If you receive
+`use_attestation_challenge`, make a new proof with the challenge
+from that response before retrying.
+
 > [!NOTE]
 > Compare this with [client authentication](client-authentication.md) for an
 > application that keeps a secret on a server.
@@ -131,9 +138,6 @@ and leaves Signari correct:
 
 - **DPoP combined mode** (§5.2, §7.3), `attest_jwt_client_auth_dpop`. It is not
   advertised in metadata either, because Signari would refuse it.
-- **§6.2 challenges on previous responses.** Signari returns a fresh challenge on
-  `use_attestation_challenge`, which is the case §7.4 makes mandatory. Attaching
-  one to every successful response is optional, and not done.
 - **Resource-server-side attestation** (§7.6, "as an additional security signal").
 
 ## What is implemented, against draft-10 (24 August 2026)

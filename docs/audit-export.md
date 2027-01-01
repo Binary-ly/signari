@@ -2,21 +2,28 @@
 
 ## Introduction
 
-A compliance reviewer, or anyone looking into an incident, often needs Signari's
-audit trail as a file. The hard part is showing that the file is the whole trail,
-and that nobody edited it.
+If you need a copy of the [audit trail](glossary.md#audit-trail) for a
+review, run `signari export audit`. It writes a comma-separated values
+(CSV) file and leaves the entries in the database.
 
-`signari export audit` writes the trail as comma-separated values (CSV), with the
-hash chain that proves it is complete. `signari audit archive` moves the oldest
-entries out of the database into such a file, without breaking the chain.
+Use `signari audit archive` only to **move** the oldest entries out of
+the database. The archive includes extra columns so you can check it
+later without a database connection.
 
-Both are commands you run from the command line.
+Run the command you need on a machine that can reach the Signari database.
 
 > [!NOTE]
 > To send events to a monitoring system as they occur, see [Streaming the audit
 > trail](audit-streaming.md).
 
 ## Export the trail
+
+Choose a private directory and a new file name. An export replaces the
+contents of an existing file. The first command writes `audit.csv`.
+
+For the second command, replace `<uuid>` with your organisation's ID.
+It prints January's rows to standard output. Dates start at midnight UTC.
+The range includes 1 January and excludes 1 February.
 
 Export the whole trail to a file, or one organisation's entries for a range of
 dates:
@@ -26,23 +33,21 @@ signari export audit -out audit.csv
 signari export audit -org '<uuid>' -from 2026-01-01 -until 2026-02-01
 ```
 
-## Prove the export is complete
+## Read the verification summary
 
-A compliance reviewer needs to know whether the export is **complete and
-unedited**. A CSV is a text file. One row removed between the
-database and the reviewer looks exactly like a row that never existed.
+Signari checks the [audit chain](audit-chain-fork.md) in the database
+before writing the CSV. Both steps see the same snapshot of the data.
+An entry added during the export waits for the next export.
 
-This trail is hash-chained: each entry commits to its predecessor. So the export
-carries the chain with it:
+The row count tells you how many entries matched your filters. The
+verification count covers the chain Signari checked, including entries
+outside your filters. For example, two rows may match a date range even
+when Signari checked six entries.
 
-- The chain is **verified before any rows are written**.
-- The verification and the rows are read from **one snapshot**, so a row written
-  while the export runs is in neither.
-- Each row includes its `entry_hash` as a column.
-- The summary states the first and last hash of the range.
-
-Together, those let a reviewer confirm that the file they hold is the trail the
-database has. A later dispute can then be settled by recomputing the hashes.
+Each row includes its `entry_hash`. You can compare those values with
+the database later. Only an [archive](#archiving-the-oldest-entries)
+contains the extra columns that `audit verify -file` needs. The command
+rejects an ordinary export, even one with every row.
 
 At the end of an export, the summary looks like this:
 
@@ -54,79 +59,59 @@ At the end of an export, the summary looks like this:
   Chain verified over all 348 entries.
 ```
 
-The summary goes to **stderr**. So redirecting stdout to a file still shows the
-administrator what they produced. It also keeps the summary out of the rows of
-data.
+Signari sends the summary to standard error so it stays out of the CSV.
+Check the exit status as well as the file. If the chain is broken, the
+command can still write the rows, print a warning and exit with an error.
+Keep that output for investigation. Do not present it as a verified trail.
 
-A failed verification is reported, and the command exits non-zero.
+If the summary mentions a [checkpoint](audit-chain-fork.md#living-with-a-chain-that-is-already-broken),
+the verification covers only the entries from that checkpoint onwards.
 
-## Pseudonymous by construction
+## Reading the IDs
 
-The trail stores `subject_id`, never an email address, and never an IP address
-treated as identity. So an export says what happened to which account. Resolving an
-account to a person is a separate step.
+An entry identifies the account by `subject_id`. Look up that ID separately
+if you need to know whose account it was.
 
-## Entries outlive what they name
-
-An audit entry records what was true when it was written, not current state. So
-an entry keeps its `org_id` and `admin_token_id` after the organisation or the
-admin token they name is deleted. An entry that names an organisation or token
-that no longer exists is expected. Referential integrity is a rule for current
-state.
-
-Both columns are inside the chain hash. A database rule that cleared them on a
-deletion would rewrite history, and every rewritten entry would then fail
-verification. Revoking admin tokens is routine, so the chain would report
-tampering after ordinary administration.
-
-`TestRevokingATokenDoesNotRewriteHistory` asserts that no foreign key on
-`core.audit_events` can change a written entry, because adding one back could
-look like a harmless clean-up.
-
-A hash chain cannot be re-sealed, since rehashing the affected entries would
-defeat the chain. If a chain is ever broken, record a
-[checkpoint](audit-chain-fork.md#living-with-a-chain-that-is-already-broken)
-that says why, in the trail itself.
+An entry keeps the `org_id` and `admin_token_id` it had when Signari
+recorded the event. The organisation or token may have since been deleted.
+Changing those IDs in old entries would break the chain.
 
 ## Archiving the oldest entries
 
-The trail grows for as long as the deployment runs. To move the oldest part out of
-the database without losing the chain:
+> [!WARNING]
+> Archiving removes entries from **all organisations** in the database.
+> The file becomes the only copy of those entries.
+> Protect it and back it up. Use `export audit` for a copy that leaves
+> the database unchanged.
+
+Choose a new file name and replace `ops on-call` with the name of the
+person or team making the archive. The first command stops at the first
+entry dated 1 January 2026 or later, in UTC. The second checks the file
+and needs no database connection.
+
+To move the oldest part out of the database without losing the chain:
 
 ```sh
 signari audit archive -until 2026-01-01 -out audit-to-2026-01-01.csv -by "ops on-call"
-signari audit verify -file audit-to-2026-01-01.csv     # anywhere, no database
+signari audit verify -file audit-to-2026-01-01.csv
 ```
 
-The command verifies the whole chain first, and refuses if it does not verify.
-Removing part of a broken chain would remove the evidence of the break.
+Look for `archive verified` and compare the file's SHA-256 checksum with
+the value recorded when you made it. Keep that original value separately.
+A matching checksum tells you that you have the same file. Checking the
+links between entries alone cannot tell you whether the file ends early.
 
-A chain that verifies only from a [checkpoint](audit-chain-fork.md#living-with-a-chain-that-is-already-broken) cannot be
-archived either. The part before the checkpoint is disclaimed, and a file cannot
-make it verify.
+The archive includes each entry's link to its predecessor and the hash
+version. Signari stops at the first entry on or after the cutoff, even
+if someone recorded an older event later. It refuses to archive a broken
+chain or one that verifies only from a checkpoint.
 
-It archives a prefix of the chain: every entry before the first one dated on or
-after `-until`. The file carries every column the hash covers, including each
-entry's link to the one before and its hash version. So `audit verify -file` checks
-it with nothing but the file.
+Signari creates a file that only its owner can read. It refuses to
+overwrite an existing file. It writes the archive to disk before removing
+any entries. It then records an `audit.archived` event and removes the
+archived entries in one transaction.
 
-The file is created new, and never written over an existing one. It is readable by
-its owner alone, and synced to disk before anything is removed.
-
-Then, in one transaction, the command records an `audit.archived` entry in the chain
-and removes the archived entries. The entry names the last archived hash, how many
-entries were archived, and the file's SHA-256.
-
-From then on, verification starts from that hash, so the first entry left must still
-link to the last one archived. Removing one more entry breaks the chain exactly as
-before. The command refuses if the chain no longer starts where the file ends. It
-also refuses if the entries it would remove are not exactly the ones it wrote.
-
-Each archive record is archived in turn by the next archive, inside its file. So a
-sequence of archive files chains: each one starts from the last hash of the file
-before. `audit verify -file` prints the earlier file's SHA-256 when the file holds
-its record.
-
-> [!WARNING]
-> Once archived, a file is the only copy of those entries. Keep it as you keep
-> backups.
+The event records the number of entries, the last archived hash and the
+file's SHA-256 checksum. Verification in the database continues from the
+last archived hash. If a later archive includes that event, verifying the
+later file also prints the earlier file's checksum.

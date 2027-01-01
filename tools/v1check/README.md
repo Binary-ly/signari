@@ -23,8 +23,11 @@ gets no image, unless the exit status is 0.
 | `page` | `url` (https), `contains` | The page answers 200 and contains the text |
 | `document` | `path` (inside the repository), `sha256` | The file's SHA-256 is the one recorded |
 
-A workflow proof must point at a workflow that runs on every push, such as `ci.yml`. A workflow that runs
-only when some paths change has no run at most commits, so its proof would be missing on release day.
+Each report reads the latest completed run and its jobs once per workflow at the requested commit.
+Every job and step still gets its own result. Run the checker again to pick up a later run.
+
+If a workflow runs only when certain paths change, check that it ran at the release commit.
+For example, the Helm check can be started manually. A pass at an earlier commit does not count.
 
 `needs` lists the evidence a claim does not have yet, in words. A claim with anything in it is missing.
 Move an item out of `needs` only in the commit that adds the evidence that replaces it.

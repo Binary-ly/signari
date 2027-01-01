@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -112,6 +113,60 @@ func TestAWorkflowProofPassesOnlyWhenItsJobAndStepSucceededAtTheCommit(t *testin
 				t.Fatalf("status %s, want %s: %s", got.Status, tc.want, got.Detail)
 			}
 		})
+	}
+}
+
+// A rerun can complete while a report is being assembled. Check each proof
+// against the same job list, then fetch fresh evidence for the next report.
+func TestOneRunPerWorkflowPerReport(t *testing.T) {
+	root := workflowRoot(t)
+	dir := filepath.Join(root, ".github", "workflows")
+	fixture, err := os.ReadFile(filepath.Join(dir, "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "other.yml"), fixture, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var runs, jobs atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/o/r/actions/workflows/ci.yml/runs", "/repos/o/r/actions/workflows/other.yml/runs":
+			runs.Add(1)
+			id := 7
+			if strings.HasSuffix(r.URL.Path, "/other.yml/runs") {
+				id = 8
+			}
+			fmt.Fprintf(w, `{"workflow_runs":[{"id":%d,"status":"completed","head_sha":"%s"}]}`, id, commit)
+		case "/repos/o/r/actions/runs/7/jobs":
+			jobs.Add(1)
+			_ = json.NewEncoder(w).Encode(map[string]any{"jobs": []any{job("console", "success", [2]string{"Test", "failure"})}})
+		case "/repos/o/r/actions/runs/8/jobs":
+			jobs.Add(1)
+			_ = json.NewEncoder(w).Encode(map[string]any{"jobs": []any{job("console", "success", [2]string{"Test", "success"})}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := checker{root: root, repo: "o/r", sha: commit, api: srv.URL, client: srv.Client()}
+	whole := evidence{Kind: "workflow", Workflow: "ci.yml", Job: "console"}
+	step := whole
+	step.Step = "Test"
+	other := step
+	other.Workflow = "other.yml"
+	f := claimsFile{Claims: []claim{
+		{ID: "G1.1", Evidence: []evidence{whole, other}},
+		{ID: "G1.2", Evidence: []evidence{step}},
+	}}
+	for n := int32(1); n <= 2; n++ {
+		report := c.run(t.Context(), f)
+		if report.Claims[0].Status != passed || report.Claims[1].Status != failed {
+			t.Fatalf("report %d mixed workflow or step results: %+v", n, report.Claims)
+		}
+		if runs.Load() != 2*n || jobs.Load() != 2*n {
+			t.Fatalf("after %d reports got %d run lists and %d job lists, want %d each", n, runs.Load(), jobs.Load(), 2*n)
+		}
 	}
 }
 

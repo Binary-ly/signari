@@ -214,16 +214,20 @@ func (r report) clean() bool { return r.Counts[passed] == len(r.Claims) }
 
 // checker holds what checking needs to know about where it runs.
 type checker struct {
-	root    string // the repository, for documents and workflow files
-	repo    string // owner/name on GitHub
-	sha     string // the commit the claims are checked at
-	offline bool
-	api     string // the GitHub API's base URL
-	token   string
-	client  *http.Client
+	root      string // the repository, for documents and workflow files
+	repo      string // owner/name on GitHub
+	sha       string // the commit the claims are checked at
+	offline   bool
+	api       string // the GitHub API's base URL
+	token     string
+	client    *http.Client
+	workflows map[string]workflowRun
 }
 
 func (c checker) run(ctx context.Context, f claimsFile) report {
+	// Each report checks one repository and commit. Keep the evidence for
+	// each workflow consistent even if a rerun finishes halfway through.
+	c.workflows = make(map[string]workflowRun)
 	r := report{Release: f.Release, Commit: c.sha, CheckedAt: time.Now().UTC(), Offline: c.offline, Counts: map[string]int{}}
 	for _, cl := range f.Claims {
 		cr := claimResult{ID: cl.ID, Gate: cl.Gate, Claim: cl.Claim, Proof: cl.Proof, Needs: cl.Needs}
@@ -289,6 +293,53 @@ func (c checker) document(e evidence) result {
 	return r
 }
 
+type workflowRun struct {
+	id   int64
+	link string
+	err  error
+	Jobs []struct {
+		Name       string `json:"name"`
+		Conclusion string `json:"conclusion"`
+		HTMLURL    string `json:"html_url"`
+		Steps      []struct {
+			Name       string `json:"name"`
+			Conclusion string `json:"conclusion"`
+		} `json:"steps"`
+	} `json:"jobs"`
+}
+
+func (c checker) readWorkflow(ctx context.Context, workflow string) workflowRun {
+	var snapshot workflowRun
+	var runs struct {
+		WorkflowRuns []struct {
+			ID         int64  `json:"id"`
+			Status     string `json:"status"`
+			Conclusion string `json:"conclusion"`
+			HeadSHA    string `json:"head_sha"`
+			HTMLURL    string `json:"html_url"`
+		} `json:"workflow_runs"`
+	}
+	q := url.Values{"head_sha": {c.sha}, "status": {"completed"}, "per_page": {"100"}}
+	if err := c.getJSON(ctx, fmt.Sprintf("/repos/%s/actions/workflows/%s/runs?%s", c.repo, url.PathEscape(workflow), q.Encode()), &runs); err != nil {
+		return workflowRun{err: fmt.Errorf("the runs could not be read: %w", err)}
+	}
+	// The API lists the newest run first. A run at another commit never counts, whatever
+	// the query asked for.
+	for _, run := range runs.WorkflowRuns {
+		if run.Status == "completed" && run.HeadSHA == c.sha {
+			snapshot.id, snapshot.link = run.ID, run.HTMLURL
+			break
+		}
+	}
+
+	if snapshot.id != 0 {
+		if err := c.getJSON(ctx, fmt.Sprintf("/repos/%s/actions/runs/%d/jobs?per_page=100", c.repo, snapshot.id), &snapshot); err != nil {
+			snapshot.err = fmt.Errorf("the run's jobs could not be read: %w", err)
+		}
+	}
+	return snapshot
+}
+
 // workflow checks that the named job, and step, exist in the workflow file, then that
 // they succeeded in the newest completed run of that workflow at the commit.
 func (c checker) workflow(ctx context.Context, e evidence) result {
@@ -306,50 +357,23 @@ func (c checker) workflow(ctx context.Context, e evidence) result {
 		return r
 	}
 
-	var runs struct {
-		WorkflowRuns []struct {
-			ID         int64  `json:"id"`
-			Status     string `json:"status"`
-			Conclusion string `json:"conclusion"`
-			HeadSHA    string `json:"head_sha"`
-			HTMLURL    string `json:"html_url"`
-		} `json:"workflow_runs"`
-	}
-	q := url.Values{"head_sha": {c.sha}, "status": {"completed"}, "per_page": {"100"}}
-	if err := c.getJSON(ctx, fmt.Sprintf("/repos/%s/actions/workflows/%s/runs?%s", c.repo, url.PathEscape(e.Workflow), q.Encode()), &runs); err != nil {
-		r.Status, r.Detail = failed, fmt.Sprintf("%s: the runs could not be read: %v", what, err)
-		return r
-	}
-	// The API lists the newest run first. A run at another commit never counts, whatever
-	// the query asked for.
-	var runID int64
-	for _, run := range runs.WorkflowRuns {
-		if run.Status == "completed" && run.HeadSHA == c.sha {
-			runID, r.Link = run.ID, run.HTMLURL
-			break
+	run, ok := c.workflows[e.Workflow]
+	if !ok {
+		run = c.readWorkflow(ctx, e.Workflow)
+		if c.workflows != nil {
+			c.workflows[e.Workflow] = run
 		}
 	}
-	if runID == 0 {
+	r.Link = run.link
+	if run.err != nil {
+		r.Status, r.Detail = failed, fmt.Sprintf("%s: %v", what, run.err)
+		return r
+	}
+	if run.id == 0 {
 		r.Status, r.Detail = missing, fmt.Sprintf("%s: no completed run at %s", what, short(c.sha))
 		return r
 	}
-
-	var jobs struct {
-		Jobs []struct {
-			Name       string `json:"name"`
-			Conclusion string `json:"conclusion"`
-			HTMLURL    string `json:"html_url"`
-			Steps      []struct {
-				Name       string `json:"name"`
-				Conclusion string `json:"conclusion"`
-			} `json:"steps"`
-		} `json:"jobs"`
-	}
-	if err := c.getJSON(ctx, fmt.Sprintf("/repos/%s/actions/runs/%d/jobs?per_page=100", c.repo, runID), &jobs); err != nil {
-		r.Status, r.Detail = failed, fmt.Sprintf("%s: the run's jobs could not be read: %v", what, err)
-		return r
-	}
-	for _, job := range jobs.Jobs {
+	for _, job := range run.Jobs {
 		if job.Name != e.Job {
 			continue
 		}

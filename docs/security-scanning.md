@@ -511,7 +511,12 @@ it. What is opened has to be a MaxMind-format database describing itself as an
 autonomous system number (ASN) or ISP one, or it is refused and logged. One number per address is all that is
 read from it.
 
-**Baseline: 185**, every line with its reason in `engine/gosec-baseline.txt`.
+**185 to 183.** Personal exports now reserve a new owner-only file in
+the selected directory. The command no longer opens an existing path
+for writing. The previous `G304` and `G703` findings in
+`cmd/signari/exportsubject.go` are gone.
+
+**Baseline: 183**, every line with its reason in `engine/gosec-baseline.txt`.
 
 ## A fourth sweep: exported functions nothing calls
 

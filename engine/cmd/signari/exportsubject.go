@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 
 	"github.com/jackc/pgx/v5"
@@ -45,8 +44,34 @@ func exportSubjectCmd(ctx context.Context, conn *pgx.Conn, subjectID, out string
 		return err
 	}
 
-	// Recorded before it is written, in a transaction of its own: see
-	// store.ExportSubject on why not in the snapshot.
+	// Reserve the output before recording the export. A refused filename
+	// must not create a disclosure record or reuse existing permissions.
+	write := func(f *os.File) error {
+		if err := recordSubjectExport(ctx, conn, exp); err != nil {
+			return err
+		}
+		_, err := f.Write(append(body, '\n'))
+		return err
+	}
+	if out == "" {
+		err = write(os.Stdout)
+	} else {
+		err = writeExclusive(out, write)
+		if errors.Is(err, errFileExists) {
+			return fmt.Errorf("-out: choose a new file: %w", err)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "exported %s: %d rows across %d tables, %d attributes; credentials' values withheld\n",
+		exp.SubjectID, exp.Rows(), len(exp.Tables), len(exp.Attributes))
+	return nil
+}
+
+// Record the export before any data leaves, in a transaction of its own.
+// The audit lock needs a fresh view of the chain (see store.ExportSubject).
+func recordSubjectExport(ctx context.Context, conn *pgx.Conn, exp *store.SubjectExport) error {
 	orgID := ""
 	if len(exp.Tables["users"]) == 1 {
 		orgID, _ = exp.Tables["users"][0]["org_id"].(string)
@@ -62,24 +87,5 @@ func exportSubjectCmd(ctx context.Context, conn *pgx.Conn, subjectID, out string
 	}); err != nil {
 		return err
 	}
-	if err := atx.Commit(ctx); err != nil {
-		return err
-	}
-
-	var w io.Writer = os.Stdout
-	if out != "" {
-		// Readable by the operator alone: it is all of one person.
-		f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = f.Close() }()
-		w = f
-	}
-	if _, err := w.Write(append(body, '\n')); err != nil {
-		return err
-	}
-	fmt.Fprintf(os.Stderr, "exported %s: %d rows across %d tables, %d attributes; credentials' values withheld\n",
-		exp.SubjectID, exp.Rows(), len(exp.Tables), len(exp.Attributes))
-	return nil
+	return atx.Commit(ctx)
 }

@@ -88,7 +88,7 @@ func serviceAccount(dir string) (uid, gid int, ok bool) {
 	return n, gid, true
 }
 
-// errFileExists is a file setup was to create and found already there.
+// errFileExists means the requested name is already taken.
 var errFileExists = errors.New("the file is already there")
 
 // writeFileAtomic writes data to path through a temporary file in its
@@ -139,7 +139,10 @@ func writeFileAtomic(path string, data []byte, create bool, euid int, made *[]st
 		case err != nil:
 			// A file system without hard links: an exclusive create refuses a
 			// file already there just the same, without the atomic move.
-			if err := writeExclusive(path, data); err != nil {
+			if err := writeExclusive(path, func(f *os.File) error {
+				_, err := f.Write(data)
+				return err
+			}); err != nil {
 				return err
 			}
 		}
@@ -150,23 +153,37 @@ func writeFileAtomic(path string, data []byte, create bool, euid int, made *[]st
 	return nil
 }
 
-// writeExclusive creates path, refusing one that is there, and writes data.
-func writeExclusive(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 G703 -- the operator names the file
+// writeExclusive reserves a new private file before invoking write. The caller
+// may need to record a disclosure before writing the first byte.
+func writeExclusive(path string, write func(*os.File) error) error {
+	// Keep the same parent directory open for creation and failure cleanup.
+	dir, name := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		return errFileExists
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		_ = os.Remove(path)
-		return err
+	if err = write(f); err == nil {
+		err = f.Sync()
 	}
-	if err := f.Sync(); err != nil {
+	if err != nil {
+		// The path may have changed while the file was open.
+		opened, statErr := f.Stat()
+		named, lstatErr := root.Lstat(name)
+		if statErr == nil && lstatErr == nil && os.SameFile(opened, named) {
+			_ = root.Remove(name)
+		}
 		_ = f.Close()
-		_ = os.Remove(path)
 		return err
 	}
 	return f.Close()

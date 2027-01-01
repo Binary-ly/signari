@@ -2,66 +2,72 @@
 
 ## Introduction
 
-A person can ask what an organisation holds about them, under a right of access
-or a right to data portability. Answering means finding every place their data
-is kept, and handing it over without handing over anything that would let
-somebody sign in as them.
+Someone who wants a copy of their data can download it from their account
+page. An administrator can also provide a copy.
 
-Signari puts everything it keeps about one person into one JSON document. The
-document is the same however it is asked for, and every export is recorded
-before the document leaves.
-
-The person can download it from their account page. An administrator can export
-it with `signari export subject`, from the console, or through the Admin API.
+Signari creates a JSON document for one person. It includes the person's
+account, sign-in history and profile. It leaves out passwords, recovery
+codes and other sign-in secrets.
 
 > [!NOTE]
-> [Erasing a person](erasure.md) is the other half: destroying what this exports.
+> If the person also wants to [erase their account](erasure.md), make the
+> copy first. Erasure cannot remove a file you already downloaded.
 
 ## Who can export it
 
-It answers a request under a right of access or of portability, and it is the
-same document however it is asked for:
-
 | Who | How |
 |---|---|
-| The person | `/account/export`, linked from their account page: a recent sign-in, never an impersonation, and every channel the account has is told when a copy is downloaded |
-| An administrator | `signari export subject -subject-id <uuid> -out <file>`, which needs `SIGNARI_ROOT_KEY` and writes the file readable by its owner only |
-| An administrator in the console | "Export their data" on the person's row, after a confirmation, offered only when the administrator's sign-in carries `subjects:export`. The file is the engine's document as it came, named by the person's id rather than their address, and the engine's record names the console's token and the administrator |
-| Automation | `GET /admin/subjects/{subjectID}/export` with a `subjects:export` token ([Admin API access](admin-tokens.md)) |
+| The account holder | Open `/account/export` from the account page and confirm the download. Signari requires a recent sign-in and refuses impersonated sessions. It sends a notice when the download starts. |
+| An administrator in the console | Choose **Export their data** on the person's row and confirm. This requires `subjects:export`. The filename uses the person's ID. |
+| An administrator with database access | Use [the command line](#save-a-copy-from-the-command-line) with the deployment's root key. |
+| An application | Call `GET /admin/subjects/{subjectID}/export` with a [token](admin-tokens.md) that has `subjects:export`. A token limited to named attributes cannot export a whole account. |
 
-Each export is recorded before the document leaves. It is recorded as
-`account.exported` for the person and `admin.subject_exported` for an
-administrator, with which way it went and who. The record holds a row count,
-never the contents, so an inquiry into a disclosure can see who was given a
-person's data.
+Before sending the data, Signari records `account.exported` for account
+holders or `admin.subject_exported` for administrators. The event includes
+the number of rows. It omits the contents of the download.
+
+## Save a copy from the command line
+
+Check the account and organisation first. Replace `<uuid>` with the person's
+subject ID. Choose a private directory and a new file name for each export.
+Signari needs its configured root key to read personal attributes.
+
+`signari export subject -subject-id '<uuid>' -out person.json`
+
+Signari creates `person.json` with owner-only permissions. If the name
+already exists, it refuses the export and leaves the file untouched.
+Without `-out`, the command sends the JSON to standard output. Avoid
+sending personal data to a shared terminal or log.
 
 ## What is in it
+
+This example shows a few fields for a fictional account. A real export
+includes more tables and columns.
 
 The document looks like this, and each part is described below it:
 
 ```json
 {
   "format": "signari-subject-export/1",
-  "subject_id": "…",
+  "subject_id": "9c70a4e2-0734-4003-b85c-be3c6ec53fa6",
   "exported_at": "2026-10-22T09:14:00Z",
-  "tables": { "users": [ … ], "sessions": [ … ], "consents": [ … ], … },
-  "attributes": [ { "name": "home_address", "value": "…", "readable": true } ],
-  "withheld": { "password_credentials": ["hash"], "sessions": ["cookie_hash", "ip_hash"], … }
+  "tables": {
+    "users": [{"id": "9c70a4e2-0734-4003-b85c-be3c6ec53fa6", "email": "ada@example.test"}],
+    "password_credentials": [{"user_id": "9c70a4e2-0734-4003-b85c-be3c6ec53fa6"}],
+    "sessions": []
+  },
+  "attributes": [],
+  "withheld": {"password_credentials": ["hash"]}
 }
 ```
 
-`tables` holds the person's rows from every table that keeps them, by table, as
-the database holds them. They are the account, every sign-in method, the
-sessions and the applications each one reached, and what each application was
-given. They are also the consents, the profile, group memberships and
-permissions, provisioning links, and the audit entries about them.
+`tables` groups the person's records by table. It includes sign-in
+methods, sessions, applications, consents, group memberships, permissions
+and audit events about this account. An empty list means Signari checked
+the table and found no matching rows.
 
-Every table is present even when it holds nothing of theirs. So an empty list
-means there is nothing there, not that the table was skipped.
-
-`attributes` are their attribute values. A personal attribute is sealed under
-the person's own key, so the document unseals it. `readable: false` means the
-key has been destroyed by an [erasure](erasure.md).
+`attributes` lists profile values. Signari uses the person's key to read
+encrypted attributes. A value marked `readable: false` could not be read.
 
 ## What is withheld, and why
 

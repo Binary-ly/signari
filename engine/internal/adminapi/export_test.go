@@ -64,8 +64,8 @@ func TestAnOperatorExportsAPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	elsewhere := mintToken(t, s, "elsewhere", otherOrg, []string{ScopeSubjectsExport}, nil)
-	if rec := call(t, s, http.MethodGet, path, elsewhere, nil); rec.Code == http.StatusOK {
-		t.Errorf("a token scoped to another organisation exported this person: %s", rec.Body.String())
+	if rec := call(t, s, http.MethodGet, path, elsewhere, nil); rec.Code != http.StatusForbidden {
+		t.Errorf("another organisation's export request returned %d, want 403", rec.Code)
 	}
 	theirs := mintToken(t, s, "theirs", theirOrg, []string{ScopeSubjectsExport}, nil)
 	if rec := call(t, s, http.MethodGet, path, theirs, nil); rec.Code != http.StatusOK {
@@ -77,7 +77,7 @@ func TestAnOperatorExportsAPerson(t *testing.T) {
 	if rec := call(t, s, http.MethodGet, nobody, exporter, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("an unknown subject: %d, want 404", rec.Code)
 	}
-	if rec := call(t, s, http.MethodGet, nobody, theirs, nil); rec.Code == http.StatusOK || rec.Code == http.StatusNotFound {
-		t.Errorf("a scoped token was answered about a subject with no organisation: %d", rec.Code)
+	if rec := call(t, s, http.MethodGet, nobody, theirs, nil); rec.Code != http.StatusForbidden {
+		t.Errorf("unknown subject with a scoped token returned %d, want 403", rec.Code)
 	}
 }

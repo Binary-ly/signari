@@ -6,6 +6,11 @@ and its entry says how.
 
 ## Unreleased
 
+- **[Personal data exports](docs/data-export.md#save-a-copy-from-the-command-line).**
+  `signari export subject -out` now requires a new file name. Scripts that
+  reuse a path must choose a different one for each export. This keeps
+  personal data out of existing files that other users can read.
+
 - **[Custom sign-in pages](docs/headless-sign-in.md).** Check saved page
   addresses before upgrading. Signari refuses user information and
   malformed queries in the address. It reserves the `authz` parameter

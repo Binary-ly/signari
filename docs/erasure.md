@@ -19,6 +19,12 @@ that.
 
 ## Erase a person
 
+> [!WARNING]
+> Check the person's ID, email address and organisation in the console
+> before running this command. It does not pause for a second confirmation.
+> Copies already exported and backups made earlier can still contain
+> personal data.
+
 This command erases one person, and ends their account in the same transaction:
 
 ```sh
@@ -63,42 +69,32 @@ identifier, and undo the erasure.
 
 ## The confirmation
 
-You confirm by repeating the UUID. A `-force` or `-yes` flag can be typed out of
-habit, or copied from a runbook. Erasing the wrong subject is the one mistake
-this command makes that cannot be reversed.
-
-The account's email address is printed before anything is destroyed, so the
-confirmation can be checked against a person rather than against a UUID.
+Repeat the same subject ID in `-subject-id` and `-confirm`. If either is
+missing or the IDs differ, Signari refuses the request. Matching IDs
+only tell Signari which record you chose. Check the person first.
 
 ## Why an active account is refused
 
-Erasure removes the account, so it signs the person out of everything they are
-using. The command refuses an active account unless you say so:
-
-```sh
-# either: end the account and erase in one transaction
-signari erase subject -subject-id '<uuid>' -confirm '<uuid>' -deactivate
-
-# or: deactivate first, then erase — the same thing in two deliberate steps
-```
-
-Every session the account holds ends in the same transaction. Before the account
-is deleted, each application it signed in to is sent a
-[Back-Channel Logout](glossary.md#back-channel-logout) notice.
+Without `-deactivate`, Signari refuses to erase an active account. If you
+already deactivated it, you can omit that flag. With `-deactivate`, Signari
+ends the sessions and deletes the account in the same transaction. It
+queues [Back-Channel Logout](glossary.md#back-channel-logout) notices
+for applications that support them.
 
 ## A person who never enrolled a second factor
 
-Such a person has no key, because nothing of theirs was sealed. They are erased
-all the same. Their account is removed, and they are given a `core.subject_keys`
-row already marked erased.
+A person can have an encryption key even if they never set up a second
+factor. For example, Signari also uses that key for personal attributes.
+If the account never needed a key, Signari still removes the account and
+creates a `core.subject_keys` row marked as erased.
 
 That row is the same evidence a shred leaves, and it makes the engine refuse ever
 to mint them a key. Only an identifier with neither a key nor an account is
 refused, as unknown.
 
-Erasure takes effect immediately. A delay with notice, as in account recovery,
-or approval by two people are other reasonable choices, and Signari leaves them
-to the administrator. It does make you state what happens to the account.
+The command line changes the database directly. If your organisation
+requires [a second person to approve erasure](approvals.md), use the
+Admin API to send the request through that approval process.
 
 ## What survives, and why
 
@@ -133,7 +129,7 @@ readable, and should still be destroyed.
 
 ## Over the Admin API
 
-The Admin API erases a person with one request, made with a token that holds the
+Send an erasure request through the Admin API with a token that holds the
 [`subjects:erase` scope](admin-tokens.md#scopes):
 
 ```
@@ -144,9 +140,11 @@ Content-Type: application/json
 {"confirm_subject_id": "<the same uuid>", "deactivate": true}
 ```
 
-The confirmation works the same way, and for the same reason. The body must
-repeat the identifier in the path, so a request replayed against a different
-path erases nothing.
+If approval is required, the API returns HTTP 202 and an `approval_id`.
+The request leaves the account unchanged while it waits for approval.
+
+The body must repeat the identifier in the path. A request replayed
+against a different path erases nothing.
 
 `subjects:erase` is its own scope. It is not folded into `users:write`, because a
 token that may rename a person should not thereby be able to destroy one

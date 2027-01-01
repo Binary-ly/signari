@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -187,6 +188,28 @@ func TestAPersonsDataIsExportedAndThenErasedWhenConfirmed(t *testing.T) {
 		_, _ = db.Exec(context.Background(), `DELETE FROM core.subject_keys WHERE subject_id = $1::uuid`, id)
 	})
 
+	// The guide tells the operator to export first. Include a sealed value
+	// so the test exercises both a readable export and destruction of its key.
+	root, err := rootKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	const address = "4 Example Lane"
+	if _, err := store.DeclareAttribute(ctx, tx, org, store.Attribute{Name: "address", ValueType: "string", Personal: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetUserAttribute(ctx, tx, id, org, "address", address, root); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
 	export := []string{"export", "subject", "-dsn", dsn}
 	instRefused(t, "-subject-id is required", export...)
 	instRefused(t, "has neither a subject key nor an account", instArgs(export, "-subject-id", nobody)...)
@@ -215,6 +238,10 @@ func TestAPersonsDataIsExportedAndThenErasedWhenConfirmed(t *testing.T) {
 	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o600 {
 		t.Errorf("the export file is %v (%v), want readable by its owner alone", st, err)
 	}
+	before, err := os.ReadFile(file)
+	if err != nil || !bytes.Contains(before, []byte(address)) || bytes.Contains(before, []byte("$argon2")) {
+		t.Fatalf("expected the unsealed attribute and no password hash (%v)", err)
+	}
 	var exports int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM core.audit_events WHERE event_type = 'admin.subject_exported'
 		AND subject_id = $1::uuid`, id).Scan(&exports); err != nil || exports != 2 {
@@ -232,9 +259,21 @@ func TestAPersonsDataIsExportedAndThenErasedWhenConfirmed(t *testing.T) {
 		t.Fatalf("a refused erasure took the account (%d, %v)", held, err)
 	}
 	instSays(t, instArgs(erase, "-subject-id", id, "-confirm", id, "-deactivate"), "erased "+id+" ("+email+")",
-		"the account and everything keyed by it are removed", "the subject_keys row survives with erased_at set")
+		"the account and everything keyed by it are removed", "the subject_keys row survives with erased_at set",
+		"Earlier backups and downloaded exports may still contain personal data.")
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM core.users WHERE id = $1::uuid`, id).Scan(&held); err != nil || held != 0 {
 		t.Errorf("the erased account is still there (%d, %v)", held, err)
+	}
+	after, err := os.ReadFile(file)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("erasure changed the downloaded copy (%v)", err)
+	}
+	remaining := instSays(t, instArgs(export, "-subject-id", id))
+	var retained store.SubjectExport
+	if err := json.Unmarshal([]byte(remaining), &retained); err != nil || retained.SubjectID != id ||
+		len(retained.Tables["users"]) != 0 || len(retained.Attributes) != 0 || len(retained.Tables["subject_keys"]) != 1 ||
+		retained.Tables["subject_keys"][0]["erased_at"] == nil || strings.Contains(remaining, address) || strings.Contains(remaining, email) {
+		t.Fatalf("expected erasure evidence without the deleted profile (%v)", err)
 	}
 	instRefused(t, "was already erased", instArgs(erase, "-subject-id", id, "-confirm", id, "-deactivate")...)
 }

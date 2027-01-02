@@ -4,7 +4,21 @@ Each release, what it changes and what you need to know before upgrading to it.
 Versions are `vMAJOR.MINOR.PATCH`; before 1.0, a minor version may change behaviour,
 and its entry says how.
 
-## Unreleased
+## v0.5.2 — 2027-01-02
+
+**Plan downtime before upgrading from v0.5.1.** Finish pending wallet
+requests, back up the database and stop all old engine nodes. Apply
+[migrations 310 through 313](docs/schema-versions.md) with v0.5.2
+before starting the new nodes. Migration 313 prevents older binaries
+from serving the upgraded database. Keep the pre-upgrade backup for rollback.
+
+Check [HTTPS and proxy settings](docs/upgrading.md#check-the-listening-address)
+and use a new filename for each personal data export. Wallets with older
+attested refresh tokens need a fresh sign-in.
+
+The [OpenID4VCI 1.0 with HAIP 1.0 issuer listing](https://openid.net/certification/certified-oid4vci-haip-final/)
+covers Signari 2026.12.31 (25d07cd7) for wallet-initiated SD-JWT VC issuance.
+It does not extend to v0.5.2.
 
 - **[Personal data exports](docs/data-export.md#save-a-copy-from-the-command-line).**
   `signari export subject -out` now requires a new file name. Scripts that
@@ -200,7 +214,7 @@ and its entry says how.
   [Set up a wallet and issue a staff badge](docs/oid4vci.md#a-wallet-that-asks-first).
 
 - **Wallet credentials.** Finish waiting requests before upgrading the
-  issuers together to schema 0310. Wallets must submit unfinished requests
+  issuers together. Migration 310 changes how Signari saves these requests. Wallets must submit unfinished requests
   again. Signari now checks the original credential settings and required
   claims at collection. Concurrent requests leave one issuance record per
   revocable credential. A signing or encryption failure leaves the approval

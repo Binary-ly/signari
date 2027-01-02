@@ -10,6 +10,17 @@ and explains what happens when something goes wrong partway through.
 Before making a change, check [the release notes](../CHANGELOG.md) and practise
 [restoring your backup](runbook-backup-restore.md) in a separate environment.
 
+## Moving from v0.5.1 to v0.5.2
+
+Schedule downtime. Finish pending wallet requests and take a backup.
+Stop all old engine nodes before applying migrations 310 through 313.
+[Migration 313](schema-versions.md#0313-refresh_client_instance) requires
+every node to run the new version. To roll back, restore the backup you took
+before migrating. Wallets with older attested refresh tokens need to sign in again.
+
+Update scripts that [export personal data](data-export.md#save-a-copy-from-the-command-line)
+to choose a fresh filename for each export.
+
 ## Check the listening address
 
 Before upgrading from v0.5.1 or earlier, check how the engine receives traffic.
@@ -65,11 +76,12 @@ between the one `migrate status` reports and the one the new binary expects.
 
 1. Back up: [Backup and restore](runbook-backup-restore.md). That backup
    is the rollback for any migration that is not compatible.
-2. Run `signari migrate up` with the **new** binary, once. Two at once take
+2. If any migration is incompatible with the running version, stop all old nodes.
+3. Run `signari migrate up` with the **new** binary, once. Two at once take
    turns.
-3. Replace the engine nodes with the new binary.
+4. Start the new nodes.
 
-Nodes of the previous release keep serving during step 3: the schema is
+Only for compatible migrations can old nodes keep serving during step 4: the schema is
 checked when a node starts, not while it runs. A previous-release node that
 restarts during the roll, because it crashed or was rescheduled, checks again.
 

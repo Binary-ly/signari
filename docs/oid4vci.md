@@ -14,6 +14,13 @@ to a key that only the wallet holds. A wallet can also ask first, by sending the
 sign in. Each credential Signari issues is built on a signed JSON Web Token
 ([JWT](glossary.md#jwt)).
 
+The OpenID Foundation [lists Signari 2026.12.31 (25d07cd7) as an issuer](https://openid.net/certification/certified-oid4vci-haip-final/)
+for OpenID4VCI 1.0 with the High Assurance Interoperability Profile (HAIP) 1.0.
+In the [tested flow](https://www.certification.openid.net/plan-detail.html?plan=y1SMDv2KfggvG&public=true), the wallet starts the request
+and Signari issues a [Selective Disclosure JWT (SD-JWT)](glossary.md#sd-jwt) credential.
+The listing covers only [that build](https://github.com/Binary-ly/signari/tree/25d07cd75579ef40b9334ddccc1fd2821853684d) and flow.
+Issuer-initiated offers, other formats and later releases fall outside its scope.
+
 You define what Signari issues, and make offers, with the command line or the
 Admin API.
 
@@ -26,7 +33,7 @@ Use a test organisation with an [existing account](cli.md) for
 `holder@example.com`. Replace `<uuid>` with its organisation ID,
 `https://id.example.com` with your Signari issuer and the example callback
 with the address your wallet uses. Choose a wallet that accepts
-[Selective Disclosure JWT (SD-JWT)](glossary.md#sd-jwt) credentials and
+SD-JWT credentials and
 the pre-authorized code grant.
 
 ### Registering the grant

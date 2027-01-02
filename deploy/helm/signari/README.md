@@ -84,6 +84,12 @@ helm install signari ./deploy/helm/signari \
 
 ## Check the Secret before upgrading
 
+When upgrading from v0.5.1 to v0.5.2, finish pending wallet requests,
+take a backup and stop the old engine pods before starting the Helm upgrade.
+Keep autoscaling from restarting them. The pre-upgrade hook applies
+migration 313, which requires every node to use v0.5.2. A Helm rollback
+alone cannot restore the database. See [Upgrading](../../../docs/upgrading.md).
+
 Check `extraEnv` in your saved values before upgrading. Helm now stops
 if those settings can give the engine a different database, root key or
 issuer from its setup Jobs. Move `SIGNARI_DSN` and `SIGNARI_ROOT_KEY` to
@@ -140,14 +146,14 @@ binary's SBOM and its build provenance attested to the same digest. Check it bef
 you deploy it:
 
 ```sh
-cosign verify ghcr.io/binary-ly/signari:0.5.1 \
+cosign verify ghcr.io/binary-ly/signari:0.5.2 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/Binary-ly/signari/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$'
-gh attestation verify oci://ghcr.io/binary-ly/signari:0.5.1 -R Binary-ly/signari
+gh attestation verify oci://ghcr.io/binary-ly/signari:0.5.2 -R Binary-ly/signari
 ```
 
 A tag can be pointed at another image after you checked it, so in production
-deploy the digest that `cosign verify` printed: `--set image.tag=0.5.1@sha256:<digest>`.
+deploy the digest that `cosign verify` printed: `--set image.tag=0.5.2@sha256:<digest>`.
 Releases before v0.2.0 published no image.
 
 ## Migrations

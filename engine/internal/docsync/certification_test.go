@@ -8,12 +8,13 @@ import (
 	"testing"
 )
 
-// Each listing covers a particular release, independent of the current release
+// Each listing covers a particular build, independent of the current release
 // in the changelog and of the weekly conformance runs.
 func TestCertificationScope(t *testing.T) {
 	const base = "https://openid.net/certification/"
 	const fapiRecord = base + "certified-fapi-2-0-op-security-profile-final-message-signing-final/"
 	const providers = base + "certified-openid-providers-profiles/"
+	const issuerRecord = base + "certified-oid4vci-haip-final/"
 	const logout = base + "certified-openid-providers-for-logout-profiles/"
 	const implementations = base + "certified-openid-connect-implementations/"
 	root := repoRoot(t)
@@ -31,6 +32,12 @@ func TestCertificationScope(t *testing.T) {
 			if !strings.Contains(text, version) || !strings.Contains(text, record) {
 				t.Errorf("%s: name %s and link %s", name, version, record)
 			}
+		}
+		switch name {
+		case "README.md", "docs/oid4vci.md", "docs/introduction.md", "docs/roadmap.md", "deploy/conformance/README.md":
+			require("Signari 2026.12.31 (25d07cd7)", issuerRecord)
+			require("OpenID4VCI 1.0", "HAIP")
+			require("SD-JWT", "wallet")
 		}
 		switch name {
 		case "README.md":

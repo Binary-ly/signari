@@ -180,8 +180,6 @@ func checkJSONExample(page, block string) error {
 		}
 	case "dpop.md":
 		block = strings.TrimPrefix(block, "POST /oauth2/register\n")
-	case "data-export.md":
-		block = strings.NewReplacer("[ … ]", "[]", ", … }", " }").Replace(block)
 	}
 	var value any
 	return json.Unmarshal([]byte(block), &value)

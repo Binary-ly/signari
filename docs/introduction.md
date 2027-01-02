@@ -50,7 +50,12 @@ application. The wiki still decides who may edit which page.
 > The OpenID Foundation lists [six OpenID Connect profiles for Signari v0.5.1](https://openid.net/certification/certified-openid-connect-implementations/)
 > covering sign-in, configuration and sign-out. The
 > [Financial-grade API (FAPI) 2.0 record](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/)
-> covers four profiles for Signari v0.3.0. You can
+> covers four profiles for Signari v0.3.0. The
+> [OpenID4VCI 1.0 with HAIP 1.0 issuer record](https://openid.net/certification/certified-oid4vci-haip-final/)
+> covers Signari 2026.12.31 (25d07cd7) when the wallet asks for a credential.
+> The credential is a [JSON Web Token (JWT)](glossary.md#jwt) in the
+> [Selective Disclosure JWT (SD-JWT)](glossary.md#sd-jwt) format.
+> You can
 > [check what each profile covers](https://signari.dev/certifications).
 > Signari has not had an independent audit. Read the maintainer's
 > [security review](security-review-asvs.md) before deploying it.

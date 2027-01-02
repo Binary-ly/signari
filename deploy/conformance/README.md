@@ -10,6 +10,9 @@ The [weekly runs](https://github.com/Binary-ly/signari/actions/workflows/conform
 show the results for each commit tested. The OpenID Foundation lists
 [six OpenID Connect profiles for Signari v0.5.1](https://openid.net/certification/certified-openid-connect-implementations/)
 and [four FAPI 2.0 profiles for Signari v0.3.0](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/).
+The separate [OpenID4VCI 1.0 with HAIP 1.0 issuer record](https://openid.net/certification/certified-oid4vci-haip-final/)
+lists Signari 2026.12.31 (25d07cd7) for wallet-initiated SD-JWT VC issuance.
+The [hosted plan](https://www.certification.openid.net/plan-detail.html?plan=y1SMDv2KfggvG&public=true) used that snapshot.
 Check the [scope of each profile](https://signari.dev/certifications) against your release.
 
 ## Current state, measured 10 December 2026 on a GitHub runner

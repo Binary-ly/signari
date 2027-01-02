@@ -3,7 +3,7 @@
 # Run on an isolated Linux amd64 machine with Docker or an empty test database.
 set -euo pipefail
 umask 077
-tag=${1:?usage: scripts/rebuild-release.sh v0.5.1}
+tag=${1:?usage: scripts/rebuild-release.sh v0.5.2}
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected a release tag" >&2; exit 2; }
 [[ $(uname -sm) = "Linux x86_64" ]] || { echo "Use Linux x86-64" >&2; exit 2; }
 work=$(mktemp -d)

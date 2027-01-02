@@ -12,7 +12,7 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16996/badge)](https://www.bestpractices.dev/projects/16996)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Binary-ly/signari/badge)](https://scorecard.dev/viewer/?uri=github.com/Binary-ly/signari)
 
-<a href="https://openid.net/certification/"><img src="https://openid.net/wordpress-content/uploads/2016/05/oid-l-certification-mark-l-cmyk-150dpi-90mm.jpg" width="126" alt="OpenID Certified by Binary for Signari v0.5.1 (OpenID Connect) and v0.3.0 (FAPI 2.0)"></a>
+<a href="https://openid.net/certification/"><img src="https://openid.net/wordpress-content/uploads/2016/05/oid-l-certification-mark-l-cmyk-150dpi-90mm.jpg" width="126" alt="OpenID Certified by Binary for the Signari builds and profiles listed below"></a>
 
 [Latest test coverage](https://github.com/Binary-ly/signari/tree/coverage) · [Rebuild a release](https://signari.dev/docs/rebuilding)
 
@@ -23,13 +23,18 @@ and a PostgreSQL database. The web console is optional.
 [Try your first sign-in](https://signari.dev/docs/first-application) on your
 computer or [install Signari on a server](https://signari.dev/docs/installation).
 
-**Current release v0.5.1**
+**Current release v0.5.2**
 
 ## OpenID certification
 
-Binary self-certified two Signari releases. Each profile covers a specific
-set of behaviours in the version listed by the OpenID Foundation.
+Binary self-certified the builds below. Each listing covers the named build
+and profile only. Signari v0.5.2 is a later release.
 
+- **Signari 2026.12.31 (25d07cd7)** appears in the
+  [OpenID4VCI 1.0 with HAIP 1.0 issuer record](https://openid.net/certification/certified-oid4vci-haip-final/).
+  The wallet starts the request and Signari issues an SD-JWT credential.
+  See the [tested source](https://github.com/Binary-ly/signari/tree/25d07cd75579ef40b9334ddccc1fd2821853684d) and
+  [public test plan](https://www.certification.openid.net/plan-detail.html?plan=y1SMDv2KfggvG&public=true).
 - **Signari v0.5.1** covers six OpenID Connect profiles.
   The [provider record](https://openid.net/certification/certified-openid-providers-profiles/)
   lists Basic, Config and Form Post. The [logout record](https://openid.net/certification/certified-openid-providers-for-logout-profiles/)

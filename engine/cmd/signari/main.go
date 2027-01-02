@@ -194,7 +194,7 @@ people:
   user remove-factor   remove a sign-in method from a person
   user passkey-link    email a person a link that registers one passkey
   user assign-otp      give a person a hardware token from its seed file
-  erase subject        destroy a subject key, making their data unreadable forever
+  erase subject        destroy the subject key and remove the account
   export subject       write everything kept about one person as JSON
   restore finalize     end what a restored backup brought back, before serving it
   invite create        make an invitation link, or mail it
@@ -4934,9 +4934,8 @@ func idpList(ctx context.Context, conn *pgx.Conn, format string) error {
 // a runbook -- the thing being confirmed is WHICH subject, and that is the only
 // mistake this command can make that nobody can undo.
 //
-// The account's email address is printed before the destruction, for the same
-// reason: a prompt that cannot say whose data is at stake is a prompt people
-// learn to answer without reading.
+// Check the identifier before invoking the command. With matching IDs
+// and -deactivate, no additional interactive confirmation is required.
 func eraseSubjectCmd(ctx context.Context, conn *pgx.Conn, subjectID, confirm string, deactivate bool) error {
 	if subjectID == "" {
 		return fmt.Errorf("-subject-id is required (the subject uuid to erase)")
@@ -4993,8 +4992,7 @@ func eraseSubjectCmd(ctx context.Context, conn *pgx.Conn, subjectID, confirm str
 		return ""
 	}())
 	if rep.KeyHeld {
-		fmt.Printf("  their data-encryption key is destroyed; everything sealed with it\n" +
-			"  is permanently unreadable, including from backups\n")
+		fmt.Println("  their data-encryption key is destroyed in the live database")
 	} else {
 		fmt.Printf("  they never held a data-encryption key; none can be made for them now\n")
 	}
@@ -5008,6 +5006,7 @@ func eraseSubjectCmd(ctx context.Context, conn *pgx.Conn, subjectID, confirm str
 		fmt.Printf("  no account exists for this subject; the key outlived it, which is\n" +
 			"  why erasure is keyed on the subject rather than on the account\n")
 	}
+	fmt.Println("  Earlier backups and downloaded exports may still contain personal data.")
 	fmt.Printf("  the subject_keys row survives with erased_at set: it is the evidence\n" +
 		"  that the erasure happened and when\n")
 	return nil

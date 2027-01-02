@@ -3,7 +3,7 @@
 ## Introduction
 
 You can check that a published Signari binary matches the source code at its release tag.
-The instructions below build v0.5.1 on Linux and compare every byte with the downloaded binary.
+The instructions below build v0.5.2 on Linux and compare every byte with the downloaded binary.
 You do not need a running Signari installation.
 
 ## Prepare a clean machine
@@ -32,14 +32,14 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 From the repository root, rebuild and compare the two files:
 
 ```sh
-scripts/rebuild-release.sh v0.5.1
+scripts/rebuild-release.sh v0.5.2
 ```
 
 The helper checks out a separate copy of the tag and uses its build script.
 It downloads the published binary after the build. It checks GitHub's attestation against the source commit and prints both file digests.
 An attestation identifies where a build came from. The digest identifies the contents of a file.
 
-Look for `Identical binaries for v0.5.1` followed by the commit.
+Look for `Identical binaries for v0.5.2` followed by the commit.
 If the command stops earlier, keep the first error.
 A failed download or scanner check leaves the comparison unfinished.
 If the files differ, keep both files in the evidence directory printed at startup and [report the difference privately](../SECURITY.md).

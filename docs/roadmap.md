@@ -8,9 +8,15 @@ change as testing and deployment experience reveal what people need.
 
 ## Published OpenID certifications
 
-The OpenID Foundation lists two Signari releases. Each certification
-applies to the version shown.
+Each OpenID Foundation listing covers the build and profile shown.
 
+- **Signari 2026.12.31 (25d07cd7)** appears in the
+  [OpenID4VCI 1.0 with HAIP 1.0 issuer record](https://openid.net/certification/certified-oid4vci-haip-final/).
+  The wallet starts the request. Signari issues a [JSON Web Token (JWT)](glossary.md#jwt)
+  that lets the holder choose which details to share. The format is
+  [Selective Disclosure JWT (SD-JWT)](glossary.md#sd-jwt).
+  See the [tested source](https://github.com/Binary-ly/signari/tree/25d07cd75579ef40b9334ddccc1fd2821853684d) and
+  [public test plan](https://www.certification.openid.net/plan-detail.html?plan=y1SMDv2KfggvG&public=true).
 - **Signari v0.5.1** has [six OpenID Connect profiles](https://openid.net/certification/certified-openid-connect-implementations/).
   The [provider record](https://openid.net/certification/certified-openid-providers-profiles/)
   covers Basic, Config and Form Post. The [sign-out record](https://openid.net/certification/certified-openid-providers-for-logout-profiles/)
@@ -32,9 +38,7 @@ and repeat the checks every quarter.
 ### Certification and outside checks
 
 - **Remaining OpenID profiles.** The [v1 release criteria](../release/v1.json)
-  still call for Hybrid, Dynamic and OpenID for Verifiable Credential Issuance
-  (OID4VCI). The certification requirement stays open until the Foundation
-  lists all the required profiles.
+  still call for the Hybrid and Dynamic OpenID Connect profiles.
 - **OSS-Fuzz.** The [submission](https://github.com/google/oss-fuzz/pull/16843) is open for review.
   The aim is to run the engine's [fuzz targets](fuzzing.md) continuously on Google's infrastructure.
 - **The Open Source Security Foundation (OpenSSF) Best Practices gold

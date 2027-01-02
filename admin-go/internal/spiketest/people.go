@@ -620,7 +620,8 @@ func (e *Engine) erase(w http.ResponseWriter, r *http.Request, p Person, ok bool
 func SubjectExport(id, email string) string {
 	address, _ := json.Marshal(email)
 	return fmt.Sprintf(`{"subject_id":%q,"format":"signari-subject-export/1","exported_at":"2026-12-04T00:00:00Z",`+
-		`"tables":{"users":[{"id":%q,"email":%s}],"sessions":[]},"withheld":{"users":["user_handle"]},"sequence":9007199254740993}`+"\n",
+		`"tables":{"users":[{"id":%q,"email":%s}],"sessions":[],`+
+		`"audit_events":[{"id":9007199254740993,"detail":{}}]},"attributes":[],"withheld":{}}`+"\n",
 		id, id, address)
 }
 

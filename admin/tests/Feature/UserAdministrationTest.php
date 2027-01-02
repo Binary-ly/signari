@@ -225,12 +225,23 @@ class UserAdministrationTest extends TestCase
 
     /**
      * The export downloads the engine's document byte for byte, named by the person's
-     * id: decoded and encoded again in PHP, an empty section's {} would turn into [].
+     * id: decoding and encoding again in PHP can turn an empty detail object into a list.
      */
     public function test_a_persons_data_is_exported_as_the_engine_wrote_it(): void
     {
         $user = $this->plantedUser();
-        $document = '{"format":"signari-subject-export/1","sections":{"sessions":[],"consents":{}}}';
+        $document = json_encode([
+            'subject_id' => $user->id,
+            'format' => 'signari-subject-export/1',
+            'exported_at' => '2026-12-04T00:00:00Z',
+            'tables' => [
+                'users' => [['id' => $user->id]],
+                'sessions' => [],
+                'audit_events' => [['id' => 9007199254740993, 'detail' => (object) []]],
+            ],
+            'attributes' => [],
+            'withheld' => (object) [],
+        ], JSON_THROW_ON_ERROR)."\n";
         Http::fake(['*/admin/subjects/*/export' => Http::response($document, 200, ['Content-Type' => 'application/json'])]);
         $this->actingAs($this->operator);
 
